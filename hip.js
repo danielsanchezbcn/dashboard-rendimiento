@@ -22,6 +22,10 @@ export const UMBRAL_ROM = 2; // en Déficits entra todo lo que sea ≥ 2 (decisi
 // --- Escalas -----------------------------------------------------------------------------------------------------------------------------------
 export const ESCALA_ROM = 'rom03';
 export const ESCALA_IMPINGEMENT = 'impingement';
+// 28/11/2026: el dorsiflexión de tobillo en carga NO es un grado cerrado, es una medida continua en centímetros, pero se evalúa igual: por criterio
+// clínico y con código de color, no por percentil de La Liga (decisión del usuario). Comparte el mecanismo de «escala» para quedar fuera de los
+// percentiles, de las asimetrías y del importador genérico; sus cortes y su regla de déficit viven en tobillo.js.
+export const ESCALA_TOBILLO = 'dorsiflexion-cm';
 
 export const GRADOS_ROM = [
   { valor: 0, etiqueta: 'Sin déficit' },
@@ -38,16 +42,25 @@ export const gradosDeEscala = (escala) => (escala === ESCALA_ROM ? GRADOS_ROM : 
 
 // Escala de una variable: la que lleva escrita, y si no, la que le toca por su nombre (las variables creadas antes de esta versión no la llevan).
 export function escalaDe(variable) {
-  if (variable?.escala === ESCALA_ROM || variable?.escala === ESCALA_IMPINGEMENT) return variable.escala;
+  if ([ESCALA_ROM, ESCALA_IMPINGEMENT, ESCALA_TOBILLO].includes(variable?.escala)) return variable.escala;
   const n = String(variable?.name ?? '').toLowerCase();
   if (/imping|impig/.test(n)) return ESCALA_IMPINGEMENT; // «impigment», tal como lo escribe el usuario en su Excel
   if (/hip (internal|external) rotation|hip flexion|bent knee/.test(n)) return ESCALA_ROM;
+  if (/weight\s*bearing.*dorsiflex|dorsiflex.*weight\s*bearing/.test(n)) return ESCALA_TOBILLO;
   return null;
 }
+// ¿La escala es una lista cerrada de grados (desplegable) o una medida continua (casilla numérica)?
+export const esEscalaDeGrados = (escala) => escala === ESCALA_ROM || escala === ESCALA_IMPINGEMENT;
 export const esVariableHip = (variable) => escalaDe(variable) !== null;
 
 // ¿Es un valor válido de la escala? Devuelve el motivo exacto para poder decirlo en pantalla (nunca se redondea ni se corrige por nuestra cuenta).
 export function validarValorEscala(escala, n) {
+  if (escala === ESCALA_TOBILLO) {
+    if (!Number.isFinite(n)) return { ok: false, razon: 'no es un número' };
+    if (n < 0) return { ok: false, razon: 'una distancia no puede ser negativa' };
+    if (n > 40) return { ok: false, razon: 'fuera de lo plausible para este test (más de 40 cm); revísalo' };
+    return { ok: true, valor: n };
+  }
   const grados = gradosDeEscala(escala);
   if (!grados.length) return { ok: true, valor: n };
   if (!Number.isFinite(n)) return { ok: false, razon: 'no es un número' };
@@ -127,3 +140,13 @@ export const FILAS_REJILLA = [
 
 // ¿Este valor es un hallazgo? La MISMA regla que usa el bloque Déficits: impingement positivo o rango articular ≥ 2.
 export const esHallazgo = (escala, valor) => (escala === ESCALA_IMPINGEMENT ? valor === 1 : Number.isFinite(valor) && valor >= UMBRAL_ROM);
+
+// Código de color de la exploración de cadera (28/11/2026, pedido del usuario): 0 verde, 1 amarillo, 2 naranja, 3 rojo; impingement positivo rojo
+// y negativo verde. Son las MISMAS bandas que usa el resto del dashboard (`.band-*`), para no inventar una segunda paleta.
+const COLOR_ROM = { 0: 'verde', 1: 'amarillo', 2: 'naranja', 3: 'rojo' };
+export function bandaDeGrado(escala, valor) {
+  if (!Number.isFinite(valor)) return null;
+  if (escala === ESCALA_IMPINGEMENT) return valor === 1 ? 'rojo' : valor === 0 ? 'verde' : null;
+  if (escala === ESCALA_ROM) return COLOR_ROM[valor] ?? null;
+  return null;
+}

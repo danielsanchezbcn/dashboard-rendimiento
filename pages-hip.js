@@ -9,8 +9,9 @@ import { listCatalog } from './catalogo.js';
 import { todayIso, isIsoDay, fmtDay } from './fechas.js';
 import { playerLabel } from './jugadores.js';
 import { proposeLinks } from './cargas-excel.js';
-import { parseHipSheet, resumenFila, testHip, commitHip } from './hip-excel.js';
-import { GRADOS_ROM, HIP_TEST, UMBRAL_ROM, FILAS_REJILLA, GRUPOS_REJILLA, LADOS_REJILLA, escalaDe, gradosDeEscala, etiquetaValor, esHallazgo } from './hip.js';
+import { parseHipSheet, resumenFila, testHip, commitHip, leerHoja, PERFIL_TOBILLO, PERFILES } from './hip-excel.js';
+import { asimetriaTobillo, bandaDeTobillo, redondea, textoTramos, UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
+import { GRADOS_ROM, HIP_TEST, UMBRAL_ROM, bandaDeGrado, FILAS_REJILLA, GRUPOS_REJILLA, LADOS_REJILLA, escalaDe, gradosDeEscala, etiquetaValor, esHallazgo } from './hip.js';
 
 export function ImportarHip() {
   const { db, version, bump } = useApp();
@@ -29,12 +30,12 @@ export function ImportarHip() {
     const grid = await readFileGrid(f);
     const lista = [];
     for (const s of grid.sheets) {
-      const parsed = parseHipSheet(s.rows);
+      const parsed = leerHoja(s.rows); // se detecta sola si es la hoja de cadera o la de tobillo
       const links = parsed.ok ? await proposeLinks(db, parsed.filas.filter((r) => !r.vacia).map((r) => r.name)) : {};
       lista.push({ name: s.name, parsed, links, on: parsed.ok && parsed.filas.some((r) => !r.vacia) });
     }
     setHojas(lista);
-    if (!lista.some((h) => h.parsed.ok)) throw new Error('Ninguna hoja tiene la cabecera de la exploración de cadera («IMPIGMENT», «HIP INTERNAL ROTATION»…).');
+    if (!lista.some((h) => h.parsed.ok)) throw new Error('Ninguna hoja se reconoce: ni la exploración de cadera («IMPIGMENT», «HIP INTERNAL ROTATION»…) ni el dorsiflexión de tobillo en carga («WEIGHT BEARING ANKLE DORSIFLEXION»).');
   })(); };
   const setHoja = (name, patch) => setHojas(hojas.map((h) => (h.name === name ? { ...h, ...patch } : h)));
   const clave = (h, r) => `${h.name}|${r.name}`;
@@ -42,11 +43,12 @@ export function ImportarHip() {
   const activas = (hojas ?? []).filter((h) => h.on && h.parsed.ok);
   const total = activas.reduce((n, h) => n + h.parsed.filas.filter((r) => !r.vacia && playerFor(h, r)).length, 0);
   const celdasMal = activas.reduce((n, h) => n + h.parsed.filas.reduce((m, r) => m + r.incidencias.length, 0), 0);
-  const listo = activas.length > 0 && isIsoDay(fecha) && total > 0 && !!hip;
+  const faltaTest = activas.some((h) => !testHip(data.cat, h.parsed.perfil));
+  const listo = activas.length > 0 && isIsoDay(fecha) && total > 0 && !faltaTest;
   const importar = run(async () => {
     const out = { creadas: 0, duplicadas: 0, omitidas: 0, alias: 0, incidencias: [] };
     for (const h of activas) {
-      const r = await commitHip(db, { catalog: data.cat, date: fecha, items: h.parsed.filas.filter((row) => !row.vacia).map((row) => ({
+      const r = await commitHip(db, { catalog: data.cat, perfil: h.parsed.perfil, date: fecha, items: h.parsed.filas.filter((row) => !row.vacia).map((row) => ({
         name: row.name, valores: row.valores, playerId: playerFor(h, row), nota: notas[clave(h, row)] ?? '',
         remember: clave(h, row) in elegido && elegido[clave(h, row)] !== '',
       })) });
@@ -56,25 +58,26 @@ export function ImportarHip() {
     setRes(out); bump();
   }, 'Importación terminada.');
 
-  return html`<${Card} titulo="Exploración de cadera desde Excel">
-    <${Desplegable} titulo="Formato del Excel de cadera">
+  return html`<${Card} titulo="Exploración de cadera y tobillo desde Excel">
+    <${Desplegable} titulo="Formato de los Excel que se leen aquí">
       <p class="muted">Sube el libro con los jugadores en la primera columna y la cabecera de tres filas: «IMPIGMENT», «HIP INTERNAL ROTATION» y «HIP EXTERNAL ROTATION» con sus «SUPINE POSITION» / «PRONE POSITION», «HIP FLEXION» y «BENT KNEE OVER», y debajo «LEFT» / «RIGHT» en cada pareja. El Bent Knee Over es un único valor, sin lado.</p>
       <p class="muted">Impingement: «+» es positivo y «✓» es negativo. El resto de columnas son el déficit de rango articular, de ${GRADOS_ROM[0].valor} a ${GRADOS_ROM.at(-1).valor} y solo con números enteros (${GRADOS_ROM.map((g) => `${g.valor} = ${g.etiqueta.toLowerCase()}`).join(', ')}). Una celda vacía es «no explorado», nunca 0.</p>
-      <p class="muted">Nada se redondea: una celda con un 4, con medio punto o con un texto que no se reconoce se señala con su fila y su columna y esa celda no se importa; el resto de la fila sí. El fichero no trae fecha: elige la de la valoración. Cada jugador genera una valoración del test «${HIP_TEST}» de NME.</p>
+      <p class="muted"><strong>Dorsiflexión de tobillo en carga:</strong> jugadores en la primera columna y la cabecera «WEIGHT BEARING ANKLE DORSIFLEXION» con «LEFT» y «RIGHT» debajo. Se anota en centímetros, con decimales si los tiene. ${textoTramos()}.</p>
+      <p class="muted">Nada se redondea: una celda con un 4, con medio punto o con un texto que no se reconoce se señala con su fila y su columna y esa celda no se importa; el resto de la fila sí. El fichero no trae fecha: elige la de la valoración. Cada jugador genera una valoración del test correspondiente de NME, y la hoja se reconoce sola.</p>
     <//>
     <label class="fields"><span class="muted">Fichero</span><input type="file" accept=".xlsx,.csv,.txt" onChange=${onFile} disabled=${busy} /></label>
     <${Msg} msg=${msg} />
-    ${hojas && !hip ? html`<p class="status warn" role="status">El test «${HIP_TEST}» todavía no está en el catálogo. Abre «Catálogo de tests» una vez para que se cree y vuelve aquí.</p>` : null}
+    ${hojas && faltaTest ? html`<p class="status warn" role="status">Alguno de los tests de estas hojas todavía no está en el catálogo. Abre «Catálogo de tests» una vez para que se creen y vuelve aquí.</p>` : null}
     ${hojas ? html`<div class="filters"><label>Fecha de la valoración <input type="date" value=${fecha} onInput=${(e) => setFecha(e.target.value)} required /></label></div>
       ${hojas.map((h) => html`<section key=${h.name} class="refs"><h4>Hoja «${h.name}»</h4>
         ${!h.parsed.ok ? html`<p class="muted">${h.parsed.reason}</p>` : html`
         <div class="filters"><label class="check"><input type="checkbox" checked=${h.on} onChange=${(e) => setHoja(h.name, { on: e.target.checked })} /> Importar esta hoja</label></div>
-        ${h.on ? html`<div class="table-wrap"><table><caption>${h.parsed.cols.length} columnas reconocidas · nombres en la columna ${h.parsed.nameCol + 1} · ${h.parsed.filas.length} filas con nombre</caption>
+        ${h.on ? html`<div class="table-wrap"><table><caption>Hoja reconocida como <strong>${h.parsed.perfil.nombre}</strong> · ${h.parsed.cols.length} columnas reconocidas · nombres en la columna ${h.parsed.nameCol + 1} · ${h.parsed.filas.length} filas con nombre</caption>
           <thead><tr><th>Nombre en el Excel</th><th>Jugador</th><th>Valores leídos</th><th>Anotación (opcional)</th><th>Estado</th></tr></thead>
           <tbody>${h.parsed.filas.map((r) => { const pid = playerFor(h, r); const L = h.links[r.name]; const ids = new Set((L?.candidates ?? []).map((c) => c.id));
             return html`<tr key=${r.rowNumber} class=${pid && !r.vacia ? '' : 'excluded'}><th scope="row">${r.name}</th>
               <td>${r.vacia ? html`<span class="muted">—</span>` : html`<select aria-label=${`Jugador para ${r.name}`} value=${pid ?? ''} onChange=${(e) => setElegido({ ...elegido, [clave(h, r)]: e.target.value })}><option value="">— omitir —</option>${(L?.candidates ?? []).map((c) => html`<option key=${'c' + c.id} value=${c.id}>${playerLabel(data.players.find((p) => p.id === c.id))}${c.level === 'alta' ? '' : ' (parecido)'}</option>`)}${data.players.filter((p) => !ids.has(p.id)).map((p) => html`<option key=${p.id} value=${p.id}>${playerLabel(p)}</option>`)}</select>`}</td>
-              <td class="hip-valores">${r.vacia ? html`<span class="muted">—</span>` : resumenFila(r.valores)}</td>
+              <td class="hip-valores">${r.vacia ? html`<span class="muted">—</span>` : resumenFila(r.valores, h.parsed.perfil)}</td>
               <td>${r.vacia ? html`<span class="muted">—</span>` : html`<input aria-label=${`Anotación para ${r.name}`} value=${notas[clave(h, r)] ?? ''} onInput=${(e) => setNotas({ ...notas, [clave(h, r)]: e.target.value })} />`}</td>
               <td>${r.incidencias.map((x, i) => html`<span class="status fail" key=${i}>${x}</span>`)}${r.vacia ? html`<span class="muted">fila sin ningún valor: se omite</span>` : pid ? 'Se importará' : html`<span class="muted" title=${(L?.reasons ?? []).join(' ')}>sin jugador vinculado: se omite</span>`}</td></tr>`; })}</tbody></table></div>` : null}`}
       </section>`)}
@@ -132,8 +135,8 @@ export function TablaCadera({ porClave, sesion }) {
     <tbody>${FILAS_REJILLA.map((fila) => { const { celdas, resto } = celdasDeFila(fila);
       return html`<tr key=${fila.etiqueta}><th scope="row">${fila.etiqueta}${fila.bilateral ? html` <span class="muted">· bilateral</span>` : null}</th>
         ${celdas.map((c) => { const v = porClave[c.clave]; const esc = escalaDe(v); const x = v ? sesion?.values?.[v.id]?.[c.side] : undefined;
-          const hallazgo = esHallazgo(esc, x);
-          return html`<td key=${c.clave + c.side} colSpan=${c.span ?? 1} class=${hallazgo ? 'hallazgo' : ''}>
+          const banda = bandaDeGrado(esc, x);
+          return html`<td key=${c.clave + c.side} colSpan=${c.span ?? 1} class=${[esHallazgo(esc, x) ? 'hallazgo' : '', banda ? `band-${banda}` : ''].filter(Boolean).join(' ')}>
             ${Number.isFinite(x) ? etiquetaValor(esc, x) : html`<span class="muted">Sin explorar</span>`}</td>`; })}
         ${resto > 0 ? html`<td colSpan=${resto} class="muted no-aplica">no aplica</td>` : null}</tr>`; })}</tbody></table></div>`;
 }
@@ -152,7 +155,64 @@ export function PanelCadera({ test, catalog, sessions }) {
       ${valoraciones.map((s) => html`<option key=${s.id} value=${String(s.id)}>${fmtDay(s.date)}</option>`)}</select></label></div>`
       : html`<p class="muted">Valoración del ${fmtDay(sesion.date)}.</p>`}
     <${TablaCadera} porClave=${hip.porClave} sesion=${sesion} />
-    <p class="muted">Escala de rango articular: ${GRADOS_ROM.map((g) => `${g.valor} = ${g.etiqueta.toLowerCase()}`).join(', ')}. En negrita, lo que aparece en Déficits: impingement positivo y rango articular de ${UMBRAL_ROM} o más. «Sin explorar» no es un 0.</p>
+    <p class="muted">Escala de rango articular: ${GRADOS_ROM.map((g) => `${g.valor} = ${g.etiqueta.toLowerCase()}`).join(', ')} — en color: 0 verde, 1 amarillo, 2 naranja, 3 rojo; impingement positivo rojo y negativo verde. En negrita, lo que aparece en Déficits: impingement positivo y rango articular de ${UMBRAL_ROM} o más. «Sin explorar» no es un 0.</p>
+    ${nota ? html`<p class="hip-nota"><strong>Anotación de la valoración:</strong> ${nota}</p>` : null}
+  <//>`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+// Dorsiflexión de tobillo en carga (28/11/2026): se anota y se ve igual que la cadera, pero con una sola fila y centímetros en lugar de grados.
+// La asimetría se enseña SIEMPRE, en centímetros, porque es la mitad de la información de este test.
+
+const filaAsimetria = (asim) => (asim.defined
+  ? html`${redondea(asim.cm)} cm${asim.corto ? html` <span class="muted">· más corta la ${asim.corto === 'L' ? 'izquierda' : 'derecha'}</span>` : html` <span class="muted">· simétrico</span>`}`
+  : html`<span class="muted">—</span>`);
+
+export function RejillaTobillo({ variable, valores, setVal }) {
+  const onKey = (e) => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    e.preventDefault();
+    const campos = [...e.currentTarget.querySelectorAll('input')];
+    const i = campos.indexOf(e.target);
+    (campos[i + 1] ?? e.currentTarget.parentElement?.querySelector('.nota-valoracion textarea'))?.focus();
+  };
+  // Una casilla vacía NO es un 0: sin las dos medidas no hay asimetría que enseñar (si no, al abrir la pantalla ponía «0 cm · simétrico»).
+  const n = (sd) => { const t = String(valores[variable.id]?.[sd] ?? '').trim(); return t === '' ? NaN : Number(t.replace(',', '.')); };
+  const asim = asimetriaTobillo(n('L'), n('R'));
+  return html`<div class="table-wrap rejilla-cadera" onKeyDown=${onKey}><table>
+    <thead><tr><th scope="col">Test</th><th scope="col">Left</th><th scope="col">Right</th><th scope="col">Asimetría</th></tr></thead>
+    <tbody><tr><th scope="row">Weight bearing ankle dorsiflexion <span class="muted">· cm</span></th>
+      ${['L', 'R'].map((sd) => html`<td key=${sd}><input inputmode="decimal" aria-label=${`Dorsiflexión · ${sd === 'L' ? 'izquierda' : 'derecha'}`}
+        value=${valores[variable.id]?.[sd] ?? ''} onInput=${setVal(variable.id, sd)} placeholder="cm" /></td>`)}
+      <td>${filaAsimetria(asim)}</td></tr></tbody></table></div>`;
+}
+
+export function TablaTobillo({ variable, sesion }) {
+  const v = sesion?.values?.[variable.id] ?? {};
+  const asim = asimetriaTobillo(v.L, v.R);
+  const celda = (sd) => { const x = v[sd]; const banda = bandaDeTobillo(x);
+    return html`<td key=${sd} class=${banda ? `band-${banda}` : ''}>${Number.isFinite(x) ? `${redondea(x)} cm` : html`<span class="muted">Sin explorar</span>`}</td>`; };
+  return html`<div class="table-wrap rejilla-cadera"><table>
+    <thead><tr><th scope="col">Test</th><th scope="col">Left</th><th scope="col">Right</th><th scope="col">Asimetría</th></tr></thead>
+    <tbody><tr><th scope="row">Weight bearing ankle dorsiflexion <span class="muted">· cm</span></th>
+      ${celda('L')}${celda('R')}
+      <td class=${asim.defined && asim.cm >= UMBRAL_ASIMETRIA_CM ? 'hallazgo' : ''}>${filaAsimetria(asim)}</td></tr></tbody></table></div>`;
+}
+
+export function PanelTobillo({ test, catalog, sessions }) {
+  const tob = testHip(catalog, PERFIL_TOBILLO);
+  const valoraciones = (sessions ?? []).filter((s) => s.testId === test.id && s.status === 'valid')
+    .sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')) || (b.id ?? 0) - (a.id ?? 0));
+  const [sel, setSel] = useState('');
+  if (!tob?.porClave?.tobillo || !valoraciones.length) return null;
+  const sesion = valoraciones.find((s) => String(s.id) === sel) ?? valoraciones[0];
+  const nota = String(sesion.nota ?? '').trim();
+  return html`<${Card} titulo="Ankle dorsiflexion assessment">
+    ${valoraciones.length > 1 ? html`<div class="filters"><label>Valoración <select value=${String(sesion.id)} onChange=${(e) => setSel(e.target.value)}>
+      ${valoraciones.map((s) => html`<option key=${s.id} value=${String(s.id)}>${fmtDay(s.date)}</option>`)}</select></label></div>`
+      : html`<p class="muted">Valoración del ${fmtDay(sesion.date)}.</p>`}
+    <${TablaTobillo} variable=${tob.porClave.tobillo} sesion=${sesion} />
+    <p class="muted">Color: ${textoTramos()}. A Déficits va cada pierna por debajo de ${UMBRAL_TOBILLO} cm, y la asimetría a partir de ${UMBRAL_ASIMETRIA_CM} cm de diferencia entre las dos (marcada en negrita).</p>
     ${nota ? html`<p class="hip-nota"><strong>Anotación de la valoración:</strong> ${nota}</p>` : null}
   <//>`;
 }

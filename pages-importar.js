@@ -71,7 +71,7 @@ function ImportarFicheros() {
   // propia pestaña, que entiende los símbolos, la cabecera de tres filas y la escala.
   const importable = cat ? cat.tests.filter((t) => !t.archived && cat.variables.some((v) => v.testId === t.id && v.kind === 'raw' && !v.archived && !escalaDe(v))) : [];
   // Si el fichero que ha subido es justo ese Excel, se dice dónde va en vez de dejarle pelear con el mapeo.
-  const pareceCadera = headers.some((h) => /impig|imping|hip (internal|external) rotation|bent\s*knee/i.test(String(h ?? '')));
+  const pareceCadera = headers.some((h) => /impig|imping|hip (internal|external) rotation|bent\s*knee|weight\s*bearing|dorsiflex/i.test(String(h ?? '')));
 
   const reset = () => { setVald(null); setStep('archivo'); setFile(null); setDup(null); setAckDup(false); setSheetIdx(0); setHeaderRow(0); setNoHeader(false); setSubHeader(false); setTestId(''); setProtocolId(''); setCols([]); setFixedDate(''); setMappingName(''); setParsed(null); setProposals([]); setResolutions({}); setRemember({}); setPlan(null); setChoices({}); setResult(null); setMsg(null); };
 
@@ -208,7 +208,7 @@ function ImportarFicheros() {
             : html`<button type="button" disabled=${(dup && !ackDup) || headers.filter(Boolean).length < 2} onClick=${() => setStep('mapeo')}>Continuar: asignar columnas</button>`}</div>
           ${headers.filter(Boolean).length < 2 ? html`<p class="muted">La fila de encabezados elegida debe tener al menos dos columnas con texto.</p>` : null}` : null}
       <//>` : null}
-    ${pareceCadera && (step === 'archivo' || step === 'mapeo') ? html`<p class="status warn" role="status">Este fichero parece la <strong>exploración de cadera</strong> (impingement, rotaciones de cadera, bent knee over). No se importa desde aquí: esta pestaña solo admite números, y ahí hay «+», «✓» y grados del 0 al 3. Usa la pestaña <strong>«Exploración de cadera (Excel)»</strong>, que entiende la cabecera de tres filas, los símbolos y la escala.</p>` : null}
+    ${pareceCadera && (step === 'archivo' || step === 'mapeo') ? html`<p class="status warn" role="status">Este fichero parece una <strong>exploración de NME</strong> (impingement, rotaciones de cadera, bent knee over o dorsiflexión de tobillo). No se importa desde aquí: esta pestaña solo admite números, y ahí hay «+», «✓» y grados del 0 al 3. Usa la pestaña <strong>«Exploración de cadera y tobillo (Excel)»</strong>, que entiende la cabecera de tres filas, los símbolos y la escala.</p>` : null}
     ${step === 'mapeo' ? html`<${PasoMapeo} ...${{ cat, importable, headers, grid, headerRow, subHeader, testId, chooseTest, protocolId, setProtocolId, cols, setCol, setCols, fixedDate, setFixedDate, mappingName, setMappingName, variables, test, msg, toPreview, back: () => setStep('archivo'), busy, db }} />` : null}
     ${step === 'vista' && parsed ? html`<${PasoVista} ...${{ parsed, cols: origin === 'vald' ? [] : cols, headers: origin === 'vald' ? [] : headers, vald: origin === 'vald' ? vald : null, back: () => setStep(origin === 'vald' ? 'archivo' : 'mapeo'), next: toPlayers, busy, msg }} />` : null}
     ${step === 'jugadores' ? html`<${PasoJugadores} ...${{ proposals, resolutions, setResolutions, remember, setRemember, back: () => setStep('vista'), next: toSummary, busy, msg }} />` : null}
@@ -447,6 +447,6 @@ export function Importar() {
       <button type="button" role="tab" aria-selected=${vista === 'imagen'} class=${vista === 'imagen' ? '' : 'secondary'} onClick=${() => setVista('imagen')}>Antropometría desde imagen</button>
       <button type="button" role="tab" aria-selected=${vista === 'cargas'} class=${vista === 'cargas' ? '' : 'secondary'} onClick=${() => setVista('cargas')}>Cargas Iso-Hold / RM (Excel)</button>
       <button type="button" role="tab" aria-selected=${vista === 'cargas2'} class=${vista === 'cargas2' ? '' : 'secondary'} onClick=${() => setVista('cargas2')}>Cargas bilateral y por pierna (Excel)</button>
-      <button type="button" role="tab" aria-selected=${vista === 'hip'} class=${vista === 'hip' ? '' : 'secondary'} onClick=${() => setVista('hip')}>Exploración de cadera (Excel)</button></div>
+      <button type="button" role="tab" aria-selected=${vista === 'hip'} class=${vista === 'hip' ? '' : 'secondary'} onClick=${() => setVista('hip')}>Exploración de cadera y tobillo (Excel)</button></div>
     ${vista === 'ficheros' ? html`<${ImportarFicheros} />` : vista === 'cargas' ? html`<${ImportarCargas} />` : vista === 'cargas2' ? html`<${ImportarCargasDos} />` : vista === 'hip' ? html`<${ImportarHip} />` : html`<${ImportarImagen} />`}`;
 }

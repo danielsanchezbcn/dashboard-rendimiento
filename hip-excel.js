@@ -10,7 +10,8 @@
 // Lo que NO se hace: no se corrige ningún valor. La escala es 0 a 3 y solo enteros (decisión del usuario del 27/11/2026), así que un 4, un 0,5 o un texto
 // desconocido se rechazan diciendo la fila y la columna. Una celda vacía es «no explorado», nunca 0. Un jugador cuya fila esté entera en blanco no se importa.
 import { HIP_VARIABLES } from './catalogo-inicial.js';
-import { ESCALA_IMPINGEMENT, escalaDe, validarValorEscala, HIP_TEST } from './hip.js';
+import { ESCALA_IMPINGEMENT, ESCALA_TOBILLO, escalaDe, validarValorEscala, HIP_TEST } from './hip.js';
+import { TOBILLO_TEST, TOBILLO_VARIABLE } from './tobillo.js';
 import { addManualSession } from './alta-manual.js';
 import { addAlias } from './jugadores.js';
 import { audit } from './db.js';
@@ -24,9 +25,10 @@ const GRUPOS = [
   { re: /^(impig|imping)/i, grupo: 'impingement', conPostura: false, conLado: true },
   { re: /internal\s*rotation/i, grupo: 'rotacion-interna', conPostura: true, conLado: true },
   { re: /external\s*rotation/i, grupo: 'rotacion-externa', conPostura: true, conLado: true },
-  { re: /flexion/i, grupo: 'flexion', conPostura: false, conLado: true },
+  { re: /hip\s*flexion/i, grupo: 'flexion', conPostura: false, conLado: true }, // «hip», no solo «flexion»: si no, «ANKLE DORSIFLEXION» caía aquí
   { re: /bent\s*knee/i, grupo: 'bent-knee-over', conPostura: false, conLado: false },
 ];
+const GRUPOS_TOBILLO = [{ re: /weight\s*bearing|dorsiflex/i, grupo: 'tobillo', conPostura: false, conLado: true }];
 const POSTURAS = [{ re: /supin/i, postura: 'supina' }, { re: /pron/i, postura: 'prona' }];
 const LADOS = [{ re: /^(left|izq)/i, side: 'L' }, { re: /^(right|der)/i, side: 'R' }];
 // Grupo + postura → la clave de la variable del catálogo (HIP_VARIABLES).
@@ -37,7 +39,13 @@ const CLAVE = {
   'flexion': 'flexion',
   'bent-knee-over': 'bent-knee-over',
 };
-export const nombreDeClave = (clave) => HIP_VARIABLES.find((v) => v.clave === clave)?.name ?? null;
+// Un «perfil» es una hoja reconocible: sus grupos de cabecera, la traducción a claves de variable y el nombre del test del catálogo. El lector es el
+// mismo para las dos (28/11/2026, al añadir el tobillo): así no hay dos importadores que puedan separarse.
+export const PERFIL_HIP = { clave: 'hip', nombre: 'Exploración de cadera', test: HIP_TEST, grupos: GRUPOS, claves: CLAVE, variables: HIP_VARIABLES };
+export const PERFIL_TOBILLO = { clave: 'tobillo', nombre: 'Dorsiflexión de tobillo en carga', test: TOBILLO_TEST, grupos: GRUPOS_TOBILLO, claves: { tobillo: 'tobillo' },
+  variables: [{ clave: 'tobillo', name: TOBILLO_VARIABLE, sides: 'LR', escala: ESCALA_TOBILLO }] };
+export const PERFILES = [PERFIL_HIP, PERFIL_TOBILLO];
+export const nombreDeClave = (clave, perfil = PERFIL_HIP) => perfil.variables.find((v) => v.clave === clave)?.name ?? null;
 const LADO_TXT = { L: 'izquierda', R: 'derecha', S: '' };
 
 // Arrastra hacia la derecha el valor de una celda combinada hasta que aparece otra cabecera (las combinadas llegan como null).
@@ -48,12 +56,12 @@ const arrastrar = (fila, ancho) => {
 };
 
 // Lee la cabecera de tres filas y devuelve, por columna, qué variable y qué lado le corresponden.
-export function columnasHip(grid) {
+export function columnasHip(grid, perfil = PERFIL_HIP) {
   const ancho = Math.max(...grid.slice(0, 6).map((r) => (r ?? []).length), 0);
   let fila1 = -1;
   for (let r = 0; r < Math.min(6, grid.length) && fila1 < 0; r++) {
     const fila = grid[r] ?? [];
-    if (fila.some((x) => GRUPOS.some((g) => g.re.test(txt(x))))) fila1 = r;
+    if (fila.some((x) => perfil.grupos.some((g) => g.re.test(txt(x))))) fila1 = r;
   }
   if (fila1 < 0) return { ok: false, reason: 'No se reconoce la cabecera de la hoja: en las primeras filas no aparece ninguna de las columnas esperadas («IMPIGMENT», «HIP INTERNAL ROTATION», «HIP EXTERNAL ROTATION», «HIP FLEXION», «BENT KNEE OVER»).' };
   const g1 = arrastrar(grid[fila1], ancho);
@@ -64,14 +72,14 @@ export function columnasHip(grid) {
   const lados = grid[filaLados] ?? [];
   const cols = [];
   for (let c = 0; c < ancho; c++) {
-    const g = GRUPOS.find((x) => x.re.test(g1[c] ?? ''));
+    const g = perfil.grupos.find((x) => x.re.test(g1[c] ?? ''));
     if (!g) continue;
     const postura = g.conPostura ? POSTURAS.find((p) => p.re.test(g2[c] ?? ''))?.postura ?? null : null;
     if (g.conPostura && !postura) continue; // una rotación sin postura reconocida no se puede asignar: se avisa más abajo
     const side = g.conLado ? LADOS.find((l) => l.re.test(txt(lados[c])))?.side ?? null : 'S';
     if (!side) continue;
-    const clave = CLAVE[g.conPostura ? `${g.grupo}|${postura}` : g.grupo];
-    const nombre = nombreDeClave(clave);
+    const clave = perfil.claves[g.conPostura ? `${g.grupo}|${postura}` : g.grupo];
+    const nombre = nombreDeClave(clave, perfil);
     if (!clave || !nombre) continue;
     cols.push({ col: c, clave, nombre, side, etiqueta: `${nombre}${side === 'S' ? '' : ` · ${LADO_TXT[side]}`}` });
   }
@@ -98,11 +106,11 @@ export function valorDeCelda(raw, escala) {
 }
 
 // Lee la hoja entera. Devuelve una fila por jugador con sus valores y, aparte, las incidencias de cada celda que no se ha podido leer.
-export function parseHipSheet(rows) {
+export function parseHipSheet(rows, perfil = PERFIL_HIP) {
   const grid = Array.isArray(rows) ? rows : [];
-  const cab = columnasHip(grid);
+  const cab = columnasHip(grid, perfil);
   if (!cab.ok) return { ...cab, filas: [] };
-  const escalaDeClave = (clave) => escalaDe(HIP_VARIABLES.find((v) => v.clave === clave));
+  const escalaDeClave = (clave) => escalaDe(perfil.variables.find((v) => v.clave === clave));
   const filas = [];
   for (let r = cab.primeraFila; r < grid.length; r++) {
     const fila = grid[r] ?? [];
@@ -119,15 +127,15 @@ export function parseHipSheet(rows) {
     }
     filas.push({ name, valores, incidencias, conDato, vacia: conDato === 0, rowNumber: r + 1 });
   }
-  return { ok: true, fila1: cab.fila1, nameCol: cab.nameCol, cols: cab.cols, filas };
+  return { ok: true, perfil, fila1: cab.fila1, nameCol: cab.nameCol, cols: cab.cols, filas };
 }
 
 // El test «Hip» del catálogo, con sus variables por clave. Devuelve null si todavía no está (catálogo antiguo).
-export function testHip(catalog) {
-  const test = catalog.tests.find((t) => !t.archived && norm(t.name) === norm(HIP_TEST) && (t.blockKey ?? '') === 'nme') ?? null;
+export function testHip(catalog, perfil = PERFIL_HIP) {
+  const test = catalog.tests.find((t) => !t.archived && norm(t.name) === norm(perfil.test) && (t.blockKey ?? '') === 'nme') ?? null;
   if (!test) return null;
   const porClave = {};
-  for (const def of HIP_VARIABLES) {
+  for (const def of perfil.variables) {
     const v = catalog.variables.find((x) => x.testId === test.id && !x.archived && norm(x.name) === norm(def.name));
     if (v) porClave[def.clave] = v;
   }
@@ -136,10 +144,10 @@ export function testHip(catalog) {
 
 // Guarda las valoraciones elegidas. items: [{ name, playerId (null = omitir), valores, nota, remember }].
 // Cada jugador genera UNA sesión del test «Hip» con la fecha elegida; las duplicadas (mismo jugador, test, fecha y hora) se omiten sin error.
-export async function commitHip(db, { catalog, date, items, nota = '' }) {
+export async function commitHip(db, { catalog, date, items, nota = '', perfil = PERFIL_HIP }) {
   const res = { creadas: 0, duplicadas: 0, omitidas: 0, alias: 0, incidencias: [] };
-  const hip = testHip(catalog);
-  if (!hip) { res.incidencias.push('El test «Hip» no está en el catálogo: abre «Catálogo de tests» para que se cree y vuelve a intentarlo.'); return res; }
+  const hip = testHip(catalog, perfil);
+  if (!hip) { res.incidencias.push('El test «' + perfil.test + '» no está en el catálogo: abre «Catálogo de tests» para que se cree y vuelve a intentarlo.'); return res; }
   const vistos = new Set();
   for (const it of items) {
     if (!it.playerId) { res.omitidas++; continue; }
@@ -148,7 +156,7 @@ export async function commitHip(db, { catalog, date, items, nota = '' }) {
     const valores = {};
     for (const [clave, porLado] of Object.entries(it.valores ?? {})) {
       const v = hip.porClave[clave];
-      if (!v) { res.incidencias.push(`«${it.name}»: la variable «${nombreDeClave(clave)}» no está en el catálogo; esa columna no se importa.`); continue; }
+      if (!v) { res.incidencias.push(`«${it.name}»: la variable «${nombreDeClave(clave, perfil)}» no está en el catálogo; esa columna no se importa.`); continue; }
       valores[v.id] = porLado;
     }
     if (!Object.keys(valores).length) { res.omitidas++; continue; }
@@ -161,20 +169,32 @@ export async function commitHip(db, { catalog, date, items, nota = '' }) {
       else { res.incidencias.push(`«${it.name}»: ${e.message}`); res.omitidas++; }
     }
   }
-  await audit(db, 'importacion-hip', { testId: hip.test.id, date, creadas: res.creadas, duplicadas: res.duplicadas, omitidas: res.omitidas });
+  await audit(db, 'importacion-nme', { perfil: perfil.clave, testId: hip.test.id, date, creadas: res.creadas, duplicadas: res.duplicadas, omitidas: res.omitidas });
   return res;
 }
 
 // Abreviaturas para el resumen de una fila en la pantalla de importación (la tabla no cabe con los trece nombres completos).
-export const ABREV = { 'impingement': 'IMP', 'ri-supina': 'RI sup', 'ri-prona': 'RI pron', 're-supina': 'RE sup', 're-prona': 'RE pron', 'flexion': 'FLEX', 'bent-knee-over': 'BKO' };
-export function resumenFila(valores) {
+export const ABREV = { 'tobillo': 'cm', 'impingement': 'IMP', 'ri-supina': 'RI sup', 'ri-prona': 'RI pron', 're-supina': 'RE sup', 're-prona': 'RE pron', 'flexion': 'FLEX', 'bent-knee-over': 'BKO' };
+export function resumenFila(valores, perfil = PERFIL_HIP) {
   const partes = [];
-  for (const def of HIP_VARIABLES) {
+  for (const def of perfil.variables) {
     const v = valores?.[def.clave];
     if (!v) continue;
     const esIm = def.escala === ESCALA_IMPINGEMENT;
     const uno = (x) => (x === undefined ? '·' : esIm ? (x === 1 ? '+' : '✓') : String(x));
-    partes.push(`${ABREV[def.clave]} ${def.sides === 'LR' ? `${uno(v.L)}/${uno(v.R)}` : uno(v.S)}`);
+    partes.push(`${ABREV[def.clave] ?? def.clave} ${def.sides === 'LR' ? `${uno(v.L)}/${uno(v.R)}` : uno(v.S)}`);
   }
   return partes.join(' · ');
+}
+
+// ¿Qué hoja es? Se prueban los dos perfiles y se queda el que reconoce columnas. Así el usuario sube su fichero y no tiene que decir cuál es.
+export function detectaPerfil(grid) {
+  for (const perfil of PERFILES) { const cab = columnasHip(grid, perfil); if (cab.ok) return perfil; }
+  return null;
+}
+export function leerHoja(rows) {
+  const grid = Array.isArray(rows) ? rows : [];
+  const perfil = detectaPerfil(grid);
+  if (!perfil) return { ok: false, perfil: null, filas: [], reason: 'No se reconoce la cabecera de esta hoja. Se esperan las columnas de la exploración de cadera («IMPIGMENT», «HIP INTERNAL ROTATION»…) o las del dorsiflexión de tobillo en carga («WEIGHT BEARING ANKLE DORSIFLEXION», con «LEFT» y «RIGHT»).' };
+  return parseHipSheet(grid, perfil);
 }

@@ -6,9 +6,10 @@ import { Card, Desplegable, Msg, useLoad, useRunner, agruparFiltros, SelectorVar
 import { fmtDay, todayIso } from './fechas.js';
 import { addManualLoad, LOAD_VARIABLE_NAMES, RM_MISMA_CARGA } from './isohold.js';
 import { addManualSession, admiteAltaManual, variablesAltaManual } from './alta-manual.js';
-import { escalaDe, gradosDeEscala, etiquetaValor } from './hip.js';
+import { escalaDe, gradosDeEscala, etiquetaValor, ESCALA_TOBILLO } from './hip.js';
 import { testHip } from './hip-excel.js';
-import { RejillaCadera, PanelCadera } from './pages-hip.js';
+import { RejillaCadera, PanelCadera, RejillaTobillo, PanelTobillo } from './pages-hip.js';
+import { UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
 import { listCatalog, SIDES } from './catalogo.js';
 import { replaceQuery, buildHash } from './rutas.js';
 import { Migas, KEEP, NotaRelativa } from './pages-test.js';
@@ -301,7 +302,9 @@ function PanelTest({ player, test, catalog, sessions, omitted = {}, reload, q, s
   // «Benchmark-Contextualized Positioning»: la asimetría entre dos grados clínicos no es un porcentaje, y la escala de percentiles no aplica aquí.
   const esCadera = catalog.variables.some((v) => v.testId === test.id && escalaDe(v));
   return html`<div class="evo">
-    ${esCadera ? html`<${PanelCadera} key=${'hip' + test.id + player.id} test=${test} catalog=${catalog} sessions=${sessions} />` : null}
+    ${esCadera ? (catalog.variables.some((v) => v.testId === test.id && escalaDe(v) === ESCALA_TOBILLO)
+      ? html`<${PanelTobillo} key=${'tob' + test.id + player.id} test=${test} catalog=${catalog} sessions=${sessions} />`
+      : html`<${PanelCadera} key=${'hip' + test.id + player.id} test=${test} catalog=${catalog} sessions=${sessions} />`) : null}
     <${OrzTest} key=${'orz' + test.id + player.id} player=${player} test=${test} />
     ${relArriba ? relEl : null}
     <${NormativeBenchmarking} key=${'nb' + test.id + player.id} player=${player} test=${test} catalog=${catalog} sessions=${sessions} refData=${refData} q=${q} setQ=${setQ} selectedId=${variable.id} abs=${abs} posJugador=${positionId} />
@@ -393,6 +396,7 @@ function AltaManualResultado({ player, test, catalog, reload }) {
   // escribir un 4 ni un 2,5, y se ve lo que significa cada número sin tener que recordarlo (27/11/2026).
   const conEscala = vars.some((v) => escalaDe(v));
   const hip = conEscala ? testHip(catalog) : null; // la exploración de cadera se escribe en rejilla, no en una lista de casillas (28/11/2026)
+  const varTobillo = conEscala ? vars.find((v) => escalaDe(v) === ESCALA_TOBILLO) : null; // el tobillo, igual pero con una sola fila y centímetros
   const campo = (v, sd, etiqueta) => {
     const esc = escalaDe(v);
     if (esc) return html`<label key=${`${v.id}-${sd}`}>${etiqueta}
@@ -404,7 +408,9 @@ function AltaManualResultado({ player, test, catalog, reload }) {
       <input inputmode="decimal" value=${f.valores[v.id]?.[sd] ?? ''} onInput=${setVal(v.id, sd)} /></label>`;
   };
   return html`<${Card} titulo="Alta manual de resultados" id="alta-manual-resultado">
-    ${conEscala
+    ${varTobillo
+      ? html`<p class="muted">Escribe aquí la medida del jugador, en centímetros y con decimales si los tiene (12,5). Se guarda como una valoración con su fecha: a «Déficits» va cada pierna por debajo de ${UMBRAL_TOBILLO} cm y la asimetría a partir de ${UMBRAL_ASIMETRIA_CM} cm de diferencia. No entra en los percentiles de La Liga ni en las asimetrías en porcentaje: este test se evalúa por criterio. Si te equivocas, corrígelo en la tabla de sesiones.</p>`
+      : conEscala
       ? html`<p class="muted">Escribe aquí la valoración del jugador. Cada grado se elige en su desplegable, que es el único valor que admite la escala; «Sin explorar» no guarda nada, y no es lo mismo que un 0. Se guarda como una valoración con su fecha: los <strong>impingement positivos</strong> y los <strong>déficits de rango articular de 2 o más</strong> aparecen en el bloque «Déficits», con la anotación de origen de las rotaciones. No entra en los percentiles de La Liga ni en las asimetrías: son grados clínicos, no medidas comparables entre jugadores. Si te equivocas, corrígelo en la tabla de sesiones.</p>`
       : html`<p class="muted">Este test no se importa: escribe aquí el resultado del jugador. Se guarda como una sesión más, con su fecha, y entra en los percentiles, las asimetrías y los déficits como cualquier otra. Las casillas que dejes en blanco no se guardan; si te equivocas, corrígelo en la tabla de sesiones.</p>`}
     ${vars.length === 0 ? html`<p class="status warn" role="status">Este test todavía no tiene variables. Créalas en «Catálogo de tests» y vuelve aquí.</p>` : html`
@@ -413,7 +419,9 @@ function AltaManualResultado({ player, test, catalog, reload }) {
         <label>Fecha <input type="date" value=${f.date} onInput=${set('date')} required /></label>
         <label>Hora (opcional) <input type="time" value=${f.time} onInput=${set('time')} /></label>
       </div>
-      ${hip
+      ${varTobillo
+        ? html`<${RejillaTobillo} variable=${varTobillo} valores=${f.valores} setVal=${setVal} />`
+        : hip
         ? html`<${RejillaCadera} porClave=${hip.porClave} valores=${f.valores} setVal=${setVal} />`
         : html`<div class="fields alta-manual-vars">${vars.flatMap((v) => (v.sides === 'LR'
           ? [campo(v, 'L', html`${dn(v.name)} · izquierda`), campo(v, 'R', html`${dn(v.name)} · derecha`)]

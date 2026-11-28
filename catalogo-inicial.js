@@ -13,9 +13,10 @@ import { SW_FACTOR_DEFAULT, testUsage, PERFILES_POR_DEFECTO, pbCriterionOf, sinA
 import { ISO_PAIRS, RM_EST_TESTS, pairFactor } from './isohold.js';
 
 import { mismoTest } from './nombres.js';
-import { HIP_TEST, ESCALA_ROM, ESCALA_IMPINGEMENT } from './hip.js';
+import { HIP_TEST, ESCALA_ROM, ESCALA_IMPINGEMENT, ESCALA_TOBILLO } from './hip.js';
+import { TOBILLO_TEST, TOBILLO_VARIABLE } from './tobillo.js';
 
-export const CATALOG_SEED_VERSION = 20; // 20 (27/11/2026): «Hip», exploración clínica de la cadera, tercer sub-apartado de NME
+export const CATALOG_SEED_VERSION = 21; // 21 (28/11/2026): «Weight Bearing Ankle Dorsiflexion», cuarto sub-apartado de NME
 
 const BLOCKS = [
   { key: 'fuerza', name: 'Manifestaciones de la fuerza' },
@@ -235,6 +236,7 @@ async function sembrarCatalogo(db) {
     await ensureJurdan(db, ts, counts);
     await ensureToeTouch(db, ts, counts);
     await ensureHip(db, ts, counts);
+    await ensureTobillo(db, ts, counts);
     await ensureNordicRelative(db, ts, counts);
     counts.direccionesAsignadas = await defaultDirections(db, ts);
     await db.meta.put({ key: 'catalogSeeded', value: { version: CATALOG_SEED_VERSION, at: ts, vacioAlSembrar: empty } });
@@ -379,6 +381,35 @@ async function ensureHip(db, ts, counts) {
     await db.variables.add({ testId: t.id, name: v.name, unit: '', sides: v.sides, direction: null, manifestationId: man.id, kind: 'raw', formula: null, formulaVersion: 0,
       escala: v.escala, excluirAsimetrias: true, excluirDeficits: true, notes: v.notes, archived: false, order: ++order, createdAt: ts, updatedAt: ts, source: 'inicial' });
     counts.variables = (counts.variables ?? 0) + 1; counts.hipAnadidas = (counts.hipAnadidas ?? 0) + 1;
+  }
+}
+
+// 28/11/2026: «Weight Bearing Ankle Dorsiflexion», cuarto sub-apartado de NME. Medida continua en centímetros, pero evaluada por criterio clínico y
+// con código de color, no por percentil de La Liga (decisión del usuario): va sin dirección «mejor/peor», fuera de Asimetrías —su asimetría se mide en
+// centímetros, no en porcentaje— y fuera del déficit por percentil. Sus cortes y su regla viven en tobillo.js. Idempotente.
+async function ensureTobillo(db, ts, counts) {
+  const lc = (x) => String(x ?? '').trim().toLowerCase();
+  let man = (await db.manifestations.toArray()).find((m) => lc(m.name) === lc(TOBILLO_TEST) && m.blockKey === 'nme');
+  if (!man) {
+    const morder = (await db.manifestations.orderBy('order').last())?.order ?? 0;
+    const id = await db.manifestations.add({ name: TOBILLO_TEST, blockKey: 'nme', order: morder + 1, archived: false, createdAt: ts, source: 'inicial' });
+    man = await db.manifestations.get(id);
+  }
+  let t = (await db.tests.toArray()).find((x) => lc(x.name) === lc(TOBILLO_TEST) && x.blockKey === 'nme');
+  if (!t) {
+    const torder = (await db.tests.orderBy('order').last())?.order ?? 0;
+    const id = await db.tests.add({ name: TOBILLO_TEST, blockKey: 'nme', manifestationId: man.id, zoneId: null, notes: 'Test de la estocada en carga: distancia del dedo gordo a la pared, en centímetros.', archived: false, order: torder + 1, createdAt: ts, updatedAt: ts, source: 'inicial' });
+    t = await db.tests.get(id);
+    counts.tests = (counts.tests ?? 0) + 1;
+  }
+  const existing = await db.variables.where('testId').equals(t.id).toArray();
+  if (!existing.some((x) => lc(x.name) === lc(TOBILLO_VARIABLE))) {
+    const order = ((await db.variables.orderBy('order').last())?.order ?? 0) + 1;
+    await db.variables.add({ testId: t.id, name: TOBILLO_VARIABLE, unit: 'cm', sides: 'LR', direction: null, manifestationId: man.id, kind: 'raw', formula: null, formulaVersion: 0,
+      escala: ESCALA_TOBILLO, excluirAsimetrias: true, excluirDeficits: true,
+      notes: 'Distancia en centímetros. Déficit por debajo de 9 cm; asimetría en centímetros, con 2 cm o más a Déficits. Sin percentil de La Liga: se evalúa por criterio.',
+      archived: false, order, createdAt: ts, updatedAt: ts, source: 'inicial' });
+    counts.variables = (counts.variables ?? 0) + 1;
   }
 }
 
@@ -658,6 +689,7 @@ async function migrateCatalog(db, prev) {
     await ensureJurdan(db, ts, res);
     await ensureToeTouch(db, ts, res);
     await ensureHip(db, ts, res);
+    await ensureTobillo(db, ts, res);
     await ensureNordicRelative(db, ts, res);
     res.direccionesAsignadas = await defaultDirections(db, ts);
     await db.meta.put({ key: 'catalogSeeded', value: { ...(cur?.value ?? {}), version: CATALOG_SEED_VERSION, actualizadoEn: ts } });

@@ -1,5 +1,5 @@
 {
-"version": "10i-0.19.2",
+"version": "10i-0.20.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 4758,
@@ -98,8 +98,8 @@
 "sha": "1233f013fe906d21"
 },
 "catalogo-inicial.js": {
-"bytes": 56057,
-"sha": "e43f7cd01e8f1026"
+"bytes": 58547,
+"sha": "f0304118b1faea1b"
 },
 "catalogo.js": {
 "bytes": 26916,
@@ -135,7 +135,7 @@
 },
 "db.js": {
 "bytes": 7523,
-"sha": "05cb67240e26ab27"
+"sha": "08cb828a4cdfd3f7"
 },
 "dsieur.js": {
 "bytes": 4174,
@@ -170,12 +170,12 @@
 "sha": "6c24322bcac47877"
 },
 "hip-excel.js": {
-"bytes": 10999,
-"sha": "4ccf13cc2924b046"
+"bytes": 13075,
+"sha": "fb7fcdde69ed1ee0"
 },
 "hip.js": {
-"bytes": 9119,
-"sha": "c0b4ac4830edde59"
+"bytes": 10849,
+"sha": "bbe86a816a8d151e"
 },
 "iconos.js": {
 "bytes": 13984,
@@ -274,32 +274,32 @@
 "sha": "6a7a8551304548a2"
 },
 "pages-deficits.js": {
-"bytes": 20033,
-"sha": "6cad257d6a1b510d"
+"bytes": 22893,
+"sha": "5814a54a6521dcee"
 },
 "pages-dsieur.js": {
 "bytes": 6937,
 "sha": "6c847734a7b56608"
 },
 "pages-evolucion.js": {
-"bytes": 53431,
-"sha": "5e05e04bc9dfb502"
+"bytes": 54520,
+"sha": "b524ab51838292ab"
 },
 "pages-fv.js": {
 "bytes": 22085,
 "sha": "e80a24f20a180d6d"
 },
 "pages-hip.js": {
-"bytes": 14474,
-"sha": "ec280157ecc13cd0"
+"bytes": 19799,
+"sha": "e1c06bda45212a16"
 },
 "pages-imagen.js": {
 "bytes": 13783,
 "sha": "740c8997e19aea12"
 },
 "pages-importar.js": {
-"bytes": 47894,
-"sha": "283373842d7384ce"
+"bytes": 47966,
+"sha": "00de69bf86bd958f"
 },
 "pages-isorack.js": {
 "bytes": 5240,
@@ -366,12 +366,16 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 68253,
-"sha": "e57b59fef3128e7a"
+"bytes": 69323,
+"sha": "86925dcb93d92b03"
 },
 "teamwide.js": {
 "bytes": 6845,
 "sha": "66af98d0409169d7"
+},
+"tobillo.js": {
+"bytes": 4605,
+"sha": "2b1fcf28a489ca4b"
 },
 "usos.js": {
 "bytes": 5736,
