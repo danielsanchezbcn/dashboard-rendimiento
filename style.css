@@ -740,3 +740,12 @@ table.calor td.calor-c.band-verde-suave { background: var(--b5); } table.calor t
 .nota-valoracion textarea { width: 100%; max-width: 46rem; resize: vertical; }
 .hip-nota { margin: .4rem 0 0; font-size: .85rem; color: var(--muted); white-space: pre-wrap; }
 .hip-origen { font-size: .82rem; color: var(--muted); }
+
+/* Rejilla de la exploración de cadera (28/11/2026): cinco filas y cuatro columnas de valor, la misma para escribir y para ver. */
+.rejilla-cadera table { width: auto; min-width: min(100%, 52rem); }
+.rejilla-cadera th[scope="row"] { white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.rejilla-cadera th[scope="colgroup"] { text-align: center; }
+.rejilla-cadera td { white-space: nowrap; }
+.rejilla-cadera select { width: 100%; min-width: 9.5rem; }
+.rejilla-cadera td.no-aplica { text-align: center; font-size: .8rem; }
+.rejilla-cadera td.hallazgo { font-weight: 700; box-shadow: inset 2px 0 0 currentColor; }

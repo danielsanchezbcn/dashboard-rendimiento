@@ -86,6 +86,8 @@ const server = http.createServer((req, res) => {
         [V['BENT KNEE OVER']]: { S: 2 },
       };
       await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); tx.objectStore('sessions').add({ playerId: out.players[0], testId: out.byTest.hipnme, protocolId: null, date: '2026-10-05', time: '', values: valores, reps: {}, status: 'valid', excludedReason: '', source: 'manual', nota: 'Molestia referida en el gesto de golpeo.', createdAt: now, updatedAt: now }); tx.oncomplete = ok; });
+      const sinHallazgos = { [V['IMPINGEMENT']]: { L: 0, R: 0 }, [V['HIP FLEXION']]: { L: 1, R: 0 }, [V['BENT KNEE OVER']]: { S: 1 } };
+      await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); tx.objectStore('sessions').add({ playerId: out.players[0], testId: out.byTest.hipnme, protocolId: null, date: '2026-09-01', time: '', values: sinHallazgos, reps: {}, status: 'valid', excludedReason: '', source: 'manual', createdAt: now, updatedAt: now }); tx.oncomplete = ok; });
     }
     out.vars = Object.fromEntries(vars.map((v) => [v.id, { name: v.name, testId: v.testId }]));
     return out;
@@ -509,8 +511,8 @@ const server = http.createServer((req, res) => {
       const card = document.getElementById('alta-manual-resultado');
       const sel = [...card.querySelectorAll('select')];
       return { selects: sel.length, cajas: card.querySelectorAll('input[inputmode="decimal"]').length,
-        opciones: sel.length ? [...sel[sel.length - 1].options].map((o) => o.text.trim()) : [],
-        impingement: (sel.find((x) => /IMPINGEMENT/i.test(x.closest('label')?.innerText ?? '')) ?? null) && [...sel.find((x) => /IMPINGEMENT/i.test(x.closest('label')?.innerText ?? '')).options].map((o) => o.text.trim()),
+        opciones: sel.length ? [...sel[sel.length - 1].options].map((o) => o.text.trim()) : [], // la última celda es el bent knee over: escala 0–3
+        impingement: (() => { const x = sel.find((y) => /impingement/i.test(y.getAttribute('aria-label') ?? '')); return x ? [...x.options].map((o) => o.text.trim()) : null; })(),
         nota: card.querySelectorAll('.nota-valoracion textarea').length };
     });
     check('cadera: los grados se eligen en un desplegable, no se escriben a mano', am.selects === 13 && am.cajas === 0, JSON.stringify({ selects: am.selects, cajas: am.cajas }));
@@ -518,6 +520,31 @@ const server = http.createServer((req, res) => {
       am.opciones.join('|') === 'Sin explorar|0 · Sin déficit|1 · Limitación leve|2 · Limitación moderada|3 · Limitación severa', JSON.stringify(am.opciones));
     check('cadera: el impingement se elige entre positivo y negativo', (am.impingement ?? []).join('|') === 'Sin explorar|Negativo (✓)|Positivo (+)', JSON.stringify(am.impingement));
     check('cadera: hay un espacio de anotación de texto por valoración', am.nota === 1, String(am.nota));
+    // 28/11/2026: rejilla de cinco filas (una por test) y cuatro columnas de valor, la misma para escribir y para ver.
+    const rej = await page.evaluate(() => {
+      const t = document.querySelector('#alta-manual-resultado .rejilla-cadera table');
+      if (!t) return null;
+      return { cab: [...t.querySelectorAll('thead tr')].map((r) => [...r.children].map((c) => c.innerText.trim()).join('|')),
+        filas: [...t.querySelectorAll('tbody tr')].map((r) => r.querySelector('th').innerText.replace(/\s+/g, ' ').trim()),
+        noAplica: t.querySelectorAll('tbody td.no-aplica').length };
+    });
+    check('cadera: el alta manual es una rejilla de cinco filas, una por test', !!rej && rej.filas.length === 5, JSON.stringify(rej?.filas));
+    check('cadera: las filas son los cinco tests, en orden', (rej?.filas ?? []).join('|').toLowerCase() === 'impingement|hip internal rotation|hip external rotation|hip flexion|bent knee over · bilateral', JSON.stringify(rej?.filas));
+    check('cadera: la cabecera separa supino de prono y pone izquierda/derecha en cada uno',
+      (rej?.cab ?? []).join(' // ').toLowerCase() === 'test|supine position|prone position // left|right|left|right', JSON.stringify(rej?.cab));
+    check('cadera: los tests de una sola postura marcan las dos últimas columnas como «no aplica»', rej?.noAplica === 3, String(rej?.noAplica));
+    // Enter pasa a la celda siguiente en orden de lectura y acaba en la anotación: la exploración se escribe seguida, sin ratón.
+    const campos = page.locator('#alta-manual-resultado select');
+    await campos.first().focus();
+    const recorrido = [];
+    for (let i = 0; i < 13; i++) { recorrido.push(await page.evaluate(() => document.activeElement.getAttribute('aria-label') ?? document.activeElement.tagName)); await page.keyboard.press('Enter'); }
+    check('cadera: Enter pasa a la celda siguiente en orden de lectura', recorrido.join(' / ').toLowerCase() === [
+      'impingement · izquierda', 'impingement · derecha',
+      'hip internal rotation · izquierda · supino', 'hip internal rotation · derecha · supino', 'hip internal rotation · izquierda · prono', 'hip internal rotation · derecha · prono',
+      'hip external rotation · izquierda · supino', 'hip external rotation · derecha · supino', 'hip external rotation · izquierda · prono', 'hip external rotation · derecha · prono',
+      'hip flexion · izquierda', 'hip flexion · derecha', 'bent knee over'].join(' / '), recorrido.join(' / '));
+    check('cadera: tras la última celda, Enter lleva a la anotación', await page.evaluate(() => document.activeElement.tagName) === 'TEXTAREA');
+    check('cadera: Enter no envía el formulario a medias', (await page.locator('#alta-manual-resultado .status').count()) === 0);
     check('cadera: no se dibuja el cuadro de percentiles de La Liga sobre un grado clínico', (await page.locator('table.pano').count()) === 0);
     if (CAP) await page.locator('#alta-manual-resultado').screenshot({ path: path.join(CAP, 'cadera-alta-manual.png') });
     // Guardar una valoración desde la pantalla: el desplegable escribe el grado y la anotación se guarda con ella.
@@ -528,6 +555,39 @@ const server = http.createServer((req, res) => {
     const tras = await page.evaluate(() => document.querySelector('#alta-manual-resultado .status')?.textContent ?? '');
     check('cadera: la valoración escrita a mano se guarda', /guardado/i.test(tras), tras);
   }
+  // ---- NME → Hip: la tabla de la valoración es la PRIMERA sección y no hay asimetrías ni escala de percentiles (28/11/2026).
+  {
+    await go(`#jugador-${PBAJO}?t=${t.hipnme}&b=nme`, '.rejilla-cadera');
+    // Este jugador tiene dos valoraciones sembradas: la del 05/10/2026, con un hallazgo de cada clase, y una anterior sin ninguno.
+    const selVal = page.locator('.card:has(.rejilla-cadera) .filters select').first();
+    const opcionesVal = await selVal.count() ? await selVal.locator('option').allInnerTexts() : [];
+    check('Hip: con más de una valoración se puede elegir cuál se mira, la más reciente por defecto',
+      opcionesVal.join() === '05/10/2026,01/09/2026', JSON.stringify(opcionesVal));
+    const v = await page.evaluate(() => {
+      const evo = [...document.querySelectorAll('.evo')].find((x) => x.querySelector('.rejilla-cadera'));
+      if (!evo) return { primero: '', titulos: [], filas: null, hallazgos: [], nota: '' };
+      const titulos = [...evo.querySelectorAll('.card > h2, .sec-titulo, legend')].map((x) => x.innerText.trim());
+      const tabla = evo.querySelector('.rejilla-cadera table');
+      return { primero: titulos[0] ?? '', titulos,
+        filas: tabla ? [...tabla.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())) : null,
+        hallazgos: tabla ? [...tabla.querySelectorAll('tbody td.hallazgo')].map((c) => c.innerText.trim()) : [],
+        nota: evo.querySelector('.hip-nota')?.innerText ?? '' };
+    });
+    check('Hip: la tabla de la valoración es la primera sección de la página', /hip assessment/i.test(v.primero), JSON.stringify(v.titulos.slice(0, 3)));
+    check('Hip: no se dibuja «Interlimb Asymmetry Over Time»', !v.titulos.some((x) => /Interlimb Asymmetry/i.test(x)), JSON.stringify(v.titulos));
+    check('Hip: no se dibuja «Benchmark-Contextualized Positioning»', !v.titulos.some((x) => /Benchmark-Contextualized/i.test(x)), JSON.stringify(v.titulos));
+    check('Hip: la tabla de lectura tiene las cinco filas', (v.filas ?? []).length === 5, JSON.stringify((v.filas ?? []).map((f) => f[0])));
+    check('Hip: se leen los grados con su texto y las casillas sin explorar se dicen', (v.filas ?? []).some((f) => f.includes('3 · Limitación severa')) && (v.filas ?? []).some((f) => f.includes('Sin explorar')), JSON.stringify(v.filas));
+    check('Hip: se marcan los cinco hallazgos, los mismos que salen en Déficits', v.hallazgos.length === 5, JSON.stringify(v.hallazgos));
+    check('Hip: se enseña la anotación de la valoración', /golpeo/.test(v.nota), v.nota);
+    if (CAP) await page.locator('.card:has(.rejilla-cadera)').first().screenshot({ path: path.join(CAP, 'hip-valoracion.png') });
+    // Al cambiar de valoración cambia la tabla: no es un cuadro fijo con la última.
+    await selVal.selectOption({ label: '01/09/2026' }); await page.waitForTimeout(500);
+    const otra = await page.evaluate(() => { const t = document.querySelector('.rejilla-cadera table'); return { hallazgos: t.querySelectorAll('tbody td.hallazgo').length, nota: document.querySelector('.hip-nota') ? 1 : 0 }; });
+    check('Hip: al elegir otra valoración se enseña esa, no siempre la última', otra.hallazgos === 0, JSON.stringify(otra));
+    check('Hip: una valoración sin anotación no enseña el hueco de la anotación', otra.nota === 0);
+  }
+
   // ---- Importar: pestaña propia para el Excel de la exploración de cadera
   {
     await go('#importar', 'nav.nav');
