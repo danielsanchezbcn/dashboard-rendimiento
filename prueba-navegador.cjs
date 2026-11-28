@@ -66,6 +66,8 @@ const server = http.createServer((req, res) => {
     out.byTest.toe = tests.find((x) => x.blockKey === 'nme' && /toe/i.test(x.name))?.id ?? null;
     out.byTest.hipnme = tests.find((x) => x.blockKey === 'nme' && x.name === 'Hip')?.id ?? null; // exploración de cadera, NME (27/11/2026). OJO: `hip` ya es el Run-Specific Hip Iso-Push
     out.hipVars = Object.fromEntries(vars.filter((v) => v.testId === out.byTest.hipnme).map((v) => [v.name, v.id]));
+    out.byTest.tobillo = tests.find((x) => x.blockKey === 'nme' && /dorsiflex/i.test(x.name))?.id ?? null; // dorsiflexión de tobillo en carga (28/11/2026)
+    out.tobilloVar = vars.find((v) => v.testId === out.byTest.tobillo)?.id ?? null;
     for (let i = 0; i < 12; i++) {
       const id = await new Promise((ok) => { const rq = db.transaction('players', 'readwrite').objectStore('players').add({ jerseyName: 'J' + (i + 1), active: true, referenceWeight: { value: 75, unit: 'kg' }, createdAt: now, updatedAt: now }); rq.onsuccess = () => ok(rq.result); });
       out.players.push(id);
@@ -88,6 +90,10 @@ const server = http.createServer((req, res) => {
       await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); tx.objectStore('sessions').add({ playerId: out.players[0], testId: out.byTest.hipnme, protocolId: null, date: '2026-10-05', time: '', values: valores, reps: {}, status: 'valid', excludedReason: '', source: 'manual', nota: 'Molestia referida en el gesto de golpeo.', createdAt: now, updatedAt: now }); tx.oncomplete = ok; });
       const sinHallazgos = { [V['IMPINGEMENT']]: { L: 0, R: 0 }, [V['HIP FLEXION']]: { L: 1, R: 0 }, [V['BENT KNEE OVER']]: { S: 1 } };
       await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); tx.objectStore('sessions').add({ playerId: out.players[0], testId: out.byTest.hipnme, protocolId: null, date: '2026-09-01', time: '', values: sinHallazgos, reps: {}, status: 'valid', excludedReason: '', source: 'manual', createdAt: now, updatedAt: now }); tx.oncomplete = ok; });
+    }
+    // Dorsiflexión de tobillo: 10,5 cm en la izquierda (verde) y 7 en la derecha (naranja) → un déficit de pierna y uno de asimetría (3,5 cm).
+    if (out.tobilloVar) {
+      await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); tx.objectStore('sessions').add({ playerId: out.players[0], testId: out.byTest.tobillo, protocolId: null, date: '2026-10-05', time: '', values: { [out.tobilloVar]: { L: 10.5, R: 7 } }, reps: {}, status: 'valid', excludedReason: '', source: 'manual', nota: 'Tobillo rígido tras el partido.', createdAt: now, updatedAt: now }); tx.oncomplete = ok; });
     }
     out.vars = Object.fromEntries(vars.map((v) => [v.id, { name: v.name, testId: v.testId }]));
     return out;
@@ -182,11 +188,12 @@ const server = http.createServer((req, res) => {
     const hip = await page.evaluate(() => {
       for (const d of document.querySelectorAll('details')) d.open = true;
       const bloques = [...document.querySelectorAll('.asim-h-bloque')].map((x) => x.innerText.split('\n')[0].trim());
-      const tabla = document.querySelector('table.deficits.hip');
+      const tabla = [...document.querySelectorAll('table.deficits.hip')].find((t) => [...t.querySelectorAll('thead th')].some((h) => /^Test$/i.test(h.innerText.trim())));
       if (!tabla) return { bloques, filas: null };
       return { bloques,
         cab: [...tabla.querySelectorAll('thead th')].map((x) => x.innerText.trim()),
         filas: [...tabla.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.innerText.trim())),
+        bandas: [...tabla.querySelectorAll('tbody td')].map((c) => (c.className.match(/band-(\w+)/) ?? [])[1]).filter(Boolean),
         nota: document.querySelector('.hip-nota')?.innerText.replace(/\s+/g, ' ').trim() ?? '' };
     });
     check('Déficits: hay un bloque propio para la exploración de cadera', hip.bloques.some((b) => /Exploración de cadera/i.test(b)), JSON.stringify(hip.bloques));
@@ -204,8 +211,11 @@ const server = http.createServer((req, res) => {
       filas.filter((f) => /FLEXION|BENT KNEE/i.test(f[1])).every((f) => f[4] === '—'), JSON.stringify(filas.filter((f) => /FLEXION|BENT KNEE/i.test(f[1]))));
     check('cadera: el Bent Knee Over sale como bilateral, sin pierna', filas.filter((f) => /BENT KNEE/i.test(f[1])).map((f) => f[2]).join() === 'Bilateral', JSON.stringify(filas.filter((f) => /BENT KNEE/i.test(f[1]))));
     check('cadera: la anotación de texto de la valoración se enseña', /golpeo/.test(hip.nota), hip.nota);
+    check('cadera: en Déficits el grado también lleva su color (3 rojo, 2 naranja, positivo rojo)',
+      filas.filter((f) => /Limitación severa|Positivo/.test(f[3])).length === 2 && hip.bandas.filter((x) => x === 'rojo').length === 2 && hip.bandas.filter((x) => x === 'naranja').length === 3,
+      JSON.stringify(hip.bandas));
     if (CAP) { await page.evaluate(() => document.querySelector('table.deficits.hip')?.closest('.asim-h-bloque')?.scrollIntoView({ block: 'center' })); await page.waitForTimeout(300);
-      await page.locator('table.deficits.hip').screenshot({ path: path.join(CAP, 'deficits-cadera.png') }); }
+      await page.locator('table.deficits.hip').first().screenshot({ path: path.join(CAP, 'deficits-cadera.png') }); }
   }
 
   // 26/11/2026: la barra con el jugador y los mandos tiene que seguir visible al bajar por la pantalla.
@@ -571,6 +581,7 @@ const server = http.createServer((req, res) => {
       return { primero: titulos[0] ?? '', titulos,
         filas: tabla ? [...tabla.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())) : null,
         hallazgos: tabla ? [...tabla.querySelectorAll('tbody td.hallazgo')].map((c) => c.innerText.trim()) : [],
+        colores: tabla ? [...tabla.querySelectorAll('tbody td')].filter((c) => /\d · |Positivo|Negativo/.test(c.innerText)).map((c) => `${c.innerText.trim().slice(0, 12)}→${(c.className.match(/band-(\w+)/) ?? [, 'sin color'])[1]}`) : [],
         nota: evo.querySelector('.hip-nota')?.innerText ?? '' };
     });
     check('Hip: la tabla de la valoración es la primera sección de la página', /hip assessment/i.test(v.primero), JSON.stringify(v.titulos.slice(0, 3)));
@@ -580,6 +591,11 @@ const server = http.createServer((req, res) => {
     check('Hip: se leen los grados con su texto y las casillas sin explorar se dicen', (v.filas ?? []).some((f) => f.includes('3 · Limitación severa')) && (v.filas ?? []).some((f) => f.includes('Sin explorar')), JSON.stringify(v.filas));
     check('Hip: se marcan los cinco hallazgos, los mismos que salen en Déficits', v.hallazgos.length === 5, JSON.stringify(v.hallazgos));
     check('Hip: se enseña la anotación de la valoración', /golpeo/.test(v.nota), v.nota);
+    // Código de color pedido por el usuario (28/11/2026): 0 verde, 1 amarillo, 2 naranja, 3 rojo; impingement positivo rojo y negativo verde.
+    const color = Object.fromEntries((v.colores ?? []).map((x) => x.split('→')));
+    check('Hip: el grado 0 va en verde y el 1 en amarillo', color['0 · Sin défi'] === 'verde' && color['1 · Limitaci'] === 'amarillo', JSON.stringify(v.colores));
+    check('Hip: el grado 2 va en naranja y el 3 en rojo', color['2 · Limitaci'] === 'naranja' && color['3 · Limitaci'] === 'rojo', JSON.stringify(v.colores));
+    check('Hip: el impingement positivo va en rojo y el negativo en verde', color['Positivo (+)'] === 'rojo' && color['Negativo (✓)'] === 'verde', JSON.stringify(v.colores));
     if (CAP) await page.locator('.card:has(.rejilla-cadera)').first().screenshot({ path: path.join(CAP, 'hip-valoracion.png') });
     // Al cambiar de valoración cambia la tabla: no es un cuadro fijo con la última.
     await selVal.selectOption({ label: '01/09/2026' }); await page.waitForTimeout(500);
@@ -588,13 +604,50 @@ const server = http.createServer((req, res) => {
     check('Hip: una valoración sin anotación no enseña el hueco de la anotación', otra.nota === 0);
   }
 
+  // ---- NME → dorsiflexión de tobillo en carga (28/11/2026): color por tramos, asimetría en centímetros y déficit por criterio.
+  {
+    await go(`#jugador-${PBAJO}?t=${t.tobillo}&b=nme`, '.rejilla-cadera');
+    const v = await page.evaluate(() => {
+      const evo = [...document.querySelectorAll('.evo')].find((x) => x.querySelector('.rejilla-cadera'));
+      const tabla = evo?.querySelector('.rejilla-cadera table');
+      return { titulos: [...(evo?.querySelectorAll('.card > h2, .sec-titulo, legend') ?? [])].map((x) => x.innerText.trim()),
+        cab: tabla ? [...tabla.querySelectorAll('thead th')].map((x) => x.innerText.trim()).join('|') : '',
+        celdas: tabla ? [...tabla.querySelectorAll('tbody td')].map((c) => `${c.innerText.replace(/\s+/g, ' ').trim()}${(c.className.match(/band-\w+/) ?? [''])[0]}`) : [],
+        nota: evo?.querySelector('.hip-nota')?.innerText ?? '' };
+    });
+    check('tobillo: la tabla de la valoración es la primera sección', /ankle dorsiflexion assessment/i.test(v.titulos[0] ?? ''), JSON.stringify(v.titulos.slice(0, 2)));
+    check('tobillo: no se dibujan ni asimetrías ni la escala de percentiles', !v.titulos.some((x) => /Interlimb Asymmetry|Benchmark-Contextualized/i.test(x)), JSON.stringify(v.titulos));
+    check('tobillo: la tabla lleva izquierda, derecha y asimetría', v.cab.toLowerCase() === 'test|left|right|asimetría', v.cab);
+    check('tobillo: 10,5 cm se pinta de verde y 7 cm de naranja', v.celdas[0] === '10,5 cmband-verde' && v.celdas[1] === '7 cmband-naranja', JSON.stringify(v.celdas));
+    check('tobillo: la asimetría se enseña en centímetros y dice qué pierna es la corta', /3,5 cm/.test(v.celdas[2] ?? '') && /más corta la derecha/.test(v.celdas[2] ?? ''), v.celdas[2]);
+    check('tobillo: se enseña la anotación de la valoración', /rígido/.test(v.nota), v.nota);
+    // Con las dos casillas vacías no se enseña una asimetría de 0: vacío no es un 0.
+    const amTob = await page.evaluate(() => { const c = document.getElementById('alta-manual-resultado'); return { cajas: c.querySelectorAll('input[inputmode="decimal"]').length, asim: c.querySelector('tbody td:last-child')?.innerText.replace(/\s+/g, ' ').trim() ?? '' }; });
+    check('tobillo: el alta manual son dos casillas en centímetros, no desplegables', amTob.cajas === 2, JSON.stringify(amTob));
+    check('tobillo: con las casillas vacías no se inventa una asimetría de 0', amTob.asim === '—', amTob.asim);
+    if (CAP) await page.locator('.card:has(.rejilla-cadera)').first().screenshot({ path: path.join(CAP, 'tobillo-valoracion.png') });
+    // Y en Déficits, el mismo criterio
+    await go(`#jugador-${PBAJO}?b=deficits`, 'table.deficits.hip', 2500);
+    const d = await page.evaluate(() => {
+      for (const x of document.querySelectorAll('details')) x.open = true;
+      const bloques = [...document.querySelectorAll('.asim-h-bloque')].map((x) => x.innerText.split('\n')[0].trim());
+      const tablas = [...document.querySelectorAll('table.deficits.hip')];
+      const tb = tablas.find((t) => [...t.querySelectorAll('thead th')].some((h) => /Medida/i.test(h.innerText)));
+      return { bloques, filas: tb ? [...tb.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())) : null };
+    });
+    check('Déficits: hay un bloque propio para el dorsiflexión de tobillo', d.bloques.some((x) => /Dorsiflexión de tobillo/i.test(x)), JSON.stringify(d.bloques));
+    check('Déficits tobillo: dos hallazgos, la pierna corta y la asimetría', (d.filas ?? []).length === 2, JSON.stringify(d.filas));
+    check('Déficits tobillo: la derecha, con 7 cm, por debajo del criterio', (d.filas ?? []).some((f) => /Derecha/.test(f[1]) && f[2] === '7 cm' && /Por debajo de 9 cm \(naranja\)/.test(f[3])), JSON.stringify(d.filas));
+    check('Déficits tobillo: la asimetría son 3,5 cm, en centímetros y no en porcentaje', (d.filas ?? []).some((f) => /Asimetría/.test(f[0]) && /3,5 cm/.test(f[2]) && !/%/.test(f[2])), JSON.stringify(d.filas));
+  }
+
   // ---- Importar: pestaña propia para el Excel de la exploración de cadera
   {
     await go('#importar', 'nav.nav');
     const pestanas = await page.evaluate(() => [...document.querySelectorAll('[role="tab"]')].map((b) => b.innerText.trim()));
     check('Importar: hay una pestaña para el Excel de la exploración de cadera', pestanas.some((x) => /Exploración de cadera/i.test(x)), JSON.stringify(pestanas));
     await page.getByRole('tab', { name: /Exploración de cadera/i }).click();
-    await page.waitForFunction(() => /Exploraci[oó]n de cadera desde Excel/.test(document.body.textContent), null, { timeout: 15000 });
+    await page.waitForFunction(() => /Exploraci[oó]n de cadera y tobillo desde Excel/.test(document.body.textContent), null, { timeout: 15000 });
     const txt = await page.evaluate(() => document.body.textContent.replace(/\s+/g, ' ')); // textContent: el formato va dentro de un desplegable cerrado
     check('Importar cadera: la pantalla explica la escala y que nada se redondea', /de 0 a 3/.test(txt) && /enteros/.test(txt) && /[Nn]ada se redondea/.test(txt), txt.slice(-320));
     // El Excel de cadera subido por la pestaña equivocada: la pantalla avisa y dice a dónde ir (27/11/2026, error del usuario).
@@ -603,7 +656,7 @@ const server = http.createServer((req, res) => {
       const tests = await page.evaluate(() => { const s = [...document.querySelectorAll('select')].find((x) => /Elige un test/.test(x.innerText)); return s ? [...s.options].map((o) => o.text.trim()) : []; });
       check('Importar genérico: el test «Hip» no se ofrece (sus valores no son números)', !tests.some((x) => x.trim().toLowerCase() === 'hip'), tests.filter((x) => /hip/i.test(x)).join());
       await page.getByRole('tab', { name: /Exploración de cadera/i }).click();
-      await page.waitForFunction(() => /Exploraci[oó]n de cadera desde Excel/.test(document.body.textContent), null, { timeout: 15000 });
+      await page.waitForFunction(() => /Exploraci[oó]n de cadera y tobillo desde Excel/.test(document.body.textContent), null, { timeout: 15000 });
     }
     const anchoImp = await sinDesborde('.card');
     check('Importar cadera: con cinco pestañas la pantalla sigue cabiendo a 1840, 1440 y 1280 px', anchoImp.length === 0, anchoImp.join(' · '));
