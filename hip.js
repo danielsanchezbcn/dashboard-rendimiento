@@ -100,14 +100,30 @@ export function deficitsHip({ variables, testId, sesion }) {
       const x = sesion.values?.[v.id]?.[sd];
       if (!Number.isFinite(x)) continue;
       explorado++;
+      if (!esHallazgo(escala, x)) continue;
       if (escala === ESCALA_IMPINGEMENT) {
-        if (x !== 1) continue;
         filas.push({ variable: v, side: sd, valor: x, escala, etiqueta: etiquetaValor(escala, x), origen: null, tipo: 'impingement' });
       } else if (escala === ESCALA_ROM) {
-        if (x < UMBRAL_ROM) continue;
         filas.push({ variable: v, side: sd, valor: x, escala, etiqueta: etiquetaValor(escala, x), origen: origenDeficit(v), tipo: 'rom' });
       }
     }
   }
   return { fecha: sesion.date ?? null, nota: String(sesion.nota ?? '').trim(), filas, explorado };
 }
+
+// --- Rejilla de la exploración (28/11/2026, pedido del usuario) --------------------------------------------------------------------------------
+// Cinco filas (una por test) y cuatro columnas de valor (izquierda / derecha en supino, izquierda / derecha en prono). Es la MISMA estructura para
+// escribir la valoración y para verla, y vive aquí para que las dos pantallas no puedan separarse. Solo las rotaciones se exploran en las dos
+// posturas; el impingement, la flexión y el bent knee over se anotan en una sola, y sus dos últimas celdas se marcan como «no aplica».
+export const GRUPOS_REJILLA = [{ etiqueta: 'Supine position', cols: 2 }, { etiqueta: 'Prone position', cols: 2 }];
+export const LADOS_REJILLA = ['Left', 'Right', 'Left', 'Right'];
+export const FILAS_REJILLA = [
+  { etiqueta: 'Impingement', celdas: [{ clave: 'impingement', side: 'L' }, { clave: 'impingement', side: 'R' }], soloSupino: true },
+  { etiqueta: 'Hip internal rotation', celdas: [{ clave: 'ri-supina', side: 'L' }, { clave: 'ri-supina', side: 'R' }, { clave: 'ri-prona', side: 'L' }, { clave: 'ri-prona', side: 'R' }] },
+  { etiqueta: 'Hip external rotation', celdas: [{ clave: 're-supina', side: 'L' }, { clave: 're-supina', side: 'R' }, { clave: 're-prona', side: 'L' }, { clave: 're-prona', side: 'R' }] },
+  { etiqueta: 'Hip flexion', celdas: [{ clave: 'flexion', side: 'L' }, { clave: 'flexion', side: 'R' }], soloSupino: true },
+  { etiqueta: 'Bent knee over', celdas: [{ clave: 'bent-knee-over', side: 'S', span: 2 }], soloSupino: true, bilateral: true },
+];
+
+// ¿Este valor es un hallazgo? La MISMA regla que usa el bloque Déficits: impingement positivo o rango articular ≥ 2.
+export const esHallazgo = (escala, valor) => (escala === ESCALA_IMPINGEMENT ? valor === 1 : Number.isFinite(valor) && valor >= UMBRAL_ROM);

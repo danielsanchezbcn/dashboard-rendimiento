@@ -10,7 +10,7 @@ import { todayIso, isIsoDay, fmtDay } from './fechas.js';
 import { playerLabel } from './jugadores.js';
 import { proposeLinks } from './cargas-excel.js';
 import { parseHipSheet, resumenFila, testHip, commitHip } from './hip-excel.js';
-import { GRADOS_ROM, HIP_TEST } from './hip.js';
+import { GRADOS_ROM, HIP_TEST, UMBRAL_ROM, FILAS_REJILLA, GRUPOS_REJILLA, LADOS_REJILLA, escalaDe, gradosDeEscala, etiquetaValor, esHallazgo } from './hip.js';
 
 export function ImportarHip() {
   const { db, version, bump } = useApp();
@@ -81,5 +81,78 @@ export function ImportarHip() {
       <p>${total} valoración(es) listas para importar${isIsoDay(fecha) ? ` con fecha ${fmtDay(fecha)}` : ''}${celdasMal ? ` · ${celdasMal} celda(s) no se importan por no ser un valor válido de la escala` : ''}. Las filas sin jugador vinculado o sin ningún valor se omiten; si ya existe una valoración de ese jugador en esa fecha, no se duplica. Si eliges un jugador a mano, su nombre del Excel se guarda como alias (fuente Excel).</p>
       <button type="button" disabled=${busy || !listo} onClick=${importar}>Importar ${total} valoración(es)</button>` : null}
     ${res ? html`<p class="status ok" role="status">Creadas: ${res.creadas} · ya existían: ${res.duplicadas} · omitidas: ${res.omitidas}${res.alias ? ` · alias guardados: ${res.alias}` : ''}.</p>${res.incidencias.map((x, i) => html`<p class="status warn" key=${i}>${x}</p>`)}` : null}
+  <//>`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+// Rejilla de la exploración (28/11/2026, pedido del usuario): cinco filas (una por test) y cuatro columnas de valor. La MISMA estructura para
+// escribir (`RejillaCadera`, desplegables) y para ver (`TablaCadera`, solo lectura), porque es la misma hoja de papel.
+// En la rejilla de escritura, Enter salta a la celda siguiente en orden de lectura: la exploración se anota seguida, sin tocar el ratón.
+
+const celdasDeFila = (fila) => {
+  const out = [...fila.celdas];
+  const usadas = out.reduce((n, c) => n + (c.span ?? 1), 0);
+  return { celdas: out, resto: 4 - usadas };
+};
+
+export function CabeceraRejilla() {
+  return html`<thead>
+    <tr><th scope="col" rowSpan="2">Test</th>${GRUPOS_REJILLA.map((g) => html`<th key=${g.etiqueta} scope="colgroup" colSpan=${g.cols}>${g.etiqueta}</th>`)}</tr>
+    <tr>${LADOS_REJILLA.map((l, i) => html`<th key=${i} scope="col">${l}</th>`)}</tr>
+  </thead>`;
+}
+
+// Rejilla de escritura. `valores` es { [variableId]: { L, R, S } } con lo elegido; `setVal(variableId, side)` devuelve el manejador del desplegable.
+export function RejillaCadera({ porClave, valores, setVal }) {
+  // Enter = siguiente celda. Dentro de un formulario, Enter en un desplegable lo enviaría, así que se corta y se mueve el foco a mano.
+  const onKey = (e) => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'SELECT') return;
+    e.preventDefault();
+    const campos = [...e.currentTarget.querySelectorAll('select')];
+    const i = campos.indexOf(e.target);
+    const sig = campos[i + 1] ?? e.currentTarget.parentElement?.querySelector('.nota-valoracion textarea');
+    sig?.focus();
+  };
+  return html`<div class="table-wrap rejilla-cadera" onKeyDown=${onKey}><table><${CabeceraRejilla} />
+    <tbody>${FILAS_REJILLA.map((fila) => { const { celdas, resto } = celdasDeFila(fila);
+      return html`<tr key=${fila.etiqueta}><th scope="row">${fila.etiqueta}${fila.bilateral ? html` <span class="muted">· bilateral</span>` : null}</th>
+        ${celdas.map((c) => { const v = porClave[c.clave]; const esc = escalaDe(v);
+          return html`<td key=${c.clave + c.side} colSpan=${c.span ?? 1}>${!v ? html`<span class="muted">—</span>` : html`
+            <select aria-label=${`${fila.etiqueta}${c.span ? '' : ` · ${c.side === 'L' ? 'izquierda' : 'derecha'}`}${/supina|prona/.test(c.clave) ? (c.clave.includes('supina') ? ' · supino' : ' · prono') : ''}`}
+              value=${valores[v.id]?.[c.side] ?? ''} onChange=${setVal(v.id, c.side)}>
+              <option value="">Sin explorar</option>
+              ${gradosDeEscala(esc).map((g) => html`<option key=${g.valor} value=${String(g.valor)}>${etiquetaValor(esc, g.valor)}</option>`)}
+            </select>`}</td>`; })}
+        ${resto > 0 ? html`<td colSpan=${resto} class="muted no-aplica">no aplica</td>` : null}</tr>`; })}</tbody></table></div>`;
+}
+
+// Tabla de lectura de UNA valoración. `sesion` es la sesión elegida; marca en negrita los hallazgos (impingement positivo y rango articular ≥ 2).
+export function TablaCadera({ porClave, sesion }) {
+  return html`<div class="table-wrap rejilla-cadera"><table><${CabeceraRejilla} />
+    <tbody>${FILAS_REJILLA.map((fila) => { const { celdas, resto } = celdasDeFila(fila);
+      return html`<tr key=${fila.etiqueta}><th scope="row">${fila.etiqueta}${fila.bilateral ? html` <span class="muted">· bilateral</span>` : null}</th>
+        ${celdas.map((c) => { const v = porClave[c.clave]; const esc = escalaDe(v); const x = v ? sesion?.values?.[v.id]?.[c.side] : undefined;
+          const hallazgo = esHallazgo(esc, x);
+          return html`<td key=${c.clave + c.side} colSpan=${c.span ?? 1} class=${hallazgo ? 'hallazgo' : ''}>
+            ${Number.isFinite(x) ? etiquetaValor(esc, x) : html`<span class="muted">Sin explorar</span>`}</td>`; })}
+        ${resto > 0 ? html`<td colSpan=${resto} class="muted no-aplica">no aplica</td>` : null}</tr>`; })}</tbody></table></div>`;
+}
+
+// Primera sección de la ficha en NME → Hip: la valoración elegida, de un vistazo, con su anotación.
+export function PanelCadera({ test, catalog, sessions }) {
+  const hip = testHip(catalog);
+  const valoraciones = (sessions ?? []).filter((s) => s.testId === test.id && s.status === 'valid')
+    .sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')) || (b.id ?? 0) - (a.id ?? 0));
+  const [sel, setSel] = useState('');
+  if (!hip || !valoraciones.length) return null;
+  const sesion = valoraciones.find((s) => String(s.id) === sel) ?? valoraciones[0];
+  const nota = String(sesion.nota ?? '').trim();
+  return html`<${Card} titulo="Hip assessment">
+    ${valoraciones.length > 1 ? html`<div class="filters"><label>Valoración <select value=${String(sesion.id)} onChange=${(e) => setSel(e.target.value)}>
+      ${valoraciones.map((s) => html`<option key=${s.id} value=${String(s.id)}>${fmtDay(s.date)}</option>`)}</select></label></div>`
+      : html`<p class="muted">Valoración del ${fmtDay(sesion.date)}.</p>`}
+    <${TablaCadera} porClave=${hip.porClave} sesion=${sesion} />
+    <p class="muted">Escala de rango articular: ${GRADOS_ROM.map((g) => `${g.valor} = ${g.etiqueta.toLowerCase()}`).join(', ')}. En negrita, lo que aparece en Déficits: impingement positivo y rango articular de ${UMBRAL_ROM} o más. «Sin explorar» no es un 0.</p>
+    ${nota ? html`<p class="hip-nota"><strong>Anotación de la valoración:</strong> ${nota}</p>` : null}
   <//>`;
 }

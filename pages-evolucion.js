@@ -7,6 +7,8 @@ import { fmtDay, todayIso } from './fechas.js';
 import { addManualLoad, LOAD_VARIABLE_NAMES, RM_MISMA_CARGA } from './isohold.js';
 import { addManualSession, admiteAltaManual, variablesAltaManual } from './alta-manual.js';
 import { escalaDe, gradosDeEscala, etiquetaValor } from './hip.js';
+import { testHip } from './hip-excel.js';
+import { RejillaCadera, PanelCadera } from './pages-hip.js';
 import { listCatalog, SIDES } from './catalogo.js';
 import { replaceQuery, buildHash } from './rutas.js';
 import { Migas, KEEP, NotaRelativa } from './pages-test.js';
@@ -295,7 +297,11 @@ function PanelTest({ player, test, catalog, sessions, omitted = {}, reload, q, s
   const cmj = mismoTest(test.name, 'CMJ'), relArriba = ['Squat Jump', 'SL CMJ'].some((n) => mismoTest(n, test.name)); // Squat Jump (EUR) y SL CMJ (DSI): su cuadrante va arriba del todo // CMJ y Perímetros: cuadro con todas las variables arriba del todo; en CMJ, justo debajo el radar y el cuadrante EUR
   const radarEl = html`<${RadarPanel} key=${'radar' + test.id + player.id} player=${player} testName=${test.name} />`;
   const relEl = html`<${RelacionTest} key=${'rel' + test.id + player.id} player=${player} test=${test} />`;
+  // 28/11/2026 (pedido del usuario): en NME → Hip, la tabla de la valoración va la PRIMERA, y no se dibujan «Interlimb Asymmetry Over Time» ni
+  // «Benchmark-Contextualized Positioning»: la asimetría entre dos grados clínicos no es un porcentaje, y la escala de percentiles no aplica aquí.
+  const esCadera = catalog.variables.some((v) => v.testId === test.id && escalaDe(v));
   return html`<div class="evo">
+    ${esCadera ? html`<${PanelCadera} key=${'hip' + test.id + player.id} test=${test} catalog=${catalog} sessions=${sessions} />` : null}
     <${OrzTest} key=${'orz' + test.id + player.id} player=${player} test=${test} />
     ${relArriba ? relEl : null}
     <${NormativeBenchmarking} key=${'nb' + test.id + player.id} player=${player} test=${test} catalog=${catalog} sessions=${sessions} refData=${refData} q=${q} setQ=${setQ} selectedId=${variable.id} abs=${abs} posJugador=${positionId} />
@@ -309,12 +315,14 @@ function PanelTest({ player, test, catalog, sessions, omitted = {}, reload, q, s
     <${NotaRelativa} variable=${variable} omitted=${omitted} catalog=${catalog} />
     <fieldset class="modes filas"><legend class="sec-titulo">Longitudinal Performance Relative to Benchmarks</legend>
       ${varOpts.length > 1 ? html`<${SelectorVariable} vars=${varOpts} value=${variable.id} onChange=${(v) => setQ({ v })} ancla="longitudinal" />` : null}
-      ${agruparFiltros(opts, (o) => o[0]).map((fila, i) => html`<div class="ref-fila" key=${'f' + i}>${fila.map(([k, label, , , , v]) => { const off = v == null; return html`<label class="check" key=${k} title=${off ? (k.startsWith('pa') ? 'Sin sesiones válidas en el periodo.' : k.endsWith('pos') && positionId == null ? 'El jugador no tiene posición principal.' : k.startsWith('premier') ? 'Esta variable no figura en las tablas de la Premier League.' : `Sin muestra suficiente (mínimo ${ctx?.minN ?? 10} jugadores).`) : ''}><input type="checkbox" disabled=${off} checked=${!off && chosen.includes(k)} onChange=${(e) => setQ({ rl: (e.target.checked ? [...chosen, k] : chosen.filter((x) => x !== k)).join(',') || 'none' })} /> ${label}</label>`; })}</div>`)}</fieldset>
+      ${/* En la exploración de cadera no se ofrecen referencias de La Liga ni de la Premier: un percentil sobre un grado clínico no significa nada.
+           Se conserva el gráfico, que sí sirve para ver cómo evoluciona el grado entre valoraciones (28/11/2026). */ ''}
+      ${esCadera ? null : agruparFiltros(opts, (o) => o[0]).map((fila, i) => html`<div class="ref-fila" key=${'f' + i}>${fila.map(([k, label, , , , v]) => { const off = v == null; return html`<label class="check" key=${k} title=${off ? (k.startsWith('pa') ? 'Sin sesiones válidas en el periodo.' : k.endsWith('pos') && positionId == null ? 'El jugador no tiene posición principal.' : k.startsWith('premier') ? 'Esta variable no figura en las tablas de la Premier League.' : `Sin muestra suficiente (mínimo ${ctx?.minN ?? 10} jugadores).`) : ''}><input type="checkbox" disabled=${off} checked=${!off && chosen.includes(k)} onChange=${(e) => setQ({ rl: (e.target.checked ? [...chosen, k] : chosen.filter((x) => x !== k)).join(',') || 'none' })} /> ${label}</label>`; })}</div>`)}</fieldset>
     ${sides.some((sd) => series[sd].valid.length)
       ? html`<${Grafico} onPoint=${onPoint} deps=${[key, 'lineas', refLines.map((r) => r.k + r.value).join(), !!ctx, selIds.join()]} nombre=${`evolucion-${variable.name}`} label=${`Evolución de ${dn(variable.name)}: ${sides.map((sd) => `${sideName[sd]} ${series[sd].valid.length} sesiones`).join(', ')}`} build=${(c) => lineConfig(c, { sides, series, unit: variable.unit, yMin, yMax, refLines, info: ctx ? (v) => ctx.info(v, 'last') : null, sel: selIds })} />`
       : html`<p class="muted">Sin sesiones válidas en el periodo.</p>`}
     ${sides.some((sd) => series[sd].valid.length >= 2) ? html`<${CompararPanel} key=${'cmp' + variable.id} variable=${variable} sides=${sides} series=${series} cmp=${cmpV} setCmp=${setCmpV} stats=${stats} />` : null}
-    ${asym && asym.length ? html`<section><h4 class="sec-titulo">Interlimb Asymmetry Over Time</h4>
+    ${!esCadera && asym && asym.length ? html`<section><h4 class="sec-titulo">Interlimb Asymmetry Over Time</h4>
       ${asimCon.length > 1 ? html`<${SelectorVariable} vars=${asimCon.map(({ v }) => ({ id: v.id, label: varLabel(v) + (isAsymVariable(v) ? ' · ya calculada (VALD)' : '') }))} value=${asimVar.id} onChange=${(va) => setQ({ va })} etiqueta="Asimetría de" ancla="asimetria" />` : null}
       <p class="leyenda" aria-label="Leyenda"><span class="leyenda-chip" style=${`background:${PAL.izq}`}>LEFT</span> <span class="leyenda-chip" style=${`background:${PAL.der}`}>RIGHT</span></p>
       <details class="notas"><summary>Cómo se calcula la asimetría</summary>
@@ -324,7 +332,7 @@ function PanelTest({ player, test, catalog, sessions, omitted = {}, reload, q, s
       </details>
       <${Grafico} key=${'asim' + asimVar.id} deps=${[key, 'asim', asimVar.id, asym.map((a) => a.date + a.pct).join()]} nombre=${`asimetria-${asimVar.name}`} alto=${`${Math.max(9, 3.2 + asym.length * 2.2)}rem`} label=${`Asimetría de ${dn(asimVar.name)}: ${asym.length} sesiones`} build=${(c) => asymConfig(c, asym, asimVar, esGrados(asimVar))} /></section>` : null}
     ${/* 26/11/2026: «Benchmark-Contextualized Positioning» va justo después de «Interlimb Asymmetry Over Time» (pedido del usuario). */ ''}
-    <${PercentilesPanel} key=${variable.id} player=${player} test=${test} variable=${variable} vars=${varOpts} mine=${sessions} q=${q} setQ=${setQ} filters=${f} refData=${refData} abs=${abs} stats=${stats} current=${Object.fromEntries(sides.map((sd) => [sd, currentResult(series[sd].valid)]))} parte="escala" posJugador=${positionId} />
+    ${esCadera ? null : html`<${PercentilesPanel} key=${variable.id} player=${player} test=${test} variable=${variable} vars=${varOpts} mine=${sessions} q=${q} setQ=${setQ} filters=${f} refData=${refData} abs=${abs} stats=${stats} current=${Object.fromEntries(sides.map((sd) => [sd, currentResult(series[sd].valid)]))} parte="escala" posJugador=${positionId} />`}
     ${cmj || relArriba ? null : relEl}
     <${RatioTest} key=${'rat' + test.id + player.id} player=${player} test=${test} />
     ${cmj ? null : radarEl}
@@ -384,6 +392,7 @@ function AltaManualResultado({ player, test, catalog, reload }) {
   // Variables con escala cerrada (los grados clínicos de la cadera): desplegable con el texto de cada grado, no una casilla numérica. Así no se puede
   // escribir un 4 ni un 2,5, y se ve lo que significa cada número sin tener que recordarlo (27/11/2026).
   const conEscala = vars.some((v) => escalaDe(v));
+  const hip = conEscala ? testHip(catalog) : null; // la exploración de cadera se escribe en rejilla, no en una lista de casillas (28/11/2026)
   const campo = (v, sd, etiqueta) => {
     const esc = escalaDe(v);
     if (esc) return html`<label key=${`${v.id}-${sd}`}>${etiqueta}
@@ -404,9 +413,11 @@ function AltaManualResultado({ player, test, catalog, reload }) {
         <label>Fecha <input type="date" value=${f.date} onInput=${set('date')} required /></label>
         <label>Hora (opcional) <input type="time" value=${f.time} onInput=${set('time')} /></label>
       </div>
-      <div class="fields alta-manual-vars">${vars.flatMap((v) => (v.sides === 'LR'
-        ? [campo(v, 'L', html`${dn(v.name)} · izquierda`), campo(v, 'R', html`${dn(v.name)} · derecha`)]
-        : [campo(v, 'S', dn(v.name))]))}</div>
+      ${hip
+        ? html`<${RejillaCadera} porClave=${hip.porClave} valores=${f.valores} setVal=${setVal} />`
+        : html`<div class="fields alta-manual-vars">${vars.flatMap((v) => (v.sides === 'LR'
+          ? [campo(v, 'L', html`${dn(v.name)} · izquierda`), campo(v, 'R', html`${dn(v.name)} · derecha`)]
+          : [campo(v, 'S', dn(v.name))]))}</div>`}
       ${conEscala ? html`<label class="nota-valoracion">Anotación de la valoración (opcional)
         <textarea rows="2" value=${f.nota} onInput=${set('nota')} placeholder="Observaciones de esta exploración: molestia referida, hallazgos, contexto…"></textarea></label>` : null}
       <button type="submit" disabled=${busy}>Guardar resultado</button>
