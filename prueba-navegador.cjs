@@ -50,16 +50,18 @@ const server = http.createServer((req, res) => {
     const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); });
     const all = (st) => new Promise((ok) => { const rq = db.transaction(st).objectStore(st).getAll(); rq.onsuccess = () => ok(rq.result); });
     const tests = await all('tests'), vars = await all('variables'); const now = new Date().toISOString(); const out = { players: [], byTest: {} };
-    const seed = (test, pid, date, k, i, mult = 1) => {
+    // `brecha` separa las dos piernas más de lo normal: sirve para el único test que necesita una franja ANCHA entre izquierda y derecha, la del
+    // relleno del gráfico longitudinal (29/11/2026). Con la separación por defecto la franja mide un par de píxeles y no se puede comprobar.
+    const seed = (test, pid, date, k, i, mult = 1, brecha = 1) => {
       const values = {};
       for (const v of vars.filter((x) => x.testId === test.id && x.kind === 'raw' && !x.archived)) {
         const rsi = /\bRSI\b/i.test(v.name); const b = rsi ? [0.5, 0.9, 0.6][k] + i * 0.01 : (30 + (v.id % 7) + [2, 0, 3][k] + i) * mult;
-        values[v.id] = v.sides === 'LR' ? { L: b, R: b + ((v.id % 3) - 1) * (1 + k * 0.5) } : { S: /asym/i.test(v.name) ? ((v.id % 2) ? 1 : -1) * (3 + k) : b };
+        values[v.id] = v.sides === 'LR' ? { L: b, R: b + ((v.id % 3) - 1) * (1 + k * 0.5) * brecha } : { S: /asym/i.test(v.name) ? ((v.id % 2) ? 1 : -1) * (3 + k) : b };
       }
       return new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); tx.objectStore('sessions').add({ playerId: pid, testId: test.id, protocolId: null, date, time: '', values, reps: { L: 3, R: 3, S: 3, total: 3 }, status: 'valid', excludedReason: '', source: 'sintetico', createdAt: now, updatedAt: now }); tx.oncomplete = ok; });
     };
     const T = (n) => tests.find((t) => t.name === n); const per = tests.find((t) => t.blockKey === 'perimetros');
-    for (const [k, n] of Object.entries({ cmj: 'CMJ', sl: 'SL CMJ', hop: 'Double-Leg Hop Test', dj: 'DL Drop Jump 30 cm', sj: 'Squat Jump', hip: 'Run-Specific Hip Iso-Push', kpush: 'Run-Specific Knee Iso-Push', khold: 'Knee Iso-Hold 20 s', bsq: 'Back Squat Force–Velocity Profile', nordic: 'Nordic Hamstring Exercise', jur: 'Jurdan Test' })) out.byTest[k] = T(n).id;
+    for (const [k, n] of Object.entries({ cmj: 'CMJ', sl: 'SL CMJ', hop: 'Double-Leg Hop Test', dj: 'DL Drop Jump 30 cm', sj: 'Squat Jump', hip: 'Run-Specific Hip Iso-Push', kpush: 'Run-Specific Knee Iso-Push', apush: 'Run-Specific Ankle Iso-Push', khold: 'Knee Iso-Hold 20 s', bsq: 'Back Squat Force–Velocity Profile', nordic: 'Nordic Hamstring Exercise', jur: 'Jurdan Test' })) out.byTest[k] = T(n).id;
     out.byTest.per = per.id;
     out.byTest.lpd = T('Double-Leg Leg Press 45° 8RM').id; out.byTest.lpu = T('Single-Leg Leg Press 45° 8RM').id; // Leg Press 45° 8RM (23/11/2026): bilateral y por pierna
     out.byTest.manual = T('Supine Isometric Ankle Inversion').id; // test de alta manual (no se importa: se escribe a mano)
@@ -77,7 +79,7 @@ const server = http.createServer((req, res) => {
       const id = await new Promise((ok) => { const rq = db.transaction('players', 'readwrite').objectStore('players').add({ jerseyName: 'J' + (i + 1), active: true, referenceWeight: { value: 75, unit: 'kg' }, createdAt: now, updatedAt: now }); rq.onsuccess = () => ok(rq.result); });
       out.players.push(id);
       for (const [k, d] of [[0, '2026-08-01'], [1, '2026-09-01'], [2, '2026-10-01']]) for (const key of ['cmj', 'hop', 'dj', 'sj']) await seed(T({ cmj: 'CMJ', hop: 'Double-Leg Hop Test', dj: 'DL Drop Jump 30 cm', sj: 'Squat Jump' }[key]), id, d, k, i);
-      await seed(T('SL CMJ'), id, '2026-10-01', 1, i); await seed(per, id, '2026-10-01', 1, i); await seed(T('Run-Specific Hip Iso-Push'), id, '2026-10-01', 1, i); await seed(T('Nordic Hamstring Exercise'), id, '2026-10-01', 1, i); await seed(T('Jurdan Test'), id, '2026-10-01', 1, i); await seed(T('Run-Specific Knee Iso-Push'), id, '2026-10-01', 1, i, 70); for (const [k2, d2] of [[0, '2026-09-01'], [1, '2026-10-01']]) await seed(T('Knee Iso-Hold 20 s'), id, d2, k2, i); await seed(T('DL Drop Jump 45 cm'), id, '2026-10-02', 2, i);
+      await seed(T('SL CMJ'), id, '2026-10-01', 1, i); await seed(per, id, '2026-10-01', 1, i); await seed(T('Run-Specific Hip Iso-Push'), id, '2026-10-01', 1, i); await seed(T('Nordic Hamstring Exercise'), id, '2026-10-01', 1, i); await seed(T('Jurdan Test'), id, '2026-10-01', 1, i); await seed(T('Run-Specific Knee Iso-Push'), id, '2026-10-01', 1, i, 70); /* tres sesiones: es el único test de dos piernas con historia, y hace falta para ver el relleno del gráfico longitudinal (29/11/2026) */ for (const [k3, d3] of [[0, '2026-08-01'], [1, '2026-09-01'], [2, '2026-10-01']]) await seed(T('Run-Specific Ankle Iso-Push'), id, d3, k3, i, 40, 60); for (const [k2, d2] of [[0, '2026-09-01'], [1, '2026-10-01']]) await seed(T('Knee Iso-Hold 20 s'), id, d2, k2, i); await seed(T('DL Drop Jump 45 cm'), id, '2026-10-02', 2, i);
     }
     // Una valoración de cadera con un hallazgo de cada clase, para el bloque «Exploración de cadera» de Déficits: impingement positivo solo en la
     // derecha, rotación interna en SUPINO con grado 3 (articular), rotación interna en PRONO con grado 2 (muscular), flexión con grado 2 (sin origen)
@@ -594,6 +596,114 @@ const server = http.createServer((req, res) => {
     const tras = await page.evaluate(() => document.querySelector('#alta-manual-resultado .status')?.textContent ?? '');
     check('cadera: la valoración escrita a mano se guarda', /guardado/i.test(tras), tras);
   }
+  // ---- Knee / Ankle Iso-Push: percentil de cada pierna junto al de los perímetros de su segmento, y ratio knee ÷ ankle (29/11/2026, pedido del usuario).
+  {
+    const leeIso = () => page.evaluate(() => {
+      const evo = [...document.querySelectorAll('.evo')].pop();
+      const titulos = [...evo.querySelectorAll('.card > h2, .sec-titulo, legend')].map((x) => x.innerText.trim());
+      const card = [...evo.querySelectorAll('.card')].find((c) => /Strength vs\. Perimeters/i.test(c.querySelector('h2')?.innerText ?? ''));
+      const rat = [...evo.querySelectorAll('.card')].find((c) => /Knee : Ankle/i.test(c.querySelector('h2')?.innerText ?? ''));
+      const leeTabla = (c) => (!c ? null : [...c.querySelectorAll('tbody tr')].map((r) => [...r.children].map((x) => x.innerText.replace(/\s+/g, ' ').trim())));
+      const bandas = (c) => (!c ? [] : [...c.querySelectorAll('tbody td')].map((x) => (x.className.match(/band-([\w-]+)/) ?? [])[1] ?? 'sin color'));
+      return { titulos, filas: leeTabla(card), bandas: bandas(card), plegadoPerim: !!card?.querySelector('details.notas'),
+        ratio: leeTabla(rat), bandasRatio: bandas(rat), plegadoRatio: !!rat?.querySelector('details.notas'),
+        cab: card ? [...card.querySelectorAll('thead th')].map((x) => x.innerText.trim()).join('|') : '' };
+    });
+    await go(`#jugador-${P}?t=${t.kpush}&b=fuerza`, '.evo');
+    const k = await leeIso();
+    check('Knee Iso-Push: aparece el cuadro «Strength vs. Perimeters»', !!k.filas, JSON.stringify(k.titulos));
+    check('Knee Iso-Push: lleva la medida relativa y los tres perímetros del muslo, en ese orden',
+      (k.filas ?? []).map((f) => f[0].split(' · ')[0]).join('|').toLowerCase() === 'peak force relativo (bw)|middle thight perimeter|10 cm above patella perimeter|5 cm above patella perimeter', JSON.stringify((k.filas ?? []).map((f) => f[0])));
+    check('Knee Iso-Push: la tabla va con izquierda y derecha en su columna', k.cab.toLowerCase() === 'medida|left|right', k.cab);
+    check('Knee Iso-Push: cada celda enseña su percentil con su color', (k.bandas ?? []).length === 8 && (k.bandas ?? []).every((b) => b !== 'sin color') && (k.filas ?? []).every((f) => /^P\d+/.test(f[1]) && /^P\d+/.test(f[2])), JSON.stringify([k.bandas, (k.filas ?? []).map((f) => f.slice(1))]));
+    check('Knee Iso-Push: cada celda enseña también el valor con el que se ha calculado', (k.filas ?? []).every((f) => /\d/.test(f[1].split('\n').slice(1).join('')) || / /.test(f[1])), JSON.stringify((k.filas ?? [])[0]));
+    check('Knee Iso-Push: el texto explicativo va plegado', k.plegadoPerim === true);
+    // Orden pedido: el cuadro de perímetros entre «Benchmark-Contextualized Positioning» y «Timeline», y el ratio JUSTO antes de «Timeline».
+    const pos = (re) => k.titulos.findIndex((x) => re.test(x));
+    const iBench = pos(/Benchmark-Contextualized/i), iPerim = pos(/Strength vs\. Perimeters/i), iRatio = pos(/Knee : Ankle/i), iTime = pos(/^Timeline$/i);
+    check('Knee Iso-Push: el cuadro de perímetros va entre Benchmark-Contextualized Positioning y Timeline',
+      iBench >= 0 && iTime > iPerim && iPerim > iBench, JSON.stringify({ iBench, iPerim, iRatio, iTime, titulos: k.titulos }));
+    check('Knee Iso-Push: el ratio knee ÷ ankle va justo antes de Timeline', iRatio >= 0 && iTime === iRatio + 1, JSON.stringify({ iRatio, iTime, titulos: k.titulos }));
+    check('Knee Iso-Push: el ratio sale por pierna, con color y con el texto plegado',
+      (k.ratio ?? []).length === 1 && (k.bandasRatio ?? []).length === 2 && k.plegadoRatio === true, JSON.stringify(k.ratio));
+    // El número del ratio tiene que ser EXACTAMENTE knee ÷ ankle con los valores que enseña la propia celda.
+    const cuadra = (celda) => { const m = celda.match(/^([\d,]+)[\s\S]*knee ([\d,]+) BW ÷ ankle ([\d,]+) BW/); if (!m) return false; const n = (s) => Number(s.replace(',', '.')); return Math.abs(n(m[1]) - n(m[2]) / n(m[3])) < 0.02; };
+    check('Knee Iso-Push: el ratio es el cociente de las dos medidas que enseña', cuadra((k.ratio ?? [])[0]?.[1] ?? '') && cuadra((k.ratio ?? [])[0]?.[2] ?? ''), JSON.stringify((k.ratio ?? [])[0]));
+    if (CAP) { const c = page.locator('.card:has(> .table-wrap.iso-perim)'); await c.first().screenshot({ path: path.join(CAP, 'iso-perimetros-knee.png') }); await c.last().screenshot({ path: path.join(CAP, 'iso-ratio-knee.png') }); }
+
+    await go(`#jugador-${P}?t=${t.apush}&b=fuerza`, '.evo');
+    const a = await leeIso();
+    check('Ankle Iso-Push: el cuadro lleva la medida relativa y solo el perímetro máximo del gemelo',
+      (a.filas ?? []).map((f) => f[0].split(' · ')[0]).join('|').toLowerCase() === 'peak force relativo (bw)|maximum calf perimeter', JSON.stringify((a.filas ?? []).map((f) => f[0])));
+    check('Ankle Iso-Push: también lleva el ratio knee ÷ ankle, justo antes de Timeline',
+      a.titulos.findIndex((x) => /Knee : Ankle/i.test(x)) + 1 === a.titulos.findIndex((x) => /^Timeline$/i.test(x)), JSON.stringify(a.titulos));
+    check('Ankle Iso-Push: el ratio es el mismo número que en la pantalla del knee (es el mismo cociente)',
+      ((a.ratio ?? [])[0] ?? [])[1] === ((k.ratio ?? [])[0] ?? [])[1], JSON.stringify([(k.ratio ?? [])[0]?.[1], (a.ratio ?? [])[0]?.[1]]));
+    if (CAP) await page.locator('.card:has(> .table-wrap.iso-perim)').first().screenshot({ path: path.join(CAP, 'iso-perimetros-ankle.png') });
+
+    // En un test que no es iso-push no se dibuja ninguno de los dos cuadros.
+    await go(`#jugador-${P}?t=${t.cmj}&b=fuerza`, '.evo');
+    const otros = await page.evaluate(() => [...document.querySelectorAll('.iso-perim')].length);
+    check('en un test que no es iso-push no se dibujan estos cuadros', otros === 0, String(otros));
+  }
+
+  // ---- Gráfico longitudinal (29/11/2026, pedido del usuario): el hueco entre las dos piernas se rellena con el color de la que va por ENCIMA, en
+  // tono suave. Se comprueba leyendo los píxeles del lienzo: es lo único que demuestra que el relleno se ha dibujado de verdad y con los dos colores.
+  {
+    // Lo que de verdad hay que demostrar es que cada zona lleva el color de la pierna CORRECTA. Con una sola gráfica no se distingue: si los dos
+    // colores estuvieran cambiados, seguiría habiendo azul y naranja. Así que se buscan en la propia base dos variables de dos piernas, una en la
+    // que la izquierda va siempre por encima y otra en la que va siempre la derecha, y se comprueba que cada una se tiñe de un solo color.
+    const dianas = await page.evaluate(async (pid) => {
+      const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); });
+      const all = (st) => new Promise((ok) => { const rq = db.transaction(st).objectStore(st).getAll(); rq.onsuccess = () => ok(rq.result); });
+      const vars = await all('variables'), ses = await all('sessions');
+      const out = { arribaL: null, arribaR: null };
+      for (const v of vars.filter((x) => x.sides === 'LR' && !x.archived)) {
+        const mias = ses.filter((s) => s.playerId === pid && s.testId === v.testId && s.status === 'valid' && Number.isFinite(s.values?.[v.id]?.L) && Number.isFinite(s.values?.[v.id]?.R));
+        if (mias.length < 2) continue; // con una sola sesión hay un punto, no un área
+        const signos = new Set(mias.map((s) => Math.sign(s.values[v.id].L - s.values[v.id].R)));
+        const cand = { testId: v.testId, varId: v.id, n: mias.length, name: v.name };
+        if (signos.size === 1 && signos.has(1) && !out.arribaL) out.arribaL = cand;
+        if (signos.size === 1 && signos.has(-1) && !out.arribaR) out.arribaR = cand;
+        if (out.arribaL && out.arribaR) break;
+      }
+      return out;
+    }, P);
+    check('gráfico longitudinal: hay con qué probar los dos colores (una variable con la izquierda arriba y otra con la derecha)',
+      !!dianas.arribaL && !!dianas.arribaR, JSON.stringify(dianas));
+    // Las LÍNEAS van a pleno color (azul 49,179,254 · naranja 252,145,47); los RELLENOS son esos mismos colores al 18 % sobre fondo casi negro, así
+    // que quedan oscuros pero conservan el tono. El amarillo de las referencias de La Liga (254,201,0) se descarta por el canal verde.
+    const tintes = () => page.evaluate(() => {
+      const cv = document.querySelector('.evo .chart-box canvas');
+      if (!cv) return null;
+      const { data } = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height);
+      let azul = 0, naranja = 0, lineaAzul = 0, lineaNaranja = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+        const esAzul = b > 180 && r < 120, esNaranja = r > 180 && b < 120 && g < 175; // el verde descarta el amarillo de La Liga (254, 201, 0)
+        if (!esAzul && !esNaranja) continue;
+        // El lienzo es transparente: `getImageData` devuelve el color SIN mezclar y la transparencia aparte. La línea va opaca (alfa 255) y el
+        // relleno al 18 % (alfa ≈ 46), así que el mismo color se distingue por el alfa. (Mirar el píxel ya mezclado no vale: el fondo es del CSS.)
+        if (a > 200) { if (esAzul) lineaAzul++; else lineaNaranja++; }
+        else if (a > 20 && a < 120) { if (esAzul) azul++; else naranja++; }
+      }
+      return { azul, naranja, lineaAzul, lineaNaranja };
+    });
+    for (const [lado, d] of [['L', dianas.arribaL], ['R', dianas.arribaR]]) {
+      if (!d) continue;
+      await go(`#jugador-${P}?t=${d.testId}&v=${d.varId}&b=fuerza`, '.evo .chart-box canvas', 1800);
+      const dos = await page.evaluate(() => /left/i.test(document.querySelector('.timeline table thead')?.innerText ?? ''));
+      check(`gráfico longitudinal (${lado} arriba): se está mirando una variable con las dos piernas`, dos === true, d.name);
+      const t2 = await tintes();
+      const propio = lado === 'L' ? t2?.azul ?? 0 : t2?.naranja ?? 0;
+      const ajeno = lado === 'L' ? t2?.naranja ?? 0 : t2?.azul ?? 0;
+      check(`gráfico longitudinal: con la ${lado === 'L' ? 'izquierda' : 'derecha'} por encima, el hueco se tiñe de ${lado === 'L' ? 'azul' : 'naranja'} suave`, propio > 2000, JSON.stringify(t2));
+      check(`gráfico longitudinal: …y no del color de la otra pierna`, ajeno < propio / 5, JSON.stringify(t2));
+      check(`gráfico longitudinal (${lado} arriba): el relleno no tapa las líneas, que siguen a pleno color`, (t2?.lineaAzul ?? 0) > 100 && (t2?.lineaNaranja ?? 0) > 100, JSON.stringify(t2));
+      if (CAP) await page.locator('.evo .chart-box').first().screenshot({ path: path.join(CAP, `longitudinal-relleno-${lado}.png`) });
+    }
+  }
+
   // ---- NME → Hip: la tabla de la valoración es la PRIMERA sección y no hay asimetrías ni escala de percentiles (28/11/2026).
   {
     await go(`#jugador-${PBAJO}?t=${t.hipnme}&b=nme`, '.rejilla-cadera');
@@ -611,13 +721,22 @@ const server = http.createServer((req, res) => {
         filas: tabla ? [...tabla.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())) : null,
         hallazgos: tabla ? [...tabla.querySelectorAll('tbody td.hallazgo')].map((c) => c.innerText.trim()) : [],
         colores: tabla ? [...tabla.querySelectorAll('tbody td')].filter((c) => /\d · |Positivo|Negativo/.test(c.innerText)).map((c) => `${c.innerText.trim().slice(0, 12)}→${(c.className.match(/band-(\w+)/) ?? [, 'sin color'])[1]}`) : [],
-        nota: evo.querySelector('.hip-nota')?.innerText ?? '' };
+        nota: evo.querySelector('.hip-nota')?.innerText ?? '',
+        // El texto de «cómo se lee» tiene que estar dentro de un desplegable, no suelto bajo la tabla (29/11/2026).
+        plegado: !!tabla?.closest('.card')?.querySelector('details.notas'),
+        sueltos: [...(tabla?.closest('.card')?.children ?? [])].filter((x) => x.tagName === 'P' && /Escala de rango articular/.test(x.innerText)).length };
     });
     check('Hip: la tabla de la valoración es la primera sección de la página', /hip assessment/i.test(v.primero), JSON.stringify(v.titulos.slice(0, 3)));
     check('Hip: no se dibuja «Interlimb Asymmetry Over Time»', !v.titulos.some((x) => /Interlimb Asymmetry/i.test(x)), JSON.stringify(v.titulos));
     check('Hip: no se dibuja «Benchmark-Contextualized Positioning»', !v.titulos.some((x) => /Benchmark-Contextualized/i.test(x)), JSON.stringify(v.titulos));
     check('Hip: la tabla de lectura tiene las cinco filas', (v.filas ?? []).length === 5, JSON.stringify((v.filas ?? []).map((f) => f[0])));
-    check('Hip: se leen los grados con su texto y las casillas sin explorar se dicen', (v.filas ?? []).some((f) => f.includes('3 · Limitación severa')) && (v.filas ?? []).some((f) => f.includes('Sin explorar')), JSON.stringify(v.filas));
+    check('Hip: se leen los grados con su texto y las casillas sin explorar se dicen', (v.filas ?? []).some((f) => f.some((c) => c.startsWith('3 · Limitación severa'))) && (v.filas ?? []).some((f) => f.includes('Sin explorar')), JSON.stringify(v.filas));
+    // 29/11/2026, pedido del usuario: el grado lleva el origen dentro, igual que en Déficits, y solo en las rotaciones.
+    check('Hip: en las rotaciones el grado dice el origen (articular en supino, muscular en prono)',
+      (v.filas ?? []).some((f) => f.includes('3 · Limitación severa articular')) && (v.filas ?? []).some((f) => f.includes('2 · Limitación moderada muscular')), JSON.stringify(v.filas));
+    check('Hip: la flexión y el bent knee over no llevan origen',
+      (v.filas ?? []).filter((f) => /flexion|bent knee/i.test(f[0])).every((f) => !f.some((c) => /articular|muscular/.test(c))), JSON.stringify((v.filas ?? []).filter((f) => /flexion|bent knee/i.test(f[0]))));
+    check('Hip: el texto explicativo va plegado', v.plegado === true && v.sueltos === 0, JSON.stringify({ plegado: v.plegado, sueltos: v.sueltos }));
     check('Hip: se marcan los cinco hallazgos, los mismos que salen en Déficits', v.hallazgos.length === 5, JSON.stringify(v.hallazgos));
     check('Hip: se enseña la anotación de la valoración', /golpeo/.test(v.nota), v.nota);
     // Código de color pedido por el usuario (28/11/2026): 0 verde, 1 amarillo, 2 naranja, 3 rojo; impingement positivo rojo y negativo verde.
@@ -642,9 +761,12 @@ const server = http.createServer((req, res) => {
       return { titulos: [...(evo?.querySelectorAll('.card > h2, .sec-titulo, legend') ?? [])].map((x) => x.innerText.trim()),
         cab: tabla ? [...tabla.querySelectorAll('thead th')].map((x) => x.innerText.trim()).join('|') : '',
         celdas: tabla ? [...tabla.querySelectorAll('tbody td')].map((c) => `${c.innerText.replace(/\s+/g, ' ').trim()}${(c.className.match(/band-\w+/) ?? [''])[0]}`) : [],
-        nota: evo?.querySelector('.hip-nota')?.innerText ?? '' };
+        nota: evo?.querySelector('.hip-nota')?.innerText ?? '',
+        plegado: !!tabla?.closest('.card')?.querySelector('details.notas'),
+        sueltos: [...(tabla?.closest('.card')?.children ?? [])].filter((x) => x.tagName === 'P' && /A Déficits va/.test(x.innerText)).length };
     });
     check('tobillo: la tabla de la valoración es la primera sección', /ankle dorsiflexion assessment/i.test(v.titulos[0] ?? ''), JSON.stringify(v.titulos.slice(0, 2)));
+    check('tobillo: el texto explicativo va plegado', v.plegado === true && v.sueltos === 0, JSON.stringify({ plegado: v.plegado, sueltos: v.sueltos }));
     check('tobillo: no se dibujan ni asimetrías ni la escala de percentiles', !v.titulos.some((x) => /Interlimb Asymmetry|Benchmark-Contextualized/i.test(x)), JSON.stringify(v.titulos));
     check('tobillo: la tabla lleva izquierda, derecha y asimetría', v.cab.toLowerCase() === 'test|left|right|asimetría', v.cab);
     check('tobillo: 10,5 cm se pinta de verde y 7 cm de naranja', v.celdas[0] === '10,5 cmband-verde' && v.celdas[1] === '7 cmband-naranja', JSON.stringify(v.celdas));
@@ -662,12 +784,16 @@ const server = http.createServer((req, res) => {
       const bloques = [...document.querySelectorAll('.asim-h-bloque')].map((x) => x.innerText.split('\n')[0].trim());
       const tablas = [...document.querySelectorAll('table.deficits.hip')];
       const tb = tablas.find((t) => [...t.querySelectorAll('thead th')].some((h) => /Medida/i.test(h.innerText)));
-      return { bloques, filas: tb ? [...tb.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())) : null };
+      return { bloques, filas: tb ? [...tb.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())) : null,
+        cab: tb ? [...tb.querySelectorAll('thead th')].map((h) => h.innerText.trim()).join('|') : '',
+        clases: tb ? [...tb.querySelectorAll('tbody td')].map((c) => c.className).join(' ') : '' };
     });
     check('Déficits: hay un bloque propio para el dorsiflexión de tobillo', d.bloques.some((x) => /Dorsiflexión de tobillo/i.test(x)), JSON.stringify(d.bloques));
     // 29/11/2026: este bloque ya solo trae los valores por debajo del criterio; la asimetría tiene su propio bloque, con umbral de 3 cm.
     check('Déficits tobillo: un hallazgo, la pierna por debajo del criterio', (d.filas ?? []).length === 1, JSON.stringify(d.filas));
-    check('Déficits tobillo: la derecha, con 7 cm, por debajo del criterio', (d.filas ?? []).some((f) => /Derecha/.test(f[1]) && f[2] === '7 cm' && /Por debajo de 9 cm \(naranja\)/.test(f[3])), JSON.stringify(d.filas));
+    // 29/11/2026, pedido del usuario: fuera la columna «Detalle» (el color ya dice lo mismo). Quedan tres columnas y el motivo pasa al título de la celda.
+    check('Déficits tobillo: la derecha, con 7 cm, por debajo del criterio', (d.filas ?? []).some((f) => /Derecha/.test(f[1]) && f[2] === '7 cm' && f.length === 3), JSON.stringify(d.filas));
+    check('Déficits tobillo: la tabla no repite el detalle en palabras, lo dice el color', (d.cab ?? '').toLowerCase() === 'hallazgo|lado|medida' && /band-naranja/.test(d.clases ?? ''), JSON.stringify({ cab: d.cab, clases: d.clases }));
     const asim = await page.evaluate(() => {
       // OJO: la clase va en el <summary>, no en el <details>: hay que subir al details para encontrar la tabla.
       const bloque = [...document.querySelectorAll('.asim-h-bloque')].find((x) => /Asimetrías/i.test(x.innerText))?.closest('details');
@@ -675,8 +801,14 @@ const server = http.createServer((req, res) => {
       return [...bloque.querySelectorAll('table tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim()));
     });
     check('Déficits: hay un bloque de asimetrías de NME', !!asim && asim.length > 0, JSON.stringify(asim));
-    check('Déficits: la asimetría del tobillo son 3,5 cm, en centímetros y no en porcentaje',
-      (asim ?? []).some((f) => /dorsiflexion/i.test(f[0]) && /3,5 cm/.test(f[3]) && !/%/.test(f[3])), JSON.stringify(asim));
+    // 29/11/2026, pedido del usuario: fuera la columna «Diferencia». Quedan la variable y las dos piernas: la resta la hace el lector, y la fila solo
+    // está ahí porque ya supera el umbral, que se escribe debajo de la tabla.
+    check('Déficits: la asimetría del tobillo se lee con las dos medidas, en centímetros, con coma decimal y sin columna de diferencia',
+      (asim ?? []).some((f) => /dorsiflexion/i.test(f[0]) && /^10,5 cm$/.test(f[1]) && /7 cm/.test(f[2]) && f.length === 3 && !/%/.test(f.join(' '))), JSON.stringify(asim));
+    if (CAP) for (const [txt, n] of [['Dorsiflexión de tobillo', 'deficits-tobillo'], ['Asimetrías', 'deficits-asim-nme']]) {
+      const l = page.locator('details.plg-bloque').filter({ hasText: txt }).first();
+      if (await l.count()) await l.screenshot({ path: path.join(CAP, n + '.png') });
+    }
   }
 
   // ---- NME: dos columnas (Flexibility y Range of Motion) y las parejas de correlación con el Jurdan (28/11/2026).
@@ -700,6 +832,7 @@ const server = http.createServer((req, res) => {
         cab: [...tb.querySelectorAll('thead th')].map((x) => x.innerText.trim()).join('|'),
         filas: [...tb.querySelectorAll('tbody tr')].map((r) => [...r.children].map((x) => x.innerText.replace(/\s+/g, ' ').trim())),
         texto: tb.querySelector('.texto-pierna')?.innerText.trim() ?? '', nota: c.querySelector('.hip-nota')?.innerText ?? '',
+        plegado: !!c.querySelector('details.notas'), sueltos: [...c.children].filter((x) => x.tagName === 'P' && /para poder correlacionarlos/.test(x.innerText)).length,
         clases: [...tb.querySelectorAll('tbody td')].slice(0, 2).concat([...tb.querySelectorAll('tbody tr')][1] ? [...[...tb.querySelectorAll('tbody tr')][1].querySelectorAll('td')].slice(0, 2) : []).map((x) => x.className),
         bandas: [...tb.querySelectorAll('tbody td')].map((x) => (x.className.match(/band-([\w-]+)/) ?? [])[1]).filter(Boolean),
         nb: [...document.querySelectorAll('table.pano .band')].map((x) => (x.className.match(/band-([\w-]+)/) ?? [])[1]).filter(Boolean) };
@@ -711,7 +844,12 @@ const server = http.createServer((req, res) => {
     check('Ely\'s: con una pierna sin medida no se inventa una diferencia', (e.filas[0] ?? [])[3] === '—', JSON.stringify(e.filas[0]));
     check('Ely\'s: debajo va el Jurdan rectus femoris, para correlacionarlos', /rectus femoris/i.test((e.filas[1] ?? [])[0] ?? ''), JSON.stringify(e.filas[1]));
     check('Ely\'s: el Jurdan enseña sus dos piernas y su diferencia en grados', /128/.test((e.filas[1] ?? [])[1] ?? '') && /135/.test((e.filas[1] ?? [])[2] ?? '') && /7 °/.test((e.filas[1] ?? [])[3] ?? ''), JSON.stringify(e.filas[1]));
+    // 29/11/2026, pedido del usuario: la diferencia dice qué pierna tiene MENOS FLEXIBILIDAD, no cuál tiene el número mayor. En el rectus femoris,
+    // más grados es más flexible (respuesta literal del usuario), así que con 128 a la izquierda y 135 a la derecha la menos flexible es la izquierda.
+    check('Ely\'s: la diferencia dice qué pierna tiene menos flexibilidad, no cuál es «mayor»',
+      /menor flexibilidad en la izquierda/i.test((e.filas[1] ?? [])[3] ?? '') && !/mayor en la/i.test((e.filas[1] ?? [])[3] ?? ''), JSON.stringify(e.filas[1]));
     check('Ely\'s: se enseña la anotación de la valoración', /operada/.test(e.nota), e.nota);
+    check('Ely\'s: el texto explicativo va plegado', e.plegado === true && e.sueltos === 0, JSON.stringify({ plegado: e.plegado, sueltos: e.sueltos }));
     // 29/11/2026: el color de cada dato es su percentil de La Liga, y la pierna la dice la columna.
     check('Ely\'s: el valor medido se pinta con el color de su percentil', /band-/.test(e.clases[1] ?? ''), JSON.stringify(e.clases));
     check('Ely\'s: también los del Jurdan de debajo', /band-/.test(e.clases[2] ?? '') && /band-/.test(e.clases[3] ?? ''), JSON.stringify(e.clases));
@@ -727,6 +865,9 @@ const server = http.createServer((req, res) => {
     });
     check('Toe-touch: su valor único ocupa las dos columnas y se dice que es bilateral', /toe-touch/i.test(tt[0]?.[0] ?? '') && (tt[0] ?? []).length === 3 && /5 cm/.test(tt[0][1]) && /bilateral/.test(tt[0][1]), JSON.stringify(tt[0]));
     check('Toe-touch: debajo va el Jurdan hams, para correlacionarlos', /hams/i.test(tt[1]?.[0] ?? '') && /42/.test(tt[1][1]) && /45/.test(tt[1][2]), JSON.stringify(tt[1]));
+    // En el hams, más grados es más flexible: con 42 a la izquierda y 45 a la derecha, la menos flexible es la izquierda.
+    check('Toe-touch: la diferencia del Jurdan hams dice qué pierna tiene menos flexibilidad',
+      /menor flexibilidad en la izquierda/i.test(tt[1]?.[3] ?? ''), JSON.stringify(tt[1]));
   }
 
   // ---- Importar: pestaña propia para el Excel de la exploración de cadera

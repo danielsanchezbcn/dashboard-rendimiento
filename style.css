@@ -748,7 +748,11 @@ table.calor td.calor-c.band-verde-suave { background: var(--b5); } table.calor t
 .rejilla-cadera td { white-space: nowrap; }
 .rejilla-cadera select { width: 100%; min-width: 9.5rem; }
 .rejilla-cadera td.no-aplica { text-align: center; font-size: .8rem; }
-.rejilla-cadera td.hallazgo { font-weight: 700; box-shadow: inset 2px 0 0 currentColor; }
+/* 29/11/2026, pedido del usuario: unificar el color de línea de los recuadros. La marca del hallazgo iba en `currentColor`, que es el color del TEXTO
+   de cada banda: salía blanca sobre el rojo, oscura sobre el amarillo y el naranja… una línea de un color distinto en cada celda, que es justo lo que
+   no encajaba con el resto de la tabla. Ahora es la MISMA línea que separa las filas (`--line`). El hallazgo se sigue distinguiendo por la negrita y
+   por el color de la celda, que es lo que dice la leyenda. */
+.rejilla-cadera td.hallazgo { font-weight: 700; box-shadow: inset 2px 0 0 var(--line); }
 /* El color de banda de las rejillas de NME tiene que ganar al resaltado de la fila bajo el ratón, que si no deja la celda sin color (28/11/2026). */
 .rejilla-cadera td.band-rojo { background: var(--b1); color: var(--b1t); } .rejilla-cadera td.band-naranja { background: var(--b2); color: var(--b2t); }
 .rejilla-cadera td.band-amarillo { background: var(--b4); color: var(--b4t); } .rejilla-cadera td.band-verde { background: var(--b6); color: var(--b6t); }
@@ -767,3 +771,12 @@ table.calor td.calor-c.band-verde-suave { background: var(--b5); } table.calor t
 .rejilla-cadera tr:hover td.band-amarillo-suave { background: var(--b3); color: var(--b3t); } .rejilla-cadera tr:hover td.band-amarillo { background: var(--b4); color: var(--b4t); }
 .rejilla-cadera tr:hover td.band-verde-suave { background: var(--b5); color: var(--b5t); } .rejilla-cadera tr:hover td.band-verde { background: var(--b6); color: var(--b6t); }
 .rejilla-cadera td.band-rojo .texto-pierna, .rejilla-cadera td.band-verde .texto-pierna { color: inherit; }
+
+/* Iso-push frente a los perímetros de su segmento, y ratio knee ÷ ankle (29/11/2026). Misma rejilla que las tablas de NME: el percentil manda en la
+   celda y el valor con el que se ha calculado va debajo, en pequeño. Sobre una banda de color, el texto pequeño hereda el color de la banda: con
+   `var(--muted)` sobre naranja o verde intenso no se leía. */
+.iso-perim td small { color: inherit; opacity: .78; font-size: .76rem; }
+.iso-perim td strong { font-size: 1.02rem; }
+.iso-perim th[scope="row"] { white-space: normal; }
+/* Las columnas de valor no se quedan en un hilo: con el percentil arriba y el valor debajo hacen falta unos 9 rem para que no se parta nada. */
+.iso-perim thead th:not(:first-child), .iso-perim tbody td { min-width: 9rem; }

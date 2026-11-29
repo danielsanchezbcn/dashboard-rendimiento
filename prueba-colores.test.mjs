@@ -1,5 +1,5 @@
 // Paleta de los informes del usuario e iconos incrustados.
-import { PAL, colorLado } from './colores.js';
+import { PAL, colorLado, conAlfa, colorLadoSuave, ALFA_RELLENO } from './colores.js';
 import * as I from './iconos.js';
 let fails = 0; const check = (n, ok) => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${n}`); if (!ok) fails++; };
 check('paleta: hex de 6 cifras', ['fondo', 'texto', 'izq', 'der', 'laLiga', 'premier', 'jugador', 'lila'].every((k) => /^#[0-9A-F]{6}$/i.test(PAL[k])));
@@ -33,5 +33,12 @@ import { prefiereRsi } from './relativos.js';
   const cat = { manifestations: [{ id: 1, name: 'Fast Dynamic Strength' }, { id: 2, name: 'Reactive Strength' }, { id: 3, name: 'Max Isometric Strength' }] };
   check('prefiereRsi según la manifestación del test', prefiereRsi({ manifestationId: 1 }, cat) && prefiereRsi({ manifestationId: 2 }, cat) && !prefiereRsi({ manifestationId: 3 }, cat) && !prefiereRsi({ manifestationId: null }, cat));
 }
+// Relleno del gráfico longitudinal (29/11/2026): el MISMO color de la pierna, translúcido. Tiene que ser translúcido y no un color sólido más claro:
+// la rejilla y la línea de la otra pierna se ven a través, y con un relleno opaco el gráfico se convierte en un mosaico.
+check('el tono suave es el mismo color de la pierna, con transparencia', colorLadoSuave('L') === 'rgba(49,179,254,0.18)' && colorLadoSuave('R') === 'rgba(252,145,47,0.18)');
+check('la transparencia del relleno está en un solo sitio', ALFA_RELLENO === 0.18 && colorLadoSuave('L', 0.5) === 'rgba(49,179,254,0.5)');
+check('conAlfa entiende el hex con y sin almohadilla', conAlfa('#000000', 0.2) === 'rgba(0,0,0,0.2)' && conAlfa('FFFFFF', 1) === 'rgba(255,255,255,1)');
+check('lo que no es un hex de seis cifras se devuelve tal cual, sin inventar un color', conAlfa('rgba(1,2,3,0.5)', 0.2) === 'rgba(1,2,3,0.5)' && conAlfa(null, 0.2) === null);
+
 if (fails) { console.log(`${fails} fallo(s)`); process.exit(1); }
 console.log('Todas las pruebas de paleta e iconos pasan');

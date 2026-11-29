@@ -102,6 +102,23 @@ export function rangoGlobal(sessions, variable, players = {}) {
   return { min, max, defined: min !== null && max !== null && max > min };
 }
 
+// Eje vertical del gráfico longitudinal («Longitudinal Performance Relative to Benchmarks»). Hasta el 29/11/2026 esta cuenta vivía suelta dentro de la
+// pantalla del jugador; se saca aquí, junto a `rangoGlobal`, porque el usuario quiere que la regla sea la MISMA en todos los tests y una regla que no
+// se puede probar no se puede garantizar. La regla, literal: el tope superior es el mejor resultado registrado en toda la base para esa variable y el
+// tope inferior el más bajo registrado, no los de este jugador (26/11/2026: con el eje ajustado a un solo jugador, una subida del 2 % llenaba la
+// pantalla y parecía un cambio enorme). Dos matices que ya estaban y se conservan:
+//   · si se dibuja una línea de referencia (P50 de La Liga, Premier, Natera, Personal Average) que cae fuera de ese rango, el eje se amplía hasta ella:
+//     una referencia que no cabe en el gráfico no sirve de nada;
+//   · se deja un margen del 6 % arriba y abajo para que el mejor y el peor punto no queden pegados al borde, donde no se ven.
+// Si la variable no tiene rango global (un solo valor en toda la base) se usan los valores que haya, que es lo que se hacía antes.
+export function ejeLongitudinal({ global, valores = [], margen = 0.06 }) {
+  const base = (global?.defined ? [global.min, global.max] : []).concat(valores.filter((x) => Number.isFinite(x)));
+  if (!base.length) return { min: undefined, max: undefined, defined: false, pad: 0 };
+  const lo = Math.min(...base), hi = Math.max(...base);
+  const pad = (hi - lo) * margen || Math.abs(hi) * 0.1 || 1;
+  return { min: lo - pad, max: hi + pad, defined: true, pad, lo, hi };
+}
+
 // Evalúa un valor frente a la referencia SIN el jugador evaluado (D28a).
 export function evaluate(entries, { playerId, value, direction, minN = MIN_N_DEFAULT }) {
   const ref = entries.filter((e) => e.playerId !== playerId).map((e) => e.value);

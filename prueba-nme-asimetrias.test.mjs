@@ -5,7 +5,7 @@ import { createDb, initDb } from './db.js';
 import { seedInitialCatalog } from './catalogo-inicial.js';
 import { listCatalog } from './catalogo.js';
 import { addManualSession } from './alta-manual.js';
-import { asimetriasNme, deficitsAsimetriaNme, TESTS_ASIMETRIA, textoDiferencia, textoMayor, esTestConAsimetriaNme } from './nme-asimetrias.js';
+import { asimetriasNme, deficitsAsimetriaNme, TESTS_ASIMETRIA, textoDiferencia, textoMayor, textoValorLado, esTestConAsimetriaNme } from './nme-asimetrias.js';
 import { esDiferenciaAbsoluta, unidadAsimetria, asimetriaLR } from './catalogo.js';
 import { UMBRAL_ASIMETRIA_CM } from './tobillo.js';
 
@@ -86,5 +86,12 @@ check('con una sola pierna medida no hay diferencia', una.filas[0].diferencia ==
 await addManualSession(db, { playerId: pid, testId: ely.id, date: '2026-11-27', valores: { [v(ely.id, /ELY/i).id]: { L: 7, R: 7 } } });
 const tras = asimetriasNme({ catalog: cat, sessions: await db.sessions.where('playerId').equals(pid).toArray() }).find((b) => b.def.clave === 'ely');
 check('con una valoración nueva simétrica, la asimetría desaparece', tras.fecha === '2026-11-27' && tras.filas[0].diferencia === 0 && tras.filas[0].supera === false);
+
+// La medida de cada pierna se escribe con coma decimal, como el resto del dashboard (29/11/2026: al quitar la columna «Diferencia» quedó a la vista
+// que estas dos celdas pintaban el número en crudo, «10.5 cm»).
+check('la medida de una pierna va con coma decimal', textoValorLado(10.5) === '10,5' && textoValorLado(7) === '7');
+check('no se arrastran decimales de coma flotante', textoValorLado(0.1 + 0.2) === '0,3');
+check('un valor negativo lleva el menos tipográfico, como en el resto del dashboard', textoValorLado(-5) === '−5');
+check('sin medida no se escribe un 0', textoValorLado(null) === '—' && textoValorLado(NaN) === '—');
 
 process.exit(failed ? 1 : 0);
