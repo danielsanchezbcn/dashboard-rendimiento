@@ -67,6 +67,11 @@ const server = http.createServer((req, res) => {
     out.byTest.hipnme = tests.find((x) => x.blockKey === 'nme' && x.name === 'Hip')?.id ?? null; // exploración de cadera, NME (27/11/2026). OJO: `hip` ya es el Run-Specific Hip Iso-Push
     out.hipVars = Object.fromEntries(vars.filter((v) => v.testId === out.byTest.hipnme).map((v) => [v.name, v.id]));
     out.byTest.tobillo = tests.find((x) => x.blockKey === 'nme' && /dorsiflex/i.test(x.name))?.id ?? null; // dorsiflexión de tobillo en carga (28/11/2026)
+    out.byTest.ely = tests.find((x) => x.blockKey === 'nme' && /ely/i.test(x.name))?.id ?? null; // Passive Ely's Test (28/11/2026)
+    out.elyVar = vars.find((v) => v.testId === out.byTest.ely)?.id ?? null;
+    out.byTest.toetouch = out.byTest.toe;
+    out.jurdanVars = Object.fromEntries(vars.filter((v) => /^JURDAN/i.test(v.name)).map((v) => [v.name, v.id]));
+    out.byTest.jurdan = tests.find((x) => x.blockKey === 'nme' && /jurdan/i.test(x.name))?.id ?? null;
     out.tobilloVar = vars.find((v) => v.testId === out.byTest.tobillo)?.id ?? null;
     for (let i = 0; i < 12; i++) {
       const id = await new Promise((ok) => { const rq = db.transaction('players', 'readwrite').objectStore('players').add({ jerseyName: 'J' + (i + 1), active: true, referenceWeight: { value: 75, unit: 'kg' }, createdAt: now, updatedAt: now }); rq.onsuccess = () => ok(rq.result); });
@@ -95,6 +100,15 @@ const server = http.createServer((req, res) => {
     if (out.tobilloVar) {
       await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); tx.objectStore('sessions').add({ playerId: out.players[0], testId: out.byTest.tobillo, protocolId: null, date: '2026-10-05', time: '', values: { [out.tobilloVar]: { L: 10.5, R: 7 } }, reps: {}, status: 'valid', excludedReason: '', source: 'manual', nota: 'Tobillo rígido tras el partido.', createdAt: now, updatedAt: now }); tx.oncomplete = ok; });
     }
+    // Passive Ely's: una pierna con texto («LCA») y la otra con medida, más el Jurdan rectus femoris del MISMO día para la fila de correlación.
+    if (out.elyVar && out.byTest.ely) {
+      await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); tx.objectStore('sessions').add({ playerId: out.players[0], testId: out.byTest.ely, protocolId: null, date: '2026-10-05', time: '', values: { [out.elyVar]: { R: 8.5 } }, textos: { [out.elyVar]: { L: 'LCA' } }, reps: {}, status: 'valid', excludedReason: '', source: 'manual', nota: 'Rodilla operada.', createdAt: now, updatedAt: now }); tx.oncomplete = ok; });
+      const vRF = out.jurdanVars['JURDAN RECTUS FEMORIS (FÉMUR vs TIBIA)'];
+      const vHA = out.jurdanVars['JURDAN HAMS (SHIN ANGLE = TIBIA vs HORIZONTAL)'];
+      if (vRF && vHA && out.byTest.jurdan) await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); tx.objectStore('sessions').add({ playerId: out.players[0], testId: out.byTest.jurdan, protocolId: null, date: '2026-10-05', time: '', values: { [vRF]: { L: 128, R: 135 }, [vHA]: { L: 42, R: 45 } }, reps: {}, status: 'valid', excludedReason: '', source: 'manual', createdAt: now, updatedAt: now }); tx.oncomplete = ok; });
+    }
+    if (out.byTest.toe) { const vToe = vars.find((v) => v.testId === out.byTest.toe);
+      if (vToe) await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); tx.objectStore('sessions').add({ playerId: out.players[0], testId: out.byTest.toe, protocolId: null, date: '2026-10-05', time: '', values: { [vToe.id]: { S: -5 } }, reps: {}, status: 'valid', excludedReason: '', source: 'manual', createdAt: now, updatedAt: now }); tx.oncomplete = ok; }); }
     out.vars = Object.fromEntries(vars.map((v) => [v.id, { name: v.name, testId: v.testId }]));
     return out;
   });
@@ -619,7 +633,7 @@ const server = http.createServer((req, res) => {
     check('tobillo: no se dibujan ni asimetrías ni la escala de percentiles', !v.titulos.some((x) => /Interlimb Asymmetry|Benchmark-Contextualized/i.test(x)), JSON.stringify(v.titulos));
     check('tobillo: la tabla lleva izquierda, derecha y asimetría', v.cab.toLowerCase() === 'test|left|right|asimetría', v.cab);
     check('tobillo: 10,5 cm se pinta de verde y 7 cm de naranja', v.celdas[0] === '10,5 cmband-verde' && v.celdas[1] === '7 cmband-naranja', JSON.stringify(v.celdas));
-    check('tobillo: la asimetría se enseña en centímetros y dice qué pierna es la corta', /3,5 cm/.test(v.celdas[2] ?? '') && /más corta la derecha/.test(v.celdas[2] ?? ''), v.celdas[2]);
+    check('tobillo: la asimetría se enseña en cm y dice qué pierna tiene menos amplitud (no «la más corta»)', /3,5 cm/.test(v.celdas[2] ?? '') && /menor amplitud en la derecha/.test(v.celdas[2] ?? ''), v.celdas[2]);
     check('tobillo: se enseña la anotación de la valoración', /rígido/.test(v.nota), v.nota);
     // Con las dos casillas vacías no se enseña una asimetría de 0: vacío no es un 0.
     const amTob = await page.evaluate(() => { const c = document.getElementById('alta-manual-resultado'); return { cajas: c.querySelectorAll('input[inputmode="decimal"]').length, asim: c.querySelector('tbody td:last-child')?.innerText.replace(/\s+/g, ' ').trim() ?? '' }; });
@@ -638,7 +652,49 @@ const server = http.createServer((req, res) => {
     check('Déficits: hay un bloque propio para el dorsiflexión de tobillo', d.bloques.some((x) => /Dorsiflexión de tobillo/i.test(x)), JSON.stringify(d.bloques));
     check('Déficits tobillo: dos hallazgos, la pierna corta y la asimetría', (d.filas ?? []).length === 2, JSON.stringify(d.filas));
     check('Déficits tobillo: la derecha, con 7 cm, por debajo del criterio', (d.filas ?? []).some((f) => /Derecha/.test(f[1]) && f[2] === '7 cm' && /Por debajo de 9 cm \(naranja\)/.test(f[3])), JSON.stringify(d.filas));
-    check('Déficits tobillo: la asimetría son 3,5 cm, en centímetros y no en porcentaje', (d.filas ?? []).some((f) => /Asimetría/.test(f[0]) && /3,5 cm/.test(f[2]) && !/%/.test(f[2])), JSON.stringify(d.filas));
+    check('Déficits tobillo: la asimetría son 3,5 cm, en centímetros y no en porcentaje', (d.filas ?? []).some((f) => /Asimetría/.test(f[0]) && /3,5 cm/.test(f[2]) && !/%/.test(f[2]) && /menor amplitud/.test(f[1])), JSON.stringify(d.filas));
+  }
+
+  // ---- NME: dos columnas (Flexibility y Range of Motion) y las parejas de correlación con el Jurdan (28/11/2026).
+  {
+    await go(`#jugador-${PBAJO}?b=nme`, '.test-list');
+    const cols = await page.evaluate(() => [...document.querySelectorAll('.test-list > div')].map((d) => ({
+      titulo: d.querySelector('h3')?.innerText.trim() ?? '', tests: [...d.querySelectorAll('.test-item')].map((b) => b.innerText.replace(/·.*/, '').trim()) })));
+    check('NME se enseña en DOS columnas', cols.length === 2, JSON.stringify(cols.map((c) => c.titulo)));
+    check('la primera columna es Flexibility con Jurdan, Toe-touch y Passive Ely\'s',
+      /flexibility/i.test(cols[0]?.titulo ?? '') && cols[0].tests.join('|').toLowerCase() === 'jurdan test|toe-touch test|passive ely\'s test', JSON.stringify(cols[0]));
+    check('la segunda es Range of Motion con Hip y el dorsiflexión de tobillo',
+      /range of motion/i.test(cols[1]?.titulo ?? '') && cols[1].tests.join('|').toLowerCase() === 'hip|weight bearing ankle dorsiflexion', JSON.stringify(cols[1]));
+    if (CAP) await page.locator('.test-list').screenshot({ path: path.join(CAP, 'nme-columnas.png') });
+
+    // Passive Ely's: texto en una pierna, medida en la otra y el Jurdan rectus femoris al lado.
+    await go(`#jugador-${PBAJO}?b=nme&t=${t.ely}`, '.rejilla-cadera');
+    const e = await page.evaluate(() => {
+      const tb = document.querySelector('.rejilla-cadera table');
+      const c = tb.closest('.card'); // el más interior: el de la valoración, no el de «Resultados por bloque»
+      return { titulo: c.querySelector('h2')?.innerText.trim() ?? '',
+        cab: [...tb.querySelectorAll('thead th')].map((x) => x.innerText.trim()).join('|'),
+        filas: [...tb.querySelectorAll('tbody tr')].map((r) => [...r.children].map((x) => x.innerText.replace(/\s+/g, ' ').trim())),
+        texto: tb.querySelector('.texto-pierna')?.innerText.trim() ?? '', nota: c.querySelector('.hip-nota')?.innerText ?? '' };
+    });
+    check('Ely\'s: su tabla es la primera sección', /ely/i.test(e.titulo), e.titulo);
+    check('Ely\'s: la tabla lleva izquierda, derecha y la diferencia', e.cab.toLowerCase() === 'test|left|right|diferencia', e.cab);
+    check('Ely\'s: la pierna con «LCA» enseña el texto y no un número', e.texto === 'LCA' && (e.filas[0] ?? []).includes('LCA'), JSON.stringify(e.filas[0]));
+    check('Ely\'s: la otra pierna conserva su medida', (e.filas[0] ?? []).includes('8,5 cm'), JSON.stringify(e.filas[0]));
+    check('Ely\'s: con una pierna sin medida no se inventa una diferencia', (e.filas[0] ?? [])[3] === '—', JSON.stringify(e.filas[0]));
+    check('Ely\'s: debajo va el Jurdan rectus femoris, para correlacionarlos', /rectus femoris/i.test((e.filas[1] ?? [])[0] ?? ''), JSON.stringify(e.filas[1]));
+    check('Ely\'s: el Jurdan enseña sus dos piernas y su diferencia en grados', /128/.test((e.filas[1] ?? [])[1] ?? '') && /135/.test((e.filas[1] ?? [])[2] ?? '') && /7 °/.test((e.filas[1] ?? [])[3] ?? ''), JSON.stringify(e.filas[1]));
+    check('Ely\'s: se enseña la anotación de la valoración', /operada/.test(e.nota), e.nota);
+    if (CAP) await page.locator('.card:has(.rejilla-cadera)').first().screenshot({ path: path.join(CAP, 'ely-valoracion.png') });
+
+    // Toe-Touch: un único valor y, al lado, el Jurdan hams.
+    await go(`#jugador-${PBAJO}?b=nme&t=${t.toe}`, '.rejilla-cadera');
+    const tt = await page.evaluate(() => {
+      const tb = document.querySelector('.rejilla-cadera table');
+      return [...tb.querySelectorAll('tbody tr')].map((r) => [...r.children].map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
+    });
+    check('Toe-touch: su valor único ocupa las dos columnas', /toe-touch/i.test(tt[0]?.[0] ?? '') && (tt[0] ?? []).length === 3 && /5 cm/.test(tt[0][1]), JSON.stringify(tt[0]));
+    check('Toe-touch: debajo va el Jurdan hams, para correlacionarlos', /hams/i.test(tt[1]?.[0] ?? '') && /42/.test(tt[1][1]) && /45/.test(tt[1][2]), JSON.stringify(tt[1]));
   }
 
   // ---- Importar: pestaña propia para el Excel de la exploración de cadera

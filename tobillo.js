@@ -34,11 +34,13 @@ export const nombreDeBanda = (banda) => NOMBRE_CORTO[banda] ?? BANDS.find((b) =>
 export const textoTramos = () => TRAMOS_TOBILLO.map((t) => `${t.texto} = ${nombreDeBanda(t.banda)}`).join(', ');
 
 // Asimetría en centímetros: siempre el valor absoluto de la diferencia, más el lado que se queda corto (el que puede necesitar trabajo).
-export function asimetriaTobillo(L, R) {
-  if (!Number.isFinite(L) || !Number.isFinite(R)) return { defined: false, cm: null, corto: null };
+export function asimetriaCm(L, R) {
+  if (!Number.isFinite(L) || !Number.isFinite(R)) return { defined: false, cm: null, corto: null, menor: null, mayor: null };
   const cm = Math.abs(L - R);
-  return { defined: true, cm, corto: L === R ? null : (L < R ? 'L' : 'R') };
+  const menor = L === R ? null : (L < R ? 'L' : 'R');
+  return { defined: true, cm, corto: menor, menor, mayor: menor === null ? null : (menor === 'L' ? 'R' : 'L') };
 }
+export const asimetriaTobillo = asimetriaCm; // nombre anterior, cuando este cálculo solo lo usaba el tobillo
 
 // Déficits de UNA valoración: un hallazgo por pierna que esté por debajo de 9 cm, más uno de asimetría si la diferencia llega a 2 cm.
 export function deficitsTobillo({ variable, sesion }) {
@@ -54,10 +56,10 @@ export function deficitsTobillo({ variable, sesion }) {
   const asim = asimetriaTobillo(L, R);
   if (asim.defined && asim.cm >= UMBRAL_ASIMETRIA_CM) {
     filas.push({ tipo: 'asimetria', side: asim.corto, cm: asim.cm, banda: null, etiqueta: `${redondea(asim.cm)} cm de diferencia`,
-      detalle: `Asimetría de ${UMBRAL_ASIMETRIA_CM} cm o más entre las dos piernas${asim.corto ? ` (más corta la ${asim.corto === 'L' ? 'izquierda' : 'derecha'})` : ''}` });
+      detalle: `Asimetría de ${UMBRAL_ASIMETRIA_CM} cm o más entre las dos piernas${asim.menor ? ` (menor amplitud de flexión dorsal en la ${asim.menor === 'L' ? 'izquierda' : 'derecha'})` : ''}` });
   }
   return { fecha: sesion.date ?? null, nota: String(sesion.nota ?? '').trim(), filas, asimetria: asim, valores: { L, R } };
 }
 
 // Los centímetros se anotan con medio punto: se enseñan sin ceros de relleno (9 y no 9,0; 9,5 y no 9,50).
-export const redondea = (x) => (Number.isFinite(x) ? String(Math.round(x * 100) / 100).replace('.', ',') : '—');
+export const redondea = (x) => (Number.isFinite(x) ? String(Math.round(x * 100) / 100).replace('.', ',').replace('-', '\u2212') : '—'); // menos tipográfico, como en el resto del dashboard

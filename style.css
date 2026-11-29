@@ -757,3 +757,6 @@ table.calor td.calor-c.band-verde-suave { background: var(--b5); } table.calor t
 .rejilla-cadera tr:hover td.band-amarillo, table.deficits td.band-amarillo { background: var(--b4); color: var(--b4t); }
 .rejilla-cadera tr:hover td.band-verde, table.deficits td.band-verde { background: var(--b6); color: var(--b6t); }
 .rejilla-cadera td.hallazgo .muted, .rejilla-cadera td.band-rojo .muted, .rejilla-cadera td.band-verde .muted { color: inherit; opacity: .8; }
+/* Texto en lugar de resultado en una pierna («LCA» en el Passive Ely's test), 28/11/2026: se ve que NO es una medida. */
+.texto-pierna { font-weight: 600; letter-spacing: .04em; border: 1px dashed currentColor; border-radius: 3px; padding: 0 .3rem; opacity: .85; }
+.rejilla-cadera td.bilateral { text-align: center; }

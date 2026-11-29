@@ -6,7 +6,7 @@ import { seedInitialCatalog } from './catalogo-inicial.js';
 import { listCatalog } from './catalogo.js';
 import { addManualSession } from './alta-manual.js';
 import { testHip, leerHoja, commitHip, PERFIL_TOBILLO, PERFIL_HIP } from './hip-excel.js';
-import { bandaDeTobillo, asimetriaTobillo, deficitsTobillo, redondea, TRAMOS_TOBILLO, UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
+import { bandaDeTobillo, asimetriaCm as asimetriaTobillo, deficitsTobillo, redondea, TRAMOS_TOBILLO, UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
 import { ultimaValoracion, escalaDe, bandaDeGrado, ESCALA_ROM, ESCALA_IMPINGEMENT, ESCALA_TOBILLO } from './hip.js';
 
 let failed = 0;
@@ -29,8 +29,8 @@ check('los tramos no se solapan ni dejan huecos', TRAMOS_TOBILLO.every((t, i) =>
 
 // ---- Asimetría: diferencia en CENTÍMETROS, no en porcentaje, y se dice qué pierna se queda corta.
 check('la asimetría es el valor absoluto de la diferencia', asimetriaTobillo(10.5, 7).cm === 3.5 && asimetriaTobillo(7, 10.5).cm === 3.5);
-check('se dice qué pierna se queda corta', asimetriaTobillo(10.5, 7).corto === 'R' && asimetriaTobillo(7, 10.5).corto === 'L');
-check('con las dos iguales no hay pierna corta', asimetriaTobillo(12, 12).cm === 0 && asimetriaTobillo(12, 12).corto === null);
+check('se dice qué pierna tiene menos amplitud', asimetriaTobillo(10.5, 7).menor === 'R' && asimetriaTobillo(7, 10.5).menor === 'L');
+check('con las dos iguales no hay pierna con menos amplitud', asimetriaTobillo(12, 12).cm === 0 && asimetriaTobillo(12, 12).menor === null);
 check('con una sola pierna medida no hay asimetría (no se inventa)', !asimetriaTobillo(12, null).defined && !asimetriaTobillo(null, 12).defined);
 check('la asimetría NO es un porcentaje', asimetriaTobillo(10, 5).cm === 5);
 check('los centímetros se enseñan con coma y sin ceros de relleno', redondea(6.5) === '6,5' && redondea(9) === '9' && redondea(12.0) === '12');
@@ -54,7 +54,8 @@ const conValoracion = async (jersey, L, R, nota = '') => {
 const dFrances = await conValoracion('FRANCES', 10.5, 7, 'Tras el partido.');
 check('A. FRANCÉS (10,5 / 7): un déficit de pierna y uno de asimetría', dFrances.filas.length === 2, JSON.stringify(dFrances.filas.map((f) => f.tipo)));
 check('…solo la derecha está por debajo del criterio', dFrances.filas.filter((f) => f.tipo === 'valor').map((f) => `${f.side}:${f.cm}`).join() === 'R:7');
-check('…la asimetría son 3,5 cm y la corta es la derecha', dFrances.filas.find((f) => f.tipo === 'asimetria').cm === 3.5 && dFrances.filas.find((f) => f.tipo === 'asimetria').side === 'R');
+check('…la asimetría son 3,5 cm y la de menos amplitud es la derecha', dFrances.filas.find((f) => f.tipo === 'asimetria').cm === 3.5 && dFrances.filas.find((f) => f.tipo === 'asimetria').side === 'R');
+check('…y se dice así, no «la más corta»', /menor amplitud de flexión dorsal en la derecha/.test(dFrances.filas.find((f) => f.tipo === 'asimetria').detalle));
 check('…la anotación de la valoración viaja al bloque', /partido/.test(dFrances.nota));
 
 const dStuani = await conValoracion('STUANI', 6.5, 7);

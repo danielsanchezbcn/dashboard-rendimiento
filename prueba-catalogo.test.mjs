@@ -37,15 +37,16 @@ check('datos que faltan o inválidos devuelven null, nunca 0', C.asymmetryPct(nu
   check('esquema 8 con 21 tablas', db.verno === 8 && db.tables.length === 21);
   check('antes de sembrar no hay catálogo', (await db.tests.count()) === 0 && (await db.manifestations.count()) === 0);
   const r = await I.seedInitialCatalog(db);
-  check('siembra: 41 tests y 185 variables (184 + el «Weight Bearing Ankle Dorsiflexion» de NME, del 28/11/2026)', r.sembrado && r.tests === 41 && r.variables === 185, JSON.stringify(r));
+  check("siembra: 42 tests y 186 variables (185 + el «Passive Ely's Test» de NME, del 28/11/2026)", r.sembrado && r.tests === 42 && r.variables === 186, JSON.stringify(r));
   const again = await I.seedInitialCatalog(db);
-  check('siembra idempotente', again.sembrado === false && (await db.tests.count()) === 41 && (await db.variables.count()) === 185);
+  check('siembra idempotente', again.sembrado === false && (await db.tests.count()) === 42 && (await db.variables.count()) === 186);
   const cat = await C.listCatalog(db);
-  check('tres bloques; Perímetros con su único test de 5 variables por lado en cm (sin dirección); NME: Jurdan Test (4 variables), Toe-Touch Test (1, en cm), Hip (7) y el dorsiflexión de tobillo (1, en cm), sin dirección', cat.blocks.map((b) => b.key).join() === 'fuerza,perimetros,nme' && cat.tests.filter((t) => t.blockKey !== 'fuerza').map((t) => t.blockKey + ':' + t.name).join() === 'perimetros:Perímetros,nme:Jurdan Test,nme:Toe-Touch Test,nme:Hip,nme:Weight Bearing Ankle Dorsiflexion'
+  check('tres bloques; Perímetros con su único test de 5 variables por lado en cm (sin dirección); NME: Jurdan Test (4 variables), Toe-Touch Test (1, en cm), Hip (7), el dorsiflexión de tobillo (1, en cm) y el Passive Ely\'s (1, en cm, este sí con dirección)', cat.blocks.map((b) => b.key).join() === 'fuerza,perimetros,nme' && cat.tests.filter((t) => t.blockKey !== 'fuerza').map((t) => t.blockKey + ':' + t.name).join() === "perimetros:Perímetros,nme:Jurdan Test,nme:Toe-Touch Test,nme:Hip,nme:Weight Bearing Ankle Dorsiflexion,nme:Passive Ely's Test"
     && cat.variables.filter((v) => v.testId === cat.tests.find((t) => t.blockKey === 'perimetros').id).length === 5 && cat.variables.filter((v) => v.testId === cat.tests.find((t) => t.blockKey === 'perimetros').id).every((v) => v.unit === 'cm' && v.sides === 'LR' && v.direction === null)
-    && cat.variables.filter((v) => v.testId === cat.tests.find((t) => t.name === 'Jurdan Test').id).length === 4 && cat.variables.filter((v) => v.testId === cat.tests.find((t) => t.name === 'Toe-Touch Test').id).map((v) => v.unit + v.sides).join() === 'cmsingle' && cat.variables.filter((v) => cat.tests.find((t) => t.id === v.testId).blockKey === 'nme').every((v) => v.direction === null));
+    && cat.variables.filter((v) => v.testId === cat.tests.find((t) => t.name === 'Jurdan Test').id).length === 4 && cat.variables.filter((v) => v.testId === cat.tests.find((t) => t.name === 'Toe-Touch Test').id).map((v) => v.unit + v.sides).join() === 'cmsingle' && cat.variables.filter((v) => cat.tests.find((t) => t.id === v.testId).blockKey === 'nme' && !/passive ely/i.test(v.name)).every((v) => v.direction === null)
+    && cat.variables.filter((v) => /passive ely/i.test(v.name)).every((v) => v.direction === 'lower')); // el Ely's SÍ lleva dirección: más centímetros es peor (28/11/2026)
   check('NME conserva la etiqueta sin expandir', cat.blocks.find((b) => b.key === 'nme').name === 'NME');
-  check('las manifestaciones y las cuatro zonas', cat.manifestations.map((m) => m.name).join('|') === 'Max Isometric Strength|Heavy Dynamic Strength|Fast Dynamic Strength|Reactive Strength|Explosive Strength|Jurdan Test|Toe-Touch Test|Hip|Weight Bearing Ankle Dorsiflexion' && cat.zones.map((z) => z.name).join() === 'Groin,Hip,Knee,Ankle');
+  check('las manifestaciones y las cuatro zonas', cat.manifestations.map((m) => m.name).join('|') === "Max Isometric Strength|Heavy Dynamic Strength|Fast Dynamic Strength|Reactive Strength|Explosive Strength|Jurdan Test|Toe-Touch Test|Hip|Weight Bearing Ankle Dorsiflexion|Passive Ely's Test" && cat.zones.map((z) => z.name).join() === 'Groin,Hip,Knee,Ankle');
   const byName = (name) => cat.tests.filter((t) => t.name === name);
   check('nombres de test únicos (Iso-Push una sola vez por zona)', ['Run-Specific Hip Iso-Push', 'Run-Specific Knee Iso-Push', 'Run-Specific Ankle Iso-Push'].every((x) => byName(x).length === 1) && byName('RFESS 45° 8RM').length === 1);
   const zoneOf = (t) => cat.zones.find((z) => z.id === t.zoneId)?.name ?? null;
@@ -124,7 +125,7 @@ check('RM: «Carga máxima (kg)»; Iso-Hold: «Carga externa (kg)» + MVIC, %PIM
   const cargaUpost = after.variables.find((x) => x.id === cargaU.id);
   check('migración de los RM: la carga del unilateral pasa a ser por pierna (sin datos que migrar)', cargaUpost.sides === 'LR' && r.rmPorPierna >= 1, `${cargaUpost.sides} / ${r.rmPorPierna}`);
   check('migración de los RM: los dos tests recuperan su %BW calculado', [lpD, lpU].every((t) => { const v = after.variables.find((x) => x.testId === t.id && x.name === '%BW'); return v && v.formula.op === 'LOAD_BW' && v.unit === '%'; }) && after.variables.find((x) => x.testId === lpU.id && x.name === '%BW').sides === 'LR');
-  check('migración: 41 tests y 185 variables otra vez', after.tests.length === 41 && after.variables.length === 185, `${after.tests.length}/${after.variables.length}`);
+  check('migración: 42 tests y 186 variables otra vez', after.tests.length === 42 && after.variables.length === 186, `${after.tests.length}/${after.variables.length}`);
   check('migración: Iso-Hold en Max Isometric, Ankle Iso-Hold visible y sin duplicado', ['Hip Iso-Hold 20 s', 'Knee Iso-Hold 20 s', 'Ankle Iso-Hold 20 s', 'Seated Calf Raise Iso-Hold 20 s'].every((n) => after.tests.find((t) => t.name === n)?.manifestationId === man) && after.tests.find((t) => t.name === 'Ankle Iso-Hold 20 s').archived === false && !after.tests.some((t) => t.name.startsWith('Run-Specific Ankle Iso-Hold')));
   const cmjVars = after.variables.filter((x) => x.testId === cmj.id);
   check('migración: unidades rellenadas, variable nueva y tipo de valor', cmjVars.length === 20 && cmjVars.every((x) => x.unit && x.sides === 'single'));
@@ -135,7 +136,7 @@ check('migración: alinea la unidad escrita a mano con la definitiva y lo deja e
   const again = await I.seedInitialCatalog(db);
   const seatV = after.variables.filter((x) => x.testId === (after.tests.find((t) => t.name === 'Seated Calf Raise Iso-Push')).id);
   check('migración: Seated Calf Raise recibe 5 variables, SW al 5 % y fórmulas versionadas', seatV.length === 5 && seatV[1].formula.params.factor === 0.05 && seatV[2].formula.operands[0] === seatV[0].id && (await db.formulaHistory.where('variableId').equals(seatV[1].id).count()) === 1);
-  check('migración: no se repite', again.sembrado === false && again.migrado === false && (await db.variables.count()) === 185);
+  check('migración: no se repite', again.sembrado === false && again.migrado === false && (await db.variables.count()) === 186);
   check('migración: queda en el registro de acciones', (await db.auditLog.toArray()).filter((a) => a.action === 'catalogo-inicial-actualizado').length === 1);
 }
 
@@ -221,7 +222,7 @@ check('migración: alinea la unidad escrita a mano con la definitiva y lo deja e
   check('copia del esquema 3 válida', val.ok === true, JSON.stringify(val.errors));
   const r = await B.restoreBackup(db, backup);
   const names = (await db.tests.toArray()).map((x) => x.name);
-  check('restaurar conserva el catálogo del usuario sin duplicar el inicial', r.verificado && names.includes('Test del usuario') && !names.includes('Basura') && names.filter((x) => x === 'CMJ').length === 1 && !r.catalogoInicialAnadido && names.length === 42);
+  check('restaurar conserva el catálogo del usuario sin duplicar el inicial', r.verificado && names.includes('Test del usuario') && !names.includes('Basura') && names.filter((x) => x === 'CMJ').length === 1 && !r.catalogoInicialAnadido && names.length === 43);
 
   // Copia del esquema 2 (sin tablas de catálogo): al restaurar se añade el catálogo inicial.
   const old = JSON.parse(JSON.stringify(backup));
@@ -233,9 +234,9 @@ check('migración: alinea la unidad escrita a mano con la definitiva y lo deja e
   const v2 = await B.validateBackup(db, old);
   check('copia del esquema 2: válida con aviso de tablas nuevas vacías', v2.ok === true && v2.warnings.length === 7, JSON.stringify(v2.errors));
   const r2 = await B.restoreBackup(db, old);
-  check('copia del esquema 2: tras restaurar se añade el catálogo inicial una sola vez', r2.verificado && r2.catalogoInicialAnadido === true && (await db.tests.count()) === 41 && (await db.variables.count()) === 185);
+  check('copia del esquema 2: tras restaurar se añade el catálogo inicial una sola vez', r2.verificado && r2.catalogoInicialAnadido === true && (await db.tests.count()) === 42 && (await db.variables.count()) === 186);
   const r3 = await I.seedInitialCatalog(db);
-  check('y no se vuelve a sembrar', r3.sembrado === false && (await db.tests.count()) === 41);
+  check('y no se vuelve a sembrar', r3.sembrado === false && (await db.tests.count()) === 42);
 }
 
 console.log(failed ? `\n${failed} prueba(s) fallan` : '\nTodas las pruebas del catálogo pasan');
