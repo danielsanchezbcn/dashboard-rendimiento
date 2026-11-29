@@ -18,6 +18,7 @@ import { ImportarImagen } from './pages-imagen.js';
 import { ImportarCargas } from './pages-cargas.js';
 import { ImportarCargasDos } from './pages-cargas-dos.js';
 import { ImportarHip } from './pages-hip.js';
+import { ImportarAntropometria } from './pages-antropometria.js';
 import { escalaDe } from './hip.js';
 import { dn } from './nombres.js';
 
@@ -447,6 +448,7 @@ export function Importar() {
       <button type="button" role="tab" aria-selected=${vista === 'imagen'} class=${vista === 'imagen' ? '' : 'secondary'} onClick=${() => setVista('imagen')}>Antropometría desde imagen</button>
       <button type="button" role="tab" aria-selected=${vista === 'cargas'} class=${vista === 'cargas' ? '' : 'secondary'} onClick=${() => setVista('cargas')}>Cargas Iso-Hold / RM (Excel)</button>
       <button type="button" role="tab" aria-selected=${vista === 'cargas2'} class=${vista === 'cargas2' ? '' : 'secondary'} onClick=${() => setVista('cargas2')}>Cargas bilateral y por pierna (Excel)</button>
-      <button type="button" role="tab" aria-selected=${vista === 'hip'} class=${vista === 'hip' ? '' : 'secondary'} onClick=${() => setVista('hip')}>Exploración de cadera y tobillo (Excel)</button></div>
-    ${vista === 'ficheros' ? html`<${ImportarFicheros} />` : vista === 'cargas' ? html`<${ImportarCargas} />` : vista === 'cargas2' ? html`<${ImportarCargasDos} />` : vista === 'hip' ? html`<${ImportarHip} />` : html`<${ImportarImagen} />`}`;
+      <button type="button" role="tab" aria-selected=${vista === 'hip'} class=${vista === 'hip' ? '' : 'secondary'} onClick=${() => setVista('hip')}>Exploración de cadera y tobillo (Excel)</button>
+      <button type="button" role="tab" aria-selected=${vista === 'antro'} class=${vista === 'antro' ? '' : 'secondary'} onClick=${() => setVista('antro')}>Antropometrías (Excel)</button></div>
+    ${vista === 'ficheros' ? html`<${ImportarFicheros} />` : vista === 'cargas' ? html`<${ImportarCargas} />` : vista === 'cargas2' ? html`<${ImportarCargasDos} />` : vista === 'hip' ? html`<${ImportarHip} />` : vista === 'antro' ? html`<${ImportarAntropometria} />` : html`<${ImportarImagen} />`}`;
 }

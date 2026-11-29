@@ -4,7 +4,7 @@
 // Valores de la base elegida (Latest, Personal Average o Personal Best), calculados con las mismas funciones que el resto del perfil. Las variables relativas (BW/SW) no se repiten.
 import { html } from './libs.js';
 import { orderVars, isViewable, hasData, isRelative } from './relativos.js';
-import { isAsymVariable, asymText, esGrados, asimetriaLR, testExcluidoDeAsimetrias, variableExcluidaDeAsimetrias } from './catalogo.js';
+import { isAsymVariable, asymText, esDiferenciaAbsoluta, unidadAsimetria, asimetriaLR, testExcluidoDeAsimetrias, variableExcluidaDeAsimetrias } from './catalogo.js';
 import { valorBase, valorPrevio, variacionBase, fmtVar, fmtPuntos, rotuloComp, TIP_COMP } from './evolucion.js';
 import { AsimTexto } from './asim-ui.js';
 import { fmtDay } from './fechas.js';
@@ -44,11 +44,11 @@ export function filasAsimetria(test, catalog, tsess, base) {
     if (v.sides === 'LR') {
       const L = own(tsess, v, 'L', base), R = own(tsess, v, 'R', base);
       if (!L || !R) continue;
-      const deg = esGrados(v);
+      const deg = esDiferenciaAbsoluta(v); // «deg» quiere decir, desde el 29/11/2026, «se mide en diferencia absoluta», no solo grados
       const pct = asimetriaLR(v, L.value, R.value);
       if (pct === null || !Number.isFinite(pct)) continue;
       // Comparación de la última sesión con la base mostrada, por lado (misma definición que Normative Benchmarking).
-      rows.push({ v, deg, pct, L: L.value, R: R.value, date: [L.date, R.date].sort().at(-1), from: [L.from, R.from].sort()[0], variL: variacionBase(tsess, v, 'L', base), variR: variacionBase(tsess, v, 'R', base) });
+      rows.push({ v, deg, uni: unidadAsimetria(v), pct, L: L.value, R: R.value, date: [L.date, R.date].sort().at(-1), from: [L.from, R.from].sort()[0], variL: variacionBase(tsess, v, 'L', base), variR: variacionBase(tsess, v, 'R', base) });
     } else {
       const S = own(tsess, v, 'S', base);
       // Variable «ASYM» de VALD: es un porcentaje en sí misma, así que su cambio va en puntos porcentuales.
@@ -79,14 +79,17 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador }) {
   }).filter((b) => b.grupos.length);
   const todas = bloques.flatMap((b) => b.grupos.flatMap((g) => g.tests.flatMap((x) => x.rows)));
   const limPct = Math.max(10, Math.ceil(Math.max(0, ...todas.filter((r) => !r.deg).map((r) => Math.abs(r.pct))) / 5) * 5);
-  const limDeg = Math.max(5, Math.ceil(Math.max(0, ...todas.filter((r) => r.deg).map((r) => Math.abs(r.pct))) / 5) * 5);
-  const hayDeg = todas.some((r) => r.deg);
+  // Cada unidad con su escala: grados, centímetros y puntos de la escala clínica no se pueden comparar en la misma barra (29/11/2026).
+  const unidades = [...new Set(todas.filter((r) => r.deg).map((r) => r.uni))];
+  const limUni = Object.fromEntries(unidades.map((u) => [u, Math.max(u === 'puntos' ? 1 : 5, Math.ceil(Math.max(0, ...todas.filter((r) => r.deg && r.uni === u).map((r) => Math.abs(r.pct))) / (u === 'puntos' ? 1 : 5)) * (u === 'puntos' ? 1 : 5))]));
+  const limDe = (r) => (r.deg ? limUni[r.uni] ?? 5 : limPct);
+  const hayDeg = unidades.length > 0;
   return html`<section class="asimetrias" aria-label="Asimetrías del jugador">
     <${BarraFija} jugador=${jugador}>
       <fieldset class="modes"><legend>Valor mostrado</legend>${BASES.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="asim-base" checked=${base === k} onChange=${() => setQ({ am: k })} /> ${n}</label>`)}</fieldset>
     <//>
     ${!bloques.length ? html`<p class="muted">Este jugador aún no tiene asimetrías calculables (hacen falta tests con valores por lado —izquierda y derecha— o variables de asimetría de VALD).</p>` : html`
-      <${Desplegable} titulo="Cómo leer las barras"><p class="muted">Barra hacia la izquierda y <span class="asim-l">azul</span>: domina Left. Hacia la derecha y <span class="asim-r">naranja</span>: domina Right. Escala común de ±${limPct} % (la barra llena = ese valor o más)${hayDeg ? `; las medidas en grados (°) usan su propia escala de ±${limDeg} °` : ''}. Asimetría = |R − L| ÷ máx × 100 con el valor del lado más alto. La columna «${rotuloComp(base)}» compara, en cada lado, el valor de la última sesión con la base elegida (con «Latest», con la sesión válida anterior): es la misma comparación que muestra el cuadro «Normative Benchmarking» de cada test.</p><//>
+      <${Desplegable} titulo="Cómo leer las barras"><p class="muted">Barra hacia la izquierda y <span class="asim-l">azul</span>: domina Left. Hacia la derecha y <span class="asim-r">naranja</span>: domina Right. Escala común de ±${limPct} % (la barra llena = ese valor o más)${hayDeg ? `; los tests que se miden en diferencia absoluta (${unidades.join(', ')}) usan su propia escala: ${unidades.map((u) => `±${limUni[u]} ${u}`).join(', ')}` : ''}. Asimetría = |R − L| ÷ máx × 100 con el valor del lado más alto. La columna «${rotuloComp(base)}» compara, en cada lado, el valor de la última sesión con la base elegida (con «Latest», con la sesión válida anterior): es la misma comparación que muestra el cuadro «Normative Benchmarking» de cada test.</p><//>
       ${bloques.map((b) => html`<${Plegable} key=${b.key} nivel="bloque" clase="asim-h-bloque" titulo=${b.nombre} extra=${`${b.grupos.reduce((n, g) => n + g.tests.length, 0)} test(s)`}>
         ${b.grupos.map((g) => html`<${Plegable} key=${g.g ?? '-'} nivel="sub" clase="asim-h-sub" titulo=${g.g ?? 'Sin manifestación'}>
           ${g.tests.map(({ t, rows, falta }) => html`<${Plegable} key=${t.id} nivel="test" clase="asim-h-test" titulo=${html`<strong>${dn(t.name)}</strong>${zName(t) ? html` <span class="muted">· ${zName(t)}</span>` : null}`}>
@@ -94,8 +97,8 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador }) {
             <thead><tr><th scope="col">Variable</th><th scope="col" class="asim-th-barra"><span class="asim-l">◄ Left</span> <span class="asim-r">Right ►</span></th><th scope="col">Asimetría</th><th scope="col">Valores</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">${base === 'last' ? 'Fecha' : base === 'pa' ? 'Periodo' : 'Sesión'}</th></tr></thead>
             <tbody>${rows.map((r) => html`<tr key=${r.v.id} title=${fmtDay(r.date)}>
               <th scope="row">${dn(r.v.name)}</th>
-              <td class="asim-barra"><${Barra} pct=${r.pct} lim=${r.deg ? limDeg : limPct} /></td>
-              <td class="num">${r.deg ? html`<${AsimTexto} pct=${r.pct} texto=${Math.abs(r.pct) < 0.05 ? '0 °' : `${nf(Math.abs(r.pct))} ° ${r.pct > 0 ? 'R' : 'L'}`} />` : html`<${AsimTexto} pct=${r.pct} />`}</td>
+              <td class="asim-barra"><${Barra} pct=${r.pct} lim=${limDe(r)} /></td>
+              <td class="num">${r.deg ? html`<${AsimTexto} pct=${r.pct} texto=${Math.abs(r.pct) < 0.05 ? `0 ${r.uni}` : `${nf(Math.abs(r.pct))} ${r.uni} ${r.pct > 0 ? 'R' : 'L'}`} />` : html`<${AsimTexto} pct=${r.pct} />`}</td>
               <td class="num muted">${r.vald ? 'VALD' : html`<span class="asim-l">L ${nf(r.L, 2)}</span> · <span class="asim-r">R ${nf(r.R, 2)}</span>${r.v.unit ? ' ' + r.v.unit : ''}`}</td>
               <td class="num muted asim-comp" title=${r.vald ? 'La variable de asimetría de VALD ya es un porcentaje: su cambio se da en puntos porcentuales.' : TIP_COMP[base]}>${r.vald
                 ? fmtPuntos(r.variPuntos) ?? '—'

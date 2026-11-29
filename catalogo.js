@@ -54,7 +54,13 @@ export const asymSideLetter = (pct) => (typeof pct !== 'number' || !Number.isFin
 
 // Variables en grados (ángulos): su asimetría es R − L en °, como en el Excel del usuario; el resto usa el porcentaje D25. Un solo criterio para todas las pantallas.
 export const esGrados = (v) => v?.unit === '°';
-export const asimetriaLR = (v, left, right) => (esGrados(v) ? (Number.isFinite(left) && Number.isFinite(right) ? right - left : null) : asymmetryPct(left, right));
+// 29/11/2026 (decisión del usuario): los tests clínicos de NME miden su asimetría como DIFERENCIA ABSOLUTA, no como porcentaje. Un «33 % de
+// asimetría» entre un grado 1 y un grado 2 de cadera no significa nada, y en el tobillo o en Ely's el usuario razona en centímetros. Se reconocen por
+// lo que llevan escrito en el catálogo (`escala` en los grados de cadera y en el tobillo, `textoPorLado` en Ely's), no por su nombre: así no hay dos
+// listas que puedan separarse. Los grados (°) del Jurdan ya iban así desde antes.
+export const esDiferenciaAbsoluta = (v) => esGrados(v) || v?.escala != null || v?.textoPorLado === true;
+export const unidadAsimetria = (v) => (esGrados(v) ? '°' : v?.unit || 'puntos');
+export const asimetriaLR = (v, left, right) => (esDiferenciaAbsoluta(v) ? (Number.isFinite(left) && Number.isFinite(right) ? right - left : null) : asymmetryPct(left, right));
 
 export function asymmetryPct(left, right) {
   const l = num(left);

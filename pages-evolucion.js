@@ -21,7 +21,7 @@ import { expandRelative, isViewable, hasData, orderVars, isRelative, defaultVar,
 import { PercentilesPanel, useRefData, refContext } from './pages-percentiles.js';
 import { positionOnDate } from './posiciones.js';
 import { withReferenceWeights } from './relaciones.js';
-import { isAsymVariable, asymText, esGrados } from './catalogo.js';
+import { isAsymVariable, asymText, esDiferenciaAbsoluta, unidadAsimetria } from './catalogo.js';
 import { AsimTexto } from './asim-ui.js';
 import { Deficits } from './pages-deficits.js';
 import { CompositeProfile } from './pages-composite.js';
@@ -285,7 +285,7 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
   // Asimetrías del test (13/11/2026, pedido por el usuario): entran tanto las variables por lados (asimetría calculada) como las variables de asimetría
   // que VALD ya trae calculadas (CMJ, Hop, Drop Jump: un valor con signo). Se eligen con un selector propio, independiente de la variable de la página.
   const asimVars = orderVars(catalog.variables.filter((v) => v.testId === test.id && isViewable(v) && hasData(v, sessions) && (v.sides === 'LR' || isAsymVariable(v))));
-  const asimSerie = (v) => (v.sides === 'LR' ? asymmetrySeries(sessions, v.id, { ...f, diff: esGrados(v) }) : asymmetryValueSeries(sessions, v.id, f));
+  const asimSerie = (v) => (v.sides === 'LR' ? asymmetrySeries(sessions, v.id, { ...f, diff: esDiferenciaAbsoluta(v) }) : asymmetryValueSeries(sessions, v.id, f));
   const asimCon = asimVars.map((v) => ({ v, serie: asimSerie(v) })).filter((x) => x.serie.length);
   // Por defecto, la asimetría de la variable seleccionada arriba (si la tiene); si no, la primera del test. Una vez elegida una en el selector, manda ella.
   const asimSel = asimCon.find((x) => String(x.v.id) === String(q.va)) ?? asimCon.find((x) => x.v.id === variable.id) ?? asimCon[0] ?? null;
@@ -339,9 +339,9 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
       <details class="notas"><summary>Cómo se calcula la asimetría</summary>
       ${isAsymVariable(asimVar)
         ? html`<p class="muted">Esta variable es una asimetría que ya viene calculada en el fichero de VALD («12 R», «5,9 L»): se guarda como un solo valor con signo (derecha positiva) y se dibuja tal cual, sin recalcularla. Barra azul hacia la izquierda si domina el lado left, naranja hacia la derecha si domina el right.</p>`
-        : html`<p class="muted">${esGrados(asimVar) ? 'Variables en grados: right − left, en grados (como en tu Excel); positivo = valor mayor en el lado right. ' : null}|D − I| ÷ máx × 100 (en variables que no son grados) y la letra del lado con el valor más alto (L left, R right). Como en VALD: barra azul hacia la izquierda del eje si el lado left es mayor, naranja hacia la derecha si lo es el right.</p>`}
+        : html`<p class="muted">${esDiferenciaAbsoluta(asimVar) ? `Esta variable se mide en diferencia absoluta: right − left, en ${unidadAsimetria(asimVar)}; positivo = valor mayor en el lado right. ` : null}|D − I| ÷ máx × 100 (en variables que no son grados) y la letra del lado con el valor más alto (L left, R right). Como en VALD: barra azul hacia la izquierda del eje si el lado left es mayor, naranja hacia la derecha si lo es el right.</p>`}
       </details>
-      <${Grafico} key=${'asim' + asimVar.id} deps=${[key, 'asim', asimVar.id, asym.map((a) => a.date + a.pct).join()]} nombre=${`asimetria-${asimVar.name}`} alto=${`${Math.max(9, 3.2 + asym.length * 2.2)}rem`} label=${`Asimetría de ${dn(asimVar.name)}: ${asym.length} sesiones`} build=${(c) => asymConfig(c, asym, asimVar, esGrados(asimVar))} /></section>` : null}
+      <${Grafico} key=${'asim' + asimVar.id} deps=${[key, 'asim', asimVar.id, asym.map((a) => a.date + a.pct).join()]} nombre=${`asimetria-${asimVar.name}`} alto=${`${Math.max(9, 3.2 + asym.length * 2.2)}rem`} label=${`Asimetría de ${dn(asimVar.name)}: ${asym.length} sesiones`} build=${(c) => asymConfig(c, asym, asimVar, esDiferenciaAbsoluta(asimVar))} /></section>` : null}
     ${/* 26/11/2026: «Benchmark-Contextualized Positioning» va justo después de «Interlimb Asymmetry Over Time» (pedido del usuario). */ ''}
     ${esCadera ? null : html`<${PercentilesPanel} key=${variable.id} player=${player} test=${test} variable=${variable} vars=${varOpts} mine=${sessions} q=${q} setQ=${setQ} filters=${f} refData=${refData} abs=${abs} stats=${stats} current=${Object.fromEntries(sides.map((sd) => [sd, currentResult(series[sd].valid)]))} parte="escala" posJugador=${positionId} />`}
     ${cmj || relArriba ? null : relEl}

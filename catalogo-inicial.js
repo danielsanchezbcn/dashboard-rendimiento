@@ -16,7 +16,7 @@ import { mismoTest } from './nombres.js';
 import { HIP_TEST, ESCALA_ROM, ESCALA_IMPINGEMENT, ESCALA_TOBILLO } from './hip.js';
 import { TOBILLO_TEST, TOBILLO_VARIABLE } from './tobillo.js';
 
-export const CATALOG_SEED_VERSION = 22; // 22 (28/11/2026): «Passive Ely's Test», quinto sub-apartado de NME
+export const CATALOG_SEED_VERSION = 23; // 23 (29/11/2026): los tests clínicos de NME entran en «Asimetrías» (en diferencia absoluta)
 
 const BLOCKS = [
   { key: 'fuerza', name: 'Manifestaciones de la fuerza' },
@@ -238,6 +238,7 @@ async function sembrarCatalogo(db) {
     await ensureHip(db, ts, counts);
     await ensureTobillo(db, ts, counts);
     await ensureEly(db, ts, counts);
+    await abrirAsimetriasNme(db, counts);
     await ensureNordicRelative(db, ts, counts);
     counts.direccionesAsignadas = await defaultDirections(db, ts);
     await db.meta.put({ key: 'catalogSeeded', value: { version: CATALOG_SEED_VERSION, at: ts, vacioAlSembrar: empty } });
@@ -380,7 +381,7 @@ async function ensureHip(db, ts, counts) {
   for (const v of HIP_VARIABLES) {
     if (existing.some((x) => lc(x.name) === lc(v.name))) continue;
     await db.variables.add({ testId: t.id, name: v.name, unit: '', sides: v.sides, direction: null, manifestationId: man.id, kind: 'raw', formula: null, formulaVersion: 0,
-      escala: v.escala, excluirAsimetrias: true, excluirDeficits: true, notes: v.notes, archived: false, order: ++order, createdAt: ts, updatedAt: ts, source: 'inicial' });
+      escala: v.escala, excluirAsimetrias: /imping|impig/i.test(v.name), excluirDeficits: true, notes: v.notes, archived: false, order: ++order, createdAt: ts, updatedAt: ts, source: 'inicial' });
     counts.variables = (counts.variables ?? 0) + 1; counts.hipAnadidas = (counts.hipAnadidas ?? 0) + 1;
   }
 }
@@ -407,7 +408,7 @@ async function ensureTobillo(db, ts, counts) {
   if (!existing.some((x) => lc(x.name) === lc(TOBILLO_VARIABLE))) {
     const order = ((await db.variables.orderBy('order').last())?.order ?? 0) + 1;
     await db.variables.add({ testId: t.id, name: TOBILLO_VARIABLE, unit: 'cm', sides: 'LR', direction: null, manifestationId: man.id, kind: 'raw', formula: null, formulaVersion: 0,
-      escala: ESCALA_TOBILLO, excluirAsimetrias: true, excluirDeficits: true,
+      escala: ESCALA_TOBILLO, excluirAsimetrias: false, excluirDeficits: true,
       notes: 'Distancia en centímetros. Déficit por debajo de 9 cm; asimetría en centímetros, con 2 cm o más a Déficits. Sin percentil de La Liga: se evalúa por criterio.',
       archived: false, order, createdAt: ts, updatedAt: ts, source: 'inicial' });
     counts.variables = (counts.variables ?? 0) + 1;
@@ -440,7 +441,7 @@ async function ensureEly(db, ts, counts) {
   if (!existing.some((x) => lc(x.name) === lc(ELY_VARIABLE))) {
     const order = ((await db.variables.orderBy('order').last())?.order ?? 0) + 1;
     await db.variables.add({ testId: t.id, name: ELY_VARIABLE, unit: 'cm', sides: 'LR', direction: 'lower', manifestationId: man.id, kind: 'raw', formula: null, formulaVersion: 0,
-      textoPorLado: true, excluirAsimetrias: true, excluirDeficits: false,
+      textoPorLado: true, excluirAsimetrias: false, excluirDeficits: false,
       notes: 'Más centímetros es peor. Percentil de La Liga como el resto de tests; asimetría en centímetros (diferencia entre piernas). Admite un texto por pierna («LCA») cuando la medida no es relevante.',
       archived: false, order, createdAt: ts, updatedAt: ts, source: 'inicial' });
     counts.variables = (counts.variables ?? 0) + 1;
@@ -452,6 +453,21 @@ export const GRUPOS_NME = [
   ['Flexibility', [JURDAN_TEST, TOE_TOUCH_TEST, ELY_TEST]],
   ['Range of Motion', [HIP_TEST, TOBILLO_TEST]],
 ];
+
+// 29/11/2026: el usuario quiere ver en «Asimetrías» todos los tests de NME menos el Toe-Touch. Las variables de cadera, tobillo y Ely's se crearon
+// marcadas como excluidas de esa pestaña, así que aquí se les quita la marca a las que ya existan —menos al impingement, que es un test dicotómico:
+// «positivo a la izquierda y negativo a la derecha» no es una asimetría de amplitud, es otro hallazgo—. Su asimetría va en diferencia absoluta.
+async function abrirAsimetriasNme(db, counts) {
+  const tests = (await db.tests.toArray()).filter((t) => t.blockKey === 'nme' && /^(hip|passive ely's test|weight bearing ankle dorsiflexion)$/i.test(String(t.name ?? '').trim()));
+  for (const t of tests) {
+    for (const v of await db.variables.where('testId').equals(t.id).toArray()) {
+      if (v.excluirAsimetrias !== true) continue;
+      if (/imping|impig/i.test(v.name)) continue;
+      await db.variables.update(v.id, { excluirAsimetrias: false, updatedAt: new Date().toISOString() });
+      counts.asimetriasAbiertas = (counts.asimetriasAbiertas ?? 0) + 1;
+    }
+  }
+}
 
 // Variables calculadas del Iso-Hold y del 1RM estimado (D5). Idempotente: crea solo las que falten, por nombre, a partir de la variable de carga del test.
 // El factor del «peso del sistema» sale de la variable relativa del Iso-Push emparejado (Hip 0,29 SW; Knee y Ankle BW; talones sentado SW con su factor).
@@ -731,6 +747,7 @@ async function migrateCatalog(db, prev) {
     await ensureHip(db, ts, res);
     await ensureTobillo(db, ts, res);
     await ensureEly(db, ts, res);
+    await abrirAsimetriasNme(db, res);
     await ensureNordicRelative(db, ts, res);
     res.direccionesAsignadas = await defaultDirections(db, ts);
     await db.meta.put({ key: 'catalogSeeded', value: { ...(cur?.value ?? {}), version: CATALOG_SEED_VERSION, actualizadoEn: ts } });

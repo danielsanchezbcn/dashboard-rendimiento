@@ -24,6 +24,7 @@ import { dn } from './nombres.js';
 import { deficitsHip, ultimaValoracion, UMBRAL_ROM, GRADOS_ROM, bandaDeGrado } from './hip.js';
 import { testHip, PERFIL_TOBILLO } from './hip-excel.js';
 import { deficitsTobillo, textoTramos, UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
+import { deficitsAsimetriaNme, textoDiferencia, textoMayor, TESTS_ASIMETRIA } from './nme-asimetrias.js';
 
 const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']]; // «Latest» primero y por defecto en todas las pantallas (16/11/2026)
 const nf = (n, d = 2) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
@@ -99,11 +100,14 @@ export function Deficits({ player }) {
     // Lo mismo con el dorsiflexión de tobillo en carga (28/11/2026): criterio clínico, no percentil. Por debajo de 9 cm y asimetría de 2 cm o más.
     const tob = testHip(catalog, PERFIL_TOBILLO);
     const tobSesion = tob ? ultimaValoracion(allSessions.filter((s) => s.playerId === player.id), tob.test.id) : null;
-    return { catalog, refs, minN, hip, hipSesion, tob, tobSesion };
+    // Asimetrías de NME en diferencia absoluta, con el umbral de cada test (29/11/2026). Viven en su propio bloque, no mezcladas con las de porcentaje.
+    const asimNme = deficitsAsimetriaNme({ catalog, sessions: allSessions.filter((s) => s.playerId === player.id) });
+    return { catalog, refs, minN, hip, hipSesion, tob, tobSesion, asimNme };
   }, [db, player.id, version]);
   if (error) return html`<p class="status fail">${error}</p>`;
   if (!data) return html`<p>Calculando déficits…</p>`;
-  const { catalog, refs, minN, hip, hipSesion, tob, tobSesion } = data;
+  const { catalog, refs, minN, hip, hipSesion, tob, tobSesion, asimNme } = data;
+  const nAsimNme = (asimNme ?? []).reduce((n, b) => n + b.filas.length, 0);
   const tobDef = tob?.porClave?.tobillo ? deficitsTobillo({ variable: tob.porClave.tobillo, sesion: tobSesion }) : { fecha: null, nota: '', filas: [], asimetria: { defined: false } };
   const hipDef = hip ? deficitsHip({ variables: catalog.variables, testId: hip.test.id, sesion: hipSesion }) : { fecha: null, nota: '', filas: [], explorado: 0 };
   const u = Number.isFinite(Number(umbral)) ? Math.min(99, Math.max(1, Number(umbral))) : 35;
@@ -146,13 +150,12 @@ export function Deficits({ player }) {
     <${Plegable} nivel="test" clase="asim-h-test" titulo=${html`<strong>${dn(hip.test.name)}</strong><span class="muted"> · valoración del ${fmtDay(hipDef.fecha)}</span>`}
       extra=${html`<a href=${hrefHip} onClick=${(e) => e.stopPropagation()}>ver test</a>`}>
       <div class="table-wrap asim-test"><table class="deficits hip">
-        <thead><tr><th scope="col">Hallazgo</th><th scope="col">Test</th><th scope="col">Lado</th><th scope="col">Grado</th><th scope="col">Anotación</th></tr></thead>
+        <thead><tr><th scope="col">Hallazgo</th><th scope="col">Test</th><th scope="col">Lado</th><th scope="col">Grado</th></tr></thead>
         <tbody>${hipDef.filas.map((f) => html`<tr key=${`hip-${f.variable.id}-${f.side}`}>
           <td>${f.tipo === 'impingement' ? 'Impingement positivo' : 'Déficit de rango articular'}</td>
           <td>${dn(f.variable.name)}</td>
           <td class=${f.side === 'L' ? 'asim-l' : f.side === 'R' ? 'asim-r' : ''}>${LADO[f.side] || 'Bilateral'}</td>
-          <td class=${bandaDeGrado(f.escala, f.valor) ? `band-${bandaDeGrado(f.escala, f.valor)}` : ''}>${f.etiqueta}</td>
-          <td class="hip-origen">${f.origen ?? '—'}</td>
+          <td class=${bandaDeGrado(f.escala, f.valor) ? `band-${bandaDeGrado(f.escala, f.valor)}` : ''} title=${f.origen ?? ''}>${f.etiqueta}</td>
         </tr>`)}</tbody></table></div>
       ${hipDef.nota ? html`<p class="hip-nota"><strong>Anotación de la valoración:</strong> ${hipDef.nota}</p>` : null}
     <//>
@@ -172,7 +175,23 @@ export function Deficits({ player }) {
       ${tobDef.nota ? html`<p class="hip-nota"><strong>Anotación de la valoración:</strong> ${tobDef.nota}</p>` : null}
     <//>
   <//>`;
-  return html`<${Card} titulo=${`Déficits (${filas.length + hipDef.filas.length + tobDef.filas.length})`}>
+  // Bloque de asimetrías de NME: una tabla por test, con su umbral escrito, en la unidad de cada uno.
+  const bloqueAsimNme = !nAsimNme ? null : html`<${Plegable} key="asimnme" nivel="bloque" clase="asim-h-bloque" titulo="NME · Asimetrías" extra=${`${nAsimNme} hallazgo(s)`}>
+    ${asimNme.map((b) => html`<${Plegable} key=${b.test.id} nivel="test" clase="asim-h-test"
+      titulo=${html`<strong>${dn(b.test.name)}</strong><span class="muted"> · valoración del ${fmtDay(b.fecha)}</span>`}
+      extra=${html`<a href=${buildHash(`jugador-${player.id}`, { b: 'nme', t: b.test.id })} onClick=${(e) => e.stopPropagation()}>ver test</a>`}>
+      <div class="table-wrap asim-test"><table class="deficits hip">
+        <thead><tr><th scope="col">Variable</th><th scope="col" class="asim-l">Izquierda</th><th scope="col" class="asim-r">Derecha</th><th scope="col">Diferencia</th></tr></thead>
+        <tbody>${b.filas.map((f) => html`<tr key=${f.variable.id}>
+          <th scope="row">${dn(f.variable.name)}</th>
+          <td class="asim-l">${f.L}${b.def.unidad === 'puntos' ? '' : ` ${b.def.unidad}`}</td>
+          <td class="asim-r">${f.R}${b.def.unidad === 'puntos' ? '' : ` ${b.def.unidad}`}</td>
+          <td class="hallazgo">${textoDiferencia(f)} <span class="muted">· ${textoMayor(f)}</span></td>
+        </tr>`)}</tbody></table></div>
+      <p class="muted">Entran las diferencias de <strong>${b.def.umbral} ${b.def.unidad}</strong> o más entre las dos piernas. Es la diferencia absoluta, no un porcentaje.</p>
+    <//>`)}
+  <//>`;
+  return html`<${Card} titulo=${`Déficits (${filas.length + hipDef.filas.length + tobDef.filas.length + nAsimNme})`}>
     <${BarraFija} jugador=${playerLabel(player)}>
       <fieldset class="modes"><legend>Valor usado</legend>${BASES.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="def-base" checked=${base === k} onChange=${() => setBase(k)} /> ${n}</label>`)}</fieldset>
       <label>Percentil La Liga igual o inferior a <input type="number" min="1" max="99" step="1" value=${umbral} onInput=${(e) => setUmbral(e.target.value)} /></label>
@@ -198,7 +217,8 @@ export function Deficits({ player }) {
         <//>`)}<//>`)}
     ${bloqueHip}
     ${bloqueTob}
-    ${tob && tobSesion && !tobDef.filas.length ? html`<p class="muted">Dorsiflexión de tobillo en carga del ${fmtDay(tobDef.fecha)}: las dos piernas en ${UMBRAL_TOBILLO} cm o más y sin asimetría de ${UMBRAL_ASIMETRIA_CM} cm.</p>` : null}
+    ${bloqueAsimNme}
+    ${tob && tobSesion && !tobDef.filas.length ? html`<p class="muted">Dorsiflexión de tobillo en carga del ${fmtDay(tobDef.fecha)}: las dos piernas en ${UMBRAL_TOBILLO} cm o más.</p>` : null}
     ${hip && hipSesion && !hipDef.filas.length ? html`<p class="muted">Exploración de cadera del ${fmtDay(hipDef.fecha)}: ningún impingement positivo y ningún rango articular de ${UMBRAL_ROM} o más (${hipDef.explorado} medida(s) exploradas).${hipDef.nota ? '' : ''}</p>${hipDef.nota ? html`<p class="hip-nota"><strong>Anotación de la valoración:</strong> ${hipDef.nota}</p>` : null}` : null}
     <${Desplegable} titulo="Qué entra en esta lista y qué no">
       ${sinMuestra.length ? html`<p class="muted">${sinMuestra.length} variable(s) no se han podido evaluar por muestra insuficiente y no entran en la lista: ${sinMuestra.map((x) => `${dn(x.test.name)} · ${dn(x.variable.name)}${x.side === 'S' ? '' : ` (${LADO[x.side]})`} (N = ${x.n}, mínimo ${x.minN})`).join(' · ')}.</p>` : null}
@@ -208,6 +228,7 @@ export function Deficits({ player }) {
       <p class="muted">En los tests cuya medida es una <strong>carga externa</strong> —los iso-hold y todos los de RM— solo se lista el <strong>%BW</strong>: los kilos no se pueden comparar entre jugadores de distinto tamaño, y el MVIC iso-push, el %PIMA y el 1RM estimado se calculan a partir de esa misma carga, así que serían el mismo déficit contado varias veces. La asimetría del test sigue apareciendo: sale del %BW y es la misma que la de los kilos.</p>
       <p class="muted">La <strong>exploración de cadera</strong> (NME) se evalúa aparte y por criterio clínico, no por percentil: entran los <strong>impingement positivos</strong> y todo <strong>rango articular igual o superior a ${UMBRAL_ROM}</strong> en la escala del usuario (${GRADOS_ROM.map((g) => `${g.valor} = ${g.etiqueta.toLowerCase()}`).join(', ')}). En las <strong>rotaciones</strong> se anota el origen del déficit según la postura en la que se exploró: en decúbito supino, compromiso articular; en decúbito prono, origen muscular. La flexión de cadera y el Bent Knee Over no llevan anotación de origen. Se mira siempre la <strong>última valoración</strong>, con su fecha, al margen del selector Latest / Personal Average / Personal Best: un grado clínico es la foto de un día, no una media.</p>
       <p class="muted">El <strong>dorsiflexión de tobillo en carga</strong> (NME) también va por criterio: entra cada pierna <strong>por debajo de ${UMBRAL_TOBILLO} cm</strong> y la <strong>asimetría a partir de ${UMBRAL_ASIMETRIA_CM} cm</strong> de diferencia entre las dos (en centímetros, no en porcentaje). Color: ${textoTramos()}.</p>
+      <p class="muted">Las <strong>asimetrías de NME</strong> van en diferencia absoluta, no en porcentaje: ${TESTS_ASIMETRIA.filter((d) => d.umbral !== null).map((d) => `${d.titulo}, ${d.umbral} ${d.unidad} o más`).join('; ')}. El Toe-Touch no entra (no tiene dos piernas) y la cadera se enseña en la sección de Asimetrías pero no manda nada aquí: no hay umbral acordado.</p>
       <p class="muted">No entran: las variables sin dirección «mejor/peor» (ahí el percentil solo dice dónde cae en La Liga, no si es bueno o malo), las que no llegan al mínimo de ${minN} jugadores en la referencia, los valores que el jugador no tiene con esa base, y los tests archivados, las variables marcadas como excluidas en el Catálogo (por defecto Torque del Nordic y Force/RFD at 100 ms) y la medida absoluta cuando existe su relativa al peso con datos (se lista solo la relativa). La referencia nunca incluye al propio jugador ni datos sintéticos.</p>
     <//>
   <//>`;

@@ -90,6 +90,14 @@ export const ORIGEN = {
   prona: 'Déficit de origen muscular (explorado en decúbito prono)',
 };
 export const origenDeficit = (variable) => ORIGEN[posturaDe(variable)] ?? null;
+// 29/11/2026, pedido del usuario: el origen deja de ser una columna aparte y se dice en el propio grado («2 · Limitación moderada articular»).
+export const ORIGEN_CORTO = { supina: 'articular', prona: 'muscular' };
+export const origenCorto = (variable) => ORIGEN_CORTO[posturaDe(variable)] ?? null;
+export const etiquetaGradoConOrigen = (escala, valor, variable) => {
+  const base = etiquetaValor(escala, valor);
+  const o = escala === ESCALA_ROM ? origenCorto(variable) : null;
+  return o ? `${base} ${o}` : base;
+};
 
 // --- Déficits de una valoración -----------------------------------------------------------------------------------------------------------------
 // `sesion` es UNA sesión del test Hip (los grados no se promedian ni se escogen «el mejor»: una exploración clínica es una foto de un día, así que
@@ -115,9 +123,9 @@ export function deficitsHip({ variables, testId, sesion }) {
       explorado++;
       if (!esHallazgo(escala, x)) continue;
       if (escala === ESCALA_IMPINGEMENT) {
-        filas.push({ variable: v, side: sd, valor: x, escala, etiqueta: etiquetaValor(escala, x), origen: null, tipo: 'impingement' });
+        filas.push({ variable: v, side: sd, valor: x, escala, etiqueta: etiquetaGradoConOrigen(escala, x, v), origen: null, tipo: 'impingement' });
       } else if (escala === ESCALA_ROM) {
-        filas.push({ variable: v, side: sd, valor: x, escala, etiqueta: etiquetaValor(escala, x), origen: origenDeficit(v), tipo: 'rom' });
+        filas.push({ variable: v, side: sd, valor: x, escala, etiqueta: etiquetaGradoConOrigen(escala, x, v), origen: origenDeficit(v), tipo: 'rom' });
       }
     }
   }
