@@ -3,7 +3,7 @@ import { html, useState } from './libs.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, Msg, useLoad, useRunner } from './componentes.js';
 import { fmtDay } from './fechas.js';
-import { listCatalog, isAsymVariable, asymText, asymSideLetter, esGrados } from './catalogo.js';
+import { listCatalog, isAsymVariable, asymText, asymSideLetter, esDiferenciaAbsoluta, unidadAsimetria } from './catalogo.js';
 import { listPositions } from './posiciones.js';
 import { compareTest, MODES } from './comparativa.js';
 import { positionOnDate } from './posiciones.js';
@@ -171,7 +171,7 @@ export function VistaTest({ id, query = {} }) {
   const repsOf = (r) => res.sides.map((s) => r.cells[s]).filter(Boolean).map((c) => (c.sessions ? `${c.sessions} ses.${c.reps != null ? `, ${c.reps} rep.` : ''}` : c.reps ?? '—')).join(' / ');
   const hrefFor = (pid) => buildHash(`jugador-${pid}`, { ...KEEP({ ...query, m: mode }), t: id, v: variable.id, b: 'fuerza', from: query.from, to: query.to });
   const exportCsv = () => {
-    const header = ['Posición', 'Jugador', ...res.sides.map((s) => `${sideName[s]}${variable.unit ? ` (${variable.unit})` : ''}`), ...(resPar ? res.sides.map((s) => `${sideName[s]} · ${dn(pareja.name)}${pareja.unit ? ` (${pareja.unit})` : ''}`) : []), ...(lr ? [esGrados(variable) ? 'Asimetría (°)' : 'Asimetría (%)', 'Lado con el valor más alto'] : []), ...(pctOn ? res.sides.map((s) => `Percentil ${sideName[s].toLowerCase()} (La Liga)`) : []), ...(pctOn && plRef ? res.sides.map((s) => `Zona ${sideName[s].toLowerCase()} (Premier League)`) : []), 'Desde', 'Hasta', 'Sesiones', 'Repeticiones'];
+    const header = ['Posición', 'Jugador', ...res.sides.map((s) => `${sideName[s]}${variable.unit ? ` (${variable.unit})` : ''}`), ...(resPar ? res.sides.map((s) => `${sideName[s]} · ${dn(pareja.name)}${pareja.unit ? ` (${pareja.unit})` : ''}`) : []), ...(lr ? [esDiferenciaAbsoluta(variable) ? `Asimetría (${unidadAsimetria(variable)})` : 'Asimetría (%)', 'Lado con el valor más alto'] : []), ...(pctOn ? res.sides.map((s) => `Percentil ${sideName[s].toLowerCase()} (La Liga)`) : []), ...(pctOn && plRef ? res.sides.map((s) => `Zona ${sideName[s].toLowerCase()} (Premier League)`) : []), 'Desde', 'Hasta', 'Sesiones', 'Repeticiones'];
     const rows = res.groups.flatMap((g) => g.rows.map((r) => {
       const cs = res.sides.map((s) => r.cells[s]).filter(Boolean);
       return [g.name, r.playerName, ...res.sides.map((s) => r.cells[s]?.value ?? ''), ...(resPar ? res.sides.map((s) => valorPar(r.playerId, s) ?? '') : []), ...(lr ? [r.asym == null ? '' : Math.abs(r.asym), asymSideLetter(r.asym)] : []),
@@ -208,7 +208,7 @@ export function VistaTest({ id, query = {} }) {
         <th scope="row"><a href=${hrefFor(r.playerId)}>${r.playerName}</a>${r.playerId === originId ? html` <span class="muted">(origen)</span>` : ''}${r.multi ? html`<small class="cell-date">ocupó varias posiciones</small>` : ''}<small class="cell-date">${repsOf(r)}</small></th>
         ${res.sides.map((s) => html`<td key=${s} class="num"><a href=${hrefFor(r.playerId)}>${cell(r.cells[s])}</a></td>`)}
         ${resPar ? res.sides.map((s) => html`<td key=${'k' + s} class="num">${nf(valorPar(r.playerId, s))}</td>`) : null}
-        ${lr ? html`<td class="num">${r.asym == null ? '—' : html`<${AsimTexto} pct=${r.asym} texto=${esGrados(variable) ? `${nf(Math.abs(r.asym))} °${asymSideLetter(r.asym) ? ' ' + asymSideLetter(r.asym) : ''}` : null} />`}</td>` : null}
+        ${lr ? html`<td class="num">${r.asym == null ? '—' : html`<${AsimTexto} pct=${r.asym} texto=${esDiferenciaAbsoluta(variable) ? `${nf(Math.abs(r.asym))} ${unidadAsimetria(variable)}${asymSideLetter(r.asym) ? ' ' + asymSideLetter(r.asym) : ''}` : null} />`}</td>` : null}
         ${pctOn ? res.sides.map((s) => html`<td key=${'p' + s}><${CeldaPercentil} ev=${pctOf(r, s)} /></td>`) : null}
         ${pctOn ? res.sides.map((s) => html`<td key=${'q' + s}><${CeldaPremier} pl=${plOf(r, s)} /></td>`) : null}
         ${natRef ? res.sides.map((s) => html`<td key=${'n' + s}><${CeldaNatera} value=${r.cells[s]?.value} /></td>`) : null}</tr>`)}</tbody></table></div>`)}

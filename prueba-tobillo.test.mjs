@@ -41,7 +41,8 @@ await initDb(db); await seedInitialCatalog(db);
 const cat = await listCatalog(db);
 const tob = testHip(cat, PERFIL_TOBILLO);
 check('el test «Weight Bearing Ankle Dorsiflexion» está en NME con su variable en cm', !!tob?.porClave?.tobillo && tob.porClave.tobillo.unit === 'cm' && tob.test.blockKey === 'nme');
-check('su variable va sin dirección y fuera de percentiles y asimetrías', tob.porClave.tobillo.direction === null && tob.porClave.tobillo.excluirAsimetrias === true && tob.porClave.tobillo.excluirDeficits === true);
+check('su variable va sin dirección y fuera del percentil', tob.porClave.tobillo.direction === null && tob.porClave.tobillo.excluirDeficits === true);
+check('entra en Asimetrías, en diferencia absoluta (29/11/2026)', tob.porClave.tobillo.excluirAsimetrias === false);
 check('se reconoce su escala de criterio', escalaDe(tob.porClave.tobillo) === ESCALA_TOBILLO);
 
 const V = tob.porClave.tobillo;
@@ -52,10 +53,10 @@ const conValoracion = async (jersey, L, R, nota = '') => {
   return deficitsTobillo({ variable: V, sesion: ultimaValoracion(await db.sessions.where('playerId').equals(id).toArray(), tob.test.id) });
 };
 const dFrances = await conValoracion('FRANCES', 10.5, 7, 'Tras el partido.');
-check('A. FRANCÉS (10,5 / 7): un déficit de pierna y uno de asimetría', dFrances.filas.length === 2, JSON.stringify(dFrances.filas.map((f) => f.tipo)));
+// 29/11/2026: este bloque ya solo trae los valores por debajo del criterio. La asimetría se fue al bloque de asimetrías de NME, con umbral de 3 cm.
+check('A. FRANCÉS (10,5 / 7): un solo hallazgo de pierna en este bloque', dFrances.filas.length === 1 && dFrances.filas[0].tipo === 'valor', JSON.stringify(dFrances.filas.map((f) => f.tipo)));
 check('…solo la derecha está por debajo del criterio', dFrances.filas.filter((f) => f.tipo === 'valor').map((f) => `${f.side}:${f.cm}`).join() === 'R:7');
-check('…la asimetría son 3,5 cm y la de menos amplitud es la derecha', dFrances.filas.find((f) => f.tipo === 'asimetria').cm === 3.5 && dFrances.filas.find((f) => f.tipo === 'asimetria').side === 'R');
-check('…y se dice así, no «la más corta»', /menor amplitud de flexión dorsal en la derecha/.test(dFrances.filas.find((f) => f.tipo === 'asimetria').detalle));
+check('…la asimetría se sigue calculando, 3,5 cm, con menos amplitud en la derecha', dFrances.asimetria.cm === 3.5 && dFrances.asimetria.menor === 'R');
 check('…la anotación de la valoración viaja al bloque', /partido/.test(dFrances.nota));
 
 const dStuani = await conValoracion('STUANI', 6.5, 7);
@@ -66,13 +67,11 @@ check('12 / 12: ningún hallazgo', dSano.filas.length === 0);
 const dJusto = await conValoracion('JUSTO', 9, 9);
 check('9 / 9 (amarillo): no entra en Déficits, porque el criterio es «por debajo de 9»', dJusto.filas.length === 0);
 const dBorde = await conValoracion('BORDE', 11, 9);
-check('11 / 9: asimetría de 2 cm exactos SÍ entra', dBorde.filas.length === 1 && dBorde.filas[0].tipo === 'asimetria' && dBorde.filas[0].cm === 2);
-const dCasi = await conValoracion('CASI', 11, 9.5);
-check('11 / 9,5: asimetría de 1,5 cm NO entra', dCasi.filas.length === 0);
+check('11 / 9: ningún valor por debajo del criterio; la asimetría se juzga en su propio bloque', dBorde.filas.length === 0 && dBorde.asimetria.cm === 2);
 const dUna = await conValoracion('UNA', 6, null);
 check('con una sola pierna medida se recoge su déficit y no se inventa asimetría', dUna.filas.length === 1 && dUna.filas[0].tipo === 'valor' && dUna.filas[0].side === 'L');
 check('sin valoración no hay bloque', deficitsTobillo({ variable: V, sesion: null }).filas.length === 0);
-check(`el umbral es ${UMBRAL_TOBILLO} cm y el de asimetría ${UMBRAL_ASIMETRIA_CM} cm`, UMBRAL_TOBILLO === 9 && UMBRAL_ASIMETRIA_CM === 2);
+check(`el umbral es ${UMBRAL_TOBILLO} cm y el de asimetría ${UMBRAL_ASIMETRIA_CM} cm (subido de 2 a 3 el 29/11/2026)`, UMBRAL_TOBILLO === 9 && UMBRAL_ASIMETRIA_CM === 3);
 
 // El alta manual rechaza lo imposible, con la misma función que el importador.
 let err = '';
@@ -114,6 +113,6 @@ const pid = await db.players.add({ jerseyName: 'A. FRANCÉS', active: true, crea
 const r = await commitHip(db, { catalog: cat, perfil: PERFIL_TOBILLO, date: '2026-11-28', items: [{ name: 'A. FRANCÉS', playerId: pid, valores: h.filas.find((f) => f.name === 'A. FRANCÉS').valores }] });
 check('la importación crea la valoración', r.creadas === 1, JSON.stringify(r));
 const dImp = deficitsTobillo({ variable: V, sesion: ultimaValoracion(await db.sessions.where('playerId').equals(pid).toArray(), tob.test.id) });
-check('el déficit de lo importado es el mismo que el de la ficha', dImp.filas.map((f) => `${f.tipo}:${f.side}:${f.cm}`).join(' · ') === 'valor:R:7 · asimetria:R:3.5', dImp.filas.map((f) => `${f.tipo}:${f.side}:${f.cm}`).join(' · '));
+check('el déficit de lo importado es el mismo que el de la ficha', dImp.filas.map((f) => `${f.tipo}:${f.side}:${f.cm}`).join(' · ') === 'valor:R:7', dImp.filas.map((f) => `${f.tipo}:${f.side}:${f.cm}`).join(' · '));
 
 process.exit(failed ? 1 : 0);

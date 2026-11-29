@@ -15,7 +15,7 @@ import { BANDS } from './percentiles.js';
 export const TOBILLO_TEST = 'Weight Bearing Ankle Dorsiflexion';
 export const TOBILLO_VARIABLE = 'WEIGHT BEARING ANKLE DORSIFLEXION';
 export const UMBRAL_TOBILLO = 9; // cm: por debajo de esto, a Déficits
-export const UMBRAL_ASIMETRIA_CM = 2; // cm de diferencia entre piernas: a partir de aquí, a Déficits
+export const UMBRAL_ASIMETRIA_CM = 3; // cm de diferencia entre piernas: a partir de aquí, a Déficits (29/11/2026: el usuario lo subió desde 2)
 
 // Cortes de color, de peor a mejor. `desde` es inclusivo y `hasta` exclusivo; el último tramo no tiene techo.
 export const TRAMOS_TOBILLO = [
@@ -53,11 +53,9 @@ export function deficitsTobillo({ variable, sesion }) {
     if (x === null || x >= UMBRAL_TOBILLO) continue;
     filas.push({ tipo: 'valor', side, cm: x, banda: bandaDeTobillo(x), etiqueta: `${redondea(x)} cm`, detalle: `Por debajo de ${UMBRAL_TOBILLO} cm (${nombreDeBanda(bandaDeTobillo(x))})` });
   }
+  // 29/11/2026: la asimetría ya NO sale en este bloque. Las de todos los tests de NME van juntas, en su propio bloque y con el umbral de cada test
+  // (3 cm en el tobillo, que el usuario subió desde los 2 cm iniciales). Ver nme-asimetrias.js: una sola regla y un solo sitio.
   const asim = asimetriaTobillo(L, R);
-  if (asim.defined && asim.cm >= UMBRAL_ASIMETRIA_CM) {
-    filas.push({ tipo: 'asimetria', side: asim.corto, cm: asim.cm, banda: null, etiqueta: `${redondea(asim.cm)} cm de diferencia`,
-      detalle: `Asimetría de ${UMBRAL_ASIMETRIA_CM} cm o más entre las dos piernas${asim.menor ? ` (menor amplitud de flexión dorsal en la ${asim.menor === 'L' ? 'izquierda' : 'derecha'})` : ''}` });
-  }
   return { fecha: sesion.date ?? null, nota: String(sesion.nota ?? '').trim(), filas, asimetria: asim, valores: { L, R } };
 }
 

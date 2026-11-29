@@ -9,6 +9,7 @@ import { addManualSession } from './alta-manual.js';
 import { leerHoja, commitHip, testHip, PERFIL_ELY, resumenFila } from './hip-excel.js';
 import { admiteTexto, textoDe, datosEly, sesionMasCercana, JURDAN_HAMS, JURDAN_RECTO } from './ely.js';
 import { buildReference, evaluate } from './percentiles.js';
+import { esDiferenciaAbsoluta, unidadAsimetria } from './catalogo.js';
 
 let failed = 0;
 const check = (n, ok, d = '') => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${n} ${ok ? '' : d}`); if (!ok) failed++; };
@@ -21,7 +22,7 @@ const V = ely?.porClave?.ely;
 check('el test «Passive Ely\'s Test» está en NME con su variable en cm', !!V && V.unit === 'cm' && ely.test.blockKey === 'nme');
 check('más centímetros es PEOR: la variable lleva dirección «más bajo es mejor»', V.direction === 'lower');
 check('entra en los percentiles y en el déficit por percentil (a diferencia de la cadera y el tobillo)', V.excluirDeficits === false);
-check('queda fuera de la asimetría en porcentaje: la suya es en centímetros', V.excluirAsimetrias === true);
+check('entra en Asimetrías, pero en centímetros y no en porcentaje (29/11/2026)', V.excluirAsimetrias === false && esDiferenciaAbsoluta(V) === true && unidadAsimetria(V) === 'cm');
 check('admite texto por pierna', admiteTexto(V) === true);
 check('ningún otro test de NME admite texto', cat.variables.filter((v) => v.testId !== ely.test.id && admiteTexto(v)).length === 0);
 

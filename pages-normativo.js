@@ -6,7 +6,7 @@
 import { html, useState, useEffect, useRef } from './libs.js';
 import { orderVars, isViewable, hasData, isRelative } from './relativos.js';
 import { isIsoDerived, LOAD_VARIABLE_NAMES } from './isohold.js';
-import { isAsymVariable, asymmetryPct, asimetriaLR, asymText, asymSideLetter, esGrados, usaPanelColumnas } from './catalogo.js';
+import { isAsymVariable, asymmetryPct, asimetriaLR, asymText, asymSideLetter, esDiferenciaAbsoluta, unidadAsimetria, usaPanelColumnas } from './catalogo.js';
 import { valorBase, valorPrevio, variacionPct, personalBestFor, fmtVar, rotuloComp, TIP_COMP } from './evolucion.js';
 import { refContext, Banda } from './pages-percentiles.js';
 import { evaluate, referenciaPlantilla } from './percentiles.js';
@@ -89,7 +89,7 @@ export function columnasNormativas({ player, test, catalog, sessions, refData, v
     }
     const L = lado.L?.x, R = lado.R?.x;
     const asim = L && R ? asimetriaLR(v, L.value, R.value) : null;
-    const evAsim = Number.isFinite(asim) && !esGrados(v) ? evaluate(asymEntries(v), { playerId: player.id, value: Math.abs(asim), direction: 'lower', minN }) : null;
+    const evAsim = Number.isFinite(asim) && !esDiferenciaAbsoluta(v) ? evaluate(asymEntries(v), { playerId: player.id, value: Math.abs(asim), direction: 'lower', minN }) : null;
     return { v, sides, span: sides.length, lado, asim, evAsim, ctx, nat, hayPl: !!ctx.plRef, est: !!ctx.plRef?.estimated, asy: isAsymVariable(v) };
   });
 }
@@ -156,7 +156,7 @@ export function NormativeBenchmarking({ player, test, catalog, sessions, refData
         : [html`<td key="sinpos" colSpan=${blk.reduce((n, c) => n + c.span, 0)} class="muted">Este jugador no tiene posición principal asignada: se le asigna en su ficha.</td>`]}</tr>
       ${tienePl ? html`<tr><th scope="row" class="pano-lab" title="The Premier League publishes cut-offs (P5, P25, P50, P75, P95): the zone is shown, without interpolation. For relative measures it is an estimate (*).">Premier League percentile</th>${blk.flatMap((c) => (!c.hayPl ? [celdaUnica(c, html`<span class="muted" title="No Premier League reference">—</span>`)] : celdasLado(c, (l) => (l.pl?.placed ? html`<span class=${`badge band-${l.pl.band}`}>${l.pl.text}${c.est ? '*' : ''}</span>` : l.x ? html`<span class="muted">sin ubicar</span>` : html`<span class="muted">—</span>`))))}</tr>` : null}
       ${tieneNat ? html`<tr><th scope="row" class="pano-lab" title="Natera classification (Run-Specific Iso-Push only, relative maximal strength)">Natera benchmarks</th>${blk.flatMap((c) => (!c.nat ? [celdaUnica(c, html`<span class="muted">—</span>`)] : celdasLado(c, (l) => (l.nat ? html`<span class=${`badge band-${l.nat.band}`}>${l.nat.text}</span>` : html`<span class="muted">—</span>`))))}</tr>` : null}
-      ${tieneLR ? html`<tr><th scope="row" class="pano-lab" title=${'Interlimb asymmetry: |R − L| ÷ max × 100 with the letter of the higher side (for variables in degrees: R − L, in degrees). Computed from both values of the selected basis.'}>Asymmetry</th>${blk.map((c) => celdaUnica(c, c.sides.length === 2 && Number.isFinite(c.asim) ? html`<${AsimTexto} pct=${c.asim} texto=${esGrados(c.v) ? `${nf(Math.abs(c.asim), 1)} °${asymSideLetter(c.asim) ? ' ' + asymSideLetter(c.asim) : ''}` : null} />` : '—'))}</tr>` : null}
+      ${tieneLR ? html`<tr><th scope="row" class="pano-lab" title=${'Interlimb asymmetry: |R − L| ÷ max × 100 with the letter of the higher side (for variables in degrees: R − L, in degrees). Computed from both values of the selected basis.'}>Asymmetry</th>${blk.map((c) => celdaUnica(c, c.sides.length === 2 && Number.isFinite(c.asim) ? html`<${AsimTexto} pct=${c.asim} texto=${esDiferenciaAbsoluta(c.v) ? `${nf(Math.abs(c.asim), 1)} ${unidadAsimetria(c.v)}${asymSideLetter(c.asim) ? ' ' + asymSideLetter(c.asim) : ''}` : null} />` : '—'))}</tr>` : null}
       ${tieneEvAsim ? html`<tr><th scope="row" class="pano-lab" title="Indicative percentile of this asymmetry against the same measure in the other players, regardless of side. More asymmetry = worse: a low percentile means a large asymmetry for La Liga. Not computed for variables in degrees.">Asymmetry (La Liga percentile)</th>${blk.map((c) => celdaUnica(c, c.evAsim ? celdaPercentil(c.evAsim) : '—'))}</tr>` : null}
     </tbody></table></div>`;
   // Motivos por los que no hay Personal Best (se listan en las notas; en la tabla la celda lleva el motivo como ayuda).

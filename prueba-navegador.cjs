@@ -225,18 +225,19 @@ const server = http.createServer((req, res) => {
         nota: document.querySelector('.hip-nota')?.innerText.replace(/\s+/g, ' ').trim() ?? '' };
     });
     check('Déficits: hay un bloque propio para la exploración de cadera', hip.bloques.some((b) => /Exploración de cadera/i.test(b)), JSON.stringify(hip.bloques));
-    check('cadera: la tabla no lleva percentil ni comparación, sino hallazgo, test, lado, grado y anotación',
-      (hip.cab ?? []).join('|').toLowerCase() === 'hallazgo|test|lado|grado|anotación', JSON.stringify(hip.cab));
+    // 29/11/2026: fuera la columna «Anotación»; el origen se dice en el propio grado.
+    check('cadera: la tabla es hallazgo, test, lado y grado, sin columna de anotación',
+      (hip.cab ?? []).join('|').toLowerCase() === 'hallazgo|test|lado|grado', JSON.stringify(hip.cab));
     const filas = hip.filas ?? [];
     check('cadera: salen los cinco hallazgos y ninguno más (el grado 1 y los ceros no entran)', filas.length === 5, JSON.stringify(filas));
     check('cadera: el impingement positivo sale solo en la derecha', filas.filter((f) => /Impingement/i.test(f[0])).map((f) => `${f[2]}|${f[3]}`).join() === 'Derecha|Positivo (+)', JSON.stringify(filas.filter((f) => /Impingement/i.test(f[0]))));
-    check('cadera: el grado se lee con su texto, no solo con el número', filas.some((f) => f[3] === '3 · Limitación severa') && filas.some((f) => f[3] === '2 · Limitación moderada'), JSON.stringify(filas.map((f) => f[3])));
-    check('cadera: el déficit en decúbito supino se anota como compromiso articular',
-      filas.filter((f) => /SUPINE/i.test(f[1])).every((f) => /articular/i.test(f[4])) && filas.some((f) => /SUPINE/i.test(f[1])), JSON.stringify(filas.filter((f) => /SUPINE/i.test(f[1]))));
-    check('cadera: el déficit en decúbito prono se anota como de origen muscular',
-      filas.filter((f) => /PRONE/i.test(f[1])).every((f) => /muscular/i.test(f[4])) && filas.some((f) => /PRONE/i.test(f[1])), JSON.stringify(filas.filter((f) => /PRONE/i.test(f[1]))));
-    check('cadera: la flexión y el Bent Knee Over salen sin anotación de origen',
-      filas.filter((f) => /FLEXION|BENT KNEE/i.test(f[1])).every((f) => f[4] === '—'), JSON.stringify(filas.filter((f) => /FLEXION|BENT KNEE/i.test(f[1]))));
+    check('cadera: el grado se lee con su texto, no solo con el número', filas.some((f) => /^3 · Limitación severa/.test(f[3])) && filas.some((f) => /^2 · Limitación moderada/.test(f[3])), JSON.stringify(filas.map((f) => f[3])));
+    check('cadera: el déficit en decúbito supino se dice articular, en el propio grado',
+      filas.filter((f) => /SUPINE/i.test(f[1])).every((f) => /\barticular$/i.test(f[3])) && filas.some((f) => /SUPINE/i.test(f[1])), JSON.stringify(filas.filter((f) => /SUPINE/i.test(f[1]))));
+    check('cadera: el déficit en decúbito prono se dice muscular, en el propio grado',
+      filas.filter((f) => /PRONE/i.test(f[1])).every((f) => /\bmuscular$/i.test(f[3])) && filas.some((f) => /PRONE/i.test(f[1])), JSON.stringify(filas.filter((f) => /PRONE/i.test(f[1]))));
+    check('cadera: la flexión y el Bent Knee Over no llevan origen',
+      filas.filter((f) => /FLEXION|BENT KNEE/i.test(f[1])).every((f) => !/articular|muscular/i.test(f[3])), JSON.stringify(filas.filter((f) => /FLEXION|BENT KNEE/i.test(f[1]))));
     check('cadera: el Bent Knee Over sale como bilateral, sin pierna', filas.filter((f) => /BENT KNEE/i.test(f[1])).map((f) => f[2]).join() === 'Bilateral', JSON.stringify(filas.filter((f) => /BENT KNEE/i.test(f[1]))));
     check('cadera: la anotación de texto de la valoración se enseña', /golpeo/.test(hip.nota), hip.nota);
     check('cadera: en Déficits el grado también lleva su color (3 rojo, 2 naranja, positivo rojo)',
@@ -664,9 +665,18 @@ const server = http.createServer((req, res) => {
       return { bloques, filas: tb ? [...tb.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())) : null };
     });
     check('Déficits: hay un bloque propio para el dorsiflexión de tobillo', d.bloques.some((x) => /Dorsiflexión de tobillo/i.test(x)), JSON.stringify(d.bloques));
-    check('Déficits tobillo: dos hallazgos, la pierna corta y la asimetría', (d.filas ?? []).length === 2, JSON.stringify(d.filas));
+    // 29/11/2026: este bloque ya solo trae los valores por debajo del criterio; la asimetría tiene su propio bloque, con umbral de 3 cm.
+    check('Déficits tobillo: un hallazgo, la pierna por debajo del criterio', (d.filas ?? []).length === 1, JSON.stringify(d.filas));
     check('Déficits tobillo: la derecha, con 7 cm, por debajo del criterio', (d.filas ?? []).some((f) => /Derecha/.test(f[1]) && f[2] === '7 cm' && /Por debajo de 9 cm \(naranja\)/.test(f[3])), JSON.stringify(d.filas));
-    check('Déficits tobillo: la asimetría son 3,5 cm, en centímetros y no en porcentaje', (d.filas ?? []).some((f) => /Asimetría/.test(f[0]) && /3,5 cm/.test(f[2]) && !/%/.test(f[2]) && /menor amplitud/.test(f[1])), JSON.stringify(d.filas));
+    const asim = await page.evaluate(() => {
+      // OJO: la clase va en el <summary>, no en el <details>: hay que subir al details para encontrar la tabla.
+      const bloque = [...document.querySelectorAll('.asim-h-bloque')].find((x) => /Asimetrías/i.test(x.innerText))?.closest('details');
+      if (!bloque) return null;
+      return [...bloque.querySelectorAll('table tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim()));
+    });
+    check('Déficits: hay un bloque de asimetrías de NME', !!asim && asim.length > 0, JSON.stringify(asim));
+    check('Déficits: la asimetría del tobillo son 3,5 cm, en centímetros y no en porcentaje',
+      (asim ?? []).some((f) => /dorsiflexion/i.test(f[0]) && /3,5 cm/.test(f[3]) && !/%/.test(f[3])), JSON.stringify(asim));
   }
 
   // ---- NME: dos columnas (Flexibility y Range of Motion) y las parejas de correlación con el Jurdan (28/11/2026).
@@ -724,6 +734,7 @@ const server = http.createServer((req, res) => {
     await go('#importar', 'nav.nav');
     const pestanas = await page.evaluate(() => [...document.querySelectorAll('[role="tab"]')].map((b) => b.innerText.trim()));
     check('Importar: hay una pestaña para el Excel de la exploración de cadera', pestanas.some((x) => /Exploración de cadera/i.test(x)), JSON.stringify(pestanas));
+    check('Importar: hay una pestaña para el Excel de antropometrías', pestanas.some((x) => /Antropometrías/i.test(x)), JSON.stringify(pestanas));
     await page.getByRole('tab', { name: /Exploración de cadera/i }).click();
     await page.waitForFunction(() => /Exploraci[oó]n de cadera y tobillo desde Excel/.test(document.body.textContent), null, { timeout: 15000 });
     const txt = await page.evaluate(() => document.body.textContent.replace(/\s+/g, ' ')); // textContent: el formato va dentro de un desplegable cerrado
@@ -1280,6 +1291,27 @@ const server = http.createServer((req, res) => {
   check('Asimetrías: la comparación sale por lado (L y R) o en puntos porcentuales en las variables ASYM de VALD', compAsim.length > 0 && compAsim.every((x) => /^L .+ · R .+$|p\.p\.$|^—$/.test(x.replace(/\s+/g, ' ').trim())), JSON.stringify(compAsim.slice(0, 4)));
   const anchoAsim = await sinDesborde('table.asim');
   check('Asimetrías: caben a lo ancho a 1840, 1440 y 1280 px, sin desplazamiento horizontal', anchoAsim.length === 0, anchoAsim.join(' · '));
+  // 29/11/2026: todos los tests de NME menos el Toe-Touch entran en Asimetrías, en DIFERENCIA ABSOLUTA (grados, cm o puntos), no en porcentaje.
+  {
+    await go(`#jugador-${PBAJO}?b=asimetrias`, 'section.asimetrias table.asim');
+    const nme = await page.evaluate(() => {
+      const bloque = [...document.querySelectorAll('.asim-h-bloque')].find((x) => /^NME$/i.test(x.innerText.split('\n')[0].trim()))?.closest('details');
+      if (!bloque) return null;
+      return [...bloque.querySelectorAll('details.plg-test')].map((d) => ({
+        test: d.querySelector('summary .plg-txt')?.innerText.trim() ?? '',
+        filas: [...d.querySelectorAll('table.asim tbody tr')].map((r) => [r.querySelector('th')?.innerText.trim(), r.querySelectorAll('td')[1]?.innerText.replace(/\s+/g, ' ').trim()]) }));
+    });
+    const dentro = (re) => (nme ?? []).find((x) => re.test(x.test));
+    check('Asimetrías: el bloque NME trae el Jurdan, la cadera y el tobillo', !!dentro(/jurdan/i) && !!dentro(/^hip$/i) && !!dentro(/dorsiflexion/i), JSON.stringify((nme ?? []).map((x) => x.test)));
+    // Este jugador tiene «LCA» en una pierna del Ely's: sin las dos medidas no hay diferencia que calcular, así que ese test no aparece. Es lo correcto.
+    check('Asimetrías: Ely\'s no aparece si una pierna lleva texto en vez de medida', !dentro(/ely/i), JSON.stringify((nme ?? []).map((x) => x.test)));
+    check('Asimetrías: el Toe-Touch no entra (no tiene dos piernas)', !(nme ?? []).some((x) => /toe/i.test(x.test)), JSON.stringify((nme ?? []).map((x) => x.test)));
+    check('Asimetrías: el tobillo se mide en centímetros, no en porcentaje', (dentro(/dorsiflexion/i)?.filas ?? []).some(([, v]) => /cm/.test(v ?? '') && !/%/.test(v ?? '')), JSON.stringify(dentro(/dorsiflexion/i)?.filas));
+    check('Asimetrías: la cadera se mide en puntos de su escala', (dentro(/^hip$/i)?.filas ?? []).some(([, v]) => /puntos/.test(v ?? '')), JSON.stringify(dentro(/^hip$/i)?.filas));
+    check('Asimetrías: el Jurdan sigue en grados', ((nme ?? []).find((x) => /jurdan/i.test(x.test))?.filas ?? []).some(([, v]) => /°/.test(v ?? '')), JSON.stringify((nme ?? []).find((x) => /jurdan/i.test(x.test))?.filas));
+    check('Asimetrías: el impingement no genera fila (es dicotómico)', !(dentro(/^hip$/i)?.filas ?? []).some(([n]) => /impingement/i.test(n ?? '')), JSON.stringify(dentro(/^hip$/i)?.filas));
+    if (CAP) await page.locator('section.asimetrias').screenshot({ path: path.join(CAP, 'asimetrias-nme.png') });
+  }
   const f3 = await texts('table.asim tbody td.asim-fecha');
   check('Asimetrías con Latest: la columna muestra la fecha de cada asimetría', f3.length > 0 && f3.every((x) => /^\d{2}\/\d{2}\/\d{4}$/.test(x.trim())), f3.slice(0, 2).join('|'));
   await page.locator('input[name="asim-base"]').nth(1).check(); await page.waitForTimeout(300);

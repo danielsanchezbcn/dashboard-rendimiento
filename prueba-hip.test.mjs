@@ -48,7 +48,10 @@ check('el test «Hip» está en el bloque NME con sus siete variables', !!hip &&
 check('el Bent Knee Over es un único valor, sin lado', hip.porClave['bent-knee-over'].sides === 'single');
 check('las seis restantes van por pierna', ['impingement', 'ri-supina', 'ri-prona', 're-supina', 're-prona', 'flexion'].every((k) => hip.porClave[k].sides === 'LR'));
 check('ninguna variable de cadera tiene dirección «mejor/peor» (su percentil no significaría nada)', Object.values(hip.porClave).every((v) => v.direction === null));
-check('quedan fuera de Asimetrías y del déficit por percentil', Object.values(hip.porClave).every((v) => v.excluirAsimetrias === true && v.excluirDeficits === true));
+check('quedan fuera del déficit por percentil: su déficit es por criterio', Object.values(hip.porClave).every((v) => v.excluirDeficits === true));
+// 29/11/2026: los grados de cadera SÍ entran en «Asimetrías» (en diferencia absoluta, en puntos de la escala). El impingement no: es dicotómico.
+check('los grados entran en Asimetrías y el impingement no', Object.entries(hip.porClave).every(([k, v]) => (k === 'impingement' ? v.excluirAsimetrias === true : v.excluirAsimetrias === false)),
+  JSON.stringify(Object.fromEntries(Object.entries(hip.porClave).map(([k, v]) => [k, v.excluirAsimetrias]))));
 
 const now = new Date().toISOString();
 const pid = await db.players.add({ jerseyName: 'HIP', fullName: 'Jugador De Cadera', active: true, createdAt: now, updatedAt: now });
