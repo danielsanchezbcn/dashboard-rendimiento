@@ -4,10 +4,12 @@ import { useState, useEffect, useRef, useMemo, useCallback, useContext, useReduc
 import htm from 'htm';
 import Dexie from 'dexie';
 import readXlsx from 'read-excel-file/universal';
-import { Chart, LineController, LineElement, PointElement, BarController, BarElement, LinearScale, CategoryScale, Tooltip, Legend } from 'chart.js';
+import { Chart, LineController, LineElement, PointElement, BarController, BarElement, LinearScale, CategoryScale, Tooltip, Legend, Filler } from 'chart.js';
 
 // Solo lo necesario (líneas, puntos y barras): el resto de Chart.js no entra en el paquete (D20).
-Chart.register(LineController, LineElement, PointElement, BarController, BarElement, LinearScale, CategoryScale, Tooltip, Legend);
+// `Filler` se añade el 29/11/2026: es el que rellena el área entre dos series, que es lo que pide el gráfico longitudinal para sombrear el hueco
+// entre las dos piernas con el color de la que va por encima. Sin registrarlo, la opción `fill` se ignora en silencio.
+Chart.register(LineController, LineElement, PointElement, BarController, BarElement, LinearScale, CategoryScale, Tooltip, Legend, Filler);
 
 const html = htm.bind(h);
 

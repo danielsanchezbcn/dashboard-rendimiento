@@ -13,3 +13,15 @@ export const PAL = {
   rejilla: 'rgba(255,255,255,0.22)',
 };
 export const colorLado = (side) => (side === 'L' ? PAL.izq : side === 'R' ? PAL.der : PAL.jugador);
+
+// Versión «tono suave» de un color de la paleta: el mismo color, translúcido. 29/11/2026, pedido del usuario: en el gráfico longitudinal se rellena
+// el hueco entre las dos piernas con el color de la que va por encima, en suave. Tiene que ser translúcido y no un color sólido más claro, porque la
+// rejilla y la línea de la otra pierna se ven a través: con un relleno opaco el gráfico se convierte en un mosaico y las líneas dejan de leerse.
+export function conAlfa(hex, alfa) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex ?? '').trim());
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alfa})`;
+}
+export const ALFA_RELLENO = 0.18; // medido sobre el fondo negro del dashboard: se ve la zona sin tapar la rejilla ni la línea de debajo
+export const colorLadoSuave = (side, alfa = ALFA_RELLENO) => conAlfa(colorLado(side), alfa);

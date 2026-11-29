@@ -6,14 +6,14 @@
 //   · en el Passive Ely's, el «Jurdan rectus femoris (fémur vs tibia)».
 // Si el Jurdan es de otro día, se dice la fecha en vez de dar a entender que se midieron a la vez.
 import { html, useState } from './libs.js';
-import { Card, useLoad } from './componentes.js';
+import { Card, Desplegable, useLoad } from './componentes.js';
 import { useApp } from './context.js';
 import { getSetting } from './db.js';
 import { referenciaPlantilla, BANDS, MIN_N_DEFAULT } from './percentiles.js';
 import { fmtDay } from './fechas.js';
 import { dn } from './nombres.js';
 import { asimetriaCm, redondea } from './tobillo.js';
-import { datosEly, sesionMasCercana, textoDe, JURDAN_HAMS, JURDAN_RECTO } from './ely.js';
+import { datosEly, sesionMasCercana, textoDe, textoMenosFlexible, JURDAN_HAMS, JURDAN_RECTO } from './ely.js';
 
 const valorCelda = (lado, unidad) => (lado.texto
   ? html`<span class="texto-pierna" title="Anotación en lugar de resultado">${lado.texto}</span>`
@@ -44,6 +44,14 @@ const bandaDe = (evalDe, playerId, valor) => {
   return ev && ev.sufficient && ev.band !== null ? BANDS[ev.band] : null;
 };
 
+// 29/11/2026, pedido del usuario: la diferencia entre piernas ya no dice cuál es «mayor» (un número mayor no significa lo mismo en un ángulo que en
+// una distancia), sino cuál tiene MENOS FLEXIBILIDAD. El sentido de cada variable lo dio el usuario y vive en ely.js, no aquí.
+const textoFlex = (f) => {
+  const t = textoMenosFlexible(f.variable, f.L?.valor, f.R?.valor);
+  if (t) return t;
+  return f.asim?.mayor ? `mayor en la ${f.asim.mayor === 'L' ? 'izquierda' : 'derecha'}` : 'simétrico';
+};
+
 // Tabla común: una fila por test, con izquierda, derecha y la diferencia entre las dos.
 function TablaCorrelacion({ filas, conAsimetria = true }) {
   // La izquierda SIEMPRE en la columna «Left» y la derecha en «Right» (29/11/2026): ahora el color dice el percentil, así que lo único que distingue
@@ -61,7 +69,7 @@ function TablaCorrelacion({ filas, conAsimetria = true }) {
         ? celda(f.L, f, 'bilateral', 2)
         : html`${celda(f.L, f)}${celda(f.R, f)}`}
       ${conAsimetria ? html`<td>${f.asim?.defined
-        ? html`${redondea(f.asim.cm)}${f.unidad ? ` ${f.unidad}` : ''}${f.asim.mayor ? html` <span class="muted">· mayor en la ${f.asim.mayor === 'L' ? 'izquierda' : 'derecha'}</span>` : html` <span class="muted">· simétrico</span>`}`
+        ? html`${redondea(f.asim.cm)}${f.unidad ? ` ${f.unidad}` : ''}${textoFlex(f) ? html` <span class="muted">· ${textoFlex(f)}</span>` : null}`
         : html`<span class="muted">—</span>`}</td>` : null}
     </tr>`)}</tbody></table></div>`;
 }
@@ -102,9 +110,14 @@ function PanelConJurdan({ titulo, test, variable, catalog, sessions, todas, nomb
       ${valoraciones.map((s) => html`<option key=${s.id} value=${String(s.id)}>${fmtDay(s.date)}</option>`)}</select></label></div>`
       : html`<p class="muted">Valoración del ${fmtDay(sesion.date)}.</p>`}
     <${TablaCorrelacion} filas=${[propia, ...(jur ? [jur] : [])].map(conBanda)} />
-    <p class="muted">${jur
-      ? html`Debajo, el <strong>${dn(nombreJurdan)}</strong> del mismo jugador${jur.fecha ? `, su última medida, del ${fmtDay(jur.fecha)}` : ', de la misma fecha'}, para poder correlacionarlos. El color es el percentil de La Liga de cada valor, el mismo que enseña «Normative Benchmarking»; sin muestra suficiente no se pinta. La diferencia es entre las dos piernas, en la unidad de cada test.`
-      : html`Este jugador todavía no tiene medidas de <strong>${dn(nombreJurdan)}</strong>, que es lo que se enseñaría al lado para poder correlacionarlo.`}</p>
+    ${/* 29/11/2026, pedido del usuario: la explicación va plegada, como el resto de las del dashboard. El aviso de que FALTA la medida del Jurdan no
+         se pliega: eso no es una explicación, es la razón de que la tabla tenga una fila menos, y escondido no se vería. */ ''}
+    ${jur
+      ? html`<${Desplegable} titulo="Cómo se lee esta tabla">
+          <p class="muted">Debajo, el <strong>${dn(nombreJurdan)}</strong> del mismo jugador${jur.fecha ? `, su última medida, del ${fmtDay(jur.fecha)}` : ', de la misma fecha'}, para poder correlacionarlos. El color es el percentil de La Liga de cada valor, el mismo que enseña «Normative Benchmarking»; sin muestra suficiente no se pinta.</p>
+          <p class="muted">La diferencia es entre las dos piernas, en la unidad de cada test, y al lado se dice qué pierna tiene <strong>menos flexibilidad</strong>: en el Ely's, la de más centímetros; en el Jurdan, la de menos grados, salvo el psoas, que va al revés.</p>
+        <//>`
+      : html`<p class="muted">Este jugador todavía no tiene medidas de <strong>${dn(nombreJurdan)}</strong>, que es lo que se enseñaría al lado para poder correlacionarlo.</p>`}
     ${nota ? html`<p class="hip-nota"><strong>Anotación de la valoración:</strong> ${nota}</p>` : null}
   <//>`;
 }

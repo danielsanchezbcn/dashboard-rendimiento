@@ -11,7 +11,7 @@ import { playerLabel } from './jugadores.js';
 import { proposeLinks } from './cargas-excel.js';
 import { parseHipSheet, resumenFila, testHip, commitHip, leerHoja, PERFIL_TOBILLO, PERFILES } from './hip-excel.js';
 import { asimetriaCm as asimetriaTobillo, bandaDeTobillo, redondea, textoTramos, UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
-import { GRADOS_ROM, HIP_TEST, UMBRAL_ROM, bandaDeGrado, FILAS_REJILLA, GRUPOS_REJILLA, LADOS_REJILLA, escalaDe, gradosDeEscala, etiquetaValor, esHallazgo } from './hip.js';
+import { GRADOS_ROM, HIP_TEST, UMBRAL_ROM, bandaDeGrado, FILAS_REJILLA, GRUPOS_REJILLA, LADOS_REJILLA, escalaDe, gradosDeEscala, etiquetaValor, etiquetaGradoConOrigen, esHallazgo } from './hip.js';
 
 export function ImportarHip() {
   const { db, version, bump } = useApp();
@@ -137,7 +137,8 @@ export function TablaCadera({ porClave, sesion }) {
         ${celdas.map((c) => { const v = porClave[c.clave]; const esc = escalaDe(v); const x = v ? sesion?.values?.[v.id]?.[c.side] : undefined;
           const banda = bandaDeGrado(esc, x);
           return html`<td key=${c.clave + c.side} colSpan=${c.span ?? 1} class=${[esHallazgo(esc, x) ? 'hallazgo' : '', banda ? `band-${banda}` : ''].filter(Boolean).join(' ')}>
-            ${Number.isFinite(x) ? etiquetaValor(esc, x) : html`<span class="muted">Sin explorar</span>`}</td>`; })}
+            ${/* 29/11/2026, pedido del usuario: el grado se lee igual que en Déficits, con el origen dentro («2 · Limitación moderada articular»). */ ''}
+            ${Number.isFinite(x) ? etiquetaGradoConOrigen(esc, x, v) : html`<span class="muted">Sin explorar</span>`}</td>`; })}
         ${resto > 0 ? html`<td colSpan=${resto} class="muted no-aplica">no aplica</td>` : null}</tr>`; })}</tbody></table></div>`;
 }
 
@@ -155,7 +156,11 @@ export function PanelCadera({ test, catalog, sessions }) {
       ${valoraciones.map((s) => html`<option key=${s.id} value=${String(s.id)}>${fmtDay(s.date)}</option>`)}</select></label></div>`
       : html`<p class="muted">Valoración del ${fmtDay(sesion.date)}.</p>`}
     <${TablaCadera} porClave=${hip.porClave} sesion=${sesion} />
-    <p class="muted">Escala de rango articular: ${GRADOS_ROM.map((g) => `${g.valor} = ${g.etiqueta.toLowerCase()}`).join(', ')} — en color: 0 verde, 1 amarillo, 2 naranja, 3 rojo; impingement positivo rojo y negativo verde. En negrita, lo que aparece en Déficits: impingement positivo y rango articular de ${UMBRAL_ROM} o más. «Sin explorar» no es un 0.</p>
+    ${/* 29/11/2026, pedido del usuario: el texto explicativo va plegado, como el resto de los del dashboard. */ ''}
+    <${Desplegable} titulo="Cómo se lee esta tabla">
+      <p class="muted">Escala de rango articular: ${GRADOS_ROM.map((g) => `${g.valor} = ${g.etiqueta.toLowerCase()}`).join(', ')} — en color: 0 verde, 1 amarillo, 2 naranja, 3 rojo; impingement positivo rojo y negativo verde. En negrita, lo que aparece en Déficits: impingement positivo y rango articular de ${UMBRAL_ROM} o más. «Sin explorar» no es un 0.</p>
+      <p class="muted">En las rotaciones, el grado lleva el origen del déficit, igual que en Déficits: lo explorado en <strong>decúbito supino</strong> es compromiso <strong>articular</strong> y lo explorado en <strong>decúbito prono</strong> es de origen <strong>muscular</strong>. La flexión de cadera y el bent knee over no llevan origen.</p>
+    <//>
     ${nota ? html`<p class="hip-nota"><strong>Anotación de la valoración:</strong> ${nota}</p>` : null}
   <//>`;
 }
@@ -213,7 +218,11 @@ export function PanelTobillo({ test, catalog, sessions }) {
       ${valoraciones.map((s) => html`<option key=${s.id} value=${String(s.id)}>${fmtDay(s.date)}</option>`)}</select></label></div>`
       : html`<p class="muted">Valoración del ${fmtDay(sesion.date)}.</p>`}
     <${TablaTobillo} variable=${tob.porClave.tobillo} sesion=${sesion} />
-    <p class="muted">Color: ${textoTramos()}. A Déficits va cada pierna por debajo de ${UMBRAL_TOBILLO} cm, y la asimetría a partir de ${UMBRAL_ASIMETRIA_CM} cm de diferencia entre las dos (marcada en negrita).</p>
+    ${/* 29/11/2026, pedido del usuario: el texto explicativo va plegado, como el resto de los del dashboard. */ ''}
+    <${Desplegable} titulo="Cómo se lee esta tabla">
+      <p class="muted">Color: ${textoTramos()}. A Déficits va cada pierna por debajo de ${UMBRAL_TOBILLO} cm, y la asimetría a partir de ${UMBRAL_ASIMETRIA_CM} cm de diferencia entre las dos (marcada en negrita).</p>
+      <p class="muted">La asimetría va en <strong>centímetros</strong>, no en porcentaje, y se dice qué pierna tiene <strong>menor amplitud</strong> de flexión dorsal (la de menos centímetros). Este test no entra en los percentiles de La Liga: se evalúa por criterio.</p>
+    <//>
     ${nota ? html`<p class="hip-nota"><strong>Anotación de la valoración:</strong> ${nota}</p>` : null}
   <//>`;
 }

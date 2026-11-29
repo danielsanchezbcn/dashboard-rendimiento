@@ -1,5 +1,5 @@
 {
-"version": "10i-0.22.0",
+"version": "10i-0.24.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5703,
@@ -110,8 +110,8 @@
 "sha": "89facc2430c6bb99"
 },
 "colores.js": {
-"bytes": 1207,
-"sha": "4644fca9709150a8"
+"bytes": 2128,
+"sha": "da083d2fc6186a2b"
 },
 "comparativa.js": {
 "bytes": 6119,
@@ -139,15 +139,15 @@
 },
 "db.js": {
 "bytes": 7523,
-"sha": "a0e95d057d9289f0"
+"sha": "3682dad74a9c6687"
 },
 "dsieur.js": {
 "bytes": 4174,
 "sha": "4d43605eb8344e82"
 },
 "ely.js": {
-"bytes": 3616,
-"sha": "bc0de646af606f58"
+"bytes": 5974,
+"sha": "c4ba4176a4838c36"
 },
 "estadistica.js": {
 "bytes": 3834,
@@ -209,6 +209,10 @@
 "bytes": 2516,
 "sha": "f1f21aaa9827ca96"
 },
+"iso-perimetros.js": {
+"bytes": 6083,
+"sha": "e0954fa93075aaad"
+},
 "isohold.js": {
 "bytes": 12560,
 "sha": "29de332d7d324039"
@@ -222,8 +226,8 @@
 "sha": "5b0fdd41b491e2ba"
 },
 "libs.js": {
-"bytes": 337915,
-"sha": "e948e39bc873b057"
+"bytes": 345181,
+"sha": "8df2cf24c0f93a6b"
 },
 "main.js": {
 "bytes": 1719,
@@ -234,8 +238,8 @@
 "sha": "f9fa1f8a6f5e0854"
 },
 "nme-asimetrias.js": {
-"bytes": 5416,
-"sha": "339993be20c0900a"
+"bytes": 5833,
+"sha": "1153dd6a8b3149df"
 },
 "nombres.js": {
 "bytes": 1957,
@@ -290,28 +294,28 @@
 "sha": "6a7a8551304548a2"
 },
 "pages-deficits.js": {
-"bytes": 25217,
-"sha": "a933020f1cb54ee6"
+"bytes": 25734,
+"sha": "5a9e113faa47a7e5"
 },
 "pages-dsieur.js": {
 "bytes": 6937,
 "sha": "6c847734a7b56608"
 },
 "pages-ely.js": {
-"bytes": 10099,
-"sha": "896405bcfc797918"
+"bytes": 11137,
+"sha": "f11562df87f9452f"
 },
 "pages-evolucion.js": {
-"bytes": 56746,
-"sha": "345e177dc7cb464b"
+"bytes": 58736,
+"sha": "9311d99e6b61423c"
 },
 "pages-fv.js": {
 "bytes": 22085,
 "sha": "e80a24f20a180d6d"
 },
 "pages-hip.js": {
-"bytes": 20000,
-"sha": "69eba1356e11269b"
+"bytes": 21189,
+"sha": "a410a514c4bc8257"
 },
 "pages-imagen.js": {
 "bytes": 13783,
@@ -320,6 +324,10 @@
 "pages-importar.js": {
 "bytes": 48277,
 "sha": "94085291c1ba63c6"
+},
+"pages-isoperim.js": {
+"bytes": 12705,
+"sha": "b8d5449bc3ab4c60"
 },
 "pages-isorack.js": {
 "bytes": 5240,
@@ -354,8 +362,8 @@
 "sha": "e675c149c50f707d"
 },
 "percentiles.js": {
-"bytes": 8002,
-"sha": "91636d613718b872"
+"bytes": 9646,
+"sha": "f6fc9060b5c78ac4"
 },
 "posiciones.js": {
 "bytes": 8601,
@@ -386,8 +394,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 70572,
-"sha": "90e072df07b8fdf2"
+"bytes": 71851,
+"sha": "949c4fb4b4f039ae"
 },
 "teamwide.js": {
 "bytes": 6845,

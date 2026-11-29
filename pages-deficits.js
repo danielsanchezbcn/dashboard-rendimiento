@@ -24,7 +24,7 @@ import { dn } from './nombres.js';
 import { deficitsHip, ultimaValoracion, UMBRAL_ROM, GRADOS_ROM, bandaDeGrado } from './hip.js';
 import { testHip, PERFIL_TOBILLO } from './hip-excel.js';
 import { deficitsTobillo, textoTramos, UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
-import { deficitsAsimetriaNme, textoDiferencia, textoMayor, TESTS_ASIMETRIA } from './nme-asimetrias.js';
+import { deficitsAsimetriaNme, textoDiferencia, textoMayor, textoValorLado, TESTS_ASIMETRIA } from './nme-asimetrias.js';
 
 const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']]; // «Latest» primero y por defecto en todas las pantallas (16/11/2026)
 const nf = (n, d = 2) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
@@ -165,12 +165,13 @@ export function Deficits({ player }) {
     <${Plegable} nivel="test" clase="asim-h-test" titulo=${html`<strong>${dn(tob.test.name)}</strong><span class="muted"> · valoración del ${fmtDay(tobDef.fecha)}</span>`}
       extra=${html`<a href=${hrefTob} onClick=${(e) => e.stopPropagation()}>ver test</a>`}>
       <div class="table-wrap asim-test"><table class="deficits hip">
-        <thead><tr><th scope="col">Hallazgo</th><th scope="col">Lado</th><th scope="col">Medida</th><th scope="col">Detalle</th></tr></thead>
+        ${/* 29/11/2026, pedido del usuario: fuera la columna «Detalle». Decía «por debajo de 9 cm (naranja)», que es exactamente lo que ya dicen
+             el criterio del bloque y el color de la celda: repetirlo en palabras no añade nada. El motivo sigue estando en el título de la celda. */ ''}
+        <thead><tr><th scope="col">Hallazgo</th><th scope="col">Lado</th><th scope="col">Medida</th></tr></thead>
         <tbody>${tobDef.filas.map((f) => html`<tr key=${`tob-${f.tipo}-${f.side}`}>
           <td>${f.tipo === 'asimetria' ? 'Asimetría entre piernas' : 'Dorsiflexión por debajo del criterio'}</td>
           <td class=${f.side === 'L' ? 'asim-l' : f.side === 'R' ? 'asim-r' : ''}>${f.tipo === 'asimetria' ? (f.side ? `${LADO[f.side]} (menor amplitud)` : 'Las dos') : LADO[f.side]}</td>
-          <td class=${f.banda ? `band-${f.banda}` : ''}>${f.etiqueta}</td>
-          <td class="hip-origen">${f.detalle}</td>
+          <td class=${f.banda ? `band-${f.banda}` : ''} title=${f.detalle}>${f.etiqueta}</td>
         </tr>`)}</tbody></table></div>
       ${tobDef.nota ? html`<p class="hip-nota"><strong>Anotación de la valoración:</strong> ${tobDef.nota}</p>` : null}
     <//>
@@ -181,12 +182,13 @@ export function Deficits({ player }) {
       titulo=${html`<strong>${dn(b.test.name)}</strong><span class="muted"> · valoración del ${fmtDay(b.fecha)}</span>`}
       extra=${html`<a href=${buildHash(`jugador-${player.id}`, { b: 'nme', t: b.test.id })} onClick=${(e) => e.stopPropagation()}>ver test</a>`}>
       <div class="table-wrap asim-test"><table class="deficits hip">
-        <thead><tr><th scope="col">Variable</th><th scope="col" class="asim-l">Izquierda</th><th scope="col" class="asim-r">Derecha</th><th scope="col">Diferencia</th></tr></thead>
-        <tbody>${b.filas.map((f) => html`<tr key=${f.variable.id}>
+        ${/* 29/11/2026, pedido del usuario: fuera la columna «Diferencia». Con los dos valores delante, la resta la hace el lector; y la fila solo
+             está aquí porque ya supera el umbral, que se escribe debajo de la tabla. Sigue en el título de la celda, para quien pase el ratón. */ ''}
+        <thead><tr><th scope="col">Variable</th><th scope="col" class="asim-l">Izquierda</th><th scope="col" class="asim-r">Derecha</th></tr></thead>
+        <tbody>${b.filas.map((f) => html`<tr key=${f.variable.id} title=${`${textoDiferencia(f)} · ${textoMayor(f)}`}>
           <th scope="row">${dn(f.variable.name)}</th>
-          <td class="asim-l">${f.L}${b.def.unidad === 'puntos' ? '' : ` ${b.def.unidad}`}</td>
-          <td class="asim-r">${f.R}${b.def.unidad === 'puntos' ? '' : ` ${b.def.unidad}`}</td>
-          <td class="hallazgo">${textoDiferencia(f)} <span class="muted">· ${textoMayor(f)}</span></td>
+          <td class="asim-l">${textoValorLado(f.L)}${b.def.unidad === 'puntos' ? '' : ` ${b.def.unidad}`}</td>
+          <td class="asim-r">${textoValorLado(f.R)}${b.def.unidad === 'puntos' ? '' : ` ${b.def.unidad}`}</td>
         </tr>`)}</tbody></table></div>
       <p class="muted">Entran las diferencias de <strong>${b.def.umbral} ${b.def.unidad}</strong> o más entre las dos piernas. Es la diferencia absoluta, no un porcentaje.</p>
     <//>`)}

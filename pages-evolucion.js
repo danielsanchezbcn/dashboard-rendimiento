@@ -17,6 +17,8 @@ import { listCatalog, SIDES } from './catalogo.js';
 import { replaceQuery, buildHash } from './rutas.js';
 import { Migas, KEEP, NotaRelativa } from './pages-test.js';
 import { RelacionTest, OrzTest, RatioTest } from './pages-relaciones.js';
+import { PanelPerimetros, PanelRatioIso } from './pages-isoperim.js';
+import { esIsoConPerimetros } from './iso-perimetros.js';
 import { expandRelative, isViewable, hasData, orderVars, isRelative, defaultVar, prefiereRsi } from './relativos.js';
 import { PercentilesPanel, useRefData, refContext } from './pages-percentiles.js';
 import { positionOnDate } from './posiciones.js';
@@ -29,8 +31,8 @@ import { PanelAsimetrias } from './pages-asimetrias.js';
 import { buildSeries, personalAverage, personalBestFor, currentResult, asymmetrySeries, asymmetryValueSeries, setSessionExcluded, deleteSessionPermanently, correctSession } from './evolucion.js';
 import { playerLabel, nameMatchesPlayer } from './jugadores.js';
 import { findNatera, NATERA_HEX } from './natera.js';
-import { PAL, colorLado } from './colores.js';
-import { buildReference, rangoGlobal } from './percentiles.js';
+import { PAL, colorLado, colorLadoSuave } from './colores.js';
+import { buildReference, rangoGlobal, ejeLongitudinal } from './percentiles.js';
 import { Copiable } from './copiar.js';
 import { RadarPanel } from './pages-radar.js';
 import { Angulos } from './pages-angulos.js';
@@ -92,7 +94,7 @@ const baseOptions = (c, unit, yMin, yMax) => ({
 });
 
 // Gráfico único con los dos lados (azul = izquierda, naranja = derecha): sesiones, Personal Average (discontinua) y Personal Best (punteada).
-function lineConfig(c, { sides, series, unit, yMin, yMax, refLines = [], info, sel = [] }) {
+function lineConfig(c, { sides, series, unit, yMin, yMax, refLines = [], info, sel = [], relleno = true }) {
   const lr = sides.length === 2;
   const sfx = (sd) => (lr ? ` (${sd})` : '');
   const all = sides.flatMap((sd) => series[sd].valid.map((p) => dayNum(p.date)));
@@ -104,7 +106,18 @@ function lineConfig(c, { sides, series, unit, yMin, yMax, refLines = [], info, s
     if (series[sd].excluded.length) datasets.push({ label: `Excluded session${sfx(sd)}`, data: series[sd].excluded.map((p) => ({ x: dayNum(p.date), y: p.value })), showLine: false, borderColor: PAL.texto, backgroundColor: 'transparent', pointStyle: 'crossRot', pointRadius: 6, borderWidth: 2 });
     // el Personal Best no se dibuja como línea (es el punto más alto) y el Personal Average solo si se marca entre las líneas de referencia (10/11/2026)
   }
-  refLines.forEach((r) => datasets.push({ label: r.label, data: [{ x: x0, y: r.value }, { x: x1 === x0 ? x0 + 1 : x1, y: r.value }], borderColor: r.color, borderDash: r.dash, pointRadius: 0, borderWidth: r.w }));
+  // 29/11/2026, pedido del usuario: el hueco entre las dos piernas se rellena con el color de la que va por ENCIMA, en tono suave. Es una sola
+  // superficie entre las dos líneas: donde la izquierda va arriba se tiñe de azul y donde va arriba la derecha, de naranja. Se monta sobre la serie
+  // de la izquierda, con la de la derecha como objetivo (`fill.target`), y los índices se buscan por el lado y no por su posición en el array: entre
+  // una serie y otra puede haberse colado la de las sesiones excluidas. Sin dos piernas no hay hueco que rellenar y no se toca nada.
+  if (relleno && lr) {
+    const idx = (sd) => datasets.findIndex((d) => d.side === sd);
+    const iL = idx('L'), iR = idx('R');
+    // `above` es el área en la que ESTA serie (la izquierda) queda por encima del objetivo (la derecha); `below`, al revés. Así cada zona lleva el
+    // color de la pierna que la domina, que es lo que se quiere leer de un vistazo.
+    if (iL >= 0 && iR >= 0) datasets[iL].fill = { target: iR, above: colorLadoSuave('L'), below: colorLadoSuave('R') };
+  }
+  refLines.forEach((r) => datasets.push({ label: r.label, data: [{ x: x0, y: r.value }, { x: x1 === x0 ? x0 + 1 : x1, y: r.value }], borderColor: r.color, borderDash: r.dash, pointRadius: 0, borderWidth: r.w, fill: false }));
   const o = baseOptions(c, unit, yMin, yMax);
   o.plugins.tooltip.callbacks.label = (it) => {
     const p = it.raw?.p;
@@ -277,11 +290,12 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
   // no solo los de este jugador. Con el eje ajustado a sus datos, una subida del 2 % llenaba la pantalla y parecía un cambio enorme. Si la variable no
   // tiene rango global (un solo valor en toda la base), se vuelve al comportamiento anterior. Las referencias dibujadas siempre caben: si alguna se sale
   // del rango global, el eje se amplía hasta ella.
+  // 29/11/2026: la cuenta del eje pasa a `ejeLongitudinal` (percentiles.js), con sus pruebas. Aquí solo se le dan los datos; la regla es la misma para
+  // TODOS los tests, incluidos los de NME, porque es una sola función y esta pantalla es la única que dibuja este gráfico.
   const all = sides.flatMap((sd) => [...series[sd].valid, ...series[sd].excluded].map((p) => p.value)).concat(refLines.map((r) => r.value));
   const global = refData ? rangoGlobal(refData.sessions, variable, Object.fromEntries(refData.players.map((p) => [p.id, p]))) : { defined: false }; // refData llega un instante después
-  const base = global.defined ? [global.min, global.max, ...all] : all;
-  const pad = base.length ? (Math.max(...base) - Math.min(...base)) * 0.06 || Math.abs(Math.max(...base)) * 0.1 || 1 : 1;
-  const yMin = base.length ? Math.min(...base) - pad : undefined, yMax = base.length ? Math.max(...base) + pad : undefined; // mismo eje para ambos lados
+  const eje = ejeLongitudinal({ global, valores: all });
+  const yMin = eje.min, yMax = eje.max; // mismo eje para ambos lados
   // Asimetrías del test (13/11/2026, pedido por el usuario): entran tanto las variables por lados (asimetría calculada) como las variables de asimetría
   // que VALD ya trae calculadas (CMJ, Hop, Drop Jump: un valor con signo). Se eligen con un selector propio, independiente de la variable de la página.
   const asimVars = orderVars(catalog.variables.filter((v) => v.testId === test.id && isViewable(v) && hasData(v, sessions) && (v.sides === 'LR' || isAsymVariable(v))));
@@ -344,9 +358,14 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
       <${Grafico} key=${'asim' + asimVar.id} deps=${[key, 'asim', asimVar.id, asym.map((a) => a.date + a.pct).join()]} nombre=${`asimetria-${asimVar.name}`} alto=${`${Math.max(9, 3.2 + asym.length * 2.2)}rem`} label=${`Asimetría de ${dn(asimVar.name)}: ${asym.length} sesiones`} build=${(c) => asymConfig(c, asym, asimVar, esDiferenciaAbsoluta(asimVar))} /></section>` : null}
     ${/* 26/11/2026: «Benchmark-Contextualized Positioning» va justo después de «Interlimb Asymmetry Over Time» (pedido del usuario). */ ''}
     ${esCadera ? null : html`<${PercentilesPanel} key=${variable.id} player=${player} test=${test} variable=${variable} vars=${varOpts} mine=${sessions} q=${q} setQ=${setQ} filters=${f} refData=${refData} abs=${abs} stats=${stats} current=${Object.fromEntries(sides.map((sd) => [sd, currentResult(series[sd].valid)]))} parte="escala" posJugador=${positionId} />`}
+    ${/* 29/11/2026 (pedido del usuario): en Knee y Ankle Iso-Push, el percentil de cada pierna junto al de los perímetros de su segmento. Va entre
+         «Benchmark-Contextualized Positioning» y «Timeline». En el resto de los tests no se dibuja nada. */ ''}
+    ${esIsoConPerimetros(test) ? html`<${PanelPerimetros} key=${'perim' + test.id + player.id} player=${player} test=${test} q=${q} />` : null}
     ${cmj || relArriba ? null : relEl}
     <${RatioTest} key=${'rat' + test.id + player.id} player=${player} test=${test} />
     ${cmj ? null : radarEl}
+    ${/* El ratio knee ÷ ankle va JUSTO ANTES de «Timeline», en las dos pantallas (29/11/2026, pedido del usuario). */ ''}
+    ${esIsoConPerimetros(test) ? html`<${PanelRatioIso} key=${'ratio' + test.id + player.id} player=${player} test=${test} />` : null}
     <${TablaSesiones} sessions=${sessions.filter((s) => s.values?.[variable.id] && (protocolId === undefined || (s.protocolId ?? null) === protocolId) && (!f.from || s.date >= f.from) && (!f.to || s.date <= f.to))} variable=${variable} player=${player} test=${test} reload=${reload} />
     <details class="notas"><summary>Notas sobre los datos del gráfico y la tabla</summary>
     <p class="muted">Cada punto es el Average de una sesión (media de sus repeticiones). Las sesiones excluidas no cuentan en el Personal Best, el Personal Average ni en ningún análisis. La Máxima repetición no está disponible: los datos importados traen una media por sesión.</p>

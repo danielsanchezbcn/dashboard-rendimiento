@@ -84,4 +84,7 @@ export const textoDiferencia = (f) => {
   return `${String(n).replace('.', ',')} ${f.unidad}`;
 };
 export const textoMayor = (f) => (f.mayor === null ? 'simétrico' : `mayor en la ${nombreLado(f.mayor)}`);
+// La medida de una pierna, con el decimal como se escribe en español. Hasta el 29/11/2026 estas dos celdas pintaban el número en crudo («10.5 cm»):
+// se veía poco mientras había una columna de diferencia al lado que sí lo formateaba, y quedó a la vista al quitarla.
+export const textoValorLado = (x) => (Number.isFinite(x) ? String(Math.round(x * 100) / 100).replace('.', ',').replace('-', '−') : '—');
 export { ESCALA_ROM };
