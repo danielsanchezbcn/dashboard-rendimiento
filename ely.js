@@ -39,10 +39,12 @@ export function datosEly(variable, sesion) {
 
 // La valoración de otro test más cercana en el tiempo a una fecha dada. Para enseñar el Jurdan al lado del Toe-Touch o del Ely's: lo normal es que
 // sean del mismo día, pero si no lo son se dice la fecha, en vez de dar a entender que se midieron a la vez.
+// 29/11/2026, decisión del usuario: si hay una valoración del otro test de la MISMA fecha, esa; si no, la ÚLTIMA («latest en los dos»). Antes se
+// cogía la más cercana en el tiempo, que podía ser una medida vieja habiendo otra más reciente.
 export function sesionMasCercana(sessions, testId, fecha) {
   const cand = sessions.filter((s) => s.testId === testId && s.status === 'valid');
   if (!cand.length) return null;
-  if (!fecha) return cand.slice().sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')))[0];
-  const dias = (d) => Math.abs((new Date(`${d}T00:00:00Z`) - new Date(`${fecha}T00:00:00Z`)) / 86400000);
-  return cand.slice().sort((a, b) => (dias(a.date) - dias(b.date)) || String(b.date ?? '').localeCompare(String(a.date ?? '')))[0];
+  const mismaFecha = fecha ? cand.find((s) => s.date === fecha) : null;
+  if (mismaFecha) return mismaFecha;
+  return cand.slice().sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')) || (b.id ?? 0) - (a.id ?? 0))[0];
 }

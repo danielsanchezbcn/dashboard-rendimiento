@@ -308,8 +308,8 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
   const esEly = catalog.variables.some((v) => v.testId === test.id && admiteTexto(v));
   const esToe = catalog.variables.some((v) => v.testId === test.id && /toe-touch/i.test(v.name));
   return html`<div class="evo">
-    ${esEly ? html`<${PanelEly} key=${'ely' + test.id + player.id} test=${test} catalog=${catalog} sessions=${sessions} todas=${todas} />` : null}
-    ${esToe ? html`<${PanelToeTouch} key=${'toe' + test.id + player.id} test=${test} catalog=${catalog} sessions=${sessions} todas=${todas} />` : null}
+    ${esEly ? html`<${PanelEly} key=${'ely' + test.id + player.id} test=${test} catalog=${catalog} sessions=${sessions} todas=${todas} playerId=${player.id} />` : null}
+    ${esToe ? html`<${PanelToeTouch} key=${'toe' + test.id + player.id} test=${test} catalog=${catalog} sessions=${sessions} todas=${todas} playerId=${player.id} />` : null}
     ${esCadera ? (catalog.variables.some((v) => v.testId === test.id && escalaDe(v) === ESCALA_TOBILLO)
       ? html`<${PanelTobillo} key=${'tob' + test.id + player.id} test=${test} catalog=${catalog} sessions=${sessions} />`
       : html`<${PanelCadera} key=${'hip' + test.id + player.id} test=${test} catalog=${catalog} sessions=${sessions} />`) : null}
