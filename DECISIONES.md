@@ -833,3 +833,20 @@ Dos peticiones del usuario del 28/11/2026, con su Excel de tobillo delante.
 **Un solo lector de Excel para las dos hojas.** El importador reconoce **solo** el fichero que se le da: se probó con el Excel real del usuario y detecta la hoja de tobillo («47 filas con nombre», tres jugadores sin datos omitidos). Se corrigió de paso una trampa: el grupo «HIP FLEXION» se buscaba con `/flexion/`, que también casaba con «ANKLE DORSIFLEXION» y hacía que la hoja de tobillo se leyera como si fuera de cadera. Ahora es `/hip\s*flexion/`, con una prueba que lo vigila.
 
 **Pruebas**: `prueba-tobillo.test.mjs` (56 comprobaciones: los doce casos de los cortes, incluidos los bordes 6,99 / 7 / 8,99 / 9 / 9,99 / 10; la asimetría y la pierna corta; el 9/9 que NO entra y el 11/9 de 2 cm exactos que SÍ; una sola pierna medida; el rechazo de valores imposibles; la detección de hoja y que lo importado da el mismo déficit que la ficha) y 13 de navegador. 1525 unitarias, 284 de navegador, 8 de migración.
+
+## 162. «Passive Ely's Test», NME en dos columnas y correlación con el Jurdan (10i-0.21.0)
+Tanda del 28/11/2026, con el Excel de Ely's del usuario delante.
+
+**NME en dos columnas**: *Flexibility* (Jurdan Test, Toe-Touch Test, Passive Ely's Test) y *Range of Motion* (Hip, Weight Bearing Ankle Dorsiflexion). Es solo agrupación de pantalla (`GRUPOS_NME`), no toca el catálogo. Una prueba vigila que los cinco sub-apartados estén repartidos y ninguno se quede fuera.
+
+**«Passive Ely's Test», quinto sub-apartado de NME** (siembra 22). Distancia talón-glúteo en centímetros. A diferencia de la cadera y del tobillo, **este sí entra en los percentiles de La Liga** y su **déficit lo decide el percentil**, como el resto del dashboard (decisión del usuario, que corrigió su primer mensaje al preguntárselo). Lleva por tanto dirección: **más centímetros es peor**. Queda fuera de la asimetría en porcentaje porque el usuario la quiere **en centímetros**, en su propio cuadro; esa diferencia se enseña pero no manda nada a Déficits.
+
+**Texto por pierna en lugar de resultado.** En Ely's —y solo en Ely's, decisión expresa— se puede escribir un texto corto («LCA») cuando esa rodilla ha tenido una lesión y la medida no es relevante. Se guarda en `sesion.textos`, **nunca dentro de `values`**: una cadena donde el resto del dashboard espera un número sería un fallo silencioso en cada cuenta. Esa pierna se queda sin valor: fuera del percentil (una prueba comprueba que la referencia de La Liga tiene 12 valores a la izquierda y 13 a la derecha), fuera de la diferencia entre piernas y fuera de Déficits, pero se ve en pantalla. Máximo 40 caracteres; en los demás tests un texto sigue siendo un error.
+
+**Correlación con el Jurdan**: en la pantalla del Toe-Touch se enseña debajo el **Jurdan hams (shin angle)**, y en la de Ely's el **Jurdan rectus femoris (fémur vs tibia)**, con su diferencia entre piernas. Se coge la valoración del Jurdan del mismo día si la hay y, si no, la más cercana en el tiempo, **diciendo la fecha**, en lugar de dar a entender que se midieron a la vez.
+
+**Corrección del usuario**: en el dorsiflexión de tobillo, la pierna con menos centímetros no es «la más corta», sino la de **menor amplitud de flexión dorsal**. Cambiado en la ficha y en Déficits.
+
+**Un fallo real que salió al hacerlo**: el lector de Excel calculaba el comienzo de los datos como «al menos tres filas de cabecera», que es lo que tiene la hoja de cadera. Con una cabecera de **dos** filas —tobillo y Ely's— se comía la primera fila de datos **sin decir nada**. Ahora los datos empiezan justo después de la fila de LEFT/RIGHT, con una prueba que lo vigila. Se verificó además contra los tres Excel reales del usuario: cadera 15 filas, tobillo 47, Ely's 81.
+
+**Pruebas**: `prueba-ely.test.mjs` (35 comprobaciones) y 13 de navegador. 1561 unitarias, 297 de navegador, 8 de migración.

@@ -12,6 +12,8 @@
 import { HIP_VARIABLES } from './catalogo-inicial.js';
 import { ESCALA_IMPINGEMENT, ESCALA_TOBILLO, escalaDe, validarValorEscala, HIP_TEST } from './hip.js';
 import { TOBILLO_TEST, TOBILLO_VARIABLE } from './tobillo.js';
+import { ELY_TEST, ELY_VARIABLE } from './catalogo-inicial.js';
+import { admiteTexto } from './ely.js';
 import { addManualSession } from './alta-manual.js';
 import { addAlias } from './jugadores.js';
 import { audit } from './db.js';
@@ -28,6 +30,7 @@ const GRUPOS = [
   { re: /hip\s*flexion/i, grupo: 'flexion', conPostura: false, conLado: true }, // «hip», no solo «flexion»: si no, «ANKLE DORSIFLEXION» caía aquí
   { re: /bent\s*knee/i, grupo: 'bent-knee-over', conPostura: false, conLado: false },
 ];
+const GRUPOS_ELY = [{ re: /ely/i, grupo: 'ely', conPostura: false, conLado: true }];
 const GRUPOS_TOBILLO = [{ re: /weight\s*bearing|dorsiflex/i, grupo: 'tobillo', conPostura: false, conLado: true }];
 const POSTURAS = [{ re: /supin/i, postura: 'supina' }, { re: /pron/i, postura: 'prona' }];
 const LADOS = [{ re: /^(left|izq)/i, side: 'L' }, { re: /^(right|der)/i, side: 'R' }];
@@ -44,7 +47,9 @@ const CLAVE = {
 export const PERFIL_HIP = { clave: 'hip', nombre: 'Exploración de cadera', test: HIP_TEST, grupos: GRUPOS, claves: CLAVE, variables: HIP_VARIABLES };
 export const PERFIL_TOBILLO = { clave: 'tobillo', nombre: 'Dorsiflexión de tobillo en carga', test: TOBILLO_TEST, grupos: GRUPOS_TOBILLO, claves: { tobillo: 'tobillo' },
   variables: [{ clave: 'tobillo', name: TOBILLO_VARIABLE, sides: 'LR', escala: ESCALA_TOBILLO }] };
-export const PERFILES = [PERFIL_HIP, PERFIL_TOBILLO];
+export const PERFIL_ELY = { clave: 'ely', nombre: "Passive Ely's Test", test: ELY_TEST, grupos: GRUPOS_ELY, claves: { ely: 'ely' },
+  variables: [{ clave: 'ely', name: ELY_VARIABLE, sides: 'LR', textoPorLado: true }] };
+export const PERFILES = [PERFIL_HIP, PERFIL_TOBILLO, PERFIL_ELY];
 export const nombreDeClave = (clave, perfil = PERFIL_HIP) => perfil.variables.find((v) => v.clave === clave)?.name ?? null;
 const LADO_TXT = { L: 'izquierda', R: 'derecha', S: '' };
 
@@ -88,11 +93,13 @@ export function columnasHip(grid, perfil = PERFIL_HIP) {
   const usadas = new Set(cols.map((x) => x.col));
   const porNombre = g1.findIndex((x) => /player|jugador|nombre/i.test(x ?? ''));
   const nameCol = porNombre >= 0 && !usadas.has(porNombre) ? porNombre : [0, 1, 2].find((c) => !usadas.has(c)) ?? 0;
-  return { ok: true, fila1, filaLados, nameCol, cols, primeraFila: Math.max(fila1 + 2, filaLados) + 1 };
+  // Los datos empiezan JUSTO después de la fila de LEFT/RIGHT. Antes se calculaba como `fila1 + 2` como mínimo, pensando en la cabecera de tres
+  // filas de la cadera; con una cabecera de DOS filas (tobillo, Ely's) eso se comía la primera fila de datos sin decir nada (28/11/2026).
+  return { ok: true, fila1, filaLados, nameCol, cols, primeraFila: filaLados + 1 };
 }
 
 // Un valor de celda → número de la escala, o el motivo por el que no vale. No se redondea nada.
-export function valorDeCelda(raw, escala) {
+export function valorDeCelda(raw, escala, admiteTxt = false) {
   if (raw === null || raw === undefined || txt(raw) === '') return { vacio: true };
   if (escala === ESCALA_IMPINGEMENT) {
     const t = lc(raw);
@@ -101,6 +108,11 @@ export function valorDeCelda(raw, escala) {
     return { razon: `valor no reconocido («${txt(raw)}»): se espera «+» para positivo o «✓» para negativo` };
   }
   const n = typeof raw === 'number' ? raw : Number(txt(raw).replace(',', '.'));
+  // Columnas que admiten texto en lugar de resultado («LCA»): si no es un número, se guarda como anotación de esa pierna (28/11/2026).
+  if (!Number.isFinite(n) && admiteTxt) {
+    const t = txt(raw);
+    return t.length <= 40 ? { texto: t } : { razon: `«${t.slice(0, 20)}…»: la anotación es demasiado larga (máximo 40 caracteres)` };
+  }
   const v = validarValorEscala(escala, n);
   return v.ok ? { valor: v.valor } : { razon: `«${txt(raw)}»: ${v.razon}` };
 }
@@ -116,16 +128,18 @@ export function parseHipSheet(rows, perfil = PERFIL_HIP) {
     const fila = grid[r] ?? [];
     const name = txt(fila[cab.nameCol]);
     if (!name) continue;
-    const valores = {}; const incidencias = []; let conDato = 0;
+    const valores = {}; const textos = {}; const incidencias = []; let conDato = 0;
     for (const c of cab.cols) {
-      const res = valorDeCelda(fila[c.col], escalaDeClave(c.clave));
+      const def = perfil.variables.find((v) => v.clave === c.clave);
+      const res = valorDeCelda(fila[c.col], escalaDeClave(c.clave), admiteTexto(def));
       if (res.vacio) continue;
       if (res.razon) { incidencias.push(`${c.etiqueta}: ${res.razon}`); continue; }
+      if (res.texto !== undefined) { if (!textos[c.clave]) textos[c.clave] = {}; textos[c.clave][c.side] = res.texto; conDato++; continue; }
       if (!valores[c.clave]) valores[c.clave] = {};
       valores[c.clave][c.side] = res.valor;
       conDato++;
     }
-    filas.push({ name, valores, incidencias, conDato, vacia: conDato === 0, rowNumber: r + 1 });
+    filas.push({ name, valores, textos, incidencias, conDato, vacia: conDato === 0, rowNumber: r + 1 });
   }
   return { ok: true, perfil, fila1: cab.fila1, nameCol: cab.nameCol, cols: cab.cols, filas };
 }
@@ -159,6 +173,12 @@ export async function commitHip(db, { catalog, date, items, nota = '', perfil = 
       if (!v) { res.incidencias.push(`«${it.name}»: la variable «${nombreDeClave(clave, perfil)}» no está en el catálogo; esa columna no se importa.`); continue; }
       valores[v.id] = porLado;
     }
+    // Los textos por pierna («LCA») viajan por la misma puerta que los valores: addManualSession decide dónde va cada cosa.
+    for (const [clave, porLado] of Object.entries(it.textos ?? {})) {
+      const v = hip.porClave[clave];
+      if (!v) continue;
+      valores[v.id] = { ...(valores[v.id] ?? {}), ...porLado };
+    }
     if (!Object.keys(valores).length) { res.omitidas++; continue; }
     try {
       await addManualSession(db, { playerId: it.playerId, testId: hip.test.id, date, time: '', valores, nota: String(it.nota ?? nota ?? '').trim() });
@@ -174,15 +194,16 @@ export async function commitHip(db, { catalog, date, items, nota = '', perfil = 
 }
 
 // Abreviaturas para el resumen de una fila en la pantalla de importación (la tabla no cabe con los trece nombres completos).
-export const ABREV = { 'tobillo': 'cm', 'impingement': 'IMP', 'ri-supina': 'RI sup', 'ri-prona': 'RI pron', 're-supina': 'RE sup', 're-prona': 'RE pron', 'flexion': 'FLEX', 'bent-knee-over': 'BKO' };
-export function resumenFila(valores, perfil = PERFIL_HIP) {
+export const ABREV = { 'ely': 'cm', 'tobillo': 'cm', 'impingement': 'IMP', 'ri-supina': 'RI sup', 'ri-prona': 'RI pron', 're-supina': 'RE sup', 're-prona': 'RE pron', 'flexion': 'FLEX', 'bent-knee-over': 'BKO' };
+export function resumenFila(valores, perfil = PERFIL_HIP, textos = {}) {
   const partes = [];
   for (const def of perfil.variables) {
-    const v = valores?.[def.clave];
-    if (!v) continue;
+    const v = valores?.[def.clave]; const t = textos?.[def.clave];
+    if (!v && !t) continue;
     const esIm = def.escala === ESCALA_IMPINGEMENT;
-    const uno = (x) => (x === undefined ? '·' : esIm ? (x === 1 ? '+' : '✓') : String(x));
-    partes.push(`${ABREV[def.clave] ?? def.clave} ${def.sides === 'LR' ? `${uno(v.L)}/${uno(v.R)}` : uno(v.S)}`);
+    const uno = (sd) => { const x = v?.[sd]; const tx = t?.[sd];
+      return tx ? tx : x === undefined ? '·' : esIm ? (x === 1 ? '+' : '✓') : String(x); };
+    partes.push(`${ABREV[def.clave] ?? def.clave} ${def.sides === 'LR' ? `${uno('L')}/${uno('R')}` : uno('S')}`);
   }
   return partes.join(' · ');
 }

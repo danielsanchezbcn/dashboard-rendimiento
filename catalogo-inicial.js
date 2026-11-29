@@ -16,7 +16,7 @@ import { mismoTest } from './nombres.js';
 import { HIP_TEST, ESCALA_ROM, ESCALA_IMPINGEMENT, ESCALA_TOBILLO } from './hip.js';
 import { TOBILLO_TEST, TOBILLO_VARIABLE } from './tobillo.js';
 
-export const CATALOG_SEED_VERSION = 21; // 21 (28/11/2026): «Weight Bearing Ankle Dorsiflexion», cuarto sub-apartado de NME
+export const CATALOG_SEED_VERSION = 22; // 22 (28/11/2026): «Passive Ely's Test», quinto sub-apartado de NME
 
 const BLOCKS = [
   { key: 'fuerza', name: 'Manifestaciones de la fuerza' },
@@ -237,6 +237,7 @@ async function sembrarCatalogo(db) {
     await ensureToeTouch(db, ts, counts);
     await ensureHip(db, ts, counts);
     await ensureTobillo(db, ts, counts);
+    await ensureEly(db, ts, counts);
     await ensureNordicRelative(db, ts, counts);
     counts.direccionesAsignadas = await defaultDirections(db, ts);
     await db.meta.put({ key: 'catalogSeeded', value: { version: CATALOG_SEED_VERSION, at: ts, vacioAlSembrar: empty } });
@@ -412,6 +413,45 @@ async function ensureTobillo(db, ts, counts) {
     counts.variables = (counts.variables ?? 0) + 1;
   }
 }
+
+// 28/11/2026: «Passive Ely's Test», quinto sub-apartado de NME. A diferencia de la cadera y del tobillo, este SÍ entra en los percentiles de La Liga
+// (decisión del usuario), así que lleva dirección: más centímetros es PEOR (más tensión del recto femoral), y su déficit lo decide el percentil, como
+// el resto del dashboard. Queda fuera de la asimetría en porcentaje porque el usuario la quiere en centímetros, en su propio cuadro.
+// `textoPorLado` permite escribir un texto en una pierna en lugar del resultado («LCA» cuando esa rodilla ha tenido una lesión y la medida no es
+// relevante): esa pierna no tiene valor, no entra en el percentil, ni en la asimetría, ni en Déficits, y se ve el texto.
+export const ELY_TEST = "Passive Ely's Test";
+export const ELY_VARIABLE = "PASSIVE ELY'S TEST";
+async function ensureEly(db, ts, counts) {
+  const lc = (x) => String(x ?? '').trim().toLowerCase();
+  let man = (await db.manifestations.toArray()).find((m) => lc(m.name) === lc(ELY_TEST) && m.blockKey === 'nme');
+  if (!man) {
+    const morder = (await db.manifestations.orderBy('order').last())?.order ?? 0;
+    const id = await db.manifestations.add({ name: ELY_TEST, blockKey: 'nme', order: morder + 1, archived: false, createdAt: ts, source: 'inicial' });
+    man = await db.manifestations.get(id);
+  }
+  let t = (await db.tests.toArray()).find((x) => lc(x.name) === lc(ELY_TEST) && x.blockKey === 'nme');
+  if (!t) {
+    const torder = (await db.tests.orderBy('order').last())?.order ?? 0;
+    const id = await db.tests.add({ name: ELY_TEST, blockKey: 'nme', manifestationId: man.id, zoneId: null, notes: 'Distancia talón-glúteo en centímetros: cuanto mayor, más tensión del recto femoral.', archived: false, order: torder + 1, createdAt: ts, updatedAt: ts, source: 'inicial' });
+    t = await db.tests.get(id);
+    counts.tests = (counts.tests ?? 0) + 1;
+  }
+  const existing = await db.variables.where('testId').equals(t.id).toArray();
+  if (!existing.some((x) => lc(x.name) === lc(ELY_VARIABLE))) {
+    const order = ((await db.variables.orderBy('order').last())?.order ?? 0) + 1;
+    await db.variables.add({ testId: t.id, name: ELY_VARIABLE, unit: 'cm', sides: 'LR', direction: 'lower', manifestationId: man.id, kind: 'raw', formula: null, formulaVersion: 0,
+      textoPorLado: true, excluirAsimetrias: true, excluirDeficits: false,
+      notes: 'Más centímetros es peor. Percentil de La Liga como el resto de tests; asimetría en centímetros (diferencia entre piernas). Admite un texto por pierna («LCA») cuando la medida no es relevante.',
+      archived: false, order, createdAt: ts, updatedAt: ts, source: 'inicial' });
+    counts.variables = (counts.variables ?? 0) + 1;
+  }
+}
+
+// Agrupación de los sub-apartados de NME en dos columnas (28/11/2026, pedido del usuario). Es solo para la pantalla: no cambia el catálogo.
+export const GRUPOS_NME = [
+  ['Flexibility', [JURDAN_TEST, TOE_TOUCH_TEST, ELY_TEST]],
+  ['Range of Motion', [HIP_TEST, TOBILLO_TEST]],
+];
 
 // Variables calculadas del Iso-Hold y del 1RM estimado (D5). Idempotente: crea solo las que falten, por nombre, a partir de la variable de carga del test.
 // El factor del «peso del sistema» sale de la variable relativa del Iso-Push emparejado (Hip 0,29 SW; Knee y Ankle BW; talones sentado SW con su factor).
@@ -690,6 +730,7 @@ async function migrateCatalog(db, prev) {
     await ensureToeTouch(db, ts, res);
     await ensureHip(db, ts, res);
     await ensureTobillo(db, ts, res);
+    await ensureEly(db, ts, res);
     await ensureNordicRelative(db, ts, res);
     res.direccionesAsignadas = await defaultDirections(db, ts);
     await db.meta.put({ key: 'catalogSeeded', value: { ...(cur?.value ?? {}), version: CATALOG_SEED_VERSION, actualizadoEn: ts } });

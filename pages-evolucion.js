@@ -8,6 +8,9 @@ import { addManualLoad, LOAD_VARIABLE_NAMES, RM_MISMA_CARGA } from './isohold.js
 import { addManualSession, admiteAltaManual, variablesAltaManual } from './alta-manual.js';
 import { escalaDe, gradosDeEscala, etiquetaValor, ESCALA_TOBILLO } from './hip.js';
 import { testHip } from './hip-excel.js';
+import { GRUPOS_NME } from './catalogo-inicial.js';
+import { admiteTexto } from './ely.js';
+import { PanelEly, PanelToeTouch, RejillaEly } from './pages-ely.js';
 import { RejillaCadera, PanelCadera, RejillaTobillo, PanelTobillo } from './pages-hip.js';
 import { UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
 import { listCatalog, SIDES } from './catalogo.js';
@@ -241,7 +244,7 @@ function CompararPanel({ variable, sides, series, cmp, setCmp, stats }) {
   </section>`;
 }
 
-function PanelTest({ player, test, catalog, sessions, omitted = {}, reload, q, setQ, positions = [], positionId = null }) {
+function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, reload, q, setQ, positions = [], positionId = null }) {
   const refData = useRefData(test);
   const [cmp, setCmp] = useState({ varId: null, side: null, a: null, b: null });
   const protocols = catalog.protocols.filter((p) => p.testId === test.id);
@@ -301,7 +304,12 @@ function PanelTest({ player, test, catalog, sessions, omitted = {}, reload, q, s
   // 28/11/2026 (pedido del usuario): en NME → Hip, la tabla de la valoración va la PRIMERA, y no se dibujan «Interlimb Asymmetry Over Time» ni
   // «Benchmark-Contextualized Positioning»: la asimetría entre dos grados clínicos no es un porcentaje, y la escala de percentiles no aplica aquí.
   const esCadera = catalog.variables.some((v) => v.testId === test.id && escalaDe(v));
+  // 28/11/2026: Ely's y Toe-Touch enseñan arriba su valoración con la medida del Jurdan que les corresponde al lado, para correlacionarlas.
+  const esEly = catalog.variables.some((v) => v.testId === test.id && admiteTexto(v));
+  const esToe = catalog.variables.some((v) => v.testId === test.id && /toe-touch/i.test(v.name));
   return html`<div class="evo">
+    ${esEly ? html`<${PanelEly} key=${'ely' + test.id + player.id} test=${test} catalog=${catalog} sessions=${sessions} todas=${todas} />` : null}
+    ${esToe ? html`<${PanelToeTouch} key=${'toe' + test.id + player.id} test=${test} catalog=${catalog} sessions=${sessions} todas=${todas} />` : null}
     ${esCadera ? (catalog.variables.some((v) => v.testId === test.id && escalaDe(v) === ESCALA_TOBILLO)
       ? html`<${PanelTobillo} key=${'tob' + test.id + player.id} test=${test} catalog=${catalog} sessions=${sessions} />`
       : html`<${PanelCadera} key=${'hip' + test.id + player.id} test=${test} catalog=${catalog} sessions=${sessions} />`) : null}
@@ -394,9 +402,10 @@ function AltaManualResultado({ player, test, catalog, reload }) {
   }, 'Resultado guardado.');
   // Variables con escala cerrada (los grados clínicos de la cadera): desplegable con el texto de cada grado, no una casilla numérica. Así no se puede
   // escribir un 4 ni un 2,5, y se ve lo que significa cada número sin tener que recordarlo (27/11/2026).
-  const conEscala = vars.some((v) => escalaDe(v));
+  const conEscala = vars.some((v) => escalaDe(v)) || vars.some((v) => admiteTexto(v));
   const hip = conEscala ? testHip(catalog) : null; // la exploración de cadera se escribe en rejilla, no en una lista de casillas (28/11/2026)
   const varTobillo = conEscala ? vars.find((v) => escalaDe(v) === ESCALA_TOBILLO) : null; // el tobillo, igual pero con una sola fila y centímetros
+  const varEly = vars.find((v) => admiteTexto(v)) ?? null; // Ely's: una casilla por pierna que admite un número o un texto («LCA»)
   const campo = (v, sd, etiqueta) => {
     const esc = escalaDe(v);
     if (esc) return html`<label key=${`${v.id}-${sd}`}>${etiqueta}
@@ -408,7 +417,9 @@ function AltaManualResultado({ player, test, catalog, reload }) {
       <input inputmode="decimal" value=${f.valores[v.id]?.[sd] ?? ''} onInput=${setVal(v.id, sd)} /></label>`;
   };
   return html`<${Card} titulo="Alta manual de resultados" id="alta-manual-resultado">
-    ${varTobillo
+    ${varEly
+      ? html`<p class="muted">Escribe aquí la medida del jugador, en centímetros y con decimales si los tiene. En una pierna puedes escribir un <strong>texto</strong> en lugar del resultado (por ejemplo «LCA») cuando la medida no sea relevante: esa pierna se queda sin valor y no entra ni en el percentil, ni en la diferencia entre piernas, ni en Déficits. Si te equivocas, corrígelo en la tabla de sesiones.</p>`
+      : varTobillo
       ? html`<p class="muted">Escribe aquí la medida del jugador, en centímetros y con decimales si los tiene (12,5). Se guarda como una valoración con su fecha: a «Déficits» va cada pierna por debajo de ${UMBRAL_TOBILLO} cm y la asimetría a partir de ${UMBRAL_ASIMETRIA_CM} cm de diferencia. No entra en los percentiles de La Liga ni en las asimetrías en porcentaje: este test se evalúa por criterio. Si te equivocas, corrígelo en la tabla de sesiones.</p>`
       : conEscala
       ? html`<p class="muted">Escribe aquí la valoración del jugador. Cada grado se elige en su desplegable, que es el único valor que admite la escala; «Sin explorar» no guarda nada, y no es lo mismo que un 0. Se guarda como una valoración con su fecha: los <strong>impingement positivos</strong> y los <strong>déficits de rango articular de 2 o más</strong> aparecen en el bloque «Déficits», con la anotación de origen de las rotaciones. No entra en los percentiles de La Liga ni en las asimetrías: son grados clínicos, no medidas comparables entre jugadores. Si te equivocas, corrígelo en la tabla de sesiones.</p>`
@@ -419,7 +430,9 @@ function AltaManualResultado({ player, test, catalog, reload }) {
         <label>Fecha <input type="date" value=${f.date} onInput=${set('date')} required /></label>
         <label>Hora (opcional) <input type="time" value=${f.time} onInput=${set('time')} /></label>
       </div>
-      ${varTobillo
+      ${varEly
+        ? html`<${RejillaEly} variable=${varEly} valores=${f.valores} setVal=${setVal} />`
+        : varTobillo
         ? html`<${RejillaTobillo} variable=${varTobillo} valores=${f.valores} setVal=${setVal} />`
         : hip
         ? html`<${RejillaCadera} porClave=${hip.porClave} valores=${f.valores} setVal=${setVal} />`
@@ -482,12 +495,17 @@ export function ResultadosJugador({ player, query = {}, edicion = null, antrop =
   const test = tests.find((t) => t.id === testId && selectable(t)) ?? tests.find(hasSessions) ?? null;
   const mName = (t) => catalog.manifestations.find((m) => m.id === t.manifestationId)?.name ?? 'Sin manifestación';
   const zName = (t) => catalog.zones.find((z) => z.id === t.zoneId)?.name ?? null;
-  const groups = [...new Set(tests.map(mName))];
+  // 28/11/2026 (pedido del usuario): en NME los sub-apartados van en DOS columnas, Flexibility y Range of Motion, en lugar de una por sub-apartado.
+  const nrm = (x) => String(x ?? '').trim().toLowerCase();
+  const grupoNme = (t) => GRUPOS_NME.find(([, ms]) => ms.some((m) => nrm(m) === nrm(mName(t))))?.[0] ?? null;
+  const grupoDe = block === 'nme' ? (t) => grupoNme(t) ?? mName(t) : mName;
+  const orden = block === 'nme' ? GRUPOS_NME.map(([g]) => g) : null;
+  const groups = [...new Set(tests.map(grupoDe))].sort((a, b) => (orden ? (orden.indexOf(a) + 1 || 99) - (orden.indexOf(b) + 1 || 99) : 0));
   const rank = (t) => { const z = (zName(t) ?? '').toLowerCase(); return z.startsWith('ankle') ? 0 : z.startsWith('knee') ? 1 : z.startsWith('hip') ? 2 : z.startsWith('groin') ? 3 : 4; }; // Ankle, Knee, Hip, Groin; sin zona al final
-  const ordered = (g) => tests.filter((t) => mName(t) === g).map((t, i) => [t, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([t]) => t);
+  const ordered = (g) => tests.filter((t) => grupoDe(t) === g).map((t, i) => [t, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([t]) => t);
   const cuerpoTest = () => !test ? html`<p class="muted">Elige un test de la lista.</p>` : html`
       <div class="test-sticky"><span class="muted">${playerLabel(player)} ·</span> <h3>${dn(test.name)}</h3>${hasSessions(test) ? html`<a class="button sticky-link" href=${buildHash(`test-${test.id}`, { ...KEEP(query), m: query.m ?? 'last', j: player.id })}>Ver todos los jugadores en este test</a>` : null}</div>
-      ${hasSessions(test) ? html`<${PanelTest} key=${test.id} player=${player} test=${test} catalog=${catalog} sessions=${sessions.filter((s) => s.testId === test.id)} omitted=${omitted} reload=${reload} q=${query} setQ=${setQ} positions=${positions} positionId=${positionId} />` : vbtTest(test) ? null : html`<p class="muted">Este jugador aún no tiene sesiones de este test.</p>`}
+      ${hasSessions(test) ? html`<${PanelTest} key=${test.id} player=${player} test=${test} catalog=${catalog} sessions=${sessions.filter((s) => s.testId === test.id)} todas=${sessions} omitted=${omitted} reload=${reload} q=${query} setQ=${setQ} positions=${positions} positionId=${positionId} />` : vbtTest(test) ? null : html`<p class="muted">Este jugador aún no tiene sesiones de este test.</p>`}
       ${loadTest(test) ? html`<${AltaManualCarga} key=${'am' + test.id} player=${player} catalog=${catalog} reload=${reload} fixedTest=${test} />` : null}
       ${vbtTest(test) ? (typeof fv === 'function' ? fv(test) : fv) : null}
       ${angTest(test) ? html`<${Card} titulo="Medir ángulos con fotografías"><p class="muted">Carga las dos fotos, revisa los puntos y guarda: las medidas se añaden a este jugador.</p><${Angulos} key=${'ang' + player.id} jugadorId=${player.id} /><//>` : null}

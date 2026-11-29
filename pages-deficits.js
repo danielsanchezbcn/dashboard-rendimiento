@@ -165,7 +165,7 @@ export function Deficits({ player }) {
         <thead><tr><th scope="col">Hallazgo</th><th scope="col">Lado</th><th scope="col">Medida</th><th scope="col">Detalle</th></tr></thead>
         <tbody>${tobDef.filas.map((f) => html`<tr key=${`tob-${f.tipo}-${f.side}`}>
           <td>${f.tipo === 'asimetria' ? 'Asimetría entre piernas' : 'Dorsiflexión por debajo del criterio'}</td>
-          <td class=${f.side === 'L' ? 'asim-l' : f.side === 'R' ? 'asim-r' : ''}>${f.tipo === 'asimetria' ? (f.side ? `${LADO[f.side]} (más corta)` : 'Las dos') : LADO[f.side]}</td>
+          <td class=${f.side === 'L' ? 'asim-l' : f.side === 'R' ? 'asim-r' : ''}>${f.tipo === 'asimetria' ? (f.side ? `${LADO[f.side]} (menor amplitud)` : 'Las dos') : LADO[f.side]}</td>
           <td class=${f.banda ? `band-${f.banda}` : ''}>${f.etiqueta}</td>
           <td class="hip-origen">${f.detalle}</td>
         </tr>`)}</tbody></table></div>

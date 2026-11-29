@@ -10,7 +10,7 @@ import { todayIso, isIsoDay, fmtDay } from './fechas.js';
 import { playerLabel } from './jugadores.js';
 import { proposeLinks } from './cargas-excel.js';
 import { parseHipSheet, resumenFila, testHip, commitHip, leerHoja, PERFIL_TOBILLO, PERFILES } from './hip-excel.js';
-import { asimetriaTobillo, bandaDeTobillo, redondea, textoTramos, UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
+import { asimetriaCm as asimetriaTobillo, bandaDeTobillo, redondea, textoTramos, UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
 import { GRADOS_ROM, HIP_TEST, UMBRAL_ROM, bandaDeGrado, FILAS_REJILLA, GRUPOS_REJILLA, LADOS_REJILLA, escalaDe, gradosDeEscala, etiquetaValor, esHallazgo } from './hip.js';
 
 export function ImportarHip() {
@@ -49,7 +49,7 @@ export function ImportarHip() {
     const out = { creadas: 0, duplicadas: 0, omitidas: 0, alias: 0, incidencias: [] };
     for (const h of activas) {
       const r = await commitHip(db, { catalog: data.cat, perfil: h.parsed.perfil, date: fecha, items: h.parsed.filas.filter((row) => !row.vacia).map((row) => ({
-        name: row.name, valores: row.valores, playerId: playerFor(h, row), nota: notas[clave(h, row)] ?? '',
+        name: row.name, valores: row.valores, textos: row.textos, playerId: playerFor(h, row), nota: notas[clave(h, row)] ?? '',
         remember: clave(h, row) in elegido && elegido[clave(h, row)] !== '',
       })) });
       for (const k of ['creadas', 'duplicadas', 'omitidas', 'alias']) out[k] += r[k];
@@ -77,7 +77,7 @@ export function ImportarHip() {
           <tbody>${h.parsed.filas.map((r) => { const pid = playerFor(h, r); const L = h.links[r.name]; const ids = new Set((L?.candidates ?? []).map((c) => c.id));
             return html`<tr key=${r.rowNumber} class=${pid && !r.vacia ? '' : 'excluded'}><th scope="row">${r.name}</th>
               <td>${r.vacia ? html`<span class="muted">—</span>` : html`<select aria-label=${`Jugador para ${r.name}`} value=${pid ?? ''} onChange=${(e) => setElegido({ ...elegido, [clave(h, r)]: e.target.value })}><option value="">— omitir —</option>${(L?.candidates ?? []).map((c) => html`<option key=${'c' + c.id} value=${c.id}>${playerLabel(data.players.find((p) => p.id === c.id))}${c.level === 'alta' ? '' : ' (parecido)'}</option>`)}${data.players.filter((p) => !ids.has(p.id)).map((p) => html`<option key=${p.id} value=${p.id}>${playerLabel(p)}</option>`)}</select>`}</td>
-              <td class="hip-valores">${r.vacia ? html`<span class="muted">—</span>` : resumenFila(r.valores, h.parsed.perfil)}</td>
+              <td class="hip-valores">${r.vacia ? html`<span class="muted">—</span>` : resumenFila(r.valores, h.parsed.perfil, r.textos)}</td>
               <td>${r.vacia ? html`<span class="muted">—</span>` : html`<input aria-label=${`Anotación para ${r.name}`} value=${notas[clave(h, r)] ?? ''} onInput=${(e) => setNotas({ ...notas, [clave(h, r)]: e.target.value })} />`}</td>
               <td>${r.incidencias.map((x, i) => html`<span class="status fail" key=${i}>${x}</span>`)}${r.vacia ? html`<span class="muted">fila sin ningún valor: se omite</span>` : pid ? 'Se importará' : html`<span class="muted" title=${(L?.reasons ?? []).join(' ')}>sin jugador vinculado: se omite</span>`}</td></tr>`; })}</tbody></table></div>` : null}`}
       </section>`)}
@@ -164,8 +164,9 @@ export function PanelCadera({ test, catalog, sessions }) {
 // Dorsiflexión de tobillo en carga (28/11/2026): se anota y se ve igual que la cadera, pero con una sola fila y centímetros en lugar de grados.
 // La asimetría se enseña SIEMPRE, en centímetros, porque es la mitad de la información de este test.
 
+// 28/11/2026, corrección del usuario: la pierna con menos centímetros no es «la más corta», es la que tiene MENOR AMPLITUD de flexión dorsal.
 const filaAsimetria = (asim) => (asim.defined
-  ? html`${redondea(asim.cm)} cm${asim.corto ? html` <span class="muted">· más corta la ${asim.corto === 'L' ? 'izquierda' : 'derecha'}</span>` : html` <span class="muted">· simétrico</span>`}`
+  ? html`${redondea(asim.cm)} cm${asim.menor ? html` <span class="muted">· menor amplitud en la ${asim.menor === 'L' ? 'izquierda' : 'derecha'}</span>` : html` <span class="muted">· simétrico</span>`}`
   : html`<span class="muted">—</span>`);
 
 export function RejillaTobillo({ variable, valores, setVal }) {

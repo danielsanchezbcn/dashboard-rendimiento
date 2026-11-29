@@ -1,0 +1,48 @@
+// ely.js — «Passive Ely's Test» (NME) y las parejas de correlación con el Jurdan Test. 28/11/2026, pedido del usuario con su Excel delante.
+// Lógica pura: ni base de datos ni interfaz.
+//
+// Decisiones del usuario (28/11/2026), literales:
+//  · Distancia en centímetros, y MÁS CENTÍMETROS ES PEOR (más tensión del recto femoral). Por eso la variable lleva dirección «más bajo es mejor».
+//  · A diferencia de la cadera y del tobillo, este test SÍ entra en los percentiles de La Liga, y su DÉFICIT lo decide el percentil, como el resto
+//    del dashboard. Aquí no hay cortes de color propios: el color es el de la banda de percentil que ya usa todo el dashboard.
+//  · La asimetría es la DIFERENCIA EN CENTÍMETROS entre las dos piernas, no un porcentaje; se enseña, pero no manda a Déficits por sí sola.
+//  · Una pierna puede llevar TEXTO en lugar de resultado («LCA» cuando esa rodilla ha tenido una lesión y la medida no es relevante). Esa pierna
+//    no tiene valor: no entra en el percentil, ni en la asimetría, ni en Déficits. Solo este test admite texto (decisión expresa).
+//  · En su pantalla se enseña al lado el «Jurdan rectus femoris (fémur vs tibia)»; en la del Toe-Touch, el «Jurdan hams (shin angle)», para poder
+//    correlacionarlos a ojo.
+import { asimetriaCm } from './tobillo.js';
+
+export const ELY_VAR = "PASSIVE ELY'S TEST";
+export const JURDAN_HAMS = 'JURDAN HAMS (SHIN ANGLE = TIBIA vs HORIZONTAL)';
+export const JURDAN_RECTO = 'JURDAN RECTUS FEMORIS (FÉMUR vs TIBIA)';
+
+// ¿Esta variable admite un texto por pierna en lugar del resultado?
+export const admiteTexto = (variable) => variable?.textoPorLado === true || /passive\s*ely/i.test(String(variable?.name ?? ''));
+
+// Texto guardado para una pierna, si lo hay. Los textos viven en `sesion.textos[variableId][lado]`, aparte de los valores, para que ninguna cuenta
+// del dashboard se tropiece con una cadena donde espera un número.
+export const textoDe = (sesion, variableId, side) => {
+  const t = sesion?.textos?.[variableId]?.[side];
+  return typeof t === 'string' && t.trim() ? t.trim() : null;
+};
+
+// Lo que hay que enseñar de una valoración: el valor o el texto de cada pierna y la asimetría en centímetros (solo si hay las dos medidas).
+export function datosEly(variable, sesion) {
+  const v = sesion?.values?.[variable?.id] ?? {};
+  const lado = (sd) => {
+    const x = v[sd];
+    return { valor: Number.isFinite(x) ? x : null, texto: textoDe(sesion, variable?.id, sd) };
+  };
+  const L = lado('L'), R = lado('R');
+  return { L, R, asimetria: asimetriaCm(L.valor, R.valor), fecha: sesion?.date ?? null, nota: String(sesion?.nota ?? '').trim() };
+}
+
+// La valoración de otro test más cercana en el tiempo a una fecha dada. Para enseñar el Jurdan al lado del Toe-Touch o del Ely's: lo normal es que
+// sean del mismo día, pero si no lo son se dice la fecha, en vez de dar a entender que se midieron a la vez.
+export function sesionMasCercana(sessions, testId, fecha) {
+  const cand = sessions.filter((s) => s.testId === testId && s.status === 'valid');
+  if (!cand.length) return null;
+  if (!fecha) return cand.slice().sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')))[0];
+  const dias = (d) => Math.abs((new Date(`${d}T00:00:00Z`) - new Date(`${fecha}T00:00:00Z`)) / 86400000);
+  return cand.slice().sort((a, b) => (dias(a.date) - dias(b.date)) || String(b.date ?? '').localeCompare(String(a.date ?? '')))[0];
+}
