@@ -102,7 +102,8 @@ await addManualSession(db, { playerId: pid, testId: jur.id, date: '2026-11-20', 
 await addManualSession(db, { playerId: pid, testId: jur.id, date: '2026-11-28', valores: { [vRF.id]: { L: 128, R: 135 } } });
 const mias = await db.sessions.where('playerId').equals(pid).toArray();
 check('se coge la valoración del Jurdan del MISMO día cuando la hay', sesionMasCercana(mias, jur.id, '2026-11-28').date === '2026-11-28');
-check('si no la hay, la más cercana en el tiempo', sesionMasCercana(mias, jur.id, '2026-11-21').date === '2026-11-20');
+check('si no la hay, la ÚLTIMA de ese test («latest en los dos», 29/11/2026)', sesionMasCercana(mias, jur.id, '2026-11-21').date === '2026-11-28');
+check('…también cuando la fecha pedida es anterior a todas', sesionMasCercana(mias, jur.id, '2026-01-01').date === '2026-11-28');
 check('sin fecha de referencia, la más reciente', sesionMasCercana(mias, jur.id, null).date === '2026-11-28');
 check('sin ninguna valoración de ese test, no se inventa nada', sesionMasCercana(mias, 99999, '2026-11-28') === null);
 

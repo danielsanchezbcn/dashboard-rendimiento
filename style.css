@@ -760,3 +760,10 @@ table.calor td.calor-c.band-verde-suave { background: var(--b5); } table.calor t
 /* Texto en lugar de resultado en una pierna («LCA» en el Passive Ely's test), 28/11/2026: se ve que NO es una medida. */
 .texto-pierna { font-weight: 600; letter-spacing: .04em; border: 1px dashed currentColor; border-radius: 3px; padding: 0 .3rem; opacity: .85; }
 .rejilla-cadera td.bilateral { text-align: center; }
+/* Correlación NME (29/11/2026): el color dice el percentil, así que la pierna la dice la COLUMNA. El valor bilateral no se centra entre las dos. */
+.rejilla-cadera td.bilateral { text-align: left; }
+.rejilla-cadera .bilateral-nota { font-size: .78rem; font-style: italic; opacity: .75; }
+.rejilla-cadera tr:hover td.band-rojo { background: var(--b1); color: var(--b1t); } .rejilla-cadera tr:hover td.band-naranja { background: var(--b2); color: var(--b2t); }
+.rejilla-cadera tr:hover td.band-amarillo-suave { background: var(--b3); color: var(--b3t); } .rejilla-cadera tr:hover td.band-amarillo { background: var(--b4); color: var(--b4t); }
+.rejilla-cadera tr:hover td.band-verde-suave { background: var(--b5); color: var(--b5t); } .rejilla-cadera tr:hover td.band-verde { background: var(--b6); color: var(--b6t); }
+.rejilla-cadera td.band-rojo .texto-pierna, .rejilla-cadera td.band-verde .texto-pierna { color: inherit; }

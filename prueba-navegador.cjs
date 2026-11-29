@@ -107,6 +107,20 @@ const server = http.createServer((req, res) => {
       const vHA = out.jurdanVars['JURDAN HAMS (SHIN ANGLE = TIBIA vs HORIZONTAL)'];
       if (vRF && vHA && out.byTest.jurdan) await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); tx.objectStore('sessions').add({ playerId: out.players[0], testId: out.byTest.jurdan, protocolId: null, date: '2026-10-05', time: '', values: { [vRF]: { L: 128, R: 135 }, [vHA]: { L: 42, R: 45 } }, reps: {}, status: 'valid', excludedReason: '', source: 'manual', createdAt: now, updatedAt: now }); tx.oncomplete = ok; });
     }
+    // Para que haya percentil (y por tanto color) en las tablas de correlación hacen falta al menos 10 jugadores con dato en cada variable.
+    if (out.byTest.ely && out.byTest.jurdan && out.byTest.toe) {
+      const vEly = out.elyVar;
+      const vRF = out.jurdanVars['JURDAN RECTUS FEMORIS (FÉMUR vs TIBIA)'];
+      const vHA = out.jurdanVars['JURDAN HAMS (SHIN ANGLE = TIBIA vs HORIZONTAL)'];
+      const vToe2 = vars.find((v) => v.testId === out.byTest.toe);
+      for (let i = 1; i < out.players.length; i++) {
+        await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); const st = tx.objectStore('sessions');
+          st.add({ playerId: out.players[i], testId: out.byTest.ely, protocolId: null, date: '2026-10-05', time: '', values: { [vEly]: { L: 2 + i, R: 3 + i } }, reps: {}, status: 'valid', excludedReason: '', source: 'manual', createdAt: now, updatedAt: now });
+          st.add({ playerId: out.players[i], testId: out.byTest.jurdan, protocolId: null, date: '2026-10-05', time: '', values: { [vRF]: { L: 60 + i * 2, R: 70 + i }, [vHA]: { L: 30 + i, R: 35 + i } }, reps: {}, status: 'valid', excludedReason: '', source: 'manual', createdAt: now, updatedAt: now });
+          if (vToe2) st.add({ playerId: out.players[i], testId: out.byTest.toe, protocolId: null, date: '2026-10-05', time: '', values: { [vToe2.id]: { S: -2 + i } }, reps: {}, status: 'valid', excludedReason: '', source: 'manual', createdAt: now, updatedAt: now });
+          tx.oncomplete = ok; });
+      }
+    }
     if (out.byTest.toe) { const vToe = vars.find((v) => v.testId === out.byTest.toe);
       if (vToe) await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); tx.objectStore('sessions').add({ playerId: out.players[0], testId: out.byTest.toe, protocolId: null, date: '2026-10-05', time: '', values: { [vToe.id]: { S: -5 } }, reps: {}, status: 'valid', excludedReason: '', source: 'manual', createdAt: now, updatedAt: now }); tx.oncomplete = ok; }); }
     out.vars = Object.fromEntries(vars.map((v) => [v.id, { name: v.name, testId: v.testId }]));
@@ -675,7 +689,10 @@ const server = http.createServer((req, res) => {
       return { titulo: c.querySelector('h2')?.innerText.trim() ?? '',
         cab: [...tb.querySelectorAll('thead th')].map((x) => x.innerText.trim()).join('|'),
         filas: [...tb.querySelectorAll('tbody tr')].map((r) => [...r.children].map((x) => x.innerText.replace(/\s+/g, ' ').trim())),
-        texto: tb.querySelector('.texto-pierna')?.innerText.trim() ?? '', nota: c.querySelector('.hip-nota')?.innerText ?? '' };
+        texto: tb.querySelector('.texto-pierna')?.innerText.trim() ?? '', nota: c.querySelector('.hip-nota')?.innerText ?? '',
+        clases: [...tb.querySelectorAll('tbody td')].slice(0, 2).concat([...tb.querySelectorAll('tbody tr')][1] ? [...[...tb.querySelectorAll('tbody tr')][1].querySelectorAll('td')].slice(0, 2) : []).map((x) => x.className),
+        bandas: [...tb.querySelectorAll('tbody td')].map((x) => (x.className.match(/band-([\w-]+)/) ?? [])[1]).filter(Boolean),
+        nb: [...document.querySelectorAll('table.pano .band')].map((x) => (x.className.match(/band-([\w-]+)/) ?? [])[1]).filter(Boolean) };
     });
     check('Ely\'s: su tabla es la primera sección', /ely/i.test(e.titulo), e.titulo);
     check('Ely\'s: la tabla lleva izquierda, derecha y la diferencia', e.cab.toLowerCase() === 'test|left|right|diferencia', e.cab);
@@ -685,6 +702,11 @@ const server = http.createServer((req, res) => {
     check('Ely\'s: debajo va el Jurdan rectus femoris, para correlacionarlos', /rectus femoris/i.test((e.filas[1] ?? [])[0] ?? ''), JSON.stringify(e.filas[1]));
     check('Ely\'s: el Jurdan enseña sus dos piernas y su diferencia en grados', /128/.test((e.filas[1] ?? [])[1] ?? '') && /135/.test((e.filas[1] ?? [])[2] ?? '') && /7 °/.test((e.filas[1] ?? [])[3] ?? ''), JSON.stringify(e.filas[1]));
     check('Ely\'s: se enseña la anotación de la valoración', /operada/.test(e.nota), e.nota);
+    // 29/11/2026: el color de cada dato es su percentil de La Liga, y la pierna la dice la columna.
+    check('Ely\'s: el valor medido se pinta con el color de su percentil', /band-/.test(e.clases[1] ?? ''), JSON.stringify(e.clases));
+    check('Ely\'s: también los del Jurdan de debajo', /band-/.test(e.clases[2] ?? '') && /band-/.test(e.clases[3] ?? ''), JSON.stringify(e.clases));
+    check('Ely\'s: la pierna con texto («LCA») no lleva color: no hay percentil que pintar', !/band-/.test(e.clases[0] ?? ''), JSON.stringify(e.clases));
+    check('Ely\'s: el color es el MISMO percentil que enseña Normative Benchmarking', !!e.nb[0] && e.bandas[0] === e.nb[0], JSON.stringify([e.bandas, e.nb]));
     if (CAP) await page.locator('.card:has(.rejilla-cadera)').first().screenshot({ path: path.join(CAP, 'ely-valoracion.png') });
 
     // Toe-Touch: un único valor y, al lado, el Jurdan hams.
@@ -693,7 +715,7 @@ const server = http.createServer((req, res) => {
       const tb = document.querySelector('.rejilla-cadera table');
       return [...tb.querySelectorAll('tbody tr')].map((r) => [...r.children].map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
     });
-    check('Toe-touch: su valor único ocupa las dos columnas', /toe-touch/i.test(tt[0]?.[0] ?? '') && (tt[0] ?? []).length === 3 && /5 cm/.test(tt[0][1]), JSON.stringify(tt[0]));
+    check('Toe-touch: su valor único ocupa las dos columnas y se dice que es bilateral', /toe-touch/i.test(tt[0]?.[0] ?? '') && (tt[0] ?? []).length === 3 && /5 cm/.test(tt[0][1]) && /bilateral/.test(tt[0][1]), JSON.stringify(tt[0]));
     check('Toe-touch: debajo va el Jurdan hams, para correlacionarlos', /hams/i.test(tt[1]?.[0] ?? '') && /42/.test(tt[1][1]) && /45/.test(tt[1][2]), JSON.stringify(tt[1]));
   }
 
