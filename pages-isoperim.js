@@ -16,7 +16,7 @@ import { pairContext } from './isohold.js';
 import { withReferenceWeights } from './relaciones.js';
 import { valorBase } from './evolucion.js';
 import { referenciaPlantilla, BANDS, MIN_N_DEFAULT } from './percentiles.js';
-import { claveIso, variableRelativa, perimetrosDe, testPareja, ratioIso, entradasRatio, evaluaRatio, KNEE_ISO, ANKLE_ISO } from './iso-perimetros.js';
+import { claveIso, variableRelativa, perimetrosDe, testPareja, ratioIso, entradasRatio, evaluaRatio, tramoDeRatio, textoTramosRatio, KNEE_ISO, ANKLE_ISO } from './iso-perimetros.js';
 
 const nf = (n, d = 2) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
 const LADOS = ['L', 'R'];
@@ -130,21 +130,25 @@ export function PanelRatioIso({ player, test }) {
   if (!LADOS.some((sd) => r[sd].defined)) return null;
   const entries = entradasRatio({ kneeSessions: kneeSes, kneeVar, ankleSessions: ankleSes, ankleVar, players: porId, basis: 'pa' });
   const ev = (sd) => (r[sd].defined ? evaluaRatio(entries, { playerId: player.id, value: r[sd].value, minN: d.minN }) : null);
+  // 29/11/2026, pedido del usuario: el color sale de SUS cortes, no del percentil. El percentil de la plantilla se conserva en el título emergente,
+  // porque sigue siendo información, pero no manda: el criterio es lo que él quiere leer.
   const celda = (sd) => {
     const x = r[sd];
     if (!x.defined) return html`<td key=${sd} class="muted" title=${x.reason}>—</td>`;
-    const e = ev(sd), b = bandaDe(e);
-    return html`<td key=${sd} class=${b ? `band-${b.key}` : ''} title=${b ? `Percentil ${nf(e.percentilePerf, 0)} de ${e.n} jugadores · el color dice la posición en La Liga, no «mejor/peor»` : (e?.reason ?? '')}>
+    const t = tramoDeRatio(x.value), e = ev(sd), b = bandaDe(e);
+    const tip = `Criterio: ${t ? t.texto : '—'}.${b ? ` Percentil ${nf(e.percentilePerf, 0)} de ${e.n} jugadores de la plantilla (posición, no «mejor/peor»).` : ''}`;
+    return html`<td key=${sd} class=${t ? `band-${t.banda}` : ''} title=${tip}>
       <strong>${nf(x.value)}</strong><small>knee ${nf(x.knee)} BW ÷ ankle ${nf(x.ankle)} BW</small></td>`;
   };
   return html`<${Card} titulo="Knee : Ankle Iso-Push Ratio">
     <div class="table-wrap rejilla-cadera iso-perim"><table>
       <thead><tr><th scope="col">Ratio</th><th scope="col" class="col-l">Left</th><th scope="col" class="col-r">Right</th></tr></thead>
       <tbody><tr><th scope="row">knee ÷ ankle <span class="muted">· medida relativa (BW)</span></th>${LADOS.map(celda)}</tr></tbody></table></div>
+    <p><a class="button" href=${`#ratio-knee-ankle?j=${player.id}`}>Ver todos los jugadores</a></p>
     <${Desplegable} titulo="Cómo se calcula y cómo se lee">
       <p class="muted">Medida relativa al peso del <strong>${dn(KNEE_ISO)}</strong> dividida entre la del <strong>${dn(ANKLE_ISO)}</strong>, pierna por pierna. Las dos están en múltiplos del peso corporal (BW), así que el cociente <strong>no tiene unidad</strong>: por encima de 1 el knee da más fuerza relativa que el ankle, por debajo de 1 al revés.</p>
       <p class="muted">De cada test se usa el <strong>Personal Average</strong> de esa pierna, con toda la historia del jugador, igual que en el DSI: los dos iso-push casi nunca se miden el mismo día y emparejar dos «últimas sesiones» separadas por meses daría un cociente que no describe a nadie. Si falta una de las dos medidas, la celda se queda vacía y dice cuál falta.</p>
-      <p class="muted">El <strong>color es el percentil del ratio en La Liga</strong> (las dos piernas en una sola distribución, sin el propio jugador ni datos sintéticos, mínimo ${d.minN} jugadores). Indica la <strong>posición</strong>, no «mejor o peor»: ni el usuario ni la bibliografía han fijado un valor óptimo para este cociente, así que un verde no significa que el reparto sea bueno, solo que es alto comparado con el resto de la plantilla. Es orientativo.</p>
+      <p class="muted">El <strong>color sale del criterio del usuario</strong>: ${textoTramosRatio()}. No es un estándar publicado ni una referencia de La Liga: son <strong>cortes de trabajo</strong> fijados por él, iguales para todos los jugadores y para las dos piernas, y se pueden cambiar. El percentil del ratio dentro de la plantilla sigue calculándose y aparece al pasar el ratón por la celda, pero ya no decide el color.</p>
     <//>
   <//>`;
 }

@@ -780,3 +780,18 @@ table.calor td.calor-c.band-verde-suave { background: var(--b5); } table.calor t
 .iso-perim th[scope="row"] { white-space: normal; }
 /* Las columnas de valor no se quedan en un hilo: con el percentil arriba y el valor debajo hacen falta unos 9 rem para que no se parta nada. */
 .iso-perim thead th:not(:first-child), .iso-perim tbody td { min-width: 9rem; }
+
+/* Criterio del que viene cada tabla de Déficits, dentro de un test de NME (29/11/2026): un test puede dar hallazgo por percentil, por criterio clínico
+   y por diferencia entre piernas a la vez, y hay que poder distinguirlos de un vistazo sin leerse la tabla entera. */
+.deficit-criterio { margin: .9rem 0 .35rem; font-size: .82rem; }
+.deficit-criterio:first-child { margin-top: .2rem; }
+
+/* El color de banda tiene que ganar al resaltado de la fila bajo el ratón en CUALQUIER tabla, no solo en las dos que estaban cubiertas por nombre
+   (29/11/2026): la tabla nueva del ratio de todos los jugadores dejaba sin color la fila que tuviera el puntero encima, y lo mismo le habría pasado a
+   cualquier tabla futura con bandas. Se arregla de una vez, por la clase de la banda y no por el nombre de la tabla. */
+tbody tr:hover > td.band-rojo { background: var(--b1); color: var(--b1t); }
+tbody tr:hover > td.band-naranja { background: var(--b2); color: var(--b2t); }
+tbody tr:hover > td.band-amarillo-suave { background: var(--b3); color: var(--b3t); }
+tbody tr:hover > td.band-amarillo { background: var(--b4); color: var(--b4t); }
+tbody tr:hover > td.band-verde-suave { background: var(--b5); color: var(--b5t); }
+tbody tr:hover > td.band-verde { background: var(--b6); color: var(--b6t); }

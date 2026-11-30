@@ -6,7 +6,7 @@ import 'fake-indexeddb/auto';
 import { createDb, initDb } from './db.js';
 import { seedInitialCatalog, PERIMETERS } from './catalogo-inicial.js';
 import { listCatalog } from './catalogo.js';
-import { claveIso, esIsoConPerimetros, variableRelativa, perimetrosDe, testPareja, ratioIso, entradasRatio, evaluaRatio, PERIMETROS_ISO, KNEE_ISO, ANKLE_ISO } from './iso-perimetros.js';
+import { claveIso, esIsoConPerimetros, variableRelativa, perimetrosDe, testPareja, ratioIso, entradasRatio, evaluaRatio, bandaDeRatio, tramoDeRatio, TRAMOS_RATIO, textoTramosRatio, ratioIsoTodos, ordenarRatio, ORDENES_RATIO, PERIMETROS_ISO, KNEE_ISO, ANKLE_ISO } from './iso-perimetros.js';
 import { ejeLongitudinal, rangoGlobal } from './percentiles.js';
 import { sentidoFlexibilidad, ladoMenosFlexible, textoMenosFlexible, JURDAN_HAMS, JURDAN_RECTO } from './ely.js';
 
@@ -127,5 +127,36 @@ const sesPerim = await db.sessions.where('testId').equals(perimTest.id).toArray(
 check('la sesión del iso-push se guarda con su Peak Force', sesKnee.length === 1 && sesKnee[0].values[peakK.id].R === 3100);
 check('la del perímetro se guarda en el test de Perímetros, con su propia fecha', sesPerim.length === 1 && sesPerim[0].date === '2026-10-05');
 check('son dos tests distintos: el cuadro cruza dos fechas y por eso cada fila lleva la suya', sesKnee[0].date !== sesPerim[0].date);
+
+// ---- Criterio de color del ratio (29/11/2026, cortes dados por el usuario: verde ≥1,50 · amarillo 1,35–1,49 · naranja 1,25–1,34 · rojo <1,25)
+check('1,50 o más es verde', bandaDeRatio(1.5) === 'verde' && bandaDeRatio(2) === 'verde');
+check('de 1,35 a 1,49 es amarillo', bandaDeRatio(1.35) === 'amarillo' && bandaDeRatio(1.49) === 'amarillo');
+check('de 1,25 a 1,34 es naranja', bandaDeRatio(1.25) === 'naranja' && bandaDeRatio(1.34) === 'naranja');
+check('por debajo de 1,25 es rojo', bandaDeRatio(1.24) === 'rojo' && bandaDeRatio(0.9) === 'rojo');
+// Los tramos se escriben con el límite inferior cerrado y el superior abierto: entre dos tramos no puede quedar ningún valor sin color.
+check('no hay huecos entre tramos: un 1,345 y un 1,499 tienen color', bandaDeRatio(1.345) === 'naranja' && bandaDeRatio(1.499) === 'amarillo');
+check('los tramos se encadenan sin solaparse', TRAMOS_RATIO.every((t, i) => i === 0 || t.desde === TRAMOS_RATIO[i - 1].hasta));
+check('sin ratio no hay color inventado', bandaDeRatio(null) === null && bandaDeRatio(NaN) === null && tramoDeRatio(undefined) === null);
+check('el criterio se puede escribir en una línea', /1,50 o más = verde/.test(textoTramosRatio()) && /menos de 1,25 = rojo/.test(textoTramosRatio()));
+
+// ---- El ratio de toda la plantilla
+const plantilla = { 1: { id: 1, jerseyName: 'A' }, 2: { id: 2, jerseyName: 'B' }, 3: { id: 3, jerseyName: 'C' }, 4: { id: 4, jerseyName: 'D', synthetic: true } };
+const sesK = [1, 2, 3, 4].map((i) => ({ id: i, playerId: i, testId: 1, status: 'valid', date: '2026-10-01', values: { 101: { L: [3, 2.7, 2.4, 3][i - 1], R: 3 } } }));
+const sesA = [1, 2, 4].map((i) => ({ id: 10 + i, playerId: i, testId: 2, status: 'valid', date: '2026-10-01', values: { 201: { L: 2, R: 2 } } }));
+const todos = ratioIsoTodos({ kneeSessions: sesK, kneeVar: vK, ankleSessions: sesA, ankleVar: vA, players: plantilla });
+const porPid = Object.fromEntries(todos.map((f) => [f.playerId, f]));
+check('sale una fila por jugador con las dos medidas', todos.length === 3 && !porPid[3], JSON.stringify(todos.map((f) => f.playerId)));
+check('el jugador sintético SÍ sale en la lista de la plantilla (no es una referencia estadística)', !!porPid[4]);
+check('cada pierna lleva su ratio y su color', cerca(porPid[1].L.value, 1.5) && porPid[1].L.banda === 'verde' && cerca(porPid[2].L.value, 1.35) && porPid[2].L.banda === 'amarillo');
+check('la pierna sin una de las dos medidas se queda vacía y dice por qué',
+  (() => { const sin = ratioIsoTodos({ kneeSessions: sesK, kneeVar: vK, ankleSessions: sesA.filter((s) => s.playerId !== 1), ankleVar: vA, players: plantilla }); const f = sin.find((x) => x.playerId === 1); return !f || (!f.L.defined && /ankle/.test(f.L.reason)); })());
+check('sin las variables relativas no se inventa nada', ratioIsoTodos({ kneeSessions: sesK, kneeVar: null, ankleSessions: sesA, ankleVar: vA, players: plantilla }).length === 0);
+
+const nombre = (f) => plantilla[f.playerId].jerseyName;
+check('se puede ordenar por jugador, de mayor a menor y de menor a mayor',
+  ordenarRatio(todos, 'jugador', nombre).map(nombre).join() === 'A,B,D'
+  && ordenarRatio(todos, 'bajo', nombre)[0].playerId === 2
+  && ordenarRatio(todos, 'alto', nombre)[0].playerId !== 2, JSON.stringify(ordenarRatio(todos, 'bajo', nombre).map((f) => [nombre(f), f.L.value])));
+check('los órdenes que ofrece la pantalla son los tres', ORDENES_RATIO.map(([k]) => k).join() === 'jugador,alto,bajo');
 
 process.exit(failed ? 1 : 0);

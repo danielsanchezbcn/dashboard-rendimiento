@@ -2,7 +2,7 @@
 // de un solo sitio, que la cadera no mande nada a Déficits (no hay umbral acordado) y que el Toe-Touch no entre nunca.
 import 'fake-indexeddb/auto';
 import { createDb, initDb } from './db.js';
-import { seedInitialCatalog } from './catalogo-inicial.js';
+import { seedInitialCatalog, grupoNme, ordenNme, GRUPOS_NME, ORDEN_GRUPOS_NME } from './catalogo-inicial.js';
 import { listCatalog } from './catalogo.js';
 import { addManualSession } from './alta-manual.js';
 import { asimetriasNme, deficitsAsimetriaNme, TESTS_ASIMETRIA, textoDiferencia, textoMayor, textoValorLado, esTestConAsimetriaNme } from './nme-asimetrias.js';
@@ -93,5 +93,18 @@ check('la medida de una pierna va con coma decimal', textoValorLado(10.5) === '1
 check('no se arrastran decimales de coma flotante', textoValorLado(0.1 + 0.2) === '0,3');
 check('un valor negativo lleva el menos tipográfico, como en el resto del dashboard', textoValorLado(-5) === '−5');
 check('sin medida no se escribe un 0', textoValorLado(null) === '—' && textoValorLado(NaN) === '—');
+
+// ---- Grupos de NME (29/11/2026, pedido del usuario): en «Asimetrías» y en «Déficits» los tests de NME salían cada uno en su propio apartado —cada
+// test tiene en el catálogo una manifestación con su mismo nombre— y además mezclados. Ahora el apartado es el grupo del usuario, y en su orden.
+check('el Jurdan, el Toe-Touch y el Ely\'s son flexibilidad', ['jurdan test', "toe-touch test", "passive ely's test"].every((n) => grupoNme(n) === 'Flexibility'), JSON.stringify(['jurdan test', 'toe-touch test', "passive ely's test"].map(grupoNme)));
+check('la cadera y el tobillo son rango de movimiento', grupoNme('hip') === 'Range of Motion' && grupoNme('weight bearing ankle dorsiflexion') === 'Range of Motion');
+check('el grupo no depende de mayúsculas ni de espacios de más', grupoNme('  JURDAN TEST ') === 'Flexibility');
+check('un test que no es de NME no tiene grupo', grupoNme('CMJ') === null && grupoNme(null) === null);
+check('flexibilidad va antes que rango de movimiento', ORDEN_GRUPOS_NME.join() === 'Flexibility,Range of Motion');
+check('dentro de NME, los de flexibilidad van seguidos y antes que los de rango',
+  ["jurdan test", "toe-touch test", "passive ely's test", 'hip', 'weight bearing ankle dorsiflexion'].map(ordenNme).every((x, i, a) => i === 0 || x > a[i - 1]),
+  JSON.stringify(["jurdan test", "toe-touch test", "passive ely's test", 'hip', 'weight bearing ankle dorsiflexion'].map(ordenNme)));
+check('el orden dentro de cada grupo es el que escribió el usuario', ordenNme(GRUPOS_NME[0][1][0]) < ordenNme(GRUPOS_NME[0][1][2]) && ordenNme(GRUPOS_NME[1][1][0]) < ordenNme(GRUPOS_NME[1][1][1]));
+check('lo que no esté en ningún grupo va al final, no en medio', ordenNme('lo que sea') > ordenNme(GRUPOS_NME[1][1][1]));
 
 process.exit(failed ? 1 : 0);
