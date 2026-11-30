@@ -1008,3 +1008,29 @@ De paso, las dos tablas pasan a **columnas de ancho fijo**. Sin eso, el texto la
 También se alinea el **gráfico «Interlimb Asymmetry Over Time»** de Evolución, que era lo único que quedaba con el signo crudo: la barra se va ahora al lado dominante, como las tablas. Se respeta la excepción de siempre: en las variables de asimetría de VALD el signo **ya es** el lado, no una calidad, así que esas no se tocan.
 
 **Pruebas**: 7 unitarias nuevas y 7 de navegador (la orientación en su fila con el color de cada pierna, la conclusión corta con el detalle en el título, los colores por pierna incluidos los oscuros sobre banda clara, y la dominancia de las variables «más bajo es mejor»). **1809 unitarias, 414 de navegador, 8 de migración, todas en verde.**
+
+## 171. Déficits sin ruido, el ratio como equilibrio y la referencia con su diferencia (10i-0.29.0)
+
+Tercera vuelta sobre Déficits y los dos cuadros de iso-push, con el usuario revisando capturas.
+
+**1. Color de pierna en todas las filas de Déficits.** El lado y el **valor** van con el color de su pierna —azul izquierda, naranja derecha— también cuando la fila es de **una sola pierna**, que era donde salía en blanco. La palabra **«Asimetría» pasa a blanco**: el color del lado dominante se queda donde informa, en el número de la columna «Asimetría». Vale para todos los criterios, cadera incluida; una fila bilateral (Bent Knee Over) no inventa color.
+
+**2. Lo que está bien no se menciona.** Déficits es una lista de déficits: fuera las notas de «dorsiflexión correcta» y «cadera sin hallazgos» del cuerpo de la lista. Lo explorado que salió limpio se cuenta en el desplegable, dentro de su criterio («Esta vez no hubo ninguno: 14 medidas exploradas, todas por debajo del criterio»).
+
+**3. Una tabla por test, criterios al final.** El Passive Ely's enseñaba dos cuadros —percentil y diferencia entre piernas— y el Jurdan podía enseñar tres. Ahora **cada test tiene una sola tabla** con todos sus hallazgos seguidos, y cada fila lleva su criterio en la clase (`fila-crit-…`) y en el color de su círculo. Los rótulos de criterio dejan de repetirse encima de cada tabla y se listan **juntos en el desplegable del final**, con su fecha de valoración y su umbral.
+
+**4. El ratio knee ÷ ankle pasa a ser un EQUILIBRIO.** Antes era «cuanto más alto, mejor»: verde desde 1,50, sin techo. El usuario señaló el fallo de concepto: *«si está muy por encima de 1,50 estará muy desequilibrado en la dirección contraria y también puede ser algo negativo»*. Los tramos nuevos son **simétricos alrededor de la zona 1,30–1,50**: amarillo 1,20–1,29 o 1,51–1,60, naranja 1,10–1,19 o 1,61–1,70, rojo por debajo de 1,10 o por encima de 1,70.
+
+Hay que decir de dónde salen: del punto medio de los rangos *Good* de su imagen de referencia (knee 4,35 × BW, ankle 3,12 × BW → 1,39), con escalones de 0,10 a cada lado. **No son valores normativos publicados** —no hay, que sepamos, umbrales de riesgo para este cociente— y así se dice en pantalla y en el desplegable.
+
+Esto obliga a cambiar la **orientación del entrenamiento**, y es el cambio de fondo: por debajo de 1,30 el término corto es el **knee** (numerador); por encima de 1,50 el que se queda atrás es el **ankle**. Nunca se propone bajar un término: perder fuerza no es un objetivo, un ratio alto se corrige subiendo el ankle.
+
+**5. El ratio entra en Déficits.** Las piernas en **naranja o rojo** salen como hallazgo dentro del bloque de **max iso strength, detrás de los iso-push**, con el círculo solo de color (no hay percentil: es un cociente entre dos tests), los dos términos en «Valor» y por qué lado se sale de la zona. Se calcula con el **Personal Average** de cada test, igual que en su cuadro.
+
+**6. Concordancia fuerza/perímetro en Déficits.** Si la pierna menos fuerte es también la de **menor perímetro en la mayoría** de los perímetros medidos de ese segmento, se dice bajo la tabla de perímetros. La mayoría es **estricta**: 1 de 1 en el gemelo y 2 de 3 en el muslo valen; **1 de 2 es empate y no se afirma nada**. Sigue sin ser una causa —un perímetro incluye grasa, hueso y edema— y el texto lo enuncia como coincidencia de lado.
+
+**7. «Strength vs. Perimeters»: la conclusión, más corta todavía.** Los avisos de nivel van con el color de su pierna, y las cabeceras **Left y Right** llevan azul y naranja en los dos cuadros.
+
+**8. Composite.** La columna de referencia enseña su puntuación y, **entre paréntesis, cuánto se separa del jugador**: `70 (−5)` significa que el P50 de su posición está 5 puntos por debajo de él (signo de referencia − jugador, el del ejemplo que dio). Y los enlaces «ver todos los jugadores en…» bajan **al final de la tarjeta**.
+
+**Pruebas**: 9 unitarias nuevas y 19 de navegador, incluidas dos que el sembrado sintético no daba y que ha habido que provocar a propósito (un jugador con la mayoría de perímetros del muslo del lado débil, y una plantilla con posición principal para que exista columna de referencia posicional). **1820 unitarias, 432 de navegador, 8 de migración, todas en verde.**

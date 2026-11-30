@@ -92,16 +92,36 @@ export const evaluaRatio = (entries, { playerId, value, minN = MIN_N_DEFAULT }) 
 // superior abierto para que no quede ningún hueco entre ellos: un 1,345 tiene que caer en algún sitio, y escribir «1,25–1,34» a secas lo dejaría fuera.
 // Con esa lectura, 1,34 sigue siendo naranja y 1,49 sigue siendo amarillo, que es lo que él escribió.
 // NO es un estándar publicado: son cortes de trabajo suyos. Por eso viven aquí, en un solo sitio, y se pueden cambiar sin tocar la pantalla.
+// Tramos de color del ratio (30/11/2026, segunda versión, decisión del usuario). El cambio de fondo: antes era «cuanto más alto, mejor» —verde a
+// partir de 1,50 y sin techo—; ahora es un EQUILIBRIO, con zona buena en el centro y salida por los dos lados. Razón, en sus palabras: «si está muy
+// por encima de 1,50 estará muy desequilibrado en la dirección contraria y también puede ser algo negativo».
+//
+// De dónde salen los números: del punto medio de los rangos «Good» de su imagen de referencia (knee 4,35 × BW y ankle 3,12 × BW → 1,39), con la zona
+// verde abierta a 1,30–1,50 alrededor de ese centro y escalones de 0,10 a cada lado. ESTO NO ES UNA NORMA PUBLICADA: no hay, que sepamos, valores
+// normativos ni umbrales de riesgo para este cociente. Es el criterio de lectura del usuario, y así se dice en pantalla.
+export const RATIO_VERDE = { min: 1.3, max: 1.5 };
 export const TRAMOS_RATIO = [
-  { banda: 'rojo', desde: -Infinity, hasta: 1.25, texto: 'menos de 1,25' },
-  { banda: 'naranja', desde: 1.25, hasta: 1.35, texto: 'de 1,25 a 1,34' },
-  { banda: 'amarillo', desde: 1.35, hasta: 1.5, texto: 'de 1,35 a 1,49' },
-  { banda: 'verde', desde: 1.5, hasta: Infinity, texto: '1,50 o más' },
+  { banda: 'rojo', desde: -Infinity, hasta: 1.1, texto: 'menos de 1,10' },
+  { banda: 'naranja', desde: 1.1, hasta: 1.2, texto: 'de 1,10 a 1,19' },
+  { banda: 'amarillo', desde: 1.2, hasta: 1.3, texto: 'de 1,20 a 1,29' },
+  { banda: 'verde', desde: 1.3, hasta: 1.505, texto: 'de 1,30 a 1,50' },
+  { banda: 'amarillo', desde: 1.505, hasta: 1.605, texto: 'de 1,51 a 1,60' },
+  { banda: 'naranja', desde: 1.605, hasta: 1.705, texto: 'de 1,61 a 1,70' },
+  { banda: 'rojo', desde: 1.705, hasta: Infinity, texto: 'más de 1,70' },
 ];
+// Un ratio naranja o rojo es hallazgo: se lista en Déficits. El amarillo no, igual que un percentil 40 tampoco entra.
+export const BANDAS_HALLAZGO_RATIO = ['naranja', 'rojo'];
+export const esHallazgoRatio = (v) => BANDAS_HALLAZGO_RATIO.includes(bandaDeRatio(v) ?? '');
+// «Por debajo» y «por encima» de la zona verde, que es lo que decide qué término hay que subir.
+export const ladoDelTramo = (v) => (!Number.isFinite(v) ? null : v < RATIO_VERDE.min ? 'bajo' : v > RATIO_VERDE.max ? 'alto' : 'dentro');
 export const bandaDeRatio = (v) => (Number.isFinite(v) ? TRAMOS_RATIO.find((t) => v >= t.desde && v < t.hasta)?.banda ?? null : null);
 export const tramoDeRatio = (v) => (Number.isFinite(v) ? TRAMOS_RATIO.find((t) => v >= t.desde && v < t.hasta) ?? null : null);
 const NOMBRE_BANDA = { rojo: 'rojo', naranja: 'naranja', amarillo: 'amarillo', verde: 'verde' };
-export const textoTramosRatio = () => TRAMOS_RATIO.map((t) => `${t.texto} = ${NOMBRE_BANDA[t.banda]}`).join(', ');
+export const textoTramosRatio = () => {
+  const porBanda = new Map();
+  for (const t of TRAMOS_RATIO) porBanda.set(t.banda, [...(porBanda.get(t.banda) ?? []), t.texto]);
+  return [...porBanda].map(([b, ts]) => `${NOMBRE_BANDA[b]}: ${ts.join(' o ')}`).join(' · ');
+};
 
 // --- El ratio de TODA la plantilla -----------------------------------------------------------------------------------------------------------------
 // Una fila por jugador, con el ratio de cada pierna. Mismos números que en la ficha: Personal Average de cada término, pierna contra la misma pierna.
@@ -148,11 +168,14 @@ export function ordenarRatio(filas, orden, nombreDe) {
 //  2) El caso MIXTO (uno por debajo de 35 y el otro por encima) no lo decía su primera frase. Lo confirmó él mismo el 30/11/2026 por la tarde:
 //     el que está por debajo de P35 es deficitario en términos absolutos, frente a La Liga, y manda sobre lo que diga el ratio. Ya no se marca en
 //     pantalla como «extensión»: es su criterio.
-// Qué significa «el deficitario para el ratio» cuando los dos pasan de P35: el ratio es knee ÷ ankle, así que SUBIRLO es subir el knee. Por eso, con
-// los dos niveles aceptables y el ratio por debajo del verde, la orientación es knee. No se infiere nunca «bajar el ankle»: no es un objetivo de
-// entrenamiento, y el criterio del usuario no tiene techo (verde es 1,50 o más, sin límite superior).
+// Qué significa «el deficitario para el ratio» cuando los dos pasan de P35: el ratio es knee ÷ ankle, y desde el 30/11/2026 la zona buena tiene techo
+// (1,30–1,50), así que hay dos maneras de estar fuera y la orientación cambia según por dónde se sale:
+//   · por DEBAJO de 1,30 → el término corto es el knee, que es el numerador: subir knee.
+//   · por ENCIMA de 1,50 → el desequilibrio es al revés, el que se queda atrás es el ankle: subir ankle.
+// Nunca se propone BAJAR un término: perder fuerza no es un objetivo de entrenamiento. Un ratio alto no se arregla debilitando el knee, se arregla
+// subiendo el ankle hasta que el cociente vuelve a la zona.
 export const PCT_NIVEL_MIN = 35;            // por debajo de aquí, el nivel absoluto manda sobre el ratio
-export const RATIO_OBJETIVO = 1.5;          // el verde de TRAMOS_RATIO: lo que él llama «un buen ratio»
+export const RATIO_OBJETIVO = RATIO_VERDE.min;  // se mantiene el nombre por compatibilidad: ahora es el borde BAJO de la zona verde
 
 export function orientacionRatio({ ratio, pctKnee, pctAnkle }) {
   const hayK = Number.isFinite(pctKnee), hayA = Number.isFinite(pctAnkle);
@@ -171,16 +194,21 @@ export function orientacionRatio({ ratio, pctKnee, pctAnkle }) {
     return { clave: bajoK ? 'knee' : 'ankle', titulo: `Max ${cual} isometric strength orientation`, mixto: true, resumen: `${pcts} · déficit absoluto en ${cual.toLowerCase()}`,
       texto: `${cual === 'KNEE' ? 'Knee' : 'Ankle'} por debajo del percentil ${PCT_NIVEL_MIN} y ${cual === 'KNEE' ? 'ankle' : 'knee'} por encima (${pcts}): el déficit absoluto frente a La Liga manda sobre el ratio.` };
   }
-  if (Number.isFinite(ratio) && ratio < RATIO_OBJETIVO) {
-    return { clave: 'knee', titulo: 'Max KNEE isometric strength orientation', resumen: `${pcts} · ratio ${n2(ratio)} (objetivo ${n2(RATIO_OBJETIVO)})`,
-      texto: `Los dos niveles por encima del percentil ${PCT_NIVEL_MIN} (${pcts}) pero el ratio se queda en ${ratio.toLocaleString('es-ES', { maximumFractionDigits: 2 })}, por debajo de ${RATIO_OBJETIVO.toLocaleString('es-ES', { minimumFractionDigits: 2 })}: el término que hay que subir para alcanzarlo es el knee, que es el numerador.` };
+  const fuera = ladoDelTramo(ratio);
+  if (fuera === 'bajo') {
+    return { clave: 'knee', titulo: 'Max KNEE isometric strength orientation', resumen: `${pcts} · ratio ${n2(ratio)} (zona ${n2(RATIO_VERDE.min)}–${n2(RATIO_VERDE.max)})`,
+      texto: `Los dos niveles por encima del percentil ${PCT_NIVEL_MIN} (${pcts}) pero el ratio se queda en ${n2(ratio)}, por debajo de ${n2(RATIO_VERDE.min)}: el término corto es el knee, que es el numerador.` };
+  }
+  if (fuera === 'alto') {
+    return { clave: 'ankle', titulo: 'Max ANKLE isometric strength orientation', resumen: `${pcts} · ratio ${n2(ratio)} (zona ${n2(RATIO_VERDE.min)}–${n2(RATIO_VERDE.max)})`,
+      texto: `Los dos niveles por encima del percentil ${PCT_NIVEL_MIN} (${pcts}) pero el ratio llega a ${n2(ratio)}, por encima de ${n2(RATIO_VERDE.max)}: el desequilibrio es al revés y el que se queda atrás es el ankle. Se sube el ankle; no se baja el knee.` };
   }
   if (!Number.isFinite(ratio)) {
     return { clave: 'sin-dato', titulo: null, resumen: 'Sin ratio en esta pierna', texto: `Sin orientación: no hay ratio en esta pierna, aunque los dos niveles estén por encima del percentil ${PCT_NIVEL_MIN} (${pcts}).` };
   }
   const menor = pctKnee <= pctAnkle ? 'knee' : 'ankle';
-  return { clave: 'mantener', titulo: 'Ratio achieved · maintain', resumen: `${pcts} · ratio ${n2(ratio)}, criterio cumplido`,
-    texto: `Ratio ${ratio.toLocaleString('es-ES', { maximumFractionDigits: 2 })} (criterio cumplido) con los dos niveles por encima del percentil ${PCT_NIVEL_MIN} (${pcts}). Margen de mejora, si se busca, en el ${menor}, que es el de percentil más bajo.` };
+  return { clave: 'mantener', titulo: 'Ratio achieved · maintain', resumen: `${pcts} · ratio ${n2(ratio)}, en zona`,
+    texto: `Ratio ${n2(ratio)}, dentro de la zona ${n2(RATIO_VERDE.min)}–${n2(RATIO_VERDE.max)}, con los dos niveles por encima del percentil ${PCT_NIVEL_MIN} (${pcts}). Margen de mejora, si se busca, en el ${menor}, que es el de percentil más bajo.` };
 }
 
 // --- Conclusión automática: fuerza frente a perímetro (30/11/2026, pedido del usuario) --------------------------------------------------------------
@@ -251,7 +279,31 @@ export function conclusionPerimetro({ fuerza, perimetro }) {
     clave: lineas[0]?.clave ?? 'sin-dato',
     resumen: RESUMEN[lineas[0]?.clave] ?? RESUMEN['sin-dato'],
     // Los avisos de nivel van en segunda línea, cortos: «Izquierda: fuerza y perímetro bajos».
-    avisos: nivel.map((l) => `${l.lado === 'L' ? 'Izquierda' : 'Derecha'}: ${RESUMEN_NIVEL[l.clave]}`),
+    avisos: nivel.map((l) => ({ lado: l.lado, texto: `${l.lado === 'L' ? 'Izquierda' : 'Derecha'}: ${RESUMEN_NIVEL[l.clave]}` })),
     detalle: lineas.map((l) => l.texto).join(' '),
   };
 }
+
+// --- Concordancia del segmento, para llevarla a Déficits (30/11/2026, pedido del usuario) -----------------------------------------------------------
+// «Si cuadra que en tríceps la pierna con menor perímetro es la que tiene menos fuerza, o que en cuádriceps en 2 de los 3 perímetros pasa: añadir en
+// déficits dentro de perímetros ese concepto». O sea: no basta con que coincida en uno suelto; tiene que ser lo que dice la MAYORÍA de los perímetros
+// medidos de ese segmento. En el gemelo, con un único perímetro, la mayoría es ese uno; en el muslo, 2 de 3.
+// Esto NO es una causa: un perímetro incluye grasa, hueso y edema. Es una coincidencia de lado, y el texto la enuncia como tal.
+export function concordanciaSegmento({ fuerza, perimetros = [] }) {
+  const lf = ladoMenor(fuerza);
+  if (lf === null || lf === undefined) return null;                       // sin lado menor (iguales) o sin alguna medida
+  const medidos = perimetros.map((p) => ({ etiqueta: p.etiqueta, lado: ladoMenor(p) })).filter((x) => x.lado !== undefined && x.lado !== null);
+  if (!medidos.length) return null;
+  const coinciden = medidos.filter((x) => x.lado === lf);
+  return {
+    lado: lf, n: coinciden.length, total: medidos.length,
+    // Mayoría ESTRICTA: con dos perímetros medidos, uno a cada lado, no hay nada que afirmar. Con uno solo (el gemelo) ese uno manda; con tres,
+    // hacen falta dos, que es justo el caso que puso el usuario.
+    mayoria: coinciden.length * 2 > medidos.length,
+    etiquetas: coinciden.map((x) => x.etiqueta),
+  };
+}
+
+// Texto para la fila de Déficits. `segmento` es «del muslo» o «del gemelo».
+export const textoConcordancia = (c, segmento) => (!c || !c.mayoria ? null
+  : `La pierna menos fuerte (${c.lado === 'L' ? 'izquierda' : 'derecha'}) es también la de menor perímetro en ${c.n} de ${c.total} ${c.total === 1 ? 'perímetro' : 'perímetros'} ${segmento}${c.n === c.total ? '' : ` (${c.etiquetas.join(', ')})`}.`);

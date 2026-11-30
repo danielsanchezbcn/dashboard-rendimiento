@@ -390,6 +390,16 @@ export function CompositeProfile({ player, positionId = null }) {
     </div>`;
   };
 
+  // La columna de referencia enseña su puntuación y, entre paréntesis, cuánto se separa DEL JUGADOR: «70 (−5)» = el P50 de su posición está 5 puntos
+  // por debajo de él (30/11/2026, pedido del usuario, con su ejemplo literal). El signo es el de referencia − jugador, no al revés.
+  const celdaRef = (v, q) => {
+    if (!Number.isFinite(v)) return SIN_DATOS;
+    const mio = q.estado === 'ok' && Number.isFinite(q.score) ? q.score : null;
+    if (mio === null) return html`${v}`;
+    const d = Math.round(v - mio);
+    return html`${v} <span class=${'ref-dif ' + (d < 0 ? 'ref-dif-abajo' : d > 0 ? 'ref-dif-arriba' : '')} title=${`La referencia está ${d === 0 ? 'al mismo nivel que' : d < 0 ? `${Math.abs(d)} punto(s) por debajo de` : `${d} punto(s) por encima de`} la puntuación del jugador (${mio}).`}>(${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d)})</span>`;
+  };
+
   return html`<${Card} titulo="COMPOSITE PROFILE SCORE">
     <${BarraFija} jugador=${playerLabel(player)}>
       <fieldset class="modes"><legend>Valor</legend>${BASES.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="cps-base" checked=${base === k} onChange=${() => setBase(k)} /> ${n}</label>`)}</fieldset>
@@ -409,18 +419,18 @@ export function CompositeProfile({ player, positionId = null }) {
           html`<tr key=${q.id} class=${abierta ? 'abierta' : ''}>
             <th scope="row"><button type="button" class="fila-abre" aria-expanded=${abierta} aria-controls=${`det-${q.id}`} onClick=${() => alternar(q.id)}><span class="caret" aria-hidden="true"></span>${q.nombre}</button></th>
             <td><${Puntuacion} q=${q} /></td>
-            ${referencias.map((r) => html`<td key=${r.clave} class="ref">${Number.isFinite(r.vals[i]) ? r.vals[i] : SIN_DATOS}</td>`)}</tr>`,
+            ${referencias.map((r) => html`<td key=${r.clave} class="ref">${celdaRef(r.vals[i], q)}</td>`)}</tr>`,
           abierta ? html`<tr key=${`${q.id}-det`} class="fila-det"><td id=${`det-${q.id}`} colSpan=${2 + referencias.length}>${desglose(q)}</td></tr>` : null,
         ];
       })}</tbody>
     </table></div>
     <p class="muted">Percentiles sobre N = ${nTexto} jugadores de la base.</p></div>
-    ${/* 30/11/2026, pedido del usuario: desde cada cualidad, ver a todos los jugadores en esa cualidad para poder comparar. Va FUERA del bloque que
-         se exporta como imagen (`refTabla`), para que la tabla copiada siga siendo solo la tabla. */ ''}
-    <p class="muted">Ver todos los jugadores en: ${CUALIDADES.map((c, i) => html`${i ? ' · ' : ''}<a key=${c.id} href=${buildHash('composite-cualidad', { c: c.id, b: base, j: player.id })}>${c.nombre}</a>`)}</p>
     <div ref=${refRadar}><${Copiable} nombre=${`composite-radar-${player.id}`}><${RadarCualidades} ejes=${ejes} series=${series} playerName=${playerLabel(player)} svgRef=${refSvg} pie=${pieRadar} /><//></div>
     <${BotonesImagen} rotulo="Radar" obtener=${() => refRadar.current} hacerBlob=${() => chartToBlob(refRadar.current)} nombre=${`composite-radar-${player.id}`} />
     <${NotaMetodo} umbrales=${umbrales} minN=${minN} />
+    ${/* 30/11/2026, pedido del usuario: los enlaces para comparar la plantilla, abajo del todo. Van FUERA del bloque que se exporta como imagen
+         (`refTabla`), para que la tabla copiada siga siendo solo la tabla. */ ''}
+    <p class="muted">Ver todos los jugadores en: ${CUALIDADES.map((c, i) => html`${i ? ' · ' : ''}<a key=${c.id} href=${buildHash('composite-cualidad', { c: c.id, b: base, j: player.id })}>${c.nombre}</a>`)}</p>
   <//>`;
 }
 
