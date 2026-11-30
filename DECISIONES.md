@@ -923,3 +923,32 @@ Cuarta tanda del 29/11/2026, sobre cuatro capturas del usuario.
 **Un fallo de CSS que salió de camino.** El resaltado de la fila bajo el ratón (`tbody tr:hover > td`) borraba el color de banda de la celda. Estaba corregido, pero **test a test**, nombrando dos tablas concretas; la tabla nueva no estaba cubierta y perdía el color. Ahora la corrección va por la clase de la banda y no por el nombre de la tabla, así que vale para cualquier tabla, también las que se hagan más adelante.
 
 **Pruebas**: 23 unitarias nuevas (criterio del ratio y sus bordes, ratio de toda la plantilla, orden, grupos de NME) y 21 de navegador. 1706 unitarias, 362 de navegador, 8 de migración, todas en verde.
+
+## 168. 1RM estimado, potencia óptima con su unidad, segunda opinión por ecuación de grupo y superposición de fechas (10i-0.26.0)
+
+**De dónde viene.** El usuario trajo su perfil de back squat y el de un compañero, calculado por otro sitio con los mismos datos, y los números no se parecían: Fo 215,0 kg frente a L0 212,9 kg, Vo 1,505 frente a 1,515 m/s, y sobre todo «potencia óptima» 80,9 frente a 106,4. Preguntó dónde estaba el error.
+
+**No había ningún error de cálculo, en ninguno de los dos.** Las dos diferencias tienen explicación exacta:
+
+1. **Fo y Vo.** Los dos ajustan una recta a las mismas 8 cargas, pero por ejes contrarios: aquí `v = a·L + b` (velocidad en función de la carga) y allí `L = a + b·v`. Con datos perfectos darían lo mismo; con datos reales no, y la distancia depende solo del R². De hecho **la razón entre las dos pendientes es exactamente el R²** (0,9837), y eso explica el 1 % de diferencia en Fo y el 0,65 % en Vo. Ninguna de las dos es «la buena»: se mantiene la de siempre (`v = a·L + b`) porque es la que usa el Excel del usuario y la que permite leer la carga a una velocidad dada, que es lo que hace falta para el 1RM.
+2. **80,9 frente a 106,4.** No son el mismo concepto. **106,4 kg es una carga** (Fo ÷ 2, la carga a la que se alcanza la potencia máxima) y **80,9 es una potencia** (Fo × Vo ÷ 4, en kg·m/s; multiplicada por g son 793 W). El fallo real estaba en este panel: el número salía **sin unidad**, y un 80,9 sin unidad al lado de unos kilos se lee como kilos. Ahora salen los tres: `80,9 kg·m/s = 793 W · con 107,5 kg a 0,75 m/s`.
+
+**1RM estimado, por dos caminos a la vez.** El usuario pidió verlo, y se calcula de las dos maneras que existen, con la discrepancia a la vista, porque esa discrepancia es información:
+
+- **Por la recta del propio jugador**: la carga que su recta predice a la **velocidad mínima (MVT)** del ejercicio. Con la MVT por defecto de media sentadilla (0,33 m/s) salen **167,9 kg**. Es el mismo número que ya daba la FDM a 0,33 m/s: la FDM de este panel **ya era** un 1RM estimado, solo que sin llamarse así.
+- **Por la ecuación de grupo**: cada carga del test se convierte en un %1RM con la ecuación publicada del ejercicio, y cada una implica un 1RM. Salen **162,5 kg** de media, con las 8 cargas de acuerdo en un margen de 16,7 kg. Los dos métodos concuerdan **dentro del 3 %**.
+
+**El ejercicio de referencia es un ajuste, no una constante escondida.** El usuario confirmó que su protocolo es **media sentadilla o paralela**, no sentadilla profunda, y eso cambia el resultado por completo. Con la ecuación de media sentadilla de **Conceição et al. 2016** (`load = −80,372·VMP + 125,19`, R² 0,96; DOI 10.1080/02640414.2015.1090010) salen los 162,5 kg con 16,7 kg de dispersión. Con la cuadrática de sentadilla profunda de **Sánchez-Medina et al. 2017** (`−5,961·v² − 50,71·v + 117,0`; DOI 10.1055/s-0043-102933) saldrían **126,9 kg con 51,9 kg de dispersión**: un 32 % de discrepancia con su propia recta. Es decir, **el «déficit con cargas ligeras» que marcaban los dos paneles era en buena parte un artefacto de usar la referencia equivocada**. Por eso la referencia es un ajuste visible (`fvEjercicioRef`), cada ejercicio lleva su MVT, su fuente, su DOI y su protocolo escritos al lado, y **la propia dispersión entre cargas sirve de detector**: cuando la referencia no es la del test, las 8 cargas dejan de ponerse de acuerdo y se avisa a partir del 10 % de diferencia entre métodos.
+
+**Dos salvedades que el usuario debe conocer**, porque afectan a cómo leer el número:
+
+- El **resumen** del artículo de Conceição da unas desviaciones típicas (0,29 ± 0,05 y 0,21 ± 0,06) que **no coinciden** con las del cuerpo del artículo y la Tabla 1 (0,30 ± 0,04 · 0,33 ± 0,04 · 0,21 ± 0,04). Se han tomado **las de la Tabla 1**, que es la fuente primaria.
+- Su protocolo incluía **pausa de 3–4 s** entre la bajada y la subida, con n = 15. Si el test del usuario se hace **sin pausa**, las velocidades salen más altas para la misma carga y la ecuación **subestima** el %1RM (y por tanto sobreestima el 1RM). No es motivo para no usarla, sí para no leerla al kilo.
+
+**Percentil solo donde significa algo.** A petición del usuario, la comparación con la plantilla queda en cuatro métricas: **1RM estimado, Fo ÷ masa, Vo y potencia óptima**, todas con «más alto es mejor». **La pendiente sale de la tabla**: no tiene «mejor» ni «peor» y, al ser Vo ÷ Fo, un jugador más fuerte la tiene menor sin ser «más de fuerza», así que colorearla era inducir a error. El 1RM de todos los jugadores se calcula con **la misma MVT** —la del ejercicio, no la de cada sesión—, porque si no el percentil compararía peras con manzanas.
+
+**Superponer fechas.** Cuando hay más de un perfil del mismo test, se pueden superponer sus curvas en el mismo gráfico, cada una con su fecha. El perfil elegido va siempre primero y en blanco; los demás, en colores claros distintos. **Los marcadores de 1RM y potencia óptima solo se dibujan para el perfil elegido**: con varias fechas a la vez el gráfico se llenaba de puntos y dejaba de leerse.
+
+**Avisos de fiabilidad.** La carga más pesada del test del usuario (120 kg a 0,69 m/s) es solo el **71 % del 1RM estimado**, y Fo queda un **79 % por encima** de esa carga. Las dos cosas se dicen ahora en la ficha, con el aviso de que para estimar el 1RM por velocidad conviene llegar al **85–90 %**: por debajo de ahí, el 1RM es una extrapolación larga. Esto no es una opinión sobre su test, es la razón por la que los dos métodos pueden separarse.
+
+**Pruebas**: 55 unitarias nuevas (`prueba-fv-1rm.test.mjs`, con las 8 cargas reales del usuario y los coeficientes publicados comprobados uno a uno) y 15 de navegador. **1761 unitarias, 377 de navegador, 8 de migración, todas en verde.**

@@ -11,6 +11,77 @@ import { massNearest } from './relaciones.js';
 
 export const FDM_VELOCITY_DEFAULT = 0.33;
 export const FV_MIN_POINTS = 3, FV_MAX_POINTS = 12;
+
+// --- Velocidad mínima del 1RM (MVT) y estimación del 1RM (30/11/2026) -----------------------------------------------------------------------------
+// La MVT es la velocidad a la que se mueve el 1RM de un ejercicio. Es específica del ejercicio y bastante estable entre sujetos, así que la carga que
+// la recta carga-velocidad del propio jugador predice a esa velocidad es una estimación de su 1RM, sin tener que ir a por el 1RM real.
+// Valores medidos con VELOCIDAD MEDIA PROPULSIVA (VMP), que es la que se guarda aquí, en Conceição F, Fernandes J, Lewis M, González-Badillo JJ,
+// Jiménez-Reyes P. «Movement velocity as a measure of exercise intensity in three lower limb exercises». J Sports Sci 2016;34(12):1099–106.
+// doi:10.1080/02640414.2015.1090010 — prensa 0,21 ± 0,06 · sentadilla completa 0,29 ± 0,05 · MEDIA SENTADILLA 0,33 ± 0,05 m/s (n = 15).
+// Por defecto se usa 0,33 porque es el protocolo del usuario (media sentadilla/paralela) y además es la velocidad que ya traía su Excel para la FDM:
+// su «FDM a 0,33 m/s» y este 1RM estimado son, con esa velocidad, el mismo número.
+// Para la sentadilla PROFUNDA la literatura da 0,32 ± 0,03 m/s con velocidad media (Sánchez-Medina L et al., Sports Med Int Open 2017;1(2):E80–E88,
+// doi:10.1055/s-0043-102933, n = 80), coherente con el 0,29 de VMP de Conceição: son variables de velocidad distintas.
+export const MVT_DEFAULT = 0.33;
+
+// Ejercicios de referencia. Cada uno trae DOS cosas que van juntas y no deben mezclarse: su velocidad mínima del 1RM (MVT) y su ecuación de grupo
+// %1RM ← velocidad. Elegir el ejercicio equivocado es el error más caro que se puede cometer aquí: comparar una media sentadilla contra la referencia
+// de una sentadilla profunda hace aparecer un «déficit con cargas ligeras» que no existe.
+//
+// Conceição F, Fernandes J, Lewis M, González-Badillo JJ, Jiménez-Reyes P. «Movement velocity as a measure of exercise intensity in three lower limb
+// exercises». J Sports Sci 2016;34(12):1099–106. doi:10.1080/02640414.2015.1090010 — n = 15 atletas varones de pista (70,1 ± 14,5 kg), máquina Smith,
+// con PAUSA de 3–4 s entre la bajada y la subida para eliminar el ciclo estiramiento-acortamiento. Relación LINEAL. Ángulo de rodilla: 90° en la media
+// sentadilla y 115° en la «completa» (0° = pierna extendida). Ecuaciones del artículo (página 4) y velocidades del 1RM de su Tabla 1.
+//   · media sentadilla : load(%1RM) = −80,372 · VMP + 125,19   (r²adj = 0,96)   · VMP del 1RM 0,33 ± 0,04 m/s
+//   · sentadilla 115°  : load(%1RM) = −71,684 · VMP + 121,03   (r²adj = 0,95)   · VMP del 1RM 0,30 ± 0,04 m/s
+//   · prensa de piernas: load(%1RM) = −55,509 · VMP + 109,29   (r²adj = 0,96)   · VMP del 1RM 0,21 ± 0,04 m/s
+// (El resumen del propio artículo da SD distintas de las de su Tabla 1; aquí se usan las de la tabla, que es la fuente tabulada.)
+//
+// Sánchez-Medina L, Pallarés JG, Pérez CE, Morán-Navarro R, González-Badillo JJ. «Estimation of relative load from bar velocity in the full back squat
+// exercise». Sports Med Int Open 2017;1(2):E80–E88. doi:10.1055/s-0043-102933 — n = 80 varones entrenados, máquina Smith, sentadilla PROFUNDA (muslo
+// por debajo de la horizontal, ángulo tibiofemoral 35–45°), SIN pausa. Relación CUADRÁTICA, su ecuación (1):
+//   load(%1RM) = −5,961 · VMP² − 50,71 · VMP + 117,0   (R² = 0,954; SEE = 4,02 %).  V1RM = 0,32 ± 0,03 m/s (velocidad media).
+//   Los autores recomiendan usarla solo con VMP ≤ ~1,25 m/s y avisan de no trasladarla a otras poblaciones.
+export const EJERCICIOS_REF = [
+  { clave: 'media-sentadilla', label: 'Media sentadilla (rodilla 90°)', mvt: 0.33, sd: 0.04, lin: [-80.372, 125.19], r2: 0.96, vmax: 1.35,
+    fuente: 'Conceição et al. 2016', doi: '10.1080/02640414.2015.1090010', protocolo: 'máquina Smith, rodilla a 90°, con pausa de 3–4 s · n = 15' },
+  { clave: 'sentadilla-115', label: 'Sentadilla completa (rodilla 115°)', mvt: 0.30, sd: 0.04, lin: [-71.684, 121.03], r2: 0.95, vmax: 1.45,
+    fuente: 'Conceição et al. 2016', doi: '10.1080/02640414.2015.1090010', protocolo: 'máquina Smith, rodilla a 115°, con pausa de 3–4 s · n = 15' },
+  { clave: 'prensa', label: 'Prensa de piernas', mvt: 0.21, sd: 0.04, lin: [-55.509, 109.29], r2: 0.96, vmax: 1.66,
+    fuente: 'Conceição et al. 2016', doi: '10.1080/02640414.2015.1090010', protocolo: 'máquina de prensa a 45°, rodilla a 115°, con pausa de 3–4 s · n = 15' },
+  { clave: 'sentadilla-profunda', label: 'Sentadilla profunda (muslo bajo la horizontal)', mvt: 0.32, sd: 0.03, cuad: [-5.961, -50.71, 117.0], r2: 0.954, vmax: 1.25,
+    fuente: 'Sánchez-Medina et al. 2017', doi: '10.1055/s-0043-102933', protocolo: 'máquina Smith, muslo por debajo de la horizontal, sin pausa · n = 80' },
+];
+export const EJERCICIO_REF_DEFAULT = 'media-sentadilla';
+export const ejercicioRef = (clave) => EJERCICIOS_REF.find((e) => e.clave === clave) ?? EJERCICIOS_REF.find((e) => e.clave === EJERCICIO_REF_DEFAULT);
+
+// %1RM que la ecuación de grupo asigna a una velocidad. Devuelve null fuera del rango en que los autores la dan por buena.
+export function pctDeVelocidad(ref, v) {
+  if (!finite(v) || v <= 0) return null;
+  const p = ref.cuad ? ref.cuad[0] * v * v + ref.cuad[1] * v + ref.cuad[2] : ref.lin[0] * v + ref.lin[1];
+  return finite(p) && p > 0 ? p : null;
+}
+// 1RM que implica cada carga según la ecuación de grupo, y el resumen. Se marcan las cargas fuera de rango (velocidad por encima de la que los autores
+// consideran válida) pero no se eliminan: se enseñan aparte, porque esconder datos al usuario es peor que explicarlos.
+export function rm1PorEcuacion(points, ref) {
+  const pts = cleanPoints(points);
+  const filas = pts.map((p) => {
+    const pct = pctDeVelocidad(ref, p.velocity);
+    const fuera = p.velocity > ref.vmax;
+    return { load: p.load, velocity: p.velocity, pct, fuera, rm1: finite(pct) && pct > 0 ? (p.load / pct) * 100 : null };
+  });
+  const usables = filas.filter((f) => !f.fuera && finite(f.rm1));
+  const vals = usables.map((f) => f.rm1).sort((a, b) => a - b);
+  const media = vals.length ? vals.reduce((x, y) => x + y, 0) / vals.length : null;
+  const mediana = !vals.length ? null : vals.length % 2 ? vals[(vals.length - 1) / 2] : (vals[vals.length / 2 - 1] + vals[vals.length / 2]) / 2;
+  return { ref, filas, n: vals.length, media, mediana, min: vals[0] ?? null, max: vals[vals.length - 1] ?? null, dispersion: vals.length ? vals[vals.length - 1] - vals[0] : null,
+    fuera: filas.filter((f) => f.fuera).length };
+}
+
+// Por debajo de este %1RM en la carga más pesada probada, el 1RM es una extrapolación larga y hay que decirlo: la literatura de predicción por MVT
+// pide llegar al 85–90 % del 1RM. No es un error, es un aviso de fiabilidad.
+export const PCT_CARGA_PESADA_MIN = 85;
+export const G = 9.80665; // para pasar la potencia óptima de kg·m/s a vatios
 // Umbrales de la pendiente (−a × 1000) del Excel del usuario; de mayor a menor.
 export const FV_CLASSES = [
   { min: 13.1, label: 'Moderate VELOCITY profile' },
@@ -32,7 +103,7 @@ export const toNum = (x) => (finite(x) ? x : typeof x === 'string' && /^\s*-?\d+
 // Puntos válidos: carga > 0 y velocidad > 0, ordenados por carga.
 export const cleanPoints = (points) => (points ?? []).map((p) => ({ load: toNum(p?.load), velocity: toNum(p?.velocity) })).filter((p) => p.load !== null && p.velocity !== null && p.load > 0 && p.velocity > 0).sort((a, b) => a.load - b.load);
 
-export function fitLoadVelocity(points, { fdmVelocity = FDM_VELOCITY_DEFAULT, mass = null } = {}) {
+export function fitLoadVelocity(points, { fdmVelocity = FDM_VELOCITY_DEFAULT, mass = null, mvt = MVT_DEFAULT } = {}) {
   const pts = cleanPoints(points);
   const n = pts.length; const distinct = new Set(pts.map((p) => p.load)).size;
   const bad = (reason) => ({ ok: false, reason, n, class: FV_INVALID });
@@ -42,9 +113,38 @@ export function fitLoadVelocity(points, { fdmVelocity = FDM_VELOCITY_DEFAULT, ma
   const a = sxy / sxx; const b = my - a * mx;
   const r2 = syy === 0 ? 1 : (sxy * sxy) / (sxx * syy);
   const fo = -b / a; const vo = b; const slope = -a * 1000;
-  const res = { n, a, b, r2, fo, vo, slope, fdm: (fdmVelocity - b) / a, fdmVelocity, pmax: (fo * vo) / 4, relativeForce: finite(mass) && mass > 0 ? fo / mass : null, mass: finite(mass) ? mass : null, points: pts };
+  // 1RM estimado: la carga que la recta del propio jugador predice a la velocidad mínima del 1RM (MVT). Es la misma cuenta que la FDM, con otra
+  // velocidad, y por eso con mvt = fdmVelocity los dos números coinciden: se dice en la pantalla en vez de esconderlo.
+  const mvtUsada = finite(mvt) && mvt > 0 ? mvt : MVT_DEFAULT;
+  const rm1 = (mvtUsada - b) / a;
+  const pesada = pts[pts.length - 1];
+  // %1RM de cada carga SEGÚN LA PROPIA RECTA (no según ninguna referencia externa): sirve para decir hasta dónde llegó el test.
+  const pctDe = (load) => (finite(rm1) && rm1 > 0 ? (load / rm1) * 100 : null);
+  const res = {
+    n, a, b, r2, fo, vo, slope, fdm: (fdmVelocity - b) / a, fdmVelocity, pmax: (fo * vo) / 4,
+    pmaxW: ((fo * vo) / 4) * G, pmaxLoad: fo / 2, pmaxVel: vo / 2,
+    mvt: mvtUsada, rm1, rm1EsFdm: Math.abs(mvtUsada - fdmVelocity) < 1e-9,
+    cargaPesada: pesada.load, velPesada: pesada.velocity, pctPesada: pctDe(pesada.load), pctDe,
+    extrapolacionFo: ((fo - pesada.load) / pesada.load) * 100, extrapolacionRm1: ((rm1 - pesada.load) / pesada.load) * 100,
+    relativeForce: finite(mass) && mass > 0 ? fo / mass : null, mass: finite(mass) ? mass : null, points: pts,
+  };
   if (!(a < 0) || !(fo > 0) || !(vo > 0)) return { ...res, ok: false, reason: 'La velocidad no baja al subir la carga: la recta no da un perfil válido.', class: FV_INVALID };
   return { ...res, ok: true, class: (FV_CLASSES.find((c) => slope >= c.min) ?? { label: FV_INVALID }).label };
+}
+
+// Avisos de fiabilidad del perfil. No invalidan nada: dicen hasta dónde se puede estirar lo que sale.
+export function avisosFv(fit) {
+  const out = [];
+  if (!fit?.ok) return out;
+  if (finite(fit.pctPesada) && fit.pctPesada < PCT_CARGA_PESADA_MIN) {
+    out.push(`La carga más pesada del test (${fit.cargaPesada} kg a ${fit.velPesada} m/s) es el ${Math.round(fit.pctPesada)} % del 1RM estimado. Para estimar el 1RM por velocidad conviene llegar al ${PCT_CARGA_PESADA_MIN}–90 %: por debajo de ahí, el 1RM es una extrapolación larga.`);
+  }
+  if (finite(fit.extrapolacionFo) && fit.extrapolacionFo > 40) {
+    out.push(`Fo está un ${Math.round(fit.extrapolacionFo)} % por encima de la carga más pesada probada. Fo y la potencia óptima son extrapolaciones, no medidas.`);
+  }
+  if (fit.n < 4) out.push('Con menos de 4 cargas la recta se apoya en muy pocos puntos.');
+  if (finite(fit.r2) && fit.r2 < 0.95) out.push(`El ajuste es flojo (R² = ${fit.r2.toFixed(3)}): con R² bajo, todo lo que se extrapola se mueve mucho.`);
+  return out;
 }
 
 // Lee la hoja del Excel propio: busca filas «CARGA» y «VMP» (una debajo de la otra) y empareja las columnas con número en ambas. Devuelve un bloque por cada par encontrado.
@@ -120,14 +220,19 @@ export async function deleteFvProfile(db, id) {
 // Comparación con La Liga (tu base): un valor por jugador = su perfil válido MÁS RECIENTE del mismo ejercicio (texto sin distinguir mayúsculas), sin sintéticos
 // y sin el propio jugador. Vo, Fo ÷ masa y potencia óptima: «más alto es mejor» (percentil con color); la pendiente no tiene dirección (solo percentil estadístico).
 // Fo ÷ masa usa la regla de masa de cada jugador en la fecha de su perfil; sin masa, ese jugador no entra en esa métrica.
+// 30/11/2026, pedido del usuario: percentil SOLO para estas cuatro. Fuera la pendiente, que además no tenía dirección «mejor/peor» y solo daba un
+// percentil estadístico sin color; y es V0 ÷ L0, así que un jugador más fuerte tiene pendiente menor sin ser «más de fuerza».
 export const FV_METRICS = [
-  { key: 'vo', label: 'Vo', unit: 'm/s', direction: 'higher', get: (f) => f.vo },
-  { key: 'rel', label: 'Fo ÷ masa', unit: 'kg/kg', direction: 'higher', get: (f) => f.relativeForce },
-  { key: 'pmax', label: 'Potencia óptima', unit: 'kg·m/s', direction: 'higher', get: (f) => f.pmax },
-  { key: 'slope', label: 'Pendiente (−a × 1000)', unit: '', direction: null, get: (f) => f.slope },
+  // «dec» para que la tabla de percentiles enseñe el mismo número que la ficha de arriba (167,9 y no 168).
+  { key: 'rm1', label: '1RM estimado', unit: 'kg', direction: 'higher', dec: 1, get: (f) => f.rm1 },
+  { key: 'rel', label: 'Fo ÷ masa', unit: 'kg/kg', direction: 'higher', dec: 2, get: (f) => f.relativeForce },
+  { key: 'vo', label: 'Vo', unit: 'm/s', direction: 'higher', dec: 3, get: (f) => f.vo },
+  { key: 'pmax', label: 'Potencia óptima', unit: 'kg·m/s', direction: 'higher', dec: 1, get: (f) => f.pmax },
 ];
 const ex = (e) => String(e ?? '').trim().toLowerCase();
-export function compareWithSquad({ profiles, players, anthropometry, playerId, current, minN = MIN_N_DEFAULT }) {
+// La MVT es una propiedad del EJERCICIO, no de cada sesión, así que entra como un solo número y se aplica igual a todos los jugadores: si cada perfil
+// llevara la suya, el percentil del 1RM compararía peras con manzanas.
+export function compareWithSquad({ profiles, players, anthropometry, playerId, current, minN = MIN_N_DEFAULT, mvt = MVT_DEFAULT }) {
   const latest = new Map();
   for (const p of profiles) {
     const pl = players[p.playerId];
@@ -135,8 +240,8 @@ export function compareWithSquad({ profiles, players, anthropometry, playerId, c
     const c = latest.get(p.playerId);
     if (!c || p.date > c.date || (p.date === c.date && p.id > c.id)) latest.set(p.playerId, p);
   }
-  const fits = [...latest.values()].map((p) => ({ playerId: p.playerId, fit: fitLoadVelocity(p.points, { fdmVelocity: p.fdmVelocity, mass: massNearest(anthropometry.filter((a) => a.playerId === p.playerId), p.date)?.kg ?? null }) })).filter((x) => x.fit.ok);
-  const mine = fitLoadVelocity(current.points, { fdmVelocity: current.fdmVelocity, mass: massNearest(anthropometry.filter((a) => a.playerId === playerId), current.date)?.kg ?? null });
+  const fits = [...latest.values()].map((p) => ({ playerId: p.playerId, fit: fitLoadVelocity(p.points, { fdmVelocity: p.fdmVelocity, mvt, mass: massNearest(anthropometry.filter((a) => a.playerId === p.playerId), p.date)?.kg ?? null }) })).filter((x) => x.fit.ok);
+  const mine = fitLoadVelocity(current.points, { fdmVelocity: current.fdmVelocity, mvt, mass: massNearest(anthropometry.filter((a) => a.playerId === playerId), current.date)?.kg ?? null });
   return FV_METRICS.map((m) => {
     const value = m.get(mine);
     const entries = fits.map((x) => ({ playerId: x.playerId, value: m.get(x.fit) })).filter((e) => finite(e.value));
