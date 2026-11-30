@@ -51,7 +51,10 @@ profs.push({ id: 22, playerId: 1, date: '2026-01-01', exercise: 'Sentadilla', fd
 const cur = profs.find((x) => x.playerId === 13);
 const cmp = compareWithSquad({ profiles: profs, players: sq, anthropometry: an, playerId: 13, current: { ...cur, exercise: 'SENTADILLA ' }, minN: 10 });
 check('comparación: N = 12 (sin él, sin sintético, sin otro ejercicio, un perfil por jugador)', cmp.every((r) => r.ev.n === 12), cmp.map((r) => r.ev.n).join());
-check('Vo, Fo÷masa y potencia con banda de color; pendiente con color de posición (positional)', cmp.filter((r) => r.direction === 'higher').every((r) => r.ev.band !== null) && cmp.find((r) => r.key === 'slope').ev.band !== null && cmp.find((r) => r.key === 'slope').ev.positional === true && cmp.find((r) => r.key === 'slope').ev.percentileStat !== null);
+// 30/11/2026, pedido del usuario: percentil SOLO para 1RM estimado, Fo÷masa, Vo y potencia óptima. La pendiente sale de aquí.
+check('las métricas con percentil son exactamente las cuatro pedidas', cmp.map((r) => r.key).join() === 'rm1,rel,vo,pmax', cmp.map((r) => r.key).join());
+check('las cuatro llevan color y dirección «más alto es mejor»', cmp.every((r) => r.direction === 'higher' && r.ev.band !== null), JSON.stringify(cmp.map((r) => [r.key, r.direction, r.ev?.band])));
+check('la pendiente ya no se compara con la plantilla', !cmp.some((r) => r.key === 'slope'));
 const few = compareWithSquad({ profiles: profs.slice(0, 5), players: sq, anthropometry: an, playerId: 5, current: profs[4], minN: 10 });
 check('muestra insuficiente: sin percentil y con el motivo', few[0].ev.percentileStat === null && /insuficiente/.test(few[0].ev.reason));
 const noMass = compareWithSquad({ profiles: profs, players: sq, anthropometry: [], playerId: 13, current: cur, minN: 10 });

@@ -164,8 +164,68 @@ const server = http.createServer((req, res) => {
   check('Perfil sin test asignado: no se muestra como dato del test y se ofrece asignarlo', (await page.locator('canvas').count()) === 0 && /sin test asignado/.test(await page.locator('.status.warn').first().innerText()) && /sin datos aún/.test(await itemBsq.innerText()));
   await page.locator('.status.warn button', { hasText: 'Asignar' }).first().click();
   await page.waitForSelector('canvas', { timeout: 15000 }); await page.waitForTimeout(600);
-  check('Perfil asignado a este test: se muestra y el test deja de estar «sin datos aún»', (await page.locator('.status.warn').count()) === 0 && !/sin datos aún/.test(await itemBsq.innerText()));
+  check('Perfil asignado a este test: se muestra y el test deja de estar «sin datos aún»', (await page.locator('.status.warn', { hasText: 'sin test asignado' }).count()) === 0 && !/sin datos aún/.test(await itemBsq.innerText()));
+  check('Perfil de 3 cargas que solo llega al 73 % del 1RM: se avisa de la extrapolación', (await page.locator('.status.warn').allInnerTexts()).some((a) => /85–90 %/.test(a)));
   await page.evaluate(async () => { const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); }); await new Promise((ok) => { const tx = db.transaction('fvProfiles', 'readwrite'); tx.objectStore('fvProfiles').clear(); tx.oncomplete = ok; }); });
+
+  // ---- Perfil F–V: 1RM estimado, potencia óptima con su unidad, segundo método y superposición de fechas (30/11/2026, pedido del usuario).
+  // Se usan las 8 cargas reales que trajo el usuario, cuyos resultados están comprobados a mano y en las pruebas unitarias.
+  {
+    const CARGAS = [[50, '1,16'], [60, '1,09'], [70, '1,00'], [80, '0,94'], [90, '0,91'], [100, '0,78'], [110, '0,71'], [120, '0,69']];
+    const nuevoPerfil = async (fecha, cargas) => {
+      const form = page.locator('form[aria-label="Nuevo perfil carga-velocidad"]');
+      await form.locator('input[type=date]').fill(fecha);
+      while ((await page.getByLabel(/^Carga \d+ \(kg\)$/).count()) < cargas.length) await form.getByRole('button', { name: 'Añadir carga' }).click();
+      for (const [i, [kg, vel]] of cargas.entries()) { await page.getByLabel(`Carga ${i + 1} (kg)`).fill(String(kg)); await page.getByLabel(`Velocidad ${i + 1} (m/s)`).fill(vel); }
+      await form.locator('button[type=submit]').click();
+      await page.waitForSelector('canvas', { timeout: 15000 }); await page.waitForTimeout(900);
+    };
+    await go(`#jugador-${P}?t=${t.bsq}&b=fuerza`, 'form[aria-label="Nuevo perfil carga-velocidad"]', 800);
+    await nuevoPerfil('2026-11-30', CARGAS);
+    const lee = () => page.evaluate(() => {
+      const card = [...document.querySelectorAll('.card')].find((c) => /Perfil carga-velocidad/i.test(c.querySelector('h2')?.innerText ?? ''));
+      const stats = {};
+      for (const d of card.querySelectorAll('dl.stats > div')) stats[d.querySelector('dt').innerText.trim()] = d.querySelector('dd').innerText.replace(/\s+/g, ' ').trim();
+      const tabla = (re) => { const t = [...card.querySelectorAll('table')].find((x) => re.test(x.querySelector('caption')?.innerText ?? '')); return t ? { cab: [...t.querySelectorAll('thead th')].map((h) => h.innerText.trim()), filas: [...t.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())) } : null; };
+      const percentiles = tabla(/Frente a La Liga/i);
+      const card2 = card;
+      const tp = [...card2.querySelectorAll('table')].find((x) => /Frente a La Liga/i.test(x.querySelector('caption')?.innerText ?? ''));
+      const metricas = tp ? [...tp.querySelectorAll('tbody th')].map((th) => th.childNodes[0].textContent.trim()) : [];
+      const legends = [...card.querySelectorAll('fieldset legend')].map((l) => l.textContent.trim());
+      return { stats, percentiles, metricas, legends, grupo: tabla(/ecuación de grupo/i),
+        avisos: [...card.querySelectorAll('.status.warn')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()),
+        superponer: legends.some((l) => /Superponer/.test(l)) };
+    });
+    const d = await lee();
+    check('Perfil F–V: aparece el 1RM estimado, 167,9 kg a 0,33 m/s', /167,9/.test(d.stats['1RM estimado (kg)'] ?? '') && /0,33 m\/s/.test(d.stats['1RM estimado (kg)'] ?? ''), JSON.stringify(d.stats['1RM estimado (kg)']));
+    check('Perfil F–V: se dice que con esa MVT el 1RM y la FDM son el mismo número', /mismo número que la FDM/.test(d.stats['1RM estimado (kg)'] ?? ''), d.stats['1RM estimado (kg)']);
+    check('Perfil F–V: Fo y Vo llevan su glosa (carga teórica a 0 m/s · velocidad teórica sin carga)',
+      /carga teórica a 0 m\/s/.test(d.stats['Fo (kg)'] ?? '') && /velocidad teórica sin carga/.test(d.stats['Vo (m\/s)'] ?? ''), JSON.stringify([d.stats['Fo (kg)'], d.stats['Vo (m/s)']]));
+    // Lo que motivó el cambio: «80,9» se leía como kilos. Ahora lleva unidad, su equivalente en vatios y la carga a la que ocurre.
+    const pot = d.stats['Potencia óptima (Fo × Vo ÷ 4)'] ?? '';
+    check('Perfil F–V: la potencia óptima lleva unidad, vatios y la carga a la que se alcanza', /80,9/.test(pot) && /kg·m\/s/.test(pot) && /793 W/.test(pot) && /107,5 kg/.test(pot), pot);
+    check('Perfil F–V: se dice a qué %1RM llegó la carga más pesada', /120,0 kg/.test(d.stats['Carga más pesada probada'] ?? '') && /71 % del 1RM/.test(d.stats['Carga más pesada probada'] ?? ''), d.stats['Carga más pesada probada']);
+    check('Perfil F–V: se avisa de que el test no llega al 85–90 % del 1RM', d.avisos.some((a) => /85–90 %/.test(a)), JSON.stringify(d.avisos));
+    // Percentiles: solo las cuatro métricas que pidió el usuario.
+    check('Perfil F–V: el percentil se calcula solo para 1RM estimado, Fo ÷ masa, Vo y potencia óptima',
+      d.metricas.join('|') === '1RM estimado|Fo ÷ masa|Vo|Potencia óptima', JSON.stringify(d.metricas));
+    check('Perfil F–V: la pendiente ya no está en la tabla de percentiles', !(d.percentiles?.filas ?? []).some((f) => /Pendiente/.test(f[0])));
+    // Segundo método: la ecuación de grupo, carga a carga.
+    check('Perfil F–V: sale el segundo método con una fila por carga', (d.grupo?.filas ?? []).length === 8, String((d.grupo?.filas ?? []).length));
+    check('Perfil F–V: con la referencia de media sentadilla el segundo método da 162,5 kg', /162,5 kg/.test(d.stats['1RM por la ecuación de grupo'] ?? ''), d.stats['1RM por la ecuación de grupo']);
+    check('Perfil F–V: se enseña la diferencia entre los dos métodos y el acuerdo entre cargas',
+      /5,4 kg/.test(d.stats['Diferencia entre los dos'] ?? '') && /16,7 kg/.test(d.stats['Acuerdo entre cargas'] ?? ''), JSON.stringify([d.stats['Diferencia entre los dos'], d.stats['Acuerdo entre cargas']]));
+    check('Perfil F–V: con una sola fecha no se ofrece superponer', d.superponer === false, JSON.stringify(d.legends));
+    // Segunda fecha: aparece el control para superponer.
+    await nuevoPerfil('2026-09-15', CARGAS.slice(0, 5));
+    const d2 = await lee();
+    check('Perfil F–V: con dos fechas se puede superponer la otra en el mismo gráfico', d2.superponer === true, JSON.stringify(d2.legends));
+    const casilla = page.locator('fieldset:has(legend:text-is("Superponer otras fechas")) input[type=checkbox]').first();
+    await casilla.check(); await page.waitForTimeout(900);
+    check('Perfil F–V: al superponer, el gráfico sigue dibujándose', (await page.locator('.card:has(dl.stats) canvas').count()) >= 1 && (await casilla.isChecked()) === true);
+    if (CAP) await page.locator('.card').filter({ hasText: 'Perfil carga-velocidad' }).first().screenshot({ path: path.join(CAP, 'fv-1rm.png') });
+    await page.evaluate(async () => { const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); }); await new Promise((ok) => { const tx = db.transaction('fvProfiles', 'readwrite'); tx.objectStore('fvProfiles').clear(); tx.oncomplete = ok; }); });
+  }
 
   // ---- Tabla de comparación entre jugadores: columna de Natera, todo centrado y sin desplazamiento horizontal
   {
