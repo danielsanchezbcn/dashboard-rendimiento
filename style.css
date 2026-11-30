@@ -517,6 +517,30 @@ table.pano .lr.lr-h { flex-direction: row; justify-content: center; align-items:
 .fv-conclusion strong { font-size: 1.35rem; font-weight: 750; color: var(--text, #f1f1f1); }
 .fv-conclusion-rot { font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .fv-conclusion.sint { border-color: var(--warn); }
+/* Conclusiones dentro de la tabla (30/11/2026, pedido del usuario): la corta se lee de un vistazo en su columna y el detalle va en el título
+   emergente. Vale para la columna «Conclusión» de los perímetros y para la fila «Orientación» del ratio. */
+/* Las dos tablas reparten el ancho por columnas fijas: sin esto, el texto largo de una conclusión estira su columna y echa la otra pierna fuera
+   de la tarjeta (se vio el 30/11/2026 al meter la orientación dentro de la tabla). */
+.table-wrap.iso-perim > table { table-layout: fixed; width: 100%; }
+.table-wrap.iso-perim th:nth-child(1) { width: 26%; } .table-wrap.iso-perim th:nth-child(2), .table-wrap.iso-perim th:nth-child(3), .table-wrap.iso-perim th:nth-child(4) { width: 13%; }
+.table-wrap.iso-perim th:nth-child(5) { width: 35%; }
+.table-wrap.iso-ratio th:nth-child(1) { width: 20%; } .table-wrap.iso-ratio th:nth-child(2), .table-wrap.iso-ratio th:nth-child(3) { width: 40%; }
+.iso-perim td, .iso-perim th { overflow-wrap: anywhere; }
+.conclusion-celda { text-align: left; line-height: 1.25; white-space: normal; }
+.conclusion-txt { display: block; font-weight: 650; font-size: .82rem; }
+.conclusion-aviso { display: block; margin-top: .15rem; color: var(--muted); font-size: .72rem; }
+.iso-perim small.lado-l, .iso-perim small.lado-r { font-weight: 650; }
+.conclusion-discrepan .conclusion-txt, .conclusion-celda .conclusion-discrepan { color: var(--text, #f1f1f1); }
+.iso-perim tr.fila-orientacion > th, .iso-perim tr.fila-orientacion > td { border-top: 1px solid var(--line); vertical-align: top; }
+.iso-perim td.sin-orientacion .conclusion-txt { color: var(--muted); font-weight: 500; }
+/* Los valores pequeños de cada celda llevan el color de su pierna. Sobre las bandas claras (amarillo, naranja, verde suave) el azul y el naranja de
+   la paleta no se leen, así que ahí se usan sus versiones oscuras; sobre las bandas oscuras (rojo intenso, verde intenso), las claras. */
+.iso-perim small.lado-l { color: var(--side-l); }
+.iso-perim small.lado-r { color: var(--side-r); }
+.iso-perim td.band-amarillo small.lado-l, .iso-perim td.band-amarillo-suave small.lado-l, .iso-perim td.band-naranja small.lado-l, .iso-perim td.band-verde-suave small.lado-l { color: #0a5490; }
+.iso-perim td.band-amarillo small.lado-r, .iso-perim td.band-amarillo-suave small.lado-r, .iso-perim td.band-naranja small.lado-r, .iso-perim td.band-verde-suave small.lado-r { color: #8a4000; }
+.iso-perim td.band-rojo small.lado-l, .iso-perim td.band-verde small.lado-l { color: #b7e4ff; }
+.iso-perim td.band-rojo small.lado-r, .iso-perim td.band-verde small.lado-r { color: #ffd7ab; }
 
 /* Normative Benchmarking: tabla unificada, sin desplazamiento horizontal (las variables se reparten en bloques que caben); L a la izquierda y R a la derecha en cada variable */
 table.pano.norm { min-width: 0; table-layout: fixed; width: 100%; }
@@ -545,8 +569,12 @@ table.deficits { width: 100%; table-layout: fixed; }
 table.deficits th, table.deficits td { overflow-wrap: anywhere; white-space: normal; padding: .3rem .35rem; font-size: .82rem; text-align: center; vertical-align: middle; }
 table.deficits thead th { text-transform: none; letter-spacing: normal; line-height: 1.15; text-align: center; }
 table.deficits td.num { text-align: center; }
-table.deficits th:nth-child(1) { width: 11%; } table.deficits th:nth-child(2) { width: 20%; } table.deficits th:nth-child(3) { width: 20%; } table.deficits th:nth-child(4) { width: 9%; }
-table.deficits th:nth-child(5) { width: 11%; } table.deficits th:nth-child(6) { width: 15%; } table.deficits th:nth-child(7) { width: 14%; }
+/* 30/11/2026: las cuatro tablas de Déficits pasan a tener las mismas siete columnas (percentil, variable, lado, valor, asimetría, variación, fecha). */
+table.deficits th:nth-child(1) { width: 11%; } table.deficits th:nth-child(2) { width: 22%; } table.deficits th:nth-child(3) { width: 13%; } table.deficits th:nth-child(4) { width: 15%; }
+table.deficits th:nth-child(5) { width: 13%; } table.deficits th:nth-child(6) { width: 13%; } table.deficits th:nth-child(7) { width: 13%; }
+/* Círculo de color sin número: los hallazgos por criterio clínico no tienen percentil que enseñar. El significado va en «Valor» y en el título
+   emergente, así que el color nunca es el único canal de información. */
+.band.band-solo { min-width: 2.1rem; padding: .1rem .25rem; }
 
 /* Enlace «Ver todos los jugadores en este test» dentro de la cabecera fija del test. */
 .test-sticky { flex-wrap: wrap; }

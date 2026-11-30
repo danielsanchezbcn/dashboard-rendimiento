@@ -18,6 +18,7 @@ import { PREMIER_SEASON, findPremier, estimateRelative, placeAgainstPremier } fr
 import { withReferenceWeights, playersWithoutMass } from './relaciones.js';
 import { downloadBlob } from './io.js';
 import { AsimTexto, asimClase } from './asim-ui.js';
+import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominancia.js';
 import { playerLabel } from './jugadores.js';
 import { dn } from './nombres.js';
 import { findNatera, classifyNatera } from './natera.js';
@@ -174,7 +175,7 @@ export function VistaTest({ id, query = {} }) {
     const header = ['Posición', 'Jugador', ...res.sides.map((s) => `${sideName[s]}${variable.unit ? ` (${variable.unit})` : ''}`), ...(resPar ? res.sides.map((s) => `${sideName[s]} · ${dn(pareja.name)}${pareja.unit ? ` (${pareja.unit})` : ''}`) : []), ...(lr ? [esDiferenciaAbsoluta(variable) ? `Asimetría (${unidadAsimetria(variable)})` : 'Asimetría (%)', 'Lado con el valor más alto'] : []), ...(pctOn ? res.sides.map((s) => `Percentil ${sideName[s].toLowerCase()} (La Liga)`) : []), ...(pctOn && plRef ? res.sides.map((s) => `Zona ${sideName[s].toLowerCase()} (Premier League)`) : []), 'Desde', 'Hasta', 'Sesiones', 'Repeticiones'];
     const rows = res.groups.flatMap((g) => g.rows.map((r) => {
       const cs = res.sides.map((s) => r.cells[s]).filter(Boolean);
-      return [g.name, r.playerName, ...res.sides.map((s) => r.cells[s]?.value ?? ''), ...(resPar ? res.sides.map((s) => valorPar(r.playerId, s) ?? '') : []), ...(lr ? [r.asym == null ? '' : Math.abs(r.asym), asymSideLetter(r.asym)] : []),
+      return [g.name, r.playerName, ...res.sides.map((s) => r.cells[s]?.value ?? ''), ...(resPar ? res.sides.map((s) => valorPar(r.playerId, s) ?? '') : []), ...(lr ? [r.asym == null ? '' : Math.abs(r.asym), asymSideLetter(pctDominancia(variable, r.asym))] : []),
         ...(pctOn ? res.sides.map((s) => { const e = pctOf(r, s); return e?.sufficient ? e.percentileStat ?? '' : ''; }) : []),
         ...(pctOn && plRef ? res.sides.map((s) => plOf(r, s)?.text ?? '') : []),
         cs[0]?.from ?? cs[0]?.date ?? '', cs[0]?.to ?? cs[0]?.date ?? '', cs[0]?.sessions ?? '', cs.map((c) => c.reps ?? '').join(' / ')];
@@ -208,7 +209,8 @@ export function VistaTest({ id, query = {} }) {
         <th scope="row"><a href=${hrefFor(r.playerId)}>${r.playerName}</a>${r.playerId === originId ? html` <span class="muted">(origen)</span>` : ''}${r.multi ? html`<small class="cell-date">ocupó varias posiciones</small>` : ''}<small class="cell-date">${repsOf(r)}</small></th>
         ${res.sides.map((s) => html`<td key=${s} class="num"><a href=${hrefFor(r.playerId)}>${cell(r.cells[s])}</a></td>`)}
         ${resPar ? res.sides.map((s) => html`<td key=${'k' + s} class="num">${nf(valorPar(r.playerId, s))}</td>`) : null}
-        ${lr ? html`<td class="num">${r.asym == null ? '—' : html`<${AsimTexto} pct=${r.asym} texto=${esDiferenciaAbsoluta(variable) ? `${nf(Math.abs(r.asym))} ${unidadAsimetria(variable)}${asymSideLetter(r.asym) ? ' ' + asymSideLetter(r.asym) : ''}` : null} />`}</td>` : null}
+        ${/* 30/11/2026: letra y color del lado DOMINANTE (en movilidad, el del número más bajo); la magnitud es la misma. */ ''}
+        ${lr ? html`<td class="num" title=${dominanciaInvertida(variable) ? NOTA_DOMINANCIA : undefined}>${r.asym == null ? '—' : (() => { const dm = pctDominancia(variable, r.asym); return html`<${AsimTexto} pct=${dm} texto=${esDiferenciaAbsoluta(variable) ? `${nf(Math.abs(dm))} ${unidadAsimetria(variable)}${asymSideLetter(dm) ? ' ' + asymSideLetter(dm) : ''}` : null} />`; })()}</td>` : null}
         ${pctOn ? res.sides.map((s) => html`<td key=${'p' + s}><${CeldaPercentil} ev=${pctOf(r, s)} /></td>`) : null}
         ${pctOn ? res.sides.map((s) => html`<td key=${'q' + s}><${CeldaPremier} pl=${plOf(r, s)} /></td>`) : null}
         ${natRef ? res.sides.map((s) => html`<td key=${'n' + s}><${CeldaNatera} value=${r.cells[s]?.value} /></td>`) : null}</tr>`)}</tbody></table></div>`)}

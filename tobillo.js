@@ -43,7 +43,7 @@ export function asimetriaCm(L, R) {
 export const asimetriaTobillo = asimetriaCm; // nombre anterior, cuando este cálculo solo lo usaba el tobillo
 
 // Déficits de UNA valoración: un hallazgo por pierna que esté por debajo de 9 cm, más uno de asimetría si la diferencia llega a 2 cm.
-export function deficitsTobillo({ variable, sesion }) {
+export function deficitsTobillo({ variable, sesion, previa = null }) {
   if (!variable || !sesion) return { fecha: null, nota: '', filas: [], asimetria: { defined: false, cm: null, corto: null }, valores: {} };
   const v = sesion.values?.[variable.id] ?? {};
   const L = Number.isFinite(v.L) ? v.L : null;
@@ -51,7 +51,8 @@ export function deficitsTobillo({ variable, sesion }) {
   const filas = [];
   for (const [side, x] of [['L', L], ['R', R]]) {
     if (x === null || x >= UMBRAL_TOBILLO) continue;
-    filas.push({ tipo: 'valor', side, cm: x, banda: bandaDeTobillo(x), etiqueta: `${redondea(x)} cm`, detalle: `Por debajo de ${UMBRAL_TOBILLO} cm (${nombreDeBanda(bandaDeTobillo(x))})` });
+    const prev = previa?.values?.[variable.id]?.[side];
+    filas.push({ tipo: 'valor', side, cm: x, previo: Number.isFinite(prev) ? prev : null, banda: bandaDeTobillo(x), etiqueta: `${redondea(x)} cm`, detalle: `Por debajo de ${UMBRAL_TOBILLO} cm (${nombreDeBanda(bandaDeTobillo(x))})` });
   }
   // 29/11/2026: la asimetría ya NO sale en este bloque. Las de todos los tests de NME van juntas, en su propio bloque y con el umbral de cada test
   // (3 cm en el tobillo, que el usuario subió desde los 2 cm iniciales). Ver nme-asimetrias.js: una sola regla y un solo sitio.

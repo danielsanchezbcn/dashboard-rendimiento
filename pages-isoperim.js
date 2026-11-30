@@ -15,8 +15,9 @@ import { expandRelative } from './relativos.js';
 import { pairContext } from './isohold.js';
 import { withReferenceWeights } from './relaciones.js';
 import { valorBase } from './evolucion.js';
-import { referenciaPlantilla, BANDS, MIN_N_DEFAULT } from './percentiles.js';
-import { claveIso, variableRelativa, perimetrosDe, testPareja, ratioIso, entradasRatio, evaluaRatio, tramoDeRatio, textoTramosRatio, KNEE_ISO, ANKLE_ISO } from './iso-perimetros.js';
+import { referenciaPlantilla, entradasAsimetria, evaluate, BANDS, MIN_N_DEFAULT } from './percentiles.js';
+import { asymmetryPct } from './catalogo.js';
+import { claveIso, variableRelativa, perimetrosDe, testPareja, ratioIso, entradasRatio, evaluaRatio, tramoDeRatio, textoTramosRatio, orientacionRatio, conclusionPerimetro, PCT_NIVEL_MIN, PCT_NIVEL_ALTO, RATIO_OBJETIVO, KNEE_ISO, ANKLE_ISO } from './iso-perimetros.js';
 
 const nf = (n, d = 2) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
 const LADOS = ['L', 'R'];
@@ -59,12 +60,18 @@ function filaDe({ variable, sessions, playerId, players, base, minN, etiqueta })
     celdas[sd] = { x, ev: x ? ref.evalDe(playerId, x.value) : null };
   }
   const fechas = LADOS.map((sd) => celdas[sd].x?.date).filter(Boolean).sort();
-  return { variable, etiqueta: etiqueta ?? dn(variable.name), unidad: variable.unit ?? '', celdas, fecha: fechas.at(-1) ?? null, desde: celdas.L?.x?.from ?? celdas.R?.x?.from ?? null };
+  // 30/11/2026, pedido del usuario: el percentil de la ASIMETRÍA, para saber si un 2 % es mucho o poco en esta plantilla. Misma cuenta que usa
+  // Normative Benchmarking (`entradasAsimetria`, dirección «menos es mejor»), no una copia: el mismo jugador no puede tener dos percentiles.
+  const asim = celdas.L.x && celdas.R.x ? asymmetryPct(celdas.L.x.value, celdas.R.x.value) : null;
+  const evAsim = Number.isFinite(asim)
+    ? evaluate(entradasAsimetria({ sessions, variable, players: porId, basis: base }), { playerId, value: Math.abs(asim), direction: 'lower', minN })
+    : null;
+  return { variable, etiqueta: etiqueta ?? dn(variable.name), unidad: variable.unit ?? '', celdas, asim, evAsim, fecha: fechas.at(-1) ?? null, desde: celdas.L?.x?.from ?? celdas.R?.x?.from ?? null };
 }
 
 const bandaDe = (ev) => (ev && ev.sufficient && ev.band !== null ? BANDS[ev.band] : null);
 
-function Celda({ c, unidad }) {
+function Celda({ c, unidad, lado }) {
   if (!c.x) return html`<td class="muted">sin dato</td>`;
   const b = bandaDe(c.ev);
   const tip = b
@@ -72,15 +79,38 @@ function Celda({ c, unidad }) {
     : (c.ev?.reason ?? 'Sin percentil');
   return html`<td class=${b ? `band-${b.key}` : ''} title=${tip}>
     ${b ? html`<strong>P${nf(c.ev.percentilePerf, 0)}</strong>` : html`<span class="muted">sin percentil</span>`}
-    <small>${nf(c.x.value)}${unidad ? ` ${unidad}` : ''}</small></td>`;
+    <small class=${'lado-' + (lado ?? '').toLowerCase()}>${nf(c.x.value)}${unidad ? ` ${unidad}` : ''}</small></td>`;
 }
 
-function TablaIso({ filas }) {
+// Celda de la asimetría: su percentil manda el color («menos asimetría es mejor», así que un percentil bajo = asimetría grande) y debajo va el %.
+function CeldaAsim({ f }) {
+  if (!Number.isFinite(f.asim)) return html`<td class="muted">—</td>`;
+  const b = bandaDe(f.evAsim);
+  const tip = b
+    ? `Percentil ${nf(f.evAsim.percentilePerf, 0)} de ${f.evAsim.n} jugadores: menos asimetría es mejor, así que un percentil BAJO significa una asimetría grande para la plantilla.`
+    : (f.evAsim?.reason ?? 'Sin percentil de asimetría');
+  return html`<td class=${b ? `band-${b.key}` : ''} title=${tip}>
+    ${b ? html`<strong>P${nf(f.evAsim.percentilePerf, 0)}</strong>` : html`<span class="muted">sin percentil</span>`}
+    <small class=${'lado-' + (f.asim > 0 ? 'r' : f.asim < 0 ? 'l' : '')}>${nf(Math.abs(f.asim), 1)} % ${f.asim > 0 ? 'R' : f.asim < 0 ? 'L' : ''}</small></td>`;
+}
+
+// Celda de conclusión: una línea de un vistazo y, debajo, el aviso de nivel si lo hay. Todo el detalle queda en el título emergente (30/11/2026,
+// pedido del usuario: «la conclusión corta en una columna» y el resto del texto minimizado).
+function CeldaConclusion({ c }) {
+  if (!c) return html`<td class="muted conclusion-celda">—</td>`;
+  return html`<td class="conclusion-celda" title=${c.detalle}>
+    <span class=${'conclusion-txt conclusion-' + c.clave}>${c.resumen}</span>
+    ${c.avisos.map((a, i) => html`<small key=${i} class="conclusion-aviso">${a}</small>`)}</td>`;
+}
+
+function TablaIso({ filas, conclusiones = {} }) {
   return html`<div class="table-wrap rejilla-cadera iso-perim"><table>
-    <thead><tr><th scope="col">Medida</th><th scope="col" class="col-l">Left</th><th scope="col" class="col-r">Right</th></tr></thead>
+    <thead><tr><th scope="col">Medida</th><th scope="col" class="col-l">Left</th><th scope="col" class="col-r">Right</th><th scope="col">Asimetría</th><th scope="col">Conclusión</th></tr></thead>
     <tbody>${filas.map((f) => html`<tr key=${f.variable.id}>
       <th scope="row">${f.etiqueta}${f.unidad ? html` <span class="muted">· ${f.unidad}</span>` : null}${f.fecha ? html` <span class="muted">· ${f.desde && f.desde !== f.fecha ? `${fmtDay(f.desde)} – ${fmtDay(f.fecha)}` : fmtDay(f.fecha)}</span>` : null}</th>
-      ${LADOS.map((sd) => html`<${Celda} key=${sd} c=${f.celdas[sd]} unidad=${f.unidad} />`)}
+      ${LADOS.map((sd) => html`<${Celda} key=${sd} c=${f.celdas[sd]} unidad=${f.unidad} lado=${sd} />`)}
+      <${CeldaAsim} f=${f} />
+      <${CeldaConclusion} c=${conclusiones[f.variable.id] ?? null} />
     </tr>`)}</tbody></table></div>`;
 }
 
@@ -99,13 +129,17 @@ export function PanelPerimetros({ player, test, q = {} }) {
   const filas = [filaIso, ...filasPerim];
   const hayPerim = filasPerim.some((f) => LADOS.some((sd) => f.celdas[sd].x));
   const segmento = d.clave === 'knee' ? 'del muslo' : 'del gemelo';
+  // 30/11/2026, pedido del usuario: la conclusión va CORTA y dentro de la tabla, en su propia columna; el detalle, en el título emergente.
+  const datos = (f) => ({ L: { valor: f.celdas.L.x?.value ?? null, pct: f.celdas.L.ev?.sufficient ? f.celdas.L.ev.percentilePerf : null }, R: { valor: f.celdas.R.x?.value ?? null, pct: f.celdas.R.ev?.sufficient ? f.celdas.R.ev.percentilePerf : null }, asim: f.asim, asimPct: f.evAsim?.sufficient ? f.evAsim.percentilePerf : null });
+  const conclusiones = Object.fromEntries(filasPerim.map((fp) => [fp.variable.id, conclusionPerimetro({ fuerza: datos(filaIso), perimetro: datos(fp) })]));
   return html`<${Card} titulo="Strength vs. Perimeters">
-    <${TablaIso} filas=${filas} />
+    <${TablaIso} filas=${filas} conclusiones=${conclusiones} />
     ${!hayPerim ? html`<p class="status warn" role="status">Este jugador todavía no tiene mediciones de los perímetros ${segmento}: la fila del iso-push sí sale, pero no hay nada con qué compararla. Se importan en «Importar → Antropometrías (Excel)».</p>` : null}
     ${d.perim.faltan.length ? html`<p class="status warn" role="status">No están en el catálogo estos perímetros: ${d.perim.faltan.map((x) => dn(x)).join(', ')}. Abre «Catálogo de tests» una vez para que se creen.</p>` : null}
     <${Desplegable} titulo="Qué se compara aquí y qué significa el color">
       <p class="muted">Arriba, la <strong>medida relativa al peso</strong> del iso-push (${dn(rel.name)}); debajo, los perímetros ${segmento} del mismo jugador. Cada celda enseña el <strong>percentil de esa pierna frente a La Liga</strong> y, en pequeño, el valor con el que se ha calculado. El percentil sale de la misma función que «Normative Benchmarking» (las dos piernas de todos los jugadores en una sola distribución, sin el propio jugador y sin datos sintéticos, mínimo ${d.minN} jugadores), así que no puede salir aquí distinto que allí.</p>
       <p class="muted">Se usa el valor de la base que elijas arriba, en «Normative Benchmarking» (ahora: <strong>${ROTULO_BASE[base]}</strong>), y cada fila lleva su propia fecha: el iso-push y los perímetros casi nunca se miden el mismo día. Los perímetros no tienen Personal Best (no hay un perímetro «mejor»), así que con esa base sus celdas salen vacías.</p>
+      <p class="muted"><strong>La conclusión no es una correlación</strong>, y la diferencia importa: una correlación necesita una muestra, y aquí hay dos números por pierna. Lo que se dice es comprobable: si la pierna con menos fuerza es también la de menor perímetro (<strong>concordancia de lado</strong>), cómo de grande es cada asimetría <strong>comparada con la plantilla</strong> (su percentil de asimetría: un 2 % de fuerza y un 2 % de perímetro pueden ser un P40 y un P8, misma cifra e importancia muy distinta) y si en una misma pierna <strong>coinciden percentil de fuerza bajo y percentil de perímetro bajo</strong> (o fuerza baja con perímetro alto). Se usan ${PCT_NIVEL_MIN} y ${PCT_NIVEL_ALTO} como cortes de «bajo» y «alto», los mismos del resto del dashboard.</p>
       <p class="muted"><strong>Cuidado con el color de los perímetros.</strong> En el iso-push el verde es mejor: la variable tiene dirección «más alto es mejor». En un perímetro <strong>no hay mejor ni peor</strong> —un muslo más grueso no es un muslo mejor—, así que su color indica solo <strong>dónde cae en la plantilla</strong>. La lectura útil es la comparación entre filas y entre piernas: un percentil de fuerza bajo con un perímetro alto, o al revés, en una sola pierna, es lo que merece una mirada. Esto es descriptivo; no es una medida de calidad muscular ni sustituye a una ecografía o una DEXA.</p>
     <//>
   <//>`;
@@ -129,6 +163,13 @@ export function PanelRatioIso({ player, test }) {
   const r = ratioIso(knee, ankle);
   if (!LADOS.some((sd) => r[sd].defined)) return null;
   const entries = entradasRatio({ kneeSessions: kneeSes, kneeVar, ankleSessions: ankleSes, ankleVar, players: porId, basis: 'pa' });
+  // 30/11/2026, pedido del usuario: orientación automática del entrenamiento según el ratio Y el percentil de los dos iso-push. Los percentiles se
+  // calculan con la MISMA base que el ratio (Personal Average) y con `referenciaPlantilla`, la función de siempre: así el número que manda en el
+  // texto es exactamente el que se ve en «Normative Benchmarking» con esa base, no una variante calculada aquí.
+  const refPct = (sessions, variable) => referenciaPlantilla({ sessions, variable, sides: LADOS, players: porId, basis: 'pa', minN: d.minN });
+  const refKnee = refPct(kneeSes, kneeVar), refAnkle = refPct(ankleSes, ankleVar);
+  const pctDe = (ref, valor) => { const e = Number.isFinite(valor) ? ref.evalDe(player.id, valor) : null; return e && e.sufficient && e.percentilePerf !== null ? e.percentilePerf : null; };
+  const orientacion = Object.fromEntries(LADOS.map((sd) => [sd, orientacionRatio({ ratio: r[sd].defined ? r[sd].value : null, pctKnee: pctDe(refKnee, knee[sd]), pctAnkle: pctDe(refAnkle, ankle[sd]) })]));
   const ev = (sd) => (r[sd].defined ? evaluaRatio(entries, { playerId: player.id, value: r[sd].value, minN: d.minN }) : null);
   // 29/11/2026, pedido del usuario: el color sale de SUS cortes, no del percentil. El percentil de la plantilla se conserva en el título emergente,
   // porque sigue siendo información, pero no manda: el criterio es lo que él quiere leer.
@@ -141,13 +182,21 @@ export function PanelRatioIso({ player, test }) {
       <strong>${nf(x.value)}</strong><small>knee ${nf(x.knee)} BW ÷ ankle ${nf(x.ankle)} BW</small></td>`;
   };
   return html`<${Card} titulo="Knee : Ankle Iso-Push Ratio">
-    <div class="table-wrap rejilla-cadera iso-perim"><table>
+    ${/* 30/11/2026, pedido del usuario: la orientación va en una SEGUNDA FILA, justo debajo del resultado de su propia pierna, en vez de en bloques
+         sueltos debajo de la tabla. Así se lee el ratio y lo que hay que hacer con él en la misma columna. */ ''}
+    <div class="table-wrap rejilla-cadera iso-perim iso-ratio"><table>
       <thead><tr><th scope="col">Ratio</th><th scope="col" class="col-l">Left</th><th scope="col" class="col-r">Right</th></tr></thead>
-      <tbody><tr><th scope="row">knee ÷ ankle <span class="muted">· medida relativa (BW)</span></th>${LADOS.map(celda)}</tr></tbody></table></div>
+      <tbody>
+        <tr><th scope="row">knee ÷ ankle <span class="muted">· medida relativa (BW)</span></th>${LADOS.map(celda)}</tr>
+        <tr class="fila-orientacion"><th scope="row">Orientación</th>${LADOS.map((sd) => { const o = orientacion[sd]; return html`<td key=${sd} class=${'conclusion-celda' + (o.titulo ? '' : ' sin-orientacion')} title=${o.texto}>
+          <span class=${'conclusion-txt ' + (sd === 'L' ? 'asim-l' : 'asim-r')}>${o.titulo ?? 'Sin orientación'}</span>
+          <small class="conclusion-aviso">${o.resumen ?? o.texto}</small></td>`; })}</tr>
+      </tbody></table></div>
     <p><a class="button" href=${`#ratio-knee-ankle?j=${player.id}`}>Ver todos los jugadores</a></p>
     <${Desplegable} titulo="Cómo se calcula y cómo se lee">
       <p class="muted">Medida relativa al peso del <strong>${dn(KNEE_ISO)}</strong> dividida entre la del <strong>${dn(ANKLE_ISO)}</strong>, pierna por pierna. Las dos están en múltiplos del peso corporal (BW), así que el cociente <strong>no tiene unidad</strong>: por encima de 1 el knee da más fuerza relativa que el ankle, por debajo de 1 al revés.</p>
       <p class="muted">De cada test se usa el <strong>Personal Average</strong> de esa pierna, con toda la historia del jugador, igual que en el DSI: los dos iso-push casi nunca se miden el mismo día y emparejar dos «últimas sesiones» separadas por meses daría un cociente que no describe a nadie. Si falta una de las dos medidas, la celda se queda vacía y dice cuál falta.</p>
+      <p class="muted">La <strong>orientación</strong> de cada pierna sale de tu regla: si los <strong>dos percentiles están por debajo de ${PCT_NIVEL_MIN}</strong>, lo primero es subir la fuerza isométrica máxima de los dos, porque un cociente bueno entre dos valores bajos no describe un buen perfil; con los <strong>dos por encima de ${PCT_NIVEL_MIN}</strong>, se trata de subir el término deficitario hasta alcanzar un ratio de 1,50 o más, y ese término es el <strong>knee</strong>, que es el numerador (nunca «bajar el ankle»: no es un objetivo de entrenamiento). En el caso <strong>mixto</strong> —uno por debajo de ${PCT_NIVEL_MIN} y el otro por encima— manda el que está por debajo, porque es un déficit absoluto frente a La Liga (criterio que cerraste el 30/11/2026). Los percentiles que usa son los del <strong>Personal Average</strong> de cada iso-push, la misma base con la que se calcula el ratio.</p>
       <p class="muted">El <strong>color sale del criterio del usuario</strong>: ${textoTramosRatio()}. No es un estándar publicado ni una referencia de La Liga: son <strong>cortes de trabajo</strong> fijados por él, iguales para todos los jugadores y para las dos piernas, y se pueden cambiar. El percentil del ratio dentro de la plantilla sigue calculándose y aparece al pasar el ratón por la celda, pero ya no decide el color.</p>
     <//>
   <//>`;

@@ -8,6 +8,7 @@
 // No se cubren variables derivadas (relativas): las sesiones solo guardan valores originales.
 
 import { valorBase } from './evolucion.js';
+import { asymmetryPct } from './catalogo.js';
 import { positionOnDate } from './posiciones.js';
 
 export const MIN_N_DEFAULT = 10;
@@ -76,6 +77,16 @@ export function buildReference({ sessions, variable, side, players, histories = 
 // Normative Benchmarking, escala y cursores) y la tabla de «ver todos los jugadores en este test». Antes cada pantalla repetía estas dos líneas, incluida
 // la regla «Latest se compara con el Personal Average de los demás»: si una de las dos copias cambiaba, el mismo valor daba percentiles distintos según
 // la pantalla, que es exactamente el tipo de fallo del bloque Déficits. `evalDe` evalúa por jugador (cada uno fuera de su propia referencia, D28a).
+// Referencia de la ASIMETRÍA de una variable: un valor por jugador con las dos piernas medidas en la misma base, en valor absoluto. Se usa para el
+// percentil de asimetría («menos asimetría es mejor», dirección 'lower'), que es lo que permite saber si un 2 % es mucho o poco en esta plantilla.
+// 30/11/2026: vive aquí, en un solo sitio, porque ya la usan dos pantallas (Normative Benchmarking y «Strength vs. Perimeters») y dos copias de la
+// misma cuenta acabarían dando dos percentiles distintos para la misma asimetría.
+export function entradasAsimetria({ sessions, variable, players, histories = {}, basis = 'pa', positionId = null, from = null, to = null, protocolId }) {
+  const lado = (sd) => new Map(buildReference({ sessions, variable, side: sd, players, histories, basis: basis === 'last' ? 'pa' : basis, positionId, from, to, protocolId }).map((e) => [e.playerId, e.value]));
+  const L = lado('L'), R = lado('R');
+  return [...L].filter(([id]) => R.has(id)).map(([playerId, l]) => ({ playerId, value: Math.abs(asymmetryPct(l, R.get(playerId))) })).filter((e) => Number.isFinite(e.value));
+}
+
 export function referenciaPlantilla({ sessions, variable, sides, players, histories = {}, basis = 'pa', positionId = null, from = null, to = null, protocolId, minN = MIN_N_DEFAULT }) {
   const ref = sides.flatMap((sd) => buildReference({ sessions, variable, side: sd, players, histories, basis: basis === 'last' ? 'pa' : basis, positionId, from, to, protocolId }));
   return { ref, evalDe: (playerId, value) => (Number.isFinite(value) ? evaluate(ref, { playerId, value, direction: variable.direction, minN }) : null) };

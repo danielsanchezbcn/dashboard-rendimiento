@@ -6,14 +6,15 @@
 import { html, useState, useEffect, useRef } from './libs.js';
 import { orderVars, isViewable, hasData, isRelative } from './relativos.js';
 import { isIsoDerived, LOAD_VARIABLE_NAMES } from './isohold.js';
-import { isAsymVariable, asymmetryPct, asimetriaLR, asymText, asymSideLetter, esDiferenciaAbsoluta, unidadAsimetria, usaPanelColumnas } from './catalogo.js';
+import { isAsymVariable, asimetriaLR, asymText, asymSideLetter, esDiferenciaAbsoluta, unidadAsimetria, usaPanelColumnas } from './catalogo.js';
 import { valorBase, valorPrevio, variacionPct, personalBestFor, fmtVar, rotuloComp, TIP_COMP } from './evolucion.js';
 import { refContext, Banda } from './pages-percentiles.js';
-import { evaluate, referenciaPlantilla } from './percentiles.js';
+import { evaluate, entradasAsimetria } from './percentiles.js';
 import { placeAgainstPremier, PREMIER_SEASON } from './premier.js';
 import { findNatera, classifyNatera, NATERA_SOURCE } from './natera.js';
 import { fmtDay } from './fechas.js';
 import { AsimTexto, asimClase } from './asim-ui.js';
+import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominancia.js';
 import { Desplegable } from './componentes.js';
 import { dn } from './nombres.js';
 import { BotonesImagen } from './copiar.js';
@@ -67,11 +68,9 @@ export function columnasNormativas({ player, test, catalog, sessions, refData, v
   const playersById = Object.fromEntries(refData.players.map((p) => [p.id, p]));
   const histories = {}; for (const r of refData.records) (histories[r.playerId] ??= []).push(r);
   // Asimetría absoluta de cada jugador con ambos lados (misma base): cada medida se compara solo consigo misma.
-  const asymEntries = (v) => {
-    const side = (sd) => new Map(referenciaPlantilla({ sessions: refData.sessions, variable: v, sides: [sd], players: playersById, histories, basis: base, positionId, from, to, protocolId: f.protocolId, minN }).ref.map((e) => [e.playerId, e.value]));
-    const L = side('L'), R = side('R');
-    return [...L].filter(([id]) => R.has(id)).map(([playerId, l]) => ({ playerId, value: Math.abs(asymmetryPct(l, R.get(playerId))) })).filter((e) => Number.isFinite(e.value));
-  };
+  // 30/11/2026: la cuenta vive en percentiles.js (`entradasAsimetria`), compartida con «Strength vs. Perimeters», para que la misma asimetría no
+  // pueda dar dos percentiles distintos según la pantalla. Aquí solo se le pasan las sesiones y los filtros de este cuadro.
+  const asymEntries = (v) => entradasAsimetria({ sessions: refData.sessions, variable: v, players: playersById, histories, basis: base, positionId, from, to, protocolId: f.protocolId });
   return vars.map((v) => {
     const sides = v.sides === 'LR' ? ['L', 'R'] : ['S'];
     const srcVar = isRelative(v) ? catalog.variables.find((x) => x.id === v.formula.operands[0]) ?? null : null;
@@ -156,7 +155,8 @@ export function NormativeBenchmarking({ player, test, catalog, sessions, refData
         : [html`<td key="sinpos" colSpan=${blk.reduce((n, c) => n + c.span, 0)} class="muted">Este jugador no tiene posición principal asignada: se le asigna en su ficha.</td>`]}</tr>
       ${tienePl ? html`<tr><th scope="row" class="pano-lab" title="The Premier League publishes cut-offs (P5, P25, P50, P75, P95): the zone is shown, without interpolation. For relative measures it is an estimate (*).">Premier League percentile</th>${blk.flatMap((c) => (!c.hayPl ? [celdaUnica(c, html`<span class="muted" title="No Premier League reference">—</span>`)] : celdasLado(c, (l) => (l.pl?.placed ? html`<span class=${`badge band-${l.pl.band}`}>${l.pl.text}${c.est ? '*' : ''}</span>` : l.x ? html`<span class="muted">sin ubicar</span>` : html`<span class="muted">—</span>`))))}</tr>` : null}
       ${tieneNat ? html`<tr><th scope="row" class="pano-lab" title="Natera classification (Run-Specific Iso-Push only, relative maximal strength)">Natera benchmarks</th>${blk.flatMap((c) => (!c.nat ? [celdaUnica(c, html`<span class="muted">—</span>`)] : celdasLado(c, (l) => (l.nat ? html`<span class=${`badge band-${l.nat.band}`}>${l.nat.text}</span>` : html`<span class="muted">—</span>`))))}</tr>` : null}
-      ${tieneLR ? html`<tr><th scope="row" class="pano-lab" title=${'Interlimb asymmetry: |R − L| ÷ max × 100 with the letter of the higher side (for variables in degrees: R − L, in degrees). Computed from both values of the selected basis.'}>Asymmetry</th>${blk.map((c) => celdaUnica(c, c.sides.length === 2 && Number.isFinite(c.asim) ? html`<${AsimTexto} pct=${c.asim} texto=${esDiferenciaAbsoluta(c.v) ? `${nf(Math.abs(c.asim), 1)} ${unidadAsimetria(c.v)}${asymSideLetter(c.asim) ? ' ' + asymSideLetter(c.asim) : ''}` : null} />` : '—'))}</tr>` : null}
+      ${/* 30/11/2026: la letra y el color son los del lado DOMINANTE; en las medidas de movilidad ese es el del número más bajo. La magnitud no cambia. */ ''}
+      ${tieneLR ? html`<tr><th scope="row" class="pano-lab" title=${'Interlimb asymmetry: |R − L| ÷ max × 100 with the letter of the dominant side (for variables in degrees or clinical scales: R − L, in its unit). ' + NOTA_DOMINANCIA}>Asymmetry</th>${blk.map((c) => { const dm = pctDominancia(c.v, c.asim); return celdaUnica(c, c.sides.length === 2 && Number.isFinite(c.asim) ? html`<span title=${dominanciaInvertida(c.v) ? NOTA_DOMINANCIA : undefined}><${AsimTexto} pct=${dm} texto=${esDiferenciaAbsoluta(c.v) ? `${nf(Math.abs(dm), 1)} ${unidadAsimetria(c.v)}${asymSideLetter(dm) ? ' ' + asymSideLetter(dm) : ''}` : null} /></span>` : '—'); })}</tr>` : null}
       ${tieneEvAsim ? html`<tr><th scope="row" class="pano-lab" title="Indicative percentile of this asymmetry against the same measure in the other players, regardless of side. More asymmetry = worse: a low percentile means a large asymmetry for La Liga. Not computed for variables in degrees.">Asymmetry (La Liga percentile)</th>${blk.map((c) => celdaUnica(c, c.evAsim ? celdaPercentil(c.evAsim) : '—'))}</tr>` : null}
     </tbody></table></div>`;
   // Motivos por los que no hay Personal Best (se listan en las notas; en la tabla la celda lleva el motivo como ayuda).
