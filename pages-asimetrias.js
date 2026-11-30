@@ -11,6 +11,7 @@ import { fmtDay } from './fechas.js';
 import { dn } from './nombres.js';
 import { Desplegable, Plegable, BarraFija } from './componentes.js';
 import { esTestDeCarga, esPorcentajeBW } from './isohold.js';
+import { grupoNme, ordenNme, ORDEN_GRUPOS_NME } from './catalogo-inicial.js';
 
 // Variables de asimetría (VALD) del catálogo de un test en las que este jugador no tiene ningún valor.
 export const asimSinDatos = (test, catalog, tsess) => orderVars(candidatas(test, catalog).filter((v) => isAsymVariable(v) && isViewable(v) && !hasData(v, tsess)));
@@ -58,6 +59,23 @@ export function filasAsimetria(test, catalog, tsess, base) {
   return rows;
 }
 
+// Subapartados de un bloque: en NME, los dos grupos del usuario (Flexibility y Range of Motion), en su orden y con sus tests dentro también en su
+// orden; en el resto de bloques, la manifestación del test, como siempre. 29/11/2026, pedido del usuario: en NME cada test tiene una manifestación con
+// su mismo nombre, así que salía un apartado por test y, además, mezclados —jurdan, hip, ely's, tobillo— en vez de los de flexibilidad seguidos.
+// La comparten «Asimetrías» y «Déficits» para que las dos pantallas enseñen lo mismo en el mismo orden.
+export function agrupaPorSub(items, testDe, { key, mName, rank }) {
+  const esNme = key === 'nme';
+  const sub = (x) => (esNme ? grupoNme(mName(testDe(x))) ?? mName(testDe(x)) : mName(testDe(x)));
+  const nombres = [...new Set(items.map(sub))];
+  if (esNme) nombres.sort((a, b) => (ORDEN_GRUPOS_NME.indexOf(a) + 1 || 99) - (ORDEN_GRUPOS_NME.indexOf(b) + 1 || 99));
+  return nombres.map((g) => ({
+    g,
+    tests: items.filter((x) => sub(x) === g).map((x, i) => [x, i])
+      .sort((a, b) => (esNme ? ordenNme(mName(testDe(a[0]))) - ordenNme(mName(testDe(b[0]))) : rank(testDe(a[0])) - rank(testDe(b[0]))) || a[1] - b[1])
+      .map(([x]) => x),
+  }));
+}
+
 const W = 100; // semianchura del eje (unidades del viewBox)
 function Barra({ pct, lim }) {
   const w = Math.min(W, (Math.abs(pct) / lim) * W);
@@ -74,8 +92,7 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador }) {
   const rank = (t) => { const z = (zName(t) ?? '').toLowerCase(); return z.startsWith('ankle') ? 0 : z.startsWith('knee') ? 1 : z.startsWith('hip') ? 2 : z.startsWith('groin') ? 3 : 4; };
   const bloques = BLOQUES_ASIM.map(([key, nombre]) => {
     const tests = catalog.tests.filter((t) => (t.blockKey ?? 'fuerza') === key && !t.archived && sessions.some((s) => s.testId === t.id)).map((t) => { const ts = sessions.filter((s) => s.testId === t.id); return { t, rows: filasAsimetria(t, catalog, ts, base), falta: asimSinDatos(t, catalog, ts) }; }).filter((x) => x.rows.length || x.falta.length);
-    const grupos = [...new Set(tests.map((x) => mName(x.t)))].map((g) => ({ g, tests: tests.filter((x) => mName(x.t) === g).map((x, i) => [x, i]).sort((a, b) => rank(a[0].t) - rank(b[0].t) || a[1] - b[1]).map(([x]) => x) }));
-    return { key, nombre, grupos };
+    return { key, nombre, grupos: agrupaPorSub(tests, (x) => x.t, { key, mName, rank }) };
   }).filter((b) => b.grupos.length);
   const todas = bloques.flatMap((b) => b.grupos.flatMap((g) => g.tests.flatMap((x) => x.rows)));
   const limPct = Math.max(10, Math.ceil(Math.max(0, ...todas.filter((r) => !r.deg).map((r) => Math.abs(r.pct))) / 5) * 5);

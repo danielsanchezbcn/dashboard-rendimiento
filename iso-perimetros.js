@@ -82,7 +82,58 @@ export function entradasRatio({ kneeSessions, kneeVar, ankleSessions, ankleVar, 
   return out;
 }
 
-// El ratio no tiene dirección «mejor/peor» (ni el usuario la ha dado ni la bibliografía da un valor óptimo para este cociente): el color dice la
-// posición en La Liga, como en el DSI y el EUR.
+// El ratio no tiene dirección «mejor/peor» en el catálogo, así que su percentil solo dice la POSICIÓN en la plantilla. Se sigue calculando porque es
+// útil en la tabla de todos los jugadores, pero desde el 29/11/2026 el COLOR ya no sale de él, sino del criterio de abajo.
 export const evaluaRatio = (entries, { playerId, value, minN = MIN_N_DEFAULT }) =>
   (Number.isFinite(value) ? evaluate(entries, { playerId, value, direction: null, minN }) : null);
+
+// --- Criterio del ratio (29/11/2026, cortes dados por el usuario) ----------------------------------------------------------------------------------
+// Los dio él tal cual: verde ≥ 1,50 · amarillo 1,35–1,49 · naranja 1,25–1,34 · rojo < 1,25. Los tramos se escriben con el límite inferior cerrado y el
+// superior abierto para que no quede ningún hueco entre ellos: un 1,345 tiene que caer en algún sitio, y escribir «1,25–1,34» a secas lo dejaría fuera.
+// Con esa lectura, 1,34 sigue siendo naranja y 1,49 sigue siendo amarillo, que es lo que él escribió.
+// NO es un estándar publicado: son cortes de trabajo suyos. Por eso viven aquí, en un solo sitio, y se pueden cambiar sin tocar la pantalla.
+export const TRAMOS_RATIO = [
+  { banda: 'rojo', desde: -Infinity, hasta: 1.25, texto: 'menos de 1,25' },
+  { banda: 'naranja', desde: 1.25, hasta: 1.35, texto: 'de 1,25 a 1,34' },
+  { banda: 'amarillo', desde: 1.35, hasta: 1.5, texto: 'de 1,35 a 1,49' },
+  { banda: 'verde', desde: 1.5, hasta: Infinity, texto: '1,50 o más' },
+];
+export const bandaDeRatio = (v) => (Number.isFinite(v) ? TRAMOS_RATIO.find((t) => v >= t.desde && v < t.hasta)?.banda ?? null : null);
+export const tramoDeRatio = (v) => (Number.isFinite(v) ? TRAMOS_RATIO.find((t) => v >= t.desde && v < t.hasta) ?? null : null);
+const NOMBRE_BANDA = { rojo: 'rojo', naranja: 'naranja', amarillo: 'amarillo', verde: 'verde' };
+export const textoTramosRatio = () => TRAMOS_RATIO.map((t) => `${t.texto} = ${NOMBRE_BANDA[t.banda]}`).join(', ');
+
+// --- El ratio de TODA la plantilla -----------------------------------------------------------------------------------------------------------------
+// Una fila por jugador, con el ratio de cada pierna. Mismos números que en la ficha: Personal Average de cada término, pierna contra la misma pierna.
+// `includeSynthetic` va a true: esto es la lista de la plantilla, no una referencia estadística. Un jugador sintético sigue siendo una fila que el
+// usuario quiere ver; lo que no puede es entrar en el percentil, y de eso se encarga `entradasRatio`, que lo deja fuera.
+export function ratioIsoTodos({ kneeSessions, kneeVar, ankleSessions, ankleVar, players, basis = 'pa' }) {
+  if (!kneeVar || !ankleVar) return [];
+  const mapa = (sessions, variable, side) => new Map(buildReference({ sessions, variable, side, players, basis, includeSynthetic: true }).map((e) => [e.playerId, e.value]));
+  const K = { L: mapa(kneeSessions, kneeVar, 'L'), R: mapa(kneeSessions, kneeVar, 'R') };
+  const A = { L: mapa(ankleSessions, ankleVar, 'L'), R: mapa(ankleSessions, ankleVar, 'R') };
+  const ids = new Set([...Object.values(K), ...Object.values(A)].flatMap((m) => [...m.keys()]));
+  return [...ids].map((playerId) => {
+    const r = ratioIso({ L: K.L.get(playerId) ?? null, R: K.R.get(playerId) ?? null }, { L: A.L.get(playerId) ?? null, R: A.R.get(playerId) ?? null });
+    for (const sd of ['L', 'R']) r[sd].banda = bandaDeRatio(r[sd].value);
+    return { playerId, player: players[playerId] ?? null, L: r.L, R: r.R };
+  }).filter((f) => f.player && (f.L.defined || f.R.defined));
+}
+
+// Orden de la tabla de todos los jugadores. El ratio de un jugador, para ordenar, es la media de las piernas con dato (una sola pierna vale).
+export const ORDENES_RATIO = [['jugador', 'Jugador (A–Z)'], ['alto', 'Ratio (el más alto primero)'], ['bajo', 'Ratio (el más bajo primero)']];
+export const valorOrdenRatio = (f) => {
+  const v = ['L', 'R'].map((k) => f[k]).filter((x) => x.defined).map((x) => x.value);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+};
+export function ordenarRatio(filas, orden, nombreDe) {
+  const porNombre = (a, b) => String(nombreDe(a)).localeCompare(String(nombreDe(b)), 'es', { sensitivity: 'base', numeric: true });
+  if (orden !== 'alto' && orden !== 'bajo') return [...filas].sort(porNombre);
+  return [...filas].sort((a, b) => {
+    const va = valorOrdenRatio(a), vb = valorOrdenRatio(b);
+    if (va === null && vb === null) return porNombre(a, b);
+    if (va === null) return 1;
+    if (vb === null) return -1;
+    return (orden === 'alto' ? vb - va : va - vb) || porNombre(a, b);
+  });
+}

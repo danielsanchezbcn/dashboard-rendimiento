@@ -453,6 +453,21 @@ export const GRUPOS_NME = [
   ['Flexibility', [JURDAN_TEST, TOE_TOUCH_TEST, ELY_TEST]],
   ['Range of Motion', [HIP_TEST, TOBILLO_TEST]],
 ];
+export const ORDEN_GRUPOS_NME = GRUPOS_NME.map(([g]) => g);
+
+// 29/11/2026, pedido del usuario: estos dos grupos no son solo del menú. En «Asimetrías» y en «Déficits» los tests de NME salían cada uno en su
+// propio apartado —porque en el catálogo cada test de NME tiene una manifestación con su mismo nombre— y en el orden en que estuvieran creados, así
+// que Flexibility y Range of Motion aparecían mezclados. Estas dos funciones ponen el grupo y el orden en un SOLO sitio, para las tres pantallas.
+const nrmNme = (x) => String(x ?? '').trim().toLowerCase();
+export const grupoNme = (manifestacion) => GRUPOS_NME.find(([, ms]) => ms.some((m) => nrmNme(m) === nrmNme(manifestacion)))?.[0] ?? null;
+// Posición de un test dentro de NME: primero por grupo y luego por el orden en que el usuario los listó dentro de su grupo. Lo que no esté, al final.
+export const ordenNme = (manifestacion) => {
+  for (const [gi, [, ms]] of GRUPOS_NME.entries()) {
+    const i = ms.findIndex((m) => nrmNme(m) === nrmNme(manifestacion));
+    if (i >= 0) return gi * 100 + i;
+  }
+  return 9999;
+};
 
 // 29/11/2026: el usuario quiere ver en «Asimetrías» todos los tests de NME menos el Toe-Touch. Las variables de cadera, tobillo y Ely's se crearon
 // marcadas como excluidas de esa pestaña, así que aquí se les quita la marca a las que ya existan —menos al impingement, que es un test dicotómico:

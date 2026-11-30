@@ -3,6 +3,7 @@ import { VistaTest } from './pages-test.js';
 import { Relaciones } from './pages-asociaciones.js';
 import { ConfiguracionIsoRack } from './pages-isorack.js';
 import { DsiEurTodos } from './pages-dsieur.js';
+import { RatioIsoTodos } from './pages-ratioiso.js';
 import { html, useState, useEffect, useCallback } from './libs.js';
 import { AppContext } from './context.js';
 import { getLocal, getSetting, APP_VERSION } from './db.js';
@@ -49,6 +50,7 @@ const routeFromHash = () => {
   const v = /^test-(\d+)$/.exec(h); // vista comparativa de un test (fase 5b)
   if (v) return { id: 'fuerza', view: 'test', param: Number(v[1]), query };
   if (h === 'dsi-eur') return { id: 'jugadores', view: 'dsieur', param: null, query }; // DSI y EUR de toda la plantilla (16/11/2026)
+  if (h === 'ratio-knee-ankle') return { id: 'jugadores', view: 'ratioiso', param: null, query }; // ratio knee ÷ ankle iso-push de toda la plantilla (29/11/2026)
   return { id: NAV.some((n) => n.id === h) ? h : 'inicio', param: null, query };
 };
 
@@ -64,6 +66,7 @@ function Contenido({ route }) {
       return html`<${Copias} />`; // Inicio = Copias de seguridad con el resumen dentro
     case 'jugadores':
       if (route.view === 'dsieur') return html`<${DsiEurTodos} query=${route.query} />`;
+      if (route.view === 'ratioiso') return html`<${RatioIsoTodos} query=${route.query} />`;
       return route.param ? html`<${PerfilJugador} id=${route.param} query=${route.query} />` : html`<${Jugadores} />`;
     case 'fuerza':
       if (route.view === 'test') return html`<${VistaTest} id=${route.param} query=${route.query} />`;
