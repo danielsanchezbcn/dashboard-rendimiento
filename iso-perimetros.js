@@ -137,3 +137,121 @@ export function ordenarRatio(filas, orden, nombreDe) {
     return (orden === 'alto' ? vb - va : va - vb) || porNombre(a, b);
   });
 }
+
+// --- Orientación del entrenamiento a partir del ratio y de los dos percentiles (30/11/2026, regla del usuario) -------------------------------------
+// Su regla, literal: «Si el percentil de ankle y knee están por debajo de 35, será mejorar fuerza máxima isométrica de ambos. Una vez situados por
+// encima de 35, será mejorar la fuerza máxima isométrica que sea deficitaria para lograr un buen ratio.»
+//
+// Dos cosas que su frase no cierra y que hay que escribir para que el texto no tenga huecos:
+//  1) El percentil 35 exacto. «Por debajo de 35» es < 35; «una vez situados por encima», ≥ 35. Se usa ese reparto para que un P35 clavado caiga en
+//     algún sitio (el mismo criterio del umbral de Déficits, que incluye el 35 como adecuado... allí al revés, porque allí marca déficit).
+//  2) El caso MIXTO (uno por debajo de 35 y el otro por encima) no lo decía su primera frase. Lo confirmó él mismo el 30/11/2026 por la tarde:
+//     el que está por debajo de P35 es deficitario en términos absolutos, frente a La Liga, y manda sobre lo que diga el ratio. Ya no se marca en
+//     pantalla como «extensión»: es su criterio.
+// Qué significa «el deficitario para el ratio» cuando los dos pasan de P35: el ratio es knee ÷ ankle, así que SUBIRLO es subir el knee. Por eso, con
+// los dos niveles aceptables y el ratio por debajo del verde, la orientación es knee. No se infiere nunca «bajar el ankle»: no es un objetivo de
+// entrenamiento, y el criterio del usuario no tiene techo (verde es 1,50 o más, sin límite superior).
+export const PCT_NIVEL_MIN = 35;            // por debajo de aquí, el nivel absoluto manda sobre el ratio
+export const RATIO_OBJETIVO = 1.5;          // el verde de TRAMOS_RATIO: lo que él llama «un buen ratio»
+
+export function orientacionRatio({ ratio, pctKnee, pctAnkle }) {
+  const hayK = Number.isFinite(pctKnee), hayA = Number.isFinite(pctAnkle);
+  if (!hayK || !hayA) {
+    return { clave: 'sin-dato', titulo: null, resumen: `Falta el percentil de ${!hayK && !hayA ? 'los dos iso-push' : !hayK ? 'knee' : 'ankle'}`,
+      texto: `Sin orientación: falta el percentil de ${!hayK && !hayA ? 'los dos iso-push' : !hayK ? 'knee iso-push' : 'ankle iso-push'} (muestra insuficiente o sin medida en esta pierna).` };
+  }
+  const bajoK = pctKnee < PCT_NIVEL_MIN, bajoA = pctAnkle < PCT_NIVEL_MIN;
+  const pcts = `knee P${Math.round(pctKnee)} · ankle P${Math.round(pctAnkle)}`;
+  if (bajoK && bajoA) {
+    return { clave: 'ambos', titulo: 'Max KNEE + ANKLE isometric strength orientation', resumen: `${pcts} · los dos por debajo de P${PCT_NIVEL_MIN}`,
+      texto: `Los dos por debajo del percentil ${PCT_NIVEL_MIN} (${pcts}): primero subir la fuerza isométrica máxima de ambos. Mientras los dos estén bajos, el ratio dice poco: un cociente «bueno» entre dos valores bajos no es un buen perfil.` };
+  }
+  if (bajoK || bajoA) {
+    const cual = bajoK ? 'KNEE' : 'ANKLE';
+    return { clave: bajoK ? 'knee' : 'ankle', titulo: `Max ${cual} isometric strength orientation`, mixto: true, resumen: `${pcts} · déficit absoluto en ${cual.toLowerCase()}`,
+      texto: `${cual === 'KNEE' ? 'Knee' : 'Ankle'} por debajo del percentil ${PCT_NIVEL_MIN} y ${cual === 'KNEE' ? 'ankle' : 'knee'} por encima (${pcts}): el déficit absoluto frente a La Liga manda sobre el ratio.` };
+  }
+  if (Number.isFinite(ratio) && ratio < RATIO_OBJETIVO) {
+    return { clave: 'knee', titulo: 'Max KNEE isometric strength orientation', resumen: `${pcts} · ratio ${n2(ratio)} (objetivo ${n2(RATIO_OBJETIVO)})`,
+      texto: `Los dos niveles por encima del percentil ${PCT_NIVEL_MIN} (${pcts}) pero el ratio se queda en ${ratio.toLocaleString('es-ES', { maximumFractionDigits: 2 })}, por debajo de ${RATIO_OBJETIVO.toLocaleString('es-ES', { minimumFractionDigits: 2 })}: el término que hay que subir para alcanzarlo es el knee, que es el numerador.` };
+  }
+  if (!Number.isFinite(ratio)) {
+    return { clave: 'sin-dato', titulo: null, resumen: 'Sin ratio en esta pierna', texto: `Sin orientación: no hay ratio en esta pierna, aunque los dos niveles estén por encima del percentil ${PCT_NIVEL_MIN} (${pcts}).` };
+  }
+  const menor = pctKnee <= pctAnkle ? 'knee' : 'ankle';
+  return { clave: 'mantener', titulo: 'Ratio achieved · maintain', resumen: `${pcts} · ratio ${n2(ratio)}, criterio cumplido`,
+    texto: `Ratio ${ratio.toLocaleString('es-ES', { maximumFractionDigits: 2 })} (criterio cumplido) con los dos niveles por encima del percentil ${PCT_NIVEL_MIN} (${pcts}). Margen de mejora, si se busca, en el ${menor}, que es el de percentil más bajo.` };
+}
+
+// --- Conclusión automática: fuerza frente a perímetro (30/11/2026, pedido del usuario) --------------------------------------------------------------
+// Lo que pidió: «ver si correlaciona asimetría de perímetro y de fuerza máxima, y ver si coincide un perímetro muy bajo con bajos valores de fuerza,
+// y viceversa».
+//
+// Aviso que va también en pantalla, porque es la diferencia entre una conclusión y una ilusión: con UN jugador no hay correlación posible. Una
+// correlación necesita una muestra; aquí hay dos números por pierna. Lo que sí se puede decir, y es lo que se dice, son tres cosas comprobables:
+//   1) si la pierna con menos fuerza es también la de menor perímetro (concordancia de LADO, no correlación);
+//   2) cómo de grande es cada asimetría comparada con la plantilla, por su PERCENTIL de asimetría —un 2 % de fuerza y un 2 % de perímetro pueden
+//      ser un P40 y un P8: la misma cifra con importancia muy distinta, que es justo lo que el usuario quería relativizar—;
+//   3) si en una misma pierna coinciden percentil de fuerza bajo y percentil de perímetro bajo (o lo contrario).
+// Nada de esto habla de calidad muscular ni de causas: un perímetro incluye grasa, hueso y edema, y no se dirige en una dirección «mejor/peor».
+export const PCT_NIVEL_ALTO = 65;
+const LADO_ES = { L: 'izquierda', R: 'derecha' };
+const n1 = (x) => Number(x).toLocaleString('es-ES', { maximumFractionDigits: 1 });
+// El ratio se escribe siempre con dos decimales, como en la celda de arriba: un «1,1» al lado de un «1,14» parece otro número.
+const n2 = (x) => Number(x).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const p0 = (x) => `P${Math.round(x)}`;
+
+// La pierna con el valor MÁS BAJO: 'L', 'R', null si son iguales, undefined si falta alguna medida.
+export function ladoMenor(m) {
+  const L = m?.L?.valor, R = m?.R?.valor;
+  if (!Number.isFinite(L) || !Number.isFinite(R)) return undefined;
+  return L === R ? null : L < R ? 'L' : 'R';
+}
+
+// Resumen de una línea para la columna de la tabla. El detalle completo sigue estando, en el título emergente de la celda: lo que el usuario pidió
+// es que la conclusión se lea de un vistazo, no que desaparezca la explicación.
+const RESUMEN = {
+  coinciden: 'La pierna menos fuerte es la de menor perímetro',
+  discrepan: 'La pierna menos fuerte NO es la de menor perímetro',
+  simetrico: 'Sin lado menor que comparar',
+  'sin-dato': 'Falta alguna medida',
+};
+const RESUMEN_NIVEL = { 'bajo-bajo': 'fuerza y perímetro bajos', 'bajo-alto': 'fuerza baja con perímetro alto', 'alto-bajo': 'fuerza alta con perímetro bajo' };
+
+export function conclusionPerimetro({ fuerza, perimetro }) {
+  const lineas = [];
+  const lf = ladoMenor(fuerza), lp = ladoMenor(perimetro);
+  // 1) Concordancia de lado + 2) tamaño de cada asimetría con su percentil.
+  const tam = (m) => {
+    if (!Number.isFinite(m?.asim)) return null;
+    const pc = Number.isFinite(m?.asimPct) ? ` (${p0(m.asimPct)} de asimetría en la plantilla${m.asimPct <= PCT_NIVEL_MIN ? ', de las grandes' : m.asimPct >= PCT_NIVEL_ALTO ? ', de las pequeñas' : ''})` : ' (sin percentil de asimetría: muestra insuficiente)';
+    return `${n1(Math.abs(m.asim))} %${pc}`;
+  };
+  const tf = tam(fuerza), tp = tam(perimetro);
+  if (lf === undefined || lp === undefined) {
+    lineas.push({ clave: 'sin-dato', texto: 'No se puede comparar: falta la medida de alguna pierna en la fuerza o en el perímetro.' });
+  } else if (lf === null || lp === null) {
+    lineas.push({ clave: 'simetrico', texto: `Sin lado menor que comparar: ${lf === null ? 'la fuerza' : 'el perímetro'} no cambia entre las dos piernas. Asimetría de fuerza ${tf ?? '—'}; de perímetro ${tp ?? '—'}.` });
+  } else if (lf === lp) {
+    lineas.push({ clave: 'coinciden', texto: `La pierna con menos fuerza (${LADO_ES[lf]}) es también la de menor perímetro. Asimetría de fuerza ${tf ?? '—'}; de perímetro ${tp ?? '—'}. Coinciden en el lado, que no es lo mismo que estar correlacionadas: con un solo jugador no hay correlación que calcular.` });
+  } else {
+    lineas.push({ clave: 'discrepan', texto: `No coinciden: la fuerza es menor en la ${LADO_ES[lf]} y el perímetro en la ${LADO_ES[lp]}. Asimetría de fuerza ${tf ?? '—'}; de perímetro ${tp ?? '—'}. Mirar primero la que tenga el percentil de asimetría más bajo: es la grande para esta plantilla.` });
+  }
+  // 3) Nivel absoluto, pierna por pierna: percentil de fuerza y de perímetro a la vez.
+  for (const sd of ['L', 'R']) {
+    const f = fuerza?.[sd]?.pct, p = perimetro?.[sd]?.pct;
+    if (!Number.isFinite(f) || !Number.isFinite(p)) continue;
+    if (f <= PCT_NIVEL_MIN && p <= PCT_NIVEL_MIN) lineas.push({ clave: 'bajo-bajo', lado: sd, texto: `Pierna ${LADO_ES[sd]}: fuerza baja (${p0(f)}) con perímetro también bajo (${p0(p)}) para la plantilla.` });
+    else if (f <= PCT_NIVEL_MIN && p >= PCT_NIVEL_ALTO) lineas.push({ clave: 'bajo-alto', lado: sd, texto: `Pierna ${LADO_ES[sd]}: fuerza baja (${p0(f)}) con perímetro alto (${p0(p)}). El tamaño del segmento no va acompañado de fuerza relativa.` });
+    else if (f >= PCT_NIVEL_ALTO && p <= PCT_NIVEL_MIN) lineas.push({ clave: 'alto-bajo', lado: sd, texto: `Pierna ${LADO_ES[sd]}: fuerza alta (${p0(f)}) con perímetro bajo (${p0(p)}).` });
+  }
+  const nivel = lineas.filter((l) => RESUMEN_NIVEL[l.clave]);
+  return {
+    lineas,
+    clave: lineas[0]?.clave ?? 'sin-dato',
+    resumen: RESUMEN[lineas[0]?.clave] ?? RESUMEN['sin-dato'],
+    // Los avisos de nivel van en segunda línea, cortos: «Izquierda: fuerza y perímetro bajos».
+    avisos: nivel.map((l) => `${l.lado === 'L' ? 'Izquierda' : 'Derecha'}: ${RESUMEN_NIVEL[l.clave]}`),
+    detalle: lineas.map((l) => l.texto).join(' '),
+  };
+}

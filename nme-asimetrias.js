@@ -11,7 +11,7 @@
 //   · Weight Bearing Ankle Dorsiflexion: 3 cm o más.  (Antes eran 2 cm: el usuario lo cambió a 3 en este mismo mensaje.)
 //   · Hip: sin umbral. Se enseña la diferencia en puntos de la escala, pero no manda nada a Déficits: no lo ha pedido y no me lo invento.
 //   · Toe-Touch Test: fuera, no tiene dos piernas (decisión expresa del usuario).
-import { ultimaValoracion, escalaDe, ESCALA_ROM, ESCALA_IMPINGEMENT } from './hip.js';
+import { ultimaValoracion, valoracionPrevia, escalaDe, ESCALA_ROM, ESCALA_IMPINGEMENT } from './hip.js';
 import { textoDe } from './ely.js';
 
 // Un test de NME con asimetría: cómo se llama, qué unidad tiene la diferencia y a partir de cuánto va a Déficits (null = no va).
@@ -28,7 +28,7 @@ const nombreLado = (sd) => (sd === 'L' ? 'izquierda' : 'derecha');
 
 // Asimetrías de UNA valoración: una fila por variable con las dos piernas medidas. `textos` («LCA») dejan esa pierna sin valor, así que no hay
 // diferencia que calcular: se dice por qué, en lugar de callar.
-export function asimetriasDeValoracion({ def, test, variables, sesion }) {
+export function asimetriasDeValoracion({ def, test, variables, sesion, previa = null }) {
   if (!def || !sesion) return { fecha: null, filas: [] };
   const vars = variables
     .filter((v) => v.testId === test.id && !v.archived && v.sides === 'LR')
@@ -48,8 +48,12 @@ export function asimetriasDeValoracion({ def, test, variables, sesion }) {
     }
     const diferencia = Math.abs(L - R);
     const mayor = L === R ? null : (L > R ? 'L' : 'R');
-    filas.push({ variable: v, L, R, textoL: null, textoR: null, diferencia, mayor, unidad: def.unidad, umbral: def.umbral,
-      supera: def.umbral !== null && diferencia >= def.umbral, motivo: null });
+    // Variación respecto a la valoración anterior (30/11/2026): se compara la MAGNITUD de la diferencia, en la unidad del test. Pasar de 4 cm a la
+    // izquierda a 4 cm a la derecha no es una mejora, así que lo que se compara es cuánta asimetría hay, no hacia qué lado.
+    const pL = previa?.values?.[v.id]?.L, pR = previa?.values?.[v.id]?.R;
+    const difPrevia = Number.isFinite(pL) && Number.isFinite(pR) ? Math.abs(pL - pR) : null;
+    filas.push({ variable: v, L, R, textoL: null, textoR: null, diferencia, difPrevia, variacion: difPrevia === null ? null : diferencia - difPrevia,
+      mayor, unidad: def.unidad, umbral: def.umbral, supera: def.umbral !== null && diferencia >= def.umbral, motivo: null });
   }
   return { fecha: sesion.date ?? null, nota: String(sesion.nota ?? '').trim(), filas };
 }
@@ -63,7 +67,7 @@ export function asimetriasNme({ catalog, sessions }) {
     if (!test) continue;
     const sesion = ultimaValoracion(sessions, test.id);
     if (!sesion) continue;
-    const { fecha, nota, filas } = asimetriasDeValoracion({ def, test, variables: catalog.variables, sesion });
+    const { fecha, nota, filas } = asimetriasDeValoracion({ def, test, variables: catalog.variables, sesion, previa: valoracionPrevia(sessions, test.id) });
     if (!filas.length) continue;
     out.push({ def, test, fecha, nota, filas, hallazgos: filas.filter((f) => f.supera).length });
   }

@@ -102,14 +102,21 @@ export const etiquetaGradoConOrigen = (escala, valor, variable) => {
 // --- Déficits de una valoración -----------------------------------------------------------------------------------------------------------------
 // `sesion` es UNA sesión del test Hip (los grados no se promedian ni se escogen «el mejor»: una exploración clínica es una foto de un día, así que
 // Déficits mira siempre la ÚLTIMA valoración válida y lo dice con su fecha, al margen del selector Latest/Personal Average/Personal Best).
-export function ultimaValoracion(sessions, testId) {
+// Valoraciones válidas de un test, de la más reciente a la más antigua. La primera es la que se enseña; la segunda es «la previa», con la que se
+// compara (30/11/2026, pedido del usuario: que los bloques clínicos enseñen también la variación respecto a la valoración anterior).
+export function valoracionesDe(sessions, testId) {
   return sessions
     .filter((s) => s.testId === testId && s.status === 'valid')
-    .sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')) || String(b.time ?? '').localeCompare(String(a.time ?? '')) || (b.id ?? 0) - (a.id ?? 0))[0] ?? null;
+    .sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')) || String(b.time ?? '').localeCompare(String(a.time ?? '')) || (b.id ?? 0) - (a.id ?? 0));
 }
+export function ultimaValoracion(sessions, testId) {
+  return valoracionesDe(sessions, testId)[0] ?? null;
+}
+export const valoracionPrevia = (sessions, testId) => valoracionesDe(sessions, testId)[1] ?? null;
 
 // Filas de déficit de una valoración: impingement positivo y rango articular ≥ 2. Una fila por variable y lado, en el orden del catálogo.
-export function deficitsHip({ variables, testId, sesion }) {
+const prevDe = (previa, v, sd) => { const x = previa?.values?.[v.id]?.[sd]; return Number.isFinite(x) ? x : null; };
+export function deficitsHip({ variables, testId, sesion, previa = null }) {
   if (!sesion) return { fecha: null, nota: '', filas: [], explorado: 0 };
   const vars = variables
     .filter((v) => v.testId === testId && !v.archived && esVariableHip(v))
@@ -123,9 +130,9 @@ export function deficitsHip({ variables, testId, sesion }) {
       explorado++;
       if (!esHallazgo(escala, x)) continue;
       if (escala === ESCALA_IMPINGEMENT) {
-        filas.push({ variable: v, side: sd, valor: x, escala, etiqueta: etiquetaGradoConOrigen(escala, x, v), origen: null, tipo: 'impingement' });
+        filas.push({ variable: v, side: sd, valor: x, previo: prevDe(previa, v, sd), escala, etiqueta: etiquetaGradoConOrigen(escala, x, v), origen: null, tipo: 'impingement' });
       } else if (escala === ESCALA_ROM) {
-        filas.push({ variable: v, side: sd, valor: x, escala, etiqueta: etiquetaGradoConOrigen(escala, x, v), origen: origenDeficit(v), tipo: 'rom' });
+        filas.push({ variable: v, side: sd, valor: x, previo: prevDe(previa, v, sd), escala, etiqueta: etiquetaGradoConOrigen(escala, x, v), origen: origenDeficit(v), tipo: 'rom' });
       }
     }
   }

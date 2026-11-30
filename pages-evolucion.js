@@ -24,6 +24,7 @@ import { PercentilesPanel, useRefData, refContext } from './pages-percentiles.js
 import { positionOnDate } from './posiciones.js';
 import { withReferenceWeights } from './relaciones.js';
 import { isAsymVariable, asymText, esDiferenciaAbsoluta, unidadAsimetria } from './catalogo.js';
+import { signoDominancia } from './dominancia.js';
 import { AsimTexto } from './asim-ui.js';
 import { Deficits } from './pages-deficits.js';
 import { CompositeProfile } from './pages-composite.js';
@@ -204,13 +205,18 @@ function TablaSesiones({ sessions, vars, variable, player, test, reload }) {
 
 // Asimetría horizontal como en VALD: eje central en 0, azul (izquierda) hacia la izquierda y naranja (derecha) hacia la derecha, con la fecha en el eje vertical.
 function asymConfig(c, asym, variable, deg = false) {
+  // 30/11/2026, decisión del usuario («quiero todos alineados»): el gráfico marca el mismo lado dominante que las tablas. En las variables donde el
+  // número más alto es el PEOR —movilidad, tiempo de contacto y demás «más bajo es mejor»— la barra se va hacia el lado bueno, no hacia el grande.
+  // Las variables de asimetría de VALD se quedan como están: ahí el signo YA es el lado, no una calidad, y voltearlo sería mentir sobre la pierna.
+  const sg = isAsymVariable(variable) ? 1 : signoDominancia(variable);
+  const pct = (a) => a.pct * sg;
   const fmtA = (v, d = 1) => (deg ? `${nf(Math.abs(v), d)} °${Math.abs(v) < 0.05 ? '' : v > 0 ? ' R' : ' L'}` : asymText(v, d));
   const m = Math.max(1, ...asym.map((a) => Math.abs(a.pct))); const lim = Math.ceil(m * 1.35);
   const etiquetas = { id: 'etiquetasAsim', afterDatasetsDraw(ch) {
     const meta = ch.getDatasetMeta(0); const g = ch.ctx; g.save(); g.font = 'bold 12px sans-serif'; g.fillStyle = PAL.texto; g.textBaseline = 'middle';
-    meta.data.forEach((bar, i) => { const v = asym[i].pct; g.textAlign = v >= 0 ? 'left' : 'right'; g.fillText(deg ? `${nf(Math.abs(v), 1)} °` : `${nf(Math.abs(v), 1)} %`, bar.x + (v >= 0 ? 6 : -6), bar.y); });
+    meta.data.forEach((bar, i) => { const v = pct(asym[i]); g.textAlign = v >= 0 ? 'left' : 'right'; g.fillText(deg ? `${nf(Math.abs(v), 1)} °` : `${nf(Math.abs(v), 1)} %`, bar.x + (v >= 0 ? 6 : -6), bar.y); });
     g.restore(); } };
-  return { type: 'bar', plugins: [etiquetas], data: { labels: asym.map((a) => fmtDay(a.date)), datasets: [{ label: deg ? 'Asymmetry (°)' : 'Asymmetry (%)', data: asym.map((a) => a.pct), backgroundColor: asym.map((a) => (a.pct >= 0 ? PAL.der : PAL.izq)), barPercentage: 0.7 }] },
+  return { type: 'bar', plugins: [etiquetas], data: { labels: asym.map((a) => fmtDay(a.date)), datasets: [{ label: deg ? 'Asymmetry (°)' : 'Asymmetry (%)', data: asym.map(pct), backgroundColor: asym.map((a) => (pct(a) >= 0 ? PAL.der : PAL.izq)), barPercentage: 0.7 }] },
     options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: false, layout: { padding: { right: 36, left: 4 } },
       plugins: { legend: { display: false }, tooltip: { callbacks: { label: (it) => { const a = asym[it.dataIndex]; return `${fmtA(it.parsed.x)}${a.left === null || a.right === null ? '' : ` · L ${nf(a.left)} / R ${nf(a.right)} ${variable.unit ?? ''}`}`; } } } },
       scales: { x: { min: -lim, max: lim, title: { display: true, text: deg ? 'Interlimb asymmetry (°, right − left) · left ◄  ► right' : 'Interlimb asymmetry (%) · left ◄  ► right', color: PAL.texto }, ticks: { color: PAL.texto, callback: (v) => `${Math.abs(v)}` }, grid: { color: (ctx) => (ctx.tick.value === 0 ? PAL.texto : PAL.rejilla) } },

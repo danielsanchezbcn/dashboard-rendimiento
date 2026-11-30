@@ -7,6 +7,7 @@ import { orderVars, isViewable, hasData, isRelative } from './relativos.js';
 import { isAsymVariable, asymText, esDiferenciaAbsoluta, unidadAsimetria, asimetriaLR, testExcluidoDeAsimetrias, variableExcluidaDeAsimetrias } from './catalogo.js';
 import { valorBase, valorPrevio, variacionBase, fmtVar, fmtPuntos, rotuloComp, TIP_COMP } from './evolucion.js';
 import { AsimTexto } from './asim-ui.js';
+import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominancia.js';
 import { fmtDay } from './fechas.js';
 import { dn } from './nombres.js';
 import { Desplegable, Plegable, BarraFija } from './componentes.js';
@@ -49,11 +50,11 @@ export function filasAsimetria(test, catalog, tsess, base) {
       const pct = asimetriaLR(v, L.value, R.value);
       if (pct === null || !Number.isFinite(pct)) continue;
       // Comparación de la última sesión con la base mostrada, por lado (misma definición que Normative Benchmarking).
-      rows.push({ v, deg, uni: unidadAsimetria(v), pct, L: L.value, R: R.value, date: [L.date, R.date].sort().at(-1), from: [L.from, R.from].sort()[0], variL: variacionBase(tsess, v, 'L', base), variR: variacionBase(tsess, v, 'R', base) });
+      rows.push({ v, deg, uni: unidadAsimetria(v), pct, dom: pctDominancia(v, pct), invertida: dominanciaInvertida(v), L: L.value, R: R.value, date: [L.date, R.date].sort().at(-1), from: [L.from, R.from].sort()[0], variL: variacionBase(tsess, v, 'L', base), variR: variacionBase(tsess, v, 'R', base) });
     } else {
       const S = own(tsess, v, 'S', base);
       // Variable «ASYM» de VALD: es un porcentaje en sí misma, así que su cambio va en puntos porcentuales.
-      if (S && Number.isFinite(S.value)) rows.push({ v, deg: false, pct: S.value, L: null, R: null, date: S.date, from: S.from ?? S.date, vald: true, variPuntos: puntosBase(tsess, v, 'S', base) });
+      if (S && Number.isFinite(S.value)) rows.push({ v, deg: false, pct: S.value, dom: S.value, invertida: false, L: null, R: null, date: S.date, from: S.from ?? S.date, vald: true, variPuntos: puntosBase(tsess, v, 'S', base) });
     }
   }
   return rows;
@@ -106,7 +107,7 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador }) {
       <fieldset class="modes"><legend>Valor mostrado</legend>${BASES.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="asim-base" checked=${base === k} onChange=${() => setQ({ am: k })} /> ${n}</label>`)}</fieldset>
     <//>
     ${!bloques.length ? html`<p class="muted">Este jugador aún no tiene asimetrías calculables (hacen falta tests con valores por lado —izquierda y derecha— o variables de asimetría de VALD).</p>` : html`
-      <${Desplegable} titulo="Cómo leer las barras"><p class="muted">Barra hacia la izquierda y <span class="asim-l">azul</span>: domina Left. Hacia la derecha y <span class="asim-r">naranja</span>: domina Right. Escala común de ±${limPct} % (la barra llena = ese valor o más)${hayDeg ? `; los tests que se miden en diferencia absoluta (${unidades.join(', ')}) usan su propia escala: ${unidades.map((u) => `±${limUni[u]} ${u}`).join(', ')}` : ''}. Asimetría = |R − L| ÷ máx × 100 con el valor del lado más alto. La columna «${rotuloComp(base)}» compara, en cada lado, el valor de la última sesión con la base elegida (con «Latest», con la sesión válida anterior): es la misma comparación que muestra el cuadro «Normative Benchmarking» de cada test.</p><//>
+      <${Desplegable} titulo="Cómo leer las barras"><p class="muted">Barra hacia la izquierda y <span class="asim-l">azul</span>: domina Left. Hacia la derecha y <span class="asim-r">naranja</span>: domina Right. Escala común de ±${limPct} % (la barra llena = ese valor o más)${hayDeg ? `; los tests que se miden en diferencia absoluta (${unidades.join(', ')}) usan su propia escala: ${unidades.map((u) => `±${limUni[u]} ${u}`).join(', ')}` : ''}. Asimetría = |R − L| ÷ máx × 100 con el valor del lado más alto. ${NOTA_DOMINANCIA} La columna «${rotuloComp(base)}» compara, en cada lado, el valor de la última sesión con la base elegida (con «Latest», con la sesión válida anterior): es la misma comparación que muestra el cuadro «Normative Benchmarking» de cada test.</p><//>
       ${bloques.map((b) => html`<${Plegable} key=${b.key} nivel="bloque" clase="asim-h-bloque" titulo=${b.nombre} extra=${`${b.grupos.reduce((n, g) => n + g.tests.length, 0)} test(s)`}>
         ${b.grupos.map((g) => html`<${Plegable} key=${g.g ?? '-'} nivel="sub" clase="asim-h-sub" titulo=${g.g ?? 'Sin manifestación'}>
           ${g.tests.map(({ t, rows, falta }) => html`<${Plegable} key=${t.id} nivel="test" clase="asim-h-test" titulo=${html`<strong>${dn(t.name)}</strong>${zName(t) ? html` <span class="muted">· ${zName(t)}</span>` : null}`}>
@@ -114,8 +115,9 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador }) {
             <thead><tr><th scope="col">Variable</th><th scope="col" class="asim-th-barra"><span class="asim-l">◄ Left</span> <span class="asim-r">Right ►</span></th><th scope="col">Asimetría</th><th scope="col">Valores</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">${base === 'last' ? 'Fecha' : base === 'pa' ? 'Periodo' : 'Sesión'}</th></tr></thead>
             <tbody>${rows.map((r) => html`<tr key=${r.v.id} title=${fmtDay(r.date)}>
               <th scope="row">${dn(r.v.name)}</th>
-              <td class="asim-barra"><${Barra} pct=${r.pct} lim=${limDe(r)} /></td>
-              <td class="num">${r.deg ? html`<${AsimTexto} pct=${r.pct} texto=${Math.abs(r.pct) < 0.05 ? `0 ${r.uni}` : `${nf(Math.abs(r.pct))} ${r.uni} ${r.pct > 0 ? 'R' : 'L'}`} />` : html`<${AsimTexto} pct=${r.pct} />`}</td>
+              <td class="asim-barra"><${Barra} pct=${r.dom} lim=${limDe(r)} /></td>
+              ${/* 30/11/2026: la barra y la letra van con el lado DOMINANTE, que en las medidas de movilidad es el del número más bajo. */ ''}
+              <td class="num" title=${r.invertida ? NOTA_DOMINANCIA : undefined}>${r.deg ? html`<${AsimTexto} pct=${r.dom} texto=${Math.abs(r.dom) < 0.05 ? `0 ${r.uni}` : `${nf(Math.abs(r.dom))} ${r.uni} ${r.dom > 0 ? 'R' : 'L'}`} />` : html`<${AsimTexto} pct=${r.dom} />`}</td>
               <td class="num muted">${r.vald ? 'VALD' : html`<span class="asim-l">L ${nf(r.L, 2)}</span> · <span class="asim-r">R ${nf(r.R, 2)}</span>${r.v.unit ? ' ' + r.v.unit : ''}`}</td>
               <td class="num muted asim-comp" title=${r.vald ? 'La variable de asimetría de VALD ya es un porcentaje: su cambio se da en puntos porcentuales.' : TIP_COMP[base]}>${r.vald
                 ? fmtPuntos(r.variPuntos) ?? '—'

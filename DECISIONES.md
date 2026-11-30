@@ -952,3 +952,59 @@ Cuarta tanda del 29/11/2026, sobre cuatro capturas del usuario.
 **Avisos de fiabilidad.** La carga más pesada del test del usuario (120 kg a 0,69 m/s) es solo el **71 % del 1RM estimado**, y Fo queda un **79 % por encima** de esa carga. Las dos cosas se dicen ahora en la ficha, con el aviso de que para estimar el 1RM por velocidad conviene llegar al **85–90 %**: por debajo de ahí, el 1RM es una extrapolación larga. Esto no es una opinión sobre su test, es la razón por la que los dos métodos pueden separarse.
 
 **Pruebas**: 55 unitarias nuevas (`prueba-fv-1rm.test.mjs`, con las 8 cargas reales del usuario y los coeficientes publicados comprobados uno a uno) y 15 de navegador. **1761 unitarias, 377 de navegador, 8 de migración, todas en verde.**
+
+## 169. Conclusiones automáticas, una sola estructura en Déficits y la dominancia por movilidad (10i-0.27.0)
+
+**1. «Strength vs. Perimeters»: percentil de la asimetría y conclusión escrita.** Cada medida lleva ahora una **cuarta columna con el percentil de su asimetría**, con color: como «menos asimetría es mejor», un percentil bajo significa una asimetría grande para la plantilla. Es lo que pedía el usuario para poder relativizar: *un 2 % de fuerza y un 2 % de perímetro pueden ser un P40 y un P8*, la misma cifra con importancia muy distinta. El cálculo no es nuevo: es el mismo que ya usaba «Normative Benchmarking», y se ha movido a `percentiles.js` (`entradasAsimetria`) para que las dos pantallas compartan una sola cuenta en vez de tener una copia cada una.
+
+Debajo de la tabla sale una **conclusión por perímetro**. Lo que dice —y lo que deliberadamente **no** dice— es la parte importante: **con un solo jugador no existe correlación**. Una correlación necesita una muestra; aquí hay dos números por pierna. Así que la conclusión afirma solo lo comprobable: (a) si la pierna con menos fuerza es también la de menor perímetro (**concordancia de lado**), (b) cuánto vale cada asimetría **con su percentil**, y (c) si en una misma pierna coinciden fuerza baja con perímetro bajo, o fuerza baja con perímetro alto. Cortes de «bajo» y «alto»: **P35 y P65**, los mismos del resto del dashboard. El usuario eligió expresamente esta opción —solo la ficha— frente a una pantalla de plantilla con un Spearman entre jugadores, que queda pendiente si algún día la quiere.
+
+**2. Orientación automática del ratio knee ÷ ankle.** Regla del usuario, literal: *«Si el percentil de ankle y knee están por debajo de 35, será mejorar fuerza máxima isométrica de ambos. Una vez situados por encima de 35, será mejorar la fuerza máxima isométrica que sea deficitaria para lograr un buen ratio.»* Sale **una orientación por pierna**, con el titular en el estilo que él escribió (`Max KNEE isometric strength orientation`) y, debajo, los dos percentiles con los que se ha decidido.
+
+Su frase dejaba dos huecos y los dos están escritos en el código, no resueltos en silencio:
+
+- **El P35 exacto**: «por debajo» es `< 35` y «una vez situados por encima» es `≥ 35`, para que un P35 clavado caiga en algún sitio.
+- **El caso mixto** (uno por debajo y otro por encima) **no estaba en su criterio**. Se resuelve dando prioridad al que está por debajo de P35 —es un déficit absoluto frente a La Liga— y **la pantalla dice que eso es una extensión**, no su regla.
+
+Con los dos niveles por encima de P35 y el ratio por debajo de 1,50, el término que se sube es **el knee**, que es el numerador. Nunca se sugiere «bajar el ankle»: no es un objetivo de entrenamiento y su criterio no tiene techo (verde es 1,50 o más, sin límite superior).
+
+**3. Déficits: una sola estructura para todos los criterios.** Había cuatro tablas con columnas distintas —percentil, cadera, tobillo y asimetrías de NME— y el lector tenía que reaprender dónde está cada cosa en cada bloque. Ahora todas tienen las **mismas siete columnas**: percentil, variable, lado, valor, asimetría, variación y fecha. Lo que cambia es qué columnas tienen contenido:
+
+- **Percentil**: círculo **con** número cuando hay percentil de La Liga; círculo **solo de color** cuando el hallazgo va por criterio clínico (cadera, tobillo), que no tiene percentil; raya cuando el criterio es una diferencia entre piernas. El color nunca queda como único canal: el grado o la medida se leen en «Valor» y el círculo lleva su título emergente.
+- **Cadera**: en «Variable» va el test (`hip internal rotation · supine position`) y en «Valor» el grado con su texto (`2 · Limitación moderada articular`) o `Impingement positivo`.
+- **Lado**: en las filas de asimetría pone «Asimetría», con el **color del lado mejor**, y el número va en la columna «Asimetría». El usuario eligió **fila propia de asimetría** frente a repetir la diferencia en las dos filas de pierna.
+- **Fecha y variación** también en los bloques clínicos: la cadera en puntos de grado y el tobillo en centímetros, siempre contra la **valoración anterior**.
+
+De paso salió un fallo real: el comparador que ordena las valoraciones comparaba `b.time` consigo mismo (`localeCompare(String(b.time))`), así que **la hora no desempataba nunca** entre dos valoraciones del mismo día. Corregido.
+
+**4. La dominancia, por movilidad y no por número más alto.** En las asimetrías, toda la interfaz pintaba como «dominante» el lado con el número **más alto**. En fuerza es correcto; en **movilidad** es justo al revés, y marcaba como dominante a la pierna peor. Decisión del usuario: *«el lado dominante es el que tiene mejor movilidad»*. Se invierte en **cadera** (más puntos = más limitación), **Passive Ely's** (más centímetros = menos flexible) y **jurdan psoas** (más grados = menos flexible, sentido que él mismo dio el 29/11). El resto no se toca.
+
+La trampa, que estuvo a punto de colarse y la cazó una captura de pantalla: la **dorsiflexión de tobillo lleva escala clínica propia pero se mide en centímetros, y ahí más es mejor**. Si se mira la escala antes que el sentido del test, se invierte al revés de lo que toca. Por eso `signoDominancia` mira **primero** el sentido que el usuario dio test a test y solo después la escala, y hay una prueba unitaria dedicada a ese caso.
+
+Queda **pendiente de decisión suya**: las variables con dirección «más bajo es mejor» fuera de NME (tiempo de contacto, contraction time, ECC decel phase duration) tienen exactamente el mismo problema. No se han tocado porque no lo ha pedido. Tampoco se ha tocado el **gráfico** de asimetría de la pantalla de evolución, por su norma de no modificar gráficos sin pedirlo: hoy sigue con el signo crudo.
+
+**5. «Ver todos los jugadores en esta cualidad» (Composite).** Pantalla nueva en `#composite-cualidad`, hermana de «DSI y EUR» y del ratio: un jugador por fila con su **puntuación** de esa cualidad (con el color de su banda), el **percentil de esa puntuación dentro de la plantilla** y su **puesto**, ordenable y exportable a CSV, con selectores de cualidad, base y orden. Los enlaces salen debajo de la tabla del Composite, **fuera** del bloque que se exporta como imagen.
+
+Lo importante es de dónde sale el número: se han extraído de `pages-composite.js` dos funciones (`testsDelComposite` y `medidasNormales`) para que **cada jugador se puntúe con las mismas funciones que su propia ficha**. Una prueba de navegador compara el número de la lista con el de la ficha del jugador: es la garantía de que no hay dos cuentas distintas. Conviene no confundir las dos columnas y la pantalla lo explica: la **puntuación** ya es una media ponderada de percentiles de La Liga; el **percentil** dice dónde cae esa puntuación entre los compañeros.
+
+**Pruebas**: 41 unitarias nuevas (`prueba-dominancia-conclusiones.test.mjs`: dominancia por movilidad con la trampa del tobillo, todas las ramas de la orientación del ratio sin huecos, la conclusión de perímetros y el orden y los puestos de la pantalla de cualidad) y 21 de navegador. **1802 unitarias, 408 de navegador, 8 de migración, todas en verde.**
+
+## 170. Conclusiones dentro de la tabla, colores por pierna y la dominancia alineada en todo el dashboard (10i-0.28.0)
+
+Segunda vuelta sobre la 169, con el usuario mirando las capturas.
+
+**1. «Strength vs. Perimeters»: la conclusión, corta y dentro de la tabla.** Los tres párrafos que colgaban debajo del cuadro se sustituyen por una **columna «Conclusión»**: una línea por perímetro —«La pierna menos fuerte es la de menor perímetro» / «…NO es la de menor perímetro» / «Sin lado menor que comparar»— y, debajo, el aviso de nivel cuando lo hay («Izquierda: fuerza y perímetro bajos»). **El detalle completo no se pierde**: sigue entero en el título emergente de la celda, con los percentiles de asimetría y el aviso de que una concordancia de lado no es una correlación.
+
+**2. Los valores pequeños, con el color de su pierna.** En cada celda, el valor bajo el percentil va en **azul en Left y naranja en Right**, y el porcentaje de asimetría con el color del lado al que apunta. Hubo que resolver un problema de legibilidad real: sobre las bandas **claras** (amarillo, naranja, verde suave) el azul `#31B3FE` y el naranja `#FC912F` de la paleta no se leen —quedan por debajo de 2:1 de contraste—, así que ahí se usan sus versiones oscuras (`#0a5490` y `#8a4000`, ambas por encima de 4,5:1) y sobre las bandas **oscuras** (rojo y verde intensos) las claras. Se siguen leyendo como azul y naranja, que es lo que el usuario quería distinguir.
+
+**3. El ratio knee ÷ ankle: la orientación, en una segunda fila.** Deja de ir en bloques debajo de la tarjeta y pasa a una fila **«Orientación»** dentro de la propia tabla, cada pierna en su columna y con su color. En la celda va el titular (`Max KNEE isometric strength orientation`, `Ratio achieved · maintain`) y un resumen de una línea con los números que han decidido (`knee P45 · ankle P36 · ratio 1,76, criterio cumplido`); el razonamiento largo queda en el título emergente.
+
+De paso, las dos tablas pasan a **columnas de ancho fijo**. Sin eso, el texto largo de una conclusión estiraba su columna y empujaba la pierna derecha fuera de la tarjeta: se vio en la primera captura.
+
+**4. El caso mixto del ratio ya no es «una extensión mía».** El usuario confirmó el criterio: el P35 exacto cuenta como «por encima» y, con uno por debajo y otro por encima, manda el que está por debajo (déficit absoluto frente a La Liga). Se quita de la pantalla la coletilla que avisaba de que esa parte no era suya; en el código queda la nota de dónde salió.
+
+**5. La dominancia, alineada en TODO el dashboard.** Decisión del usuario: «quiero todos alineados». La inversión deja de ser una lista de tests y pasa a mirar **la dirección de la variable**: cualquiera con «más bajo es mejor» —tiempo de contacto, contraction time, ECC decel phase duration…— se invierte, igual que ya lo hacían cadera, Passive Ely's y jurdan psoas. El orden de decisión sigue siendo: **primero** el sentido que el usuario dio test a test, **después** la escala clínica, **después** la dirección del catálogo. Ese orden es el que evita que la dorsiflexión de tobillo —escala clínica propia pero medida en centímetros, donde más es mejor— se invierta al revés.
+
+También se alinea el **gráfico «Interlimb Asymmetry Over Time»** de Evolución, que era lo único que quedaba con el signo crudo: la barra se va ahora al lado dominante, como las tablas. Se respeta la excepción de siempre: en las variables de asimetría de VALD el signo **ya es** el lado, no una calidad, así que esas no se tocan.
+
+**Pruebas**: 7 unitarias nuevas y 7 de navegador (la orientación en su fila con el color de cada pierna, la conclusión corta con el detalle en el título, los colores por pierna incluidos los oscuros sobre banda clara, y la dominancia de las variables «más bajo es mejor»). **1809 unitarias, 414 de navegador, 8 de migración, todas en verde.**

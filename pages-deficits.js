@@ -14,6 +14,8 @@ import { withReferenceWeights } from './relaciones.js';
 import { pairContext, esTestDeCarga, esPorcentajeBW } from './isohold.js';
 import { isAsymVariable, variableExcluidaDeDeficits, asimetriaLR } from './catalogo.js';
 import { fmtVar, fmtPuntos, rotuloComp, TIP_COMP } from './evolucion.js';
+import { AsimTexto, asimClase } from './asim-ui.js';
+import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominancia.js';
 import { columnasNormativas, ordenIsoHold } from './pages-normativo.js';
 import { Banda } from './pages-percentiles.js';
 import { BLOQUES_ASIM, agrupaPorSub } from './pages-asimetrias.js';
@@ -21,9 +23,9 @@ import { MIN_N_DEFAULT } from './percentiles.js';
 import { buildHash } from './rutas.js';
 import { fmtDay } from './fechas.js';
 import { dn } from './nombres.js';
-import { deficitsHip, ultimaValoracion, UMBRAL_ROM, GRADOS_ROM, bandaDeGrado } from './hip.js';
+import { deficitsHip, ultimaValoracion, valoracionPrevia, UMBRAL_ROM, GRADOS_ROM, bandaDeGrado } from './hip.js';
 import { testHip, PERFIL_TOBILLO } from './hip-excel.js';
-import { deficitsTobillo, textoTramos, UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
+import { deficitsTobillo, textoTramos, redondea as redondeaCm, UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
 import { deficitsAsimetriaNme, textoDiferencia, textoMayor, textoValorLado, TESTS_ASIMETRIA } from './nme-asimetrias.js';
 
 const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']]; // «Latest» primero y por defecto en todas las pantallas (16/11/2026)
@@ -67,56 +69,130 @@ export function deficitsDeTest({ player, test, catalog, refData, base, umbral })
     if (c.evAsim && c.evAsim.sufficient && c.evAsim.band !== null && c.evAsim.percentilePerf <= umbral) {
       const act = asimDe(c, 'act'), ref = base === 'last' ? asimDe(c, 'prev') : c.asim;
       const variPuntos = Number.isFinite(act) && Number.isFinite(ref) ? Math.abs(act) - Math.abs(ref) : null;
-      out.push({ tipo: 'asimetria', test, variable: c.v, side: null, value: Math.abs(c.asim), date: c.lado.L?.x?.date ?? null, unit: '%', ev: c.evAsim, vari: null, variPuntos });
+      out.push({ tipo: 'asimetria', test, variable: c.v, side: null, value: Math.abs(c.asim), asimSigno: c.asim, L: c.lado.L?.x?.value ?? null, R: c.lado.R?.x?.value ?? null,
+        date: c.lado.L?.x?.date ?? null, unit: '%', ev: c.evAsim, vari: null, variPuntos });
     }
   }
   return { filas: out, sinMuestra };
 }
 
-// --- Tablas de Déficits, una por criterio ----------------------------------------------------------------------------------------------------------
-// 29/11/2026 (pedido del usuario): en NME las tres conviven DENTRO del mismo test, porque un test puede dar hallazgo por más de un criterio a la vez
-// —el Jurdan salía dos veces, una por percentil bajo y otra por asimetría, en dos bloques distintos de la misma página—. Cada tabla dice de qué
-// criterio viene: no es lo mismo «estás en el percentil 28 de La Liga» que «tienes 11° entre una pierna y otra», y mezclarlas en una sola tabla
-// obligaría a inventar columnas vacías.
-function TablaPercentil({ grupos, base }) {
-  return html`<div class="table-wrap asim-test"><table class="deficits">
-    <thead><tr><th scope="col">Percentil La Liga</th><th scope="col">Variable</th><th scope="col">Lado</th><th scope="col">Valor</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">Fecha</th></tr></thead>
-    <tbody>${grupos.flatMap((gv) => gv.map((f, i) => html`<tr key=${`${f.test.id}-${f.variable.id}-${f.tipo}-${f.side ?? ''}`} class=${i === 0 ? 'grupo-ini' : ''}>
-      <td><${Banda} ev=${f.ev} /></td>
-      <td>${i === 0 ? dn(f.variable.name) : null}${f.tipo === 'asimetria' ? html` <span class="muted">(asimetría)</span>` : ''}</td>
-      <td class=${f.side === 'L' ? 'asim-l' : f.side === 'R' ? 'asim-r' : ''}>${f.tipo === 'asimetria' ? '—' : LADO[f.side] || '—'}</td>
-      <td class="num">${nf(f.value)}${f.unit ? ` ${f.unit}` : ''}</td>
-      <td class="num muted" title=${f.tipo === 'asimetria' ? 'La asimetría ya es un porcentaje: su cambio se da en puntos porcentuales.' : TIP_COMP[base]}>${(f.tipo === 'asimetria' ? fmtPuntos(f.variPuntos) : fmtVar(f.vari)) ?? '—'}</td>
-      <td>${f.date ? (f.from && f.from !== f.date ? `${fmtDay(f.from)} – ${fmtDay(f.date)}` : fmtDay(f.date)) : '—'}</td>
-    </tr>`))}</tbody></table></div>`;
+// --- Una sola tabla para todos los criterios (30/11/2026, pedido del usuario) ----------------------------------------------------------------------
+// Antes había cuatro tablas con columnas distintas (percentil, cadera, tobillo y asimetrías de NME) y el lector tenía que reaprender dónde está cada
+// cosa en cada bloque. Ahora todas tienen las MISMAS siete columnas: percentil, variable, lado, valor, asimetría, variación y fecha. Lo que cambia de
+// un criterio a otro es qué columnas tienen contenido, no dónde está cada cosa:
+//   · Percentil: círculo CON número cuando hay percentil de La Liga; círculo SOLO de color cuando el hallazgo va por criterio clínico (cadera,
+//     tobillo), que no tiene percentil; raya cuando el criterio es una diferencia entre piernas y no hay ni percentil ni color.
+//   · Lado: «Izquierda», «Derecha», «Bilateral» o «Asimetría», y en las filas de asimetría va con el color del lado MEJOR (decisión del usuario).
+//   · Valor: la medida o el grado clínico («2 · Limitación moderada articular», «Impingement positivo», «8,5 cm»).
+//   · Asimetría: la diferencia entre piernas, en su propia fila (no repetida en las filas de cada pierna: decisión del usuario del 30/11/2026).
+const Circulo = ({ ev = null, banda = null, titulo = null }) => (ev
+  ? html`<${Banda} ev=${ev} />`
+  : banda
+    ? html`<span class=${'band band-' + banda + ' band-solo'} title=${titulo ?? ''} role="img" aria-label=${titulo ?? 'hallazgo'}>${' '}</span>`
+    : html`<span class="muted" title=${titulo ?? 'Sin percentil: este hallazgo va por criterio, no por comparación con La Liga.'}>—</span>`);
+
+// `criterio` solo marca la tabla con su clase (crit-percentil, crit-hip, crit-tobillo, crit-asim): la estructura es la misma para todas, pero así
+// las pruebas y los estilos pueden apuntar a una sin confundirla con otra.
+function TablaDeficits({ filas, base, criterio = 'percentil' }) {
+  return html`<div class="table-wrap asim-test"><table class=${'deficits crit-' + criterio}>
+    <thead><tr><th scope="col">Percentil La Liga</th><th scope="col">Variable</th><th scope="col">Lado</th><th scope="col">Valor</th><th scope="col">Asimetría</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">Fecha</th></tr></thead>
+    <tbody>${filas.map((f) => html`<tr key=${f.key} class=${f.grupoIni ? 'grupo-ini' : ''}>
+      <td><${Circulo} ev=${f.ev ?? null} banda=${f.banda ?? null} titulo=${f.tituloBanda ?? null} /></td>
+      <td>${f.variable ?? null}</td>
+      <td class=${f.ladoClase ?? ''}>${f.lado ?? '—'}</td>
+      <td title=${f.tituloValor ?? undefined}>${f.valor ?? '—'}</td>
+      <td class=${f.asimClase ?? ''} title=${f.tituloAsim ?? undefined}>${f.asimetria ?? '—'}</td>
+      <td class="num muted" title=${f.tituloVari ?? TIP_COMP[base]}>${f.vari ?? '—'}</td>
+      <td class="num muted">${f.fecha ?? '—'}</td>
+    </tr>`)}</tbody></table></div>`;
 }
 
-const TablaHipDef = ({ filas }) => html`<div class="table-wrap asim-test"><table class="deficits hip">
-  <thead><tr><th scope="col">Hallazgo</th><th scope="col">Test</th><th scope="col">Lado</th><th scope="col">Grado</th></tr></thead>
-  <tbody>${filas.map((f) => html`<tr key=${`hip-${f.variable.id}-${f.side}`}>
-    <td>${f.tipo === 'impingement' ? 'Impingement positivo' : 'Déficit de rango articular'}</td>
-    <td>${dn(f.variable.name)}</td>
-    <td class=${f.side === 'L' ? 'asim-l' : f.side === 'R' ? 'asim-r' : ''}>${LADO[f.side] || 'Bilateral'}</td>
-    <td class=${bandaDeGrado(f.escala, f.valor) ? `band-${bandaDeGrado(f.escala, f.valor)}` : ''} title=${f.origen ?? ''}>${f.etiqueta}</td>
-  </tr>`)}</tbody></table></div>`;
+const fechaTexto = (f) => (f.date ? (f.from && f.from !== f.date ? `${fmtDay(f.from)} – ${fmtDay(f.date)}` : fmtDay(f.date)) : '—');
+const claseLado = (sd) => (sd === 'L' ? 'asim-l' : sd === 'R' ? 'asim-r' : '');
 
-const TablaTobDef = ({ filas }) => html`<div class="table-wrap asim-test"><table class="deficits hip">
-  ${/* 29/11/2026: sin columna «Detalle». Decía «por debajo de 9 cm (naranja)», que es lo que ya dicen el criterio y el color de la celda. */ ''}
-  <thead><tr><th scope="col">Hallazgo</th><th scope="col">Lado</th><th scope="col">Medida</th></tr></thead>
-  <tbody>${filas.map((f) => html`<tr key=${`tob-${f.tipo}-${f.side}`}>
-    <td>${f.tipo === 'asimetria' ? 'Asimetría entre piernas' : 'Dorsiflexión por debajo del criterio'}</td>
-    <td class=${f.side === 'L' ? 'asim-l' : f.side === 'R' ? 'asim-r' : ''}>${f.tipo === 'asimetria' ? (f.side ? `${LADO[f.side]} (menor amplitud)` : 'Las dos') : LADO[f.side]}</td>
-    <td class=${f.banda ? `band-${f.banda}` : ''} title=${f.detalle}>${f.etiqueta}</td>
-  </tr>`)}</tbody></table></div>`;
+// Filas que vienen del percentil de La Liga (fuerza, antropometría y los tests de NME que sí entran en percentiles).
+function filasPercentil(grupos) {
+  return grupos.flatMap((gv) => gv.map((f, i) => {
+    const asim = f.tipo === 'asimetria';
+    const dom = asim ? pctDominancia(f.variable, f.asimSigno) : null;
+    return {
+      key: `${f.test.id}-${f.variable.id}-${f.tipo}-${f.side ?? ''}`, grupoIni: i === 0, ev: f.ev,
+      variable: i === 0 ? dn(f.variable.name) : null,
+      lado: asim ? 'Asimetría' : (LADO[f.side] || '—'),
+      ladoClase: asim ? asimClase(dom) : claseLado(f.side),
+      valor: asim
+        ? (Number.isFinite(f.L) && Number.isFinite(f.R)
+          ? html`<span class="asim-l">L ${nf(f.L)}</span> · <span class="asim-r">R ${nf(f.R)}</span>${f.variable.unit ? ' ' + f.variable.unit : ''}`
+          : '—')
+        : `${nf(f.value)}${f.unit ? ` ${f.unit}` : ''}`,
+      asimetria: asim ? html`<${AsimTexto} pct=${dom} />` : null,
+      tituloAsim: asim ? (dominanciaInvertida(f.variable) ? NOTA_DOMINANCIA : 'La letra y el color son los del lado dominante.') : undefined,
+      vari: asim ? fmtPuntos(f.variPuntos) : fmtVar(f.vari),
+      tituloVari: asim ? 'La asimetría ya es un porcentaje: su cambio se da en puntos porcentuales.' : undefined,
+      fecha: fechaTexto(f),
+    };
+  }));
+}
 
-const TablaAsimNmeDef = ({ b }) => html`<div class="table-wrap asim-test"><table class="deficits hip">
-  ${/* 29/11/2026: sin columna «Diferencia». Con los dos valores delante la resta la hace el lector, y la fila solo está aquí porque supera el umbral. */ ''}
-  <thead><tr><th scope="col">Variable</th><th scope="col" class="asim-l">Izquierda</th><th scope="col" class="asim-r">Derecha</th></tr></thead>
-  <tbody>${b.filas.map((f) => html`<tr key=${f.variable.id} title=${`${textoDiferencia(f)} · ${textoMayor(f)}`}>
-    <th scope="row">${dn(f.variable.name)}</th>
-    <td class="asim-l">${textoValorLado(f.L)}${b.def.unidad === 'puntos' ? '' : ` ${b.def.unidad}`}</td>
-    <td class="asim-r">${textoValorLado(f.R)}${b.def.unidad === 'puntos' ? '' : ` ${b.def.unidad}`}</td>
-  </tr>`)}</tbody></table></div>`;
+// Exploración de cadera: grado clínico, sin percentil. El color va en el círculo y el texto del grado en «Valor».
+function filasHip({ def, fecha }) {
+  return def.filas.map((f) => {
+    const banda = bandaDeGrado(f.escala, f.valor);
+    const dif = Number.isFinite(f.previo) ? f.valor - f.previo : null;
+    return {
+      key: `hip-${f.variable.id}-${f.side}`, banda,
+      tituloBanda: `${f.tipo === 'impingement' ? 'Impingement positivo' : f.etiqueta}${f.origen ? ` · ${f.origen}` : ''} · hallazgo por criterio clínico, sin percentil de La Liga`,
+      variable: dn(f.variable.name),
+      lado: LADO[f.side] || 'Bilateral', ladoClase: claseLado(f.side),
+      valor: f.tipo === 'impingement' ? 'Impingement positivo' : f.etiqueta,
+      tituloValor: f.origen ?? undefined,
+      asimetria: null,
+      vari: dif === null ? null : `${dif > 0 ? '+' : dif < 0 ? '−' : ''}${Math.abs(dif)} ${Math.abs(dif) === 1 ? 'punto' : 'puntos'}`,
+      tituloVari: dif === null ? 'No hay una valoración anterior con esta medida.' : 'Diferencia de grado respecto a la valoración anterior (más grado = más limitación).',
+      fecha: fecha ? fmtDay(fecha) : '—',
+    };
+  });
+}
+
+// Dorsiflexión de tobillo en carga: criterio en centímetros, con sus cortes de color.
+function filasTobillo({ def, fecha, variable }) {
+  return def.filas.map((f) => {
+    const dif = Number.isFinite(f.previo) ? f.cm - f.previo : null;
+    return {
+      key: `tob-${f.tipo}-${f.side}`, banda: f.banda, tituloBanda: `${f.detalle} · hallazgo por criterio, sin percentil de La Liga`,
+      variable: variable ? dn(variable.name) : 'Weight Bearing Ankle Dorsiflexion',
+      lado: LADO[f.side] || '—', ladoClase: claseLado(f.side),
+      valor: f.etiqueta, tituloValor: f.detalle,
+      asimetria: null,
+      vari: dif === null ? null : `${dif > 0 ? '+' : '−'}${redondeaCm(Math.abs(dif))} cm`,
+      tituloVari: dif === null ? 'No hay una valoración anterior con esta medida.' : 'Diferencia en centímetros respecto a la valoración anterior.',
+      fecha: fecha ? fmtDay(fecha) : '—',
+    };
+  });
+}
+
+// Asimetrías de NME en diferencia absoluta (Jurdan, Passive Ely’s, dorsiflexión): una fila por variable, con las dos piernas en «Valor».
+function filasAsimNme(b) {
+  return b.filas.map((f) => {
+    const signo = Number.isFinite(f.L) && Number.isFinite(f.R) ? f.R - f.L : null;
+    const dom = signo === null ? null : pctDominancia(f.variable, signo);
+    const letra = dom === null || Math.abs(dom) < 0.0005 ? '' : dom > 0 ? ' R' : ' L';
+    const uni = b.def.unidad === 'puntos' ? ' puntos' : ` ${b.def.unidad}`;
+    return {
+      key: `asimnme-${f.variable.id}`, banda: null,
+      tituloBanda: `Hallazgo por diferencia entre piernas (${b.def.umbral} ${b.def.unidad} o más): no tiene percentil de La Liga.`,
+      variable: dn(f.variable.name),
+      lado: 'Asimetría', ladoClase: asimClase(dom),
+      valor: html`<span class="asim-l">L ${textoValorLado(f.L)}</span> · <span class="asim-r">R ${textoValorLado(f.R)}</span>${b.def.unidad === 'puntos' ? '' : ` ${b.def.unidad}`}`,
+      tituloValor: f.motivo ?? undefined,
+      asimetria: html`<span class=${asimClase(dom) || null}>${textoDiferencia(f)}${letra}</span>`,
+      tituloAsim: `${textoMayor(f)}. ${dominanciaInvertida(f.variable) ? NOTA_DOMINANCIA : 'La letra y el color son los del lado dominante.'}`,
+      vari: !Number.isFinite(f.variacion) ? null : `${f.variacion > 0 ? '+' : f.variacion < 0 ? '−' : ''}${redondeaCm(Math.abs(f.variacion))}${uni}`,
+      tituloVari: !Number.isFinite(f.variacion) ? 'No hay una valoración anterior con las dos piernas medidas.' : 'Cambio de la MAGNITUD de la diferencia respecto a la valoración anterior: positivo = más asimetría.',
+      fecha: b.fecha ? fmtDay(b.fecha) : '—',
+    };
+  });
+}
 
 const Criterio = ({ texto }) => html`<p class="deficit-criterio muted">${texto}</p>`;
 
@@ -143,20 +219,23 @@ export function Deficits({ player }) {
     // Exploración de cadera (27/11/2026): no va por percentil, sino por criterio clínico, así que no pasa por `refs`. Se coge la ÚLTIMA valoración
     // válida del jugador: un grado clínico no se promedia ni se escoge «el mejor», y por eso este bloque no depende del selector Latest / PA / PB.
     const hip = testHip(catalog);
-    const hipSesion = hip ? ultimaValoracion(allSessions.filter((s) => s.playerId === player.id), hip.test.id) : null;
+    const misSesiones = allSessions.filter((s) => s.playerId === player.id);
+    const hipSesion = hip ? ultimaValoracion(misSesiones, hip.test.id) : null;
+    const hipPrevia = hip ? valoracionPrevia(misSesiones, hip.test.id) : null;
     // Lo mismo con el dorsiflexión de tobillo en carga (28/11/2026): criterio clínico, no percentil. Por debajo de 9 cm y asimetría de 2 cm o más.
     const tob = testHip(catalog, PERFIL_TOBILLO);
-    const tobSesion = tob ? ultimaValoracion(allSessions.filter((s) => s.playerId === player.id), tob.test.id) : null;
+    const tobSesion = tob ? ultimaValoracion(misSesiones, tob.test.id) : null;
+    const tobPrevia = tob ? valoracionPrevia(misSesiones, tob.test.id) : null;
     // Asimetrías de NME en diferencia absoluta, con el umbral de cada test (29/11/2026). Viven en su propio bloque, no mezcladas con las de porcentaje.
     const asimNme = deficitsAsimetriaNme({ catalog, sessions: allSessions.filter((s) => s.playerId === player.id) });
-    return { catalog, refs, minN, hip, hipSesion, tob, tobSesion, asimNme };
+    return { catalog, refs, minN, hip, hipSesion, hipPrevia, tob, tobSesion, tobPrevia, asimNme };
   }, [db, player.id, version]);
   if (error) return html`<p class="status fail">${error}</p>`;
   if (!data) return html`<p>Calculando déficits…</p>`;
-  const { catalog, refs, minN, hip, hipSesion, tob, tobSesion, asimNme } = data;
+  const { catalog, refs, minN, hip, hipSesion, hipPrevia, tob, tobSesion, tobPrevia, asimNme } = data;
   const nAsimNme = (asimNme ?? []).reduce((n, b) => n + b.filas.length, 0);
-  const tobDef = tob?.porClave?.tobillo ? deficitsTobillo({ variable: tob.porClave.tobillo, sesion: tobSesion }) : { fecha: null, nota: '', filas: [], asimetria: { defined: false } };
-  const hipDef = hip ? deficitsHip({ variables: catalog.variables, testId: hip.test.id, sesion: hipSesion }) : { fecha: null, nota: '', filas: [], explorado: 0 };
+  const tobDef = tob?.porClave?.tobillo ? deficitsTobillo({ variable: tob.porClave.tobillo, sesion: tobSesion, previa: tobPrevia }) : { fecha: null, nota: '', filas: [], asimetria: { defined: false } };
+  const hipDef = hip ? deficitsHip({ variables: catalog.variables, testId: hip.test.id, sesion: hipSesion, previa: hipPrevia }) : { fecha: null, nota: '', filas: [], explorado: 0 };
   const u = Number.isFinite(Number(umbral)) ? Math.min(99, Math.max(1, Number(umbral))) : 35;
   const porTest = refs.map(([test, refData]) => deficitsDeTest({ player, test, catalog, refData, base, umbral: u }));
   const filas = porTest.flatMap((x) => x.filas);
@@ -211,10 +290,10 @@ export function Deficits({ player }) {
       ${g.tests.map((s) => html`<${Plegable} key=${s.test.id} nivel="test" clase="asim-h-test"
         titulo=${html`<strong>${dn(s.test.name)}</strong><span class="muted"> · ${s.n} hallazgo(s)</span>`}
         extra=${html`<a href=${hrefTest(s.test)} onClick=${(e) => e.stopPropagation()}>ver test</a>`}>
-        ${s.percentil ? html`<${Criterio} texto=${`Por percentil de La Liga igual o inferior a ${u}.`} /><${TablaPercentil} grupos=${s.percentil} base=${base} />` : null}
-        ${s.hip ? html`<${Criterio} texto=${`Por criterio clínico · valoración del ${fmtDay(s.hip.fecha)}: impingement positivo y rango articular de ${UMBRAL_ROM} o más.`} /><${TablaHipDef} filas=${s.hip.filas} />${s.hip.nota ? html`<p class="hip-nota"><strong>Anotación de la valoración:</strong> ${s.hip.nota}</p>` : null}` : null}
-        ${s.tob ? html`<${Criterio} texto=${`Por criterio clínico · valoración del ${fmtDay(s.tob.fecha)}: por debajo de ${UMBRAL_TOBILLO} cm.`} /><${TablaTobDef} filas=${s.tob.filas} />${s.tob.nota ? html`<p class="hip-nota"><strong>Anotación de la valoración:</strong> ${s.tob.nota}</p>` : null}` : null}
-        ${s.asim ? html`<${Criterio} texto=${`Por diferencia entre piernas · valoración del ${fmtDay(s.asim.fecha)}: ${s.asim.def.umbral} ${s.asim.def.unidad} o más, en diferencia absoluta y no en porcentaje.`} /><${TablaAsimNmeDef} b=${s.asim} />` : null}
+        ${s.percentil ? html`<${Criterio} texto=${`Por percentil de La Liga igual o inferior a ${u}.`} /><${TablaDeficits} filas=${filasPercentil(s.percentil)} base=${base} />` : null}
+        ${s.hip ? html`<${Criterio} texto=${`Por criterio clínico · valoración del ${fmtDay(s.hip.fecha)}: impingement positivo y rango articular de ${UMBRAL_ROM} o más.`} /><${TablaDeficits} filas=${filasHip({ def: s.hip, fecha: s.hip.fecha })} base=${base} criterio="hip" />${s.hip.nota ? html`<p class="hip-nota"><strong>Anotación de la valoración:</strong> ${s.hip.nota}</p>` : null}` : null}
+        ${s.tob ? html`<${Criterio} texto=${`Por criterio clínico · valoración del ${fmtDay(s.tob.fecha)}: por debajo de ${UMBRAL_TOBILLO} cm.`} /><${TablaDeficits} filas=${filasTobillo({ def: s.tob, fecha: s.tob.fecha, variable: tob?.porClave?.tobillo ?? null })} base=${base} criterio="tobillo" />${s.tob.nota ? html`<p class="hip-nota"><strong>Anotación de la valoración:</strong> ${s.tob.nota}</p>` : null}` : null}
+        ${s.asim ? html`<${Criterio} texto=${`Por diferencia entre piernas · valoración del ${fmtDay(s.asim.fecha)}: ${s.asim.def.umbral} ${s.asim.def.unidad} o más, en diferencia absoluta y no en porcentaje.`} /><${TablaDeficits} filas=${filasAsimNme(s.asim)} base=${base} criterio="asim" />` : null}
       <//>`)}
     <//>`)}
   <//>`;
@@ -230,7 +309,7 @@ export function Deficits({ player }) {
           ${g.tests.map(({ test, grupos }) => html`<${Plegable} key=${test.id} nivel="test" clase="asim-h-test"
             titulo=${html`<strong>${dn(test.name)}</strong>${zName(test) ? html` <span class="muted">· ${zName(test)}</span>` : null}`}
             extra=${html`<a href=${href({ test, variable: grupos[0][0].variable })} onClick=${(e) => e.stopPropagation()}>ver test</a>`}>
-            <${TablaPercentil} grupos=${grupos} base=${base} />
+            <${TablaDeficits} filas=${filasPercentil(grupos)} base=${base} />
           <//>`)}
         <//>`)}<//>`)}
     ${bloqueNme}
@@ -241,6 +320,7 @@ export function Deficits({ player }) {
       <p class="muted">Se recorre cada test con datos del jugador y cada una de sus variables visibles, con el valor de la base elegida (Latest, Personal Average o Personal Best) y el mismo percentil de La Liga que muestra el cuadro «Normative Benchmarking» de ese test: es la misma función de cálculo, no una copia.</p>
       <p class="muted">La columna «${rotuloComp(base)}» es la misma comparación que muestra el cuadro «Normative Benchmarking»: el valor de la última sesión frente a la base elegida y, con «Latest», frente a la sesión válida anterior. En las filas de asimetría el cambio va en puntos porcentuales (p.p.), porque la asimetría ya es un porcentaje.</p>
       <p class="muted">La lista se organiza por <strong>bloques</strong>, igual que «Asimetrías»: bloque → subcategoría → test, y dentro de cada test las variables van en el orden del catálogo, con la izquierda, la derecha y la asimetría seguidas. Así se ve de un vistazo dónde se concentran los déficits, en lugar de mezclar tobillo con cadera por orden de percentil. Se listan las variables por lado (cada pierna por separado) y, además, las asimetrías: en ellas un percentil bajo significa una asimetría grande comparada con la de los demás jugadores.</p>
+      <p class="muted"><strong>Todas las tablas tienen las mismas siete columnas</strong> (30/11/2026): percentil, variable, lado, valor, asimetría, ${rotuloComp(base)} y fecha. Lo que cambia entre criterios es qué columnas tienen contenido, no dónde está cada cosa. En el <strong>percentil</strong> el círculo lleva su número; en los hallazgos por <strong>criterio clínico</strong> (cadera y dorsiflexión de tobillo) no hay percentil que poner, así que el círculo va solo con el color del criterio y el grado o la medida se leen en «Valor»; en los hallazgos por <strong>diferencia entre piernas</strong> no hay ni percentil ni color, y la columna queda con una raya. La <strong>asimetría va en su propia fila</strong>, con la palabra «Asimetría» en la columna del lado y con el color del lado <strong>mejor</strong>: en fuerza, el más fuerte; en movilidad, el de mejor movilidad, que es el del número más bajo.</p>
       <p class="muted"><strong>NME va en un solo bloque</strong>, con sus dos grupos (Flexibility y Range of Motion) y <strong>cada test una sola vez</strong>. Un mismo test puede dar hallazgo por más de un criterio a la vez —el Jurdan, por ejemplo, por percentil bajo y por diferencia entre piernas—, así que debajo de cada test van una tabla por criterio, cada una con el suyo escrito encima. No se mezclan en una sola tabla porque no son lo mismo: un percentil dice dónde cae en La Liga y un grado clínico o una diferencia en grados no dependen de nadie más.</p>
       <p class="muted">En los tests cuya medida es una <strong>carga externa</strong> —los iso-hold y todos los de RM— solo se lista el <strong>%BW</strong>: los kilos no se pueden comparar entre jugadores de distinto tamaño, y el MVIC iso-push, el %PIMA y el 1RM estimado se calculan a partir de esa misma carga, así que serían el mismo déficit contado varias veces. La asimetría del test sigue apareciendo: sale del %BW y es la misma que la de los kilos.</p>
       <p class="muted">La <strong>exploración de cadera</strong> (NME) se evalúa aparte y por criterio clínico, no por percentil: entran los <strong>impingement positivos</strong> y todo <strong>rango articular igual o superior a ${UMBRAL_ROM}</strong> en la escala del usuario (${GRADOS_ROM.map((g) => `${g.valor} = ${g.etiqueta.toLowerCase()}`).join(', ')}). En las <strong>rotaciones</strong> se anota el origen del déficit según la postura en la que se exploró: en decúbito supino, compromiso articular; en decúbito prono, origen muscular. La flexión de cadera y el Bent Knee Over no llevan anotación de origen. Se mira siempre la <strong>última valoración</strong>, con su fecha, al margen del selector Latest / Personal Average / Personal Best: un grado clínico es la foto de un día, no una media.</p>

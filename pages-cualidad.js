@@ -1,0 +1,148 @@
+// pages-cualidad.js — «Una cualidad del Composite en todos los jugadores» (30/11/2026, pedido del usuario: «en composite me gustaría en las
+// diferentes cualidades poder ir a ver todos los jugadores en esta cualidad para poder hacer comparativas»).
+//
+// Un jugador por fila con su puntuación en ESA cualidad, el percentil de esa puntuación dentro de la plantilla y su orden. Está hecha a imagen de
+// «Ratio knee ÷ ankle · todos los jugadores» y de «DSI y EUR · todos los jugadores», sus hermanas.
+//
+// Lo importante: la puntuación de cada jugador se calcula con las MISMAS funciones que su ficha (`testsDelComposite` + `medidasNormales` +
+// `calcular`), no con una copia simplificada. Por eso un jugador no puede tener aquí un 62 y en su ficha un 58.
+//
+// Dos cosas que conviene no confundir, y que la pantalla dice:
+//  · La PUNTUACIÓN ya es una media ponderada de percentiles de La Liga: es la posición del jugador frente a la base.
+//  · El PERCENTIL de esta tabla dice dónde cae esa puntuación entre sus compañeros. Son dos preguntas distintas, y por eso están las dos columnas.
+import { html } from './libs.js';
+import { useApp } from './context.js';
+import { Card, Desplegable, useLoad } from './componentes.js';
+import { listCatalog } from './catalogo.js';
+import { listPositions, positionOnDate } from './posiciones.js';
+import { getSetting } from './db.js';
+import { withReferenceWeights, relationsFor, locate } from './relaciones.js';
+import { MIN_N_DEFAULT, BANDS, bandFor, evaluate } from './percentiles.js';
+import { CUALIDADES, UMBRALES_DEFAULT, T, calcular, alturaDropJump } from './composite.js';
+import { testsDelComposite, medidasNormales } from './pages-composite.js';
+import { buildHash, replaceQuery } from './rutas.js';
+import { playerLabel } from './jugadores.js';
+import { Migas } from './pages-test.js';
+import { buildCsv } from './exportar.js';
+import { downloadBlob } from './io.js';
+import { dn } from './nombres.js';
+
+const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']];
+const ORDENES = [['alta', 'Puntuación (la más alta primero)'], ['baja', 'Puntuación (la más baja primero)'], ['jugador', 'Jugador (A–Z)']];
+const RUTA = 'composite-cualidad';
+const nf = (n, d = 0) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+
+export const cualidadDe = (id) => CUALIDADES.find((c) => c.id === id) ?? CUALIDADES[0];
+
+// Puntuación de UNA cualidad para cada jugador de la plantilla, con la base elegida. El trabajo pesado (las columnas normativas de cada test) se
+// hace una vez por jugador, igual que en su ficha.
+export function puntuacionesPlantilla({ cualidad, catalog, tests, players, allSessions, anth, loc, base, umbrales, pesos }) {
+  const out = [];
+  for (const player of players) {
+    const mias = relationsFor({ loc, sessions: allSessions, anthropometry: anth, playerId: player.id });
+    const hayDj = (n) => !!tests[n] && tests[n].refData.sessions.some((s) => s.playerId === player.id);
+    const dj = alturaDropJump({ orz: mias.orz, hay30: hayDj(T.dj30), hay45: hayDj(T.dj45) });
+    const djTests = dj.alturas.map((h) => (h === 30 ? T.dj30 : T.dj45));
+    const { medida } = medidasNormales({ player, catalog, tests, djTests, base });
+    const q = calcular({ cualidades: [cualidad], medida, umbrales, pesos })[0];
+    out.push({ player, playerId: player.id, score: q && q.estado === 'ok' ? q.score : null, estado: q?.estado ?? 'sin-datos', detalle: q ?? null });
+  }
+  return out;
+}
+
+// Orden de la tabla. Un jugador sin puntuación siempre va al final, ordene como ordene: no tiene sitio en una comparación de puntuaciones.
+export function ordenarCualidad(filas, orden, nombreDe) {
+  const porNombre = (a, b) => String(nombreDe(a)).localeCompare(String(nombreDe(b)), 'es', { sensitivity: 'base', numeric: true });
+  if (orden === 'jugador') return [...filas].sort(porNombre);
+  return [...filas].sort((a, b) => {
+    if (a.score === null && b.score === null) return porNombre(a, b);
+    if (a.score === null) return 1;
+    if (b.score === null) return -1;
+    return (orden === 'baja' ? a.score - b.score : b.score - a.score) || porNombre(a, b);
+  });
+}
+
+// Orden de clasificación (1 = la puntuación más alta). Los empates comparten número, como en cualquier clasificación.
+export function puestos(filas) {
+  const con = filas.filter((f) => f.score !== null).sort((a, b) => b.score - a.score);
+  const m = new Map();
+  let puesto = 0, previo = null;
+  con.forEach((f, i) => { if (f.score !== previo) { puesto = i + 1; previo = f.score; } m.set(f.playerId, puesto); });
+  return { puestoDe: (id) => m.get(id) ?? null, total: con.length };
+}
+
+export function CualidadTodos({ query = {} }) {
+  const { db, version } = useApp();
+  const cualidad = cualidadDe(query.c);
+  const base = BASES.some(([k]) => k === query.b) ? query.b : 'last';
+  const { data, error } = useLoad(async () => {
+    const catalog = await listCatalog(db);
+    const [allSessions, players, records, positions, mn, anthropometry, cfg] = await Promise.all([
+      db.sessions.toArray(), db.players.toArray(), db.playerPositions.toArray(), listPositions(db), getSetting(db, 'percentileMinN'), db.anthropometry.toArray(), getSetting(db, 'compositeConfig'),
+    ]);
+    const minN = Number.isInteger(mn) && mn >= 1 ? mn : MIN_N_DEFAULT;
+    const anth = withReferenceWeights(anthropometry, players);
+    const { tests } = testsDelComposite({ catalog, allSessions, players, records, positions, anth, minN });
+    const loc = locate(catalog.tests, catalog.variables);
+    const conDatos = players.filter((p) => Object.values(tests).some((t) => t.refData.sessions.some((s) => s.playerId === p.id)));
+    const filas = puntuacionesPlantilla({ cualidad, catalog, tests, players: conDatos, allSessions, anth, loc, base, umbrales: { ...UMBRALES_DEFAULT, ...((cfg ?? {}).umbrales ?? {}) }, pesos: (cfg ?? {}).pesos ?? {} });
+    const porId = Object.fromEntries(players.map((p) => [p.id, p]));
+    const posDe = (id) => positionOnDate(records.filter((r) => r.playerId === id)).principal?.positionId ?? null;
+    const nombrePos = (id) => positions.find((x) => x.id === id)?.name ?? null;
+    return { filas, porId, minN, tests, posDe, nombrePos, nTests: Object.keys(tests).length };
+  }, [db, version, cualidad.id, base]);
+  if (error) return html`<p class="status fail">${error}</p>`;
+  if (!data) return html`<p>Calculando la cualidad en toda la plantilla…</p>`;
+  const orden = ORDENES.some(([k]) => k === query.o) ? query.o : 'alta';
+  const origen = query.j ? Number(query.j) : null;
+  const nombre = (f) => playerLabel(f.player);
+  const filas = ordenarCualidad(data.filas, orden, nombre);
+  const { puestoDe, total } = puestos(data.filas);
+  // El percentil de la PUNTUACIÓN dentro de la plantilla, con las reglas de siempre: sin datos sintéticos en la referencia y sin el propio jugador.
+  const entradas = data.filas.filter((f) => f.score !== null && !f.player.synthetic).map((f) => ({ playerId: f.playerId, value: f.score }));
+  const evDe = (f) => (f.score === null ? null : evaluate(entradas, { playerId: f.playerId, value: f.score, direction: 'higher', minN: data.minN }));
+  const crumbs = [{ label: 'Players', href: '#jugadores' },
+    ...(origen && data.porId[origen] ? [{ label: playerLabel(data.porId[origen]), href: buildHash(`jugador-${origen}`, { b: 'composite' }) }] : []),
+    { label: `${cualidad.nombre} · todos los jugadores` }];
+  const exportCsv = () => {
+    const header = ['Jugador', 'Posición', 'Puntuación', 'Percentil en la plantilla', 'Puesto', 'Estado'];
+    const rows = filas.map((f) => [nombre(f), data.nombrePos(data.posDe(f.playerId)) ?? '', f.score ?? '', evDe(f)?.sufficient ? Math.round(evDe(f).percentilePerf) : '', puestoDe(f.playerId) ?? '', f.estado]);
+    downloadBlob(new Blob([buildCsv(header, rows)], { type: 'text/csv;charset=utf-8' }), `composite_${cualidad.id}_${base}_${orden}.csv`);
+  };
+  const celdaScore = (f) => {
+    if (f.score === null) return html`<td class="muted" title=${f.estado === 'sin-datos' ? 'Este jugador no tiene datos de las variables que puntúan esta cualidad.' : f.estado}>—</td>`;
+    const b = BANDS[bandFor(f.score)];
+    return html`<td class=${'band-' + b.key} title=${`${b.name} (P${b.range})`}><strong>${nf(f.score)}</strong></td>`;
+  };
+  const celdaPct = (f) => {
+    const ev = evDe(f);
+    if (!ev) return html`<td class="muted">—</td>`;
+    if (!ev.sufficient) return html`<td class="muted" title=${ev.reason ?? ''}>muestra insuficiente</td>`;
+    const b = ev.band === null ? null : BANDS[ev.band];
+    return html`<td title=${`Percentil ${nf(ev.percentilePerf)} de ${ev.n} jugadores de la plantilla`}>${b ? html`<span class=${'band band-' + b.key}>${nf(ev.percentilePerf)}</span>` : html`<span class="muted">—</span>`}</td>`;
+  };
+  return html`<${Card} titulo=${`${cualidad.nombre} · todos los jugadores`}>
+    <${Migas} items=${crumbs} />
+    <p class="muted">Puntuación de <strong>${cualidad.nombre}</strong> en toda la plantilla, calculada con las mismas funciones que la ficha de cada jugador: ${cualidad.scores.map((sc) => `${dn(sc.variable)}${sc.rel ? ' (relativa a la masa)' : ''} (peso ${nf(sc.peso, 2)})`).join(' · ')}.</p>
+    <div class="filters">
+      <label>Cualidad <select value=${cualidad.id} onChange=${(e) => replaceQuery(RUTA, { ...query, c: e.target.value })}>${CUALIDADES.map((c) => html`<option key=${c.id} value=${c.id}>${c.nombre}</option>`)}</select></label>
+      <label>Valor <select value=${base} onChange=${(e) => replaceQuery(RUTA, { ...query, b: e.target.value })}>${BASES.map(([k, n]) => html`<option key=${k} value=${k}>${n}</option>`)}</select></label>
+      <label>Ordenar por <select value=${orden} onChange=${(e) => replaceQuery(RUTA, { ...query, o: e.target.value })}>${ORDENES.map(([k, n]) => html`<option key=${k} value=${k}>${n}</option>`)}</select></label>
+    </div>
+    <p>${total} jugador(es) con puntuación de ${filas.length} con datos. <button type="button" class="secondary" disabled=${!total} onClick=${exportCsv}>Exportar CSV</button></p>
+    ${!filas.length ? html`<p class="muted">Ningún jugador tiene datos de los tests que puntúan esta cualidad.</p>` : html`<div class="table-wrap"><table class="dsieur">
+      <thead><tr><th scope="col">Jugador</th><th scope="col">Posición</th><th scope="col">Puntuación</th><th scope="col">Percentil en la plantilla</th><th scope="col">Puesto</th></tr></thead>
+      <tbody>${filas.map((f) => html`<tr key=${f.playerId}>
+        <th scope="row"><a href=${buildHash(`jugador-${f.playerId}`, { b: 'composite' })}>${nombre(f)}</a>${f.player.synthetic ? html` <span class="muted">(sintético)</span>` : null}</th>
+        <td class="muted">${data.nombrePos(data.posDe(f.playerId)) ?? '—'}</td>
+        ${celdaScore(f)}
+        ${celdaPct(f)}
+        <td class="num muted">${puestoDe(f.playerId) ? `${puestoDe(f.playerId)} de ${total}` : '—'}</td></tr>`)}</tbody>
+    </table></div>`}
+    <${Desplegable} titulo="Cómo se calcula y qué significa cada columna">
+      <p class="muted">La <strong>puntuación</strong> es la media ponderada de los percentiles de La Liga de las variables que puntúan la cualidad, con los pesos del Composite y la base que elijas arriba. Es exactamente el número que enseña el cuadro «COMPOSITE PROFILE SCORE» de ese jugador con esa misma base: sale de las mismas funciones, no de una copia. Si una variable <strong>crítica</strong> no tiene dato, la cualidad no puntúa y la fila sale con una raya.</p>
+      <p class="muted">El <strong>percentil en la plantilla</strong> no es lo mismo que la puntuación. La puntuación ya dice dónde cae el jugador frente a la base en cada variable; esta columna dice dónde cae <strong>esa puntuación</strong> entre sus compañeros, con las reglas de siempre: sin datos sintéticos en la referencia, sin el propio jugador y con un mínimo de ${data.minN} jugadores. Por eso un jugador puede tener 55 de puntuación y estar en el percentil 80 de la plantilla: 55 es su posición frente a La Liga, 80 es su posición frente a los suyos.</p>
+      <p class="muted">El <strong>puesto</strong> ordena por puntuación de mayor a menor; los empates comparten número. En esta lista <strong>sí aparecen los jugadores sintéticos</strong>, marcados como tales: es la lista de la plantilla, no una referencia estadística (de la referencia sí quedan fuera, como en todo el dashboard).</p>
+    <//>
+  <//>`;
+}

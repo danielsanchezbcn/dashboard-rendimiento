@@ -21,6 +21,7 @@ import { PAL } from './colores.js';
 import { fmtVar, rotuloComp, TIP_COMP } from './evolucion.js';
 import { fmtDay } from './fechas.js';
 import { mismoTest } from './nombres.js';
+import { buildHash } from './rutas.js';
 import { playerLabel } from './jugadores.js';
 
 const FONT = FUENTE_GRAFICOS;
@@ -112,74 +113,31 @@ export function RadarCualidades({ ejes, series, playerName, svgRef, pie = '' }) 
   </svg>`;
 }
 
-// ---- Puntuación con el color del percentil exacto de La Liga (mismo código de color que el resto del dashboard).
-const Puntuacion = ({ q }) => (q.estado === 'ok'
-  ? html`<span class=${'band band-' + BANDS[bandFor(q.score)].key} title=${`${BANDS[bandFor(q.score)].name} (P${BANDS[bandFor(q.score)].range})`}>${q.score}</span>`
-  : html`<span class="muted">${SIN_DATOS}</span>`);
+// Los cinco tests que alimentan el Composite, con sus sesiones ya expandidas (variables relativas e impulsos relativizados a la masa) y su
+// «refData» de toda la plantilla. 30/11/2026: se exporta para que la pantalla de una cualidad en todos los jugadores parta exactamente de los
+// mismos datos que la ficha; antes vivía dentro del componente.
+export function testsDelComposite({ catalog, allSessions, players, records, positions, anth, minN }) {
+  const testDe = (nombre) => catalog.tests.find((t) => mismoTest(t.name, nombre) && !t.archived) ?? null;
+  const porTest = new Map();
+  for (const s of allSessions) (porTest.get(s.testId) ?? porTest.set(s.testId, []).get(s.testId)).push(s);
+  // Un «refData» por test, igual que en Déficits: sesiones de TODOS los jugadores con las variables relativas ya calculadas.
+  const prep = (nombre) => {
+    const test = testDe(nombre);
+    if (!test) return null;
+    const crudas = porTest.get(test.id) ?? [];
+    const { sessions } = expandRelative(catalog.variables, test.id, crudas, anth, { tests: catalog.tests, allSessions });
+    const imp = expandirImpulsos({ variables: catalog.variables, testId: test.id, sessions, anthropometry: anth });
+    return { test, refData: { sessions: imp.sessions, players, records, positions, minN }, variables: [...catalog.variables.filter((v) => v.testId === test.id), ...imp.variables], sinMasa: imp.sinMasa };
+  };
+  const tests = {};
+  for (const nombre of [T.cmj, T.knee, T.hop, T.dj30, T.dj45]) { const p = prep(nombre); if (p) tests[nombre] = p; }
+  return { tests, testDe };
+}
 
-const fechaTexto = (x) => (!x?.date ? '—' : x.from && x.from !== x.date ? `${fmtDay(x.from)} – ${fmtDay(x.date)}` : fmtDay(x.date));
-
-export function CompositeProfile({ player, positionId = null }) {
-  const { db, version } = useApp();
-  const [base, setBase] = useState('last');
-  // Cualidades con el desglose abierto. Se abren y cierran de forma independiente, haciendo clic en su nombre dentro de la tabla.
-  const [abiertas, setAbiertas] = useState([]);
-  const alternar = (id) => setAbiertas((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]));
-  const [refs, setRefs] = useState(['p50pos']);
-  // Capas del radar: por defecto solo «Latest», como hasta ahora. Siempre queda al menos una marcada.
-  const [capas, setCapas] = useState(['last']);
-  const refTabla = useRef(null), refSvg = useRef(null), refRadar = useRef(null);
-  const { data, error } = useLoad(async () => {
-    const catalog = await listCatalog(db);
-    const [allSessions, players, records, positions, mn, anthropometry, fvProfiles, cfg] = await Promise.all([
-      db.sessions.toArray(), db.players.toArray(), db.playerPositions.toArray(), listPositions(db), getSetting(db, 'percentileMinN'), db.anthropometry.toArray(), db.fvProfiles.toArray(), getSetting(db, 'compositeConfig'),
-    ]);
-    const minN = Number.isInteger(mn) && mn >= 1 ? mn : MIN_N_DEFAULT;
-    const anth = withReferenceWeights(anthropometry, players);
-    const testDe = (nombre) => catalog.tests.find((t) => mismoTest(t.name, nombre) && !t.archived) ?? null;
-    const porTest = new Map();
-    for (const s of allSessions) (porTest.get(s.testId) ?? porTest.set(s.testId, []).get(s.testId)).push(s);
-    // Un «refData» por test, igual que en Déficits: sesiones de TODOS los jugadores con las variables relativas ya calculadas.
-    const prep = (nombre) => {
-      const test = testDe(nombre);
-      if (!test) return null;
-      const crudas = porTest.get(test.id) ?? [];
-      const { sessions } = expandRelative(catalog.variables, test.id, crudas, anth, { tests: catalog.tests, allSessions });
-      const imp = expandirImpulsos({ variables: catalog.variables, testId: test.id, sessions, anthropometry: anth });
-      return { test, refData: { sessions: imp.sessions, players, records, positions, minN }, variables: [...catalog.variables.filter((v) => v.testId === test.id), ...imp.variables], sinMasa: imp.sinMasa };
-    };
-    const tests = {};
-    for (const nombre of [T.cmj, T.knee, T.hop, T.dj30, T.dj45]) { const p = prep(nombre); if (p) tests[nombre] = p; }
-    // DSI, EUR y ORZ: las funciones ya existentes de «Relaciones» (mismos números y mismas etiquetas que allí).
-    const loc = locate(catalog.tests, catalog.variables);
-    const playersById = Object.fromEntries(players.map((p) => [p.id, p]));
-    const rel = ratioReferences({ loc, sessions: allSessions, anthropometry: anth, players: playersById, playerId: player.id, minN });
-    const mias = relationsFor({ loc, sessions: allSessions, anthropometry: anth, playerId: player.id });
-    // Perfil carga-velocidad del Back Squat: el más reciente de ese test (etiqueta existente).
-    const bs = testDe(BACK_SQUAT);
-    const perfiles = fvProfiles.filter((p) => p.playerId === player.id && bs && (p.testId ?? null) === bs.id).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
-    const fv = perfiles.length ? fitLoadVelocity(perfiles[0].points, { fdmVelocity: perfiles[0].fdmVelocity, mass: massNearest(anth.filter((a) => a.playerId === player.id), perfiles[0].date)?.kg ?? null }) : null;
-    const posActual = positionOnDate(records.filter((r) => r.playerId === player.id)).principal?.positionId ?? positionId;
-    return { catalog, tests, minN, rel, mias, fv, fvFecha: perfiles[0]?.date ?? null, posActual, positions, cfg: cfg ?? {}, nJugadores: players.filter((p) => !p.synthetic).length };
-  }, [db, player.id, version]);
-  if (error) return html`<p class="status fail">${error}</p>`;
-  if (!data) return html`<p>Calculando el perfil…</p>`;
-  const { catalog, tests, minN, rel, mias, fv, fvFecha, posActual, positions, cfg } = data;
-  const umbrales = { ...UMBRALES_DEFAULT, ...(cfg.umbrales ?? {}) };
-  const pesos = cfg.pesos ?? {};
-
-  // ---- ORZ (3.4): la altura del Drop Jump con mayor RSI de Personal Average; con una sola altura, esa; con empate exacto, la media de las dos.
-  const hayDj = (n) => !!tests[n] && tests[n].refData.sessions.some((s) => s.playerId === player.id);
-  const dj = alturaDropJump({ orz: mias.orz, hay30: hayDj(T.dj30), hay45: hayDj(T.dj45) });
-  const djTests = dj.alturas.map((h) => (h === 30 ? T.dj30 : T.dj45));
-  const orzNota = dj.motivo === 'orz' ? `ORZ: ${dj.alturas[0]} cm (mayor RSI de Personal Average)`
-    : dj.motivo === 'empate' ? 'Empate exacto de RSI entre 30 y 45 cm: no hay ORZ, se usa la media de los percentiles de las dos alturas'
-    : dj.motivo === 'unica' ? `Solo hay una altura testada (${dj.alturas[0]} cm): se usa esa` : 'Sin sesiones de Drop Jump';
-
-  // ---- Un perfil completo calculado con UNA base. Desde el 16/11/2026 el radar puede dibujar Latest, PA y PB a la vez, así que esto se calcula
-  // una vez por base pedida (la de «Valor» para la tabla y el desglose, y una por cada capa marcada del radar); cada una se guarda en `perfiles`
-  // para no repetir el trabajo si la misma base sale en los dos sitios.
-  const perfilDe = (b) => {
+// Medidas de los descriptores NORMALES (test + variable) de un jugador con una base dada: valor, percentil de La Liga y fecha de cada uno.
+// 30/11/2026: estaba dentro del componente y ahora se exporta, porque la pantalla «esta cualidad en todos los jugadores» tiene que puntuar a cada
+// jugador EXACTAMENTE igual que su ficha. Dos copias de esta cuenta acabarían dando dos puntuaciones distintas para el mismo jugador.
+export function medidasNormales({ player, catalog, tests, djTests, base: b }) {
   // ---- Columnas (valores y percentiles) de cada test, con la base elegida. positionId = null: el percentil del jugador es SIEMPRE el de La Liga completa.
   const columnas = {};
   for (const [nombre, t] of Object.entries(tests)) {
@@ -211,7 +169,7 @@ export function CompositeProfile({ player, positionId = null }) {
   };
   const cache = new Map();
   const medida = (d) => {
-    if (!d || d.tipo) return medidaEspecial(d);
+    if (!d || d.tipo) return null; // los descriptores especiales (DSI, EUR, perfil F–V, otra cualidad) no puntúan: los resuelve quien llama
     const k = claveDesc(d);
     if (cache.has(k)) return cache.get(k);
     const varName = d.rel ? d.variable + '/BM' : d.variable;
@@ -224,6 +182,67 @@ export function CompositeProfile({ player, positionId = null }) {
     cache.set(k, out);
     return out;
   };
+  return { columnas, colDe, medidaCol, medida };
+}
+
+// ---- Puntuación con el color del percentil exacto de La Liga (mismo código de color que el resto del dashboard).
+const Puntuacion = ({ q }) => (q.estado === 'ok'
+  ? html`<span class=${'band band-' + BANDS[bandFor(q.score)].key} title=${`${BANDS[bandFor(q.score)].name} (P${BANDS[bandFor(q.score)].range})`}>${q.score}</span>`
+  : html`<span class="muted">${SIN_DATOS}</span>`);
+
+const fechaTexto = (x) => (!x?.date ? '—' : x.from && x.from !== x.date ? `${fmtDay(x.from)} – ${fmtDay(x.date)}` : fmtDay(x.date));
+
+export function CompositeProfile({ player, positionId = null }) {
+  const { db, version } = useApp();
+  const [base, setBase] = useState('last');
+  // Cualidades con el desglose abierto. Se abren y cierran de forma independiente, haciendo clic en su nombre dentro de la tabla.
+  const [abiertas, setAbiertas] = useState([]);
+  const alternar = (id) => setAbiertas((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]));
+  const [refs, setRefs] = useState(['p50pos']);
+  // Capas del radar: por defecto solo «Latest», como hasta ahora. Siempre queda al menos una marcada.
+  const [capas, setCapas] = useState(['last']);
+  const refTabla = useRef(null), refSvg = useRef(null), refRadar = useRef(null);
+  const { data, error } = useLoad(async () => {
+    const catalog = await listCatalog(db);
+    const [allSessions, players, records, positions, mn, anthropometry, fvProfiles, cfg] = await Promise.all([
+      db.sessions.toArray(), db.players.toArray(), db.playerPositions.toArray(), listPositions(db), getSetting(db, 'percentileMinN'), db.anthropometry.toArray(), db.fvProfiles.toArray(), getSetting(db, 'compositeConfig'),
+    ]);
+    const minN = Number.isInteger(mn) && mn >= 1 ? mn : MIN_N_DEFAULT;
+    const anth = withReferenceWeights(anthropometry, players);
+    const { tests, testDe } = testsDelComposite({ catalog, allSessions, players, records, positions, anth, minN });
+    // DSI, EUR y ORZ: las funciones ya existentes de «Relaciones» (mismos números y mismas etiquetas que allí).
+    const loc = locate(catalog.tests, catalog.variables);
+    const playersById = Object.fromEntries(players.map((p) => [p.id, p]));
+    const rel = ratioReferences({ loc, sessions: allSessions, anthropometry: anth, players: playersById, playerId: player.id, minN });
+    const mias = relationsFor({ loc, sessions: allSessions, anthropometry: anth, playerId: player.id });
+    // Perfil carga-velocidad del Back Squat: el más reciente de ese test (etiqueta existente).
+    const bs = testDe(BACK_SQUAT);
+    const perfiles = fvProfiles.filter((p) => p.playerId === player.id && bs && (p.testId ?? null) === bs.id).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    const fv = perfiles.length ? fitLoadVelocity(perfiles[0].points, { fdmVelocity: perfiles[0].fdmVelocity, mass: massNearest(anth.filter((a) => a.playerId === player.id), perfiles[0].date)?.kg ?? null }) : null;
+    const posActual = positionOnDate(records.filter((r) => r.playerId === player.id)).principal?.positionId ?? positionId;
+    return { catalog, tests, minN, rel, mias, fv, fvFecha: perfiles[0]?.date ?? null, posActual, positions, cfg: cfg ?? {}, nJugadores: players.filter((p) => !p.synthetic).length };
+  }, [db, player.id, version]);
+  if (error) return html`<p class="status fail">${error}</p>`;
+  if (!data) return html`<p>Calculando el perfil…</p>`;
+  const { catalog, tests, minN, rel, mias, fv, fvFecha, posActual, positions, cfg } = data;
+  const umbrales = { ...UMBRALES_DEFAULT, ...(cfg.umbrales ?? {}) };
+  const pesos = cfg.pesos ?? {};
+
+  // ---- ORZ (3.4): la altura del Drop Jump con mayor RSI de Personal Average; con una sola altura, esa; con empate exacto, la media de las dos.
+  const hayDj = (n) => !!tests[n] && tests[n].refData.sessions.some((s) => s.playerId === player.id);
+  const dj = alturaDropJump({ orz: mias.orz, hay30: hayDj(T.dj30), hay45: hayDj(T.dj45) });
+  const djTests = dj.alturas.map((h) => (h === 30 ? T.dj30 : T.dj45));
+  const orzNota = dj.motivo === 'orz' ? `ORZ: ${dj.alturas[0]} cm (mayor RSI de Personal Average)`
+    : dj.motivo === 'empate' ? 'Empate exacto de RSI entre 30 y 45 cm: no hay ORZ, se usa la media de los percentiles de las dos alturas'
+    : dj.motivo === 'unica' ? `Solo hay una altura testada (${dj.alturas[0]} cm): se usa esa` : 'Sin sesiones de Drop Jump';
+
+  // ---- Un perfil completo calculado con UNA base. Desde el 16/11/2026 el radar puede dibujar Latest, PA y PB a la vez, así que esto se calcula
+  // una vez por base pedida (la de «Valor» para la tabla y el desglose, y una por cada capa marcada del radar); cada una se guarda en `perfiles`
+  // para no repetir el trabajo si la misma base sale en los dos sitios.
+  const perfilDe = (b) => {
+  const { columnas, colDe, medidaCol, medida: medidaNormal } = medidasNormales({ player, catalog, tests, djTests, base: b });
+  const medida = (d) => (!d || d.tipo ? medidaEspecial(d) : medidaNormal(d));
+
   // Conclusiones de texto: no puntúan, se muestran con su etiqueta (3.5).
   function medidaEspecial(d) {
     if (d.tipo === 'dsi') {
@@ -396,6 +415,9 @@ export function CompositeProfile({ player, positionId = null }) {
       })}</tbody>
     </table></div>
     <p class="muted">Percentiles sobre N = ${nTexto} jugadores de la base.</p></div>
+    ${/* 30/11/2026, pedido del usuario: desde cada cualidad, ver a todos los jugadores en esa cualidad para poder comparar. Va FUERA del bloque que
+         se exporta como imagen (`refTabla`), para que la tabla copiada siga siendo solo la tabla. */ ''}
+    <p class="muted">Ver todos los jugadores en: ${CUALIDADES.map((c, i) => html`${i ? ' · ' : ''}<a key=${c.id} href=${buildHash('composite-cualidad', { c: c.id, b: base, j: player.id })}>${c.nombre}</a>`)}</p>
     <div ref=${refRadar}><${Copiable} nombre=${`composite-radar-${player.id}`}><${RadarCualidades} ejes=${ejes} series=${series} playerName=${playerLabel(player)} svgRef=${refSvg} pie=${pieRadar} /><//></div>
     <${BotonesImagen} rotulo="Radar" obtener=${() => refRadar.current} hacerBlob=${() => chartToBlob(refRadar.current)} nombre=${`composite-radar-${player.id}`} />
     <${NotaMetodo} umbrales=${umbrales} minN=${minN} />
