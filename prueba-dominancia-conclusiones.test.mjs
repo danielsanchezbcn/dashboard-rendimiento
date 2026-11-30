@@ -4,7 +4,7 @@
 //  · Que la orientación del ratio knee ÷ ankle siga la regla del usuario y no deje huecos: todo percentil cae en alguna rama.
 //  · Que la conclusión de fuerza frente a perímetro no llame «correlación» a lo que no lo es y relativice cada asimetría con su percentil.
 import { signoDominancia, pctDominancia, ladoDominante, dominanciaInvertida } from './dominancia.js';
-import { orientacionRatio, conclusionPerimetro, ladoMenor, PCT_NIVEL_MIN, PCT_NIVEL_ALTO, RATIO_OBJETIVO } from './iso-perimetros.js';
+import { orientacionRatio, conclusionPerimetro, concordanciaSegmento, textoConcordancia, ladoMenor, PCT_NIVEL_MIN, PCT_NIVEL_ALTO, RATIO_VERDE } from './iso-perimetros.js';
 import { ESCALA_ROM, ESCALA_IMPINGEMENT, ESCALA_TOBILLO } from './hip.js';
 import { ordenarCualidad, puestos, cualidadDe } from './pages-cualidad.js';
 
@@ -51,14 +51,32 @@ check('knee bajo y ankle alto: manda el déficit absoluto del knee', ori(1.14, 2
 check('ankle bajo y knee alto: manda el déficit absoluto del ankle', ori(1.9, 60, 20).clave === 'ankle' && /Max ANKLE/.test(ori(1.9, 60, 20).titulo));
 check('el caso mixto se marca como tal (uno por debajo y otro por encima de P35)', ori(1.14, 20, 60).mixto === true && ori(1.14, 20, 25).mixto !== true);
 check(`los dos por encima de P${PCT_NIVEL_MIN} y ratio corto: subir el knee, que es el numerador`, ori(1.14, 60, 70).clave === 'knee' && !/ANKLE/.test(ori(1.14, 60, 70).titulo));
-check(`ratio de ${RATIO_OBJETIVO} o más con los dos niveles bien: mantener`, ori(1.5, 60, 70).clave === 'mantener' && ori(1.62, 60, 70).clave === 'mantener');
-check('al mantener se señala el de percentil más bajo como margen de mejora', /en el ankle/.test(ori(1.62, 80, 60).texto) && /en el knee/.test(ori(1.62, 60, 80).texto));
+// 30/11/2026: la zona buena tiene techo, así que pasarse también es estar fuera, y entonces el que se queda atrás es el ANKLE.
+check('pasarse por arriba de la zona manda subir el ankle, no bajar el knee',
+  ori(1.62, 60, 70).clave === 'ankle' && /Max ANKLE/.test(ori(1.62, 60, 70).titulo) && /no se baja el knee/.test(ori(1.62, 60, 70).texto));
+check(`dentro de la zona ${RATIO_VERDE.min}–${RATIO_VERDE.max} con los dos niveles bien: mantener`,
+  ori(1.3, 60, 70).clave === 'mantener' && ori(1.5, 60, 70).clave === 'mantener' && ori(1.39, 60, 70).clave === 'mantener');
+check('al mantener se señala el de percentil más bajo como margen de mejora', /en el ankle/.test(ori(1.42, 80, 60).texto) && /en el knee/.test(ori(1.42, 60, 80).texto));
 // El P35 clavado no puede quedarse sin rama: es «por encima», igual que el 1,34 del criterio del ratio cae en naranja.
-check('un P35 clavado cuenta como nivel alcanzado, no se queda sin respuesta', ori(1.2, 35, 35).clave === 'knee' && ori(1.6, 35, 35).clave === 'mantener');
+check('un P35 clavado cuenta como nivel alcanzado, no se queda sin respuesta', ori(1.2, 35, 35).clave === 'knee' && ori(1.4, 35, 35).clave === 'mantener');
 check('sin percentil no se inventa una orientación', ori(1.2, null, 50).clave === 'sin-dato' && ori(1.2, 50, null).clave === 'sin-dato' && ori(1.2, null, null).titulo === null);
 check('sin ratio tampoco', ori(null, 60, 70).clave === 'sin-dato');
-check('toda combinación de percentiles cae en alguna rama (sin huecos)',
-  [0, 20, 34, 35, 36, 50, 99].every((k) => [0, 20, 34, 35, 36, 50, 99].every((a) => ['ambos', 'knee', 'ankle', 'mantener'].includes(ori(1.3, k, a).clave))));
+check('toda combinación de percentiles y de ratio cae en alguna rama (sin huecos)',
+  [0.8, 1.15, 1.25, 1.3, 1.45, 1.5, 1.55, 1.8].every((r) => [0, 20, 34, 35, 36, 50, 99].every((k) => [0, 20, 34, 35, 36, 50, 99].every((a) => ['ambos', 'knee', 'ankle', 'mantener'].includes(ori(r, k, a).clave)))));
+
+// ---- Concordancia del segmento, la que se lleva a Déficits (30/11/2026) ---------------------------------------------------------------------
+const lado2 = (v) => ({ valor: v });
+const fzaConc = { L: lado2(2.2), R: lado2(2.5) };
+const tresPerim = [{ etiqueta: 'middle thight', L: lado2(46), R: lado2(49) }, { etiqueta: '10 cm above', L: lado2(43), R: lado2(42) }, { etiqueta: '5 cm above', L: lado2(38), R: lado2(40) }];
+const c3 = concordanciaSegmento({ fuerza: fzaConc, perimetros: tresPerim });
+check('en el muslo, 2 de 3 perímetros coinciden con la pierna menos fuerte: eso es mayoría', c3.lado === 'L' && c3.n === 2 && c3.total === 3 && c3.mayoria === true);
+check('el texto dice cuántos de cuántos y nombra los que coinciden', /2 de 3 perímetros del muslo/.test(textoConcordancia(c3, 'del muslo')) && /middle thight, 5 cm above/.test(textoConcordancia(c3, 'del muslo')));
+check('con un solo perímetro (gemelo) la mayoría es ese uno', concordanciaSegmento({ fuerza: fzaConc, perimetros: [{ etiqueta: 'max calf', L: lado2(32), R: lado2(34) }] }).mayoria === true);
+check('1 de 2 es empate, no mayoría: no se dice nada', concordanciaSegmento({ fuerza: fzaConc, perimetros: [tresPerim[0], tresPerim[1]] }).mayoria === false);
+check('si solo coincide 1 de 3, no hay mayoría y no se dice nada',
+  (() => { const c = concordanciaSegmento({ fuerza: fzaConc, perimetros: [tresPerim[1], tresPerim[1], tresPerim[0]] }); return c.n === 1 && c.mayoria === false && textoConcordancia(c, 'del muslo') === null; })());
+check('sin lado menor en la fuerza no se concluye nada', concordanciaSegmento({ fuerza: { L: lado2(2.2), R: lado2(2.2) }, perimetros: tresPerim }) === null);
+check('sin perímetros medidos tampoco', concordanciaSegmento({ fuerza: fzaConc, perimetros: [{ etiqueta: 'x', L: lado2(null), R: lado2(40) }] }) === null);
 
 // ---- Fuerza frente a perímetro --------------------------------------------------------------------------------------------------------------
 const lado = (valor, pct) => ({ valor, pct });
@@ -68,7 +86,8 @@ const per = { L: lado(35.8, 21), R: lado(36.8, 36), asim: 2.7, asimPct: 12 };
 const c1 = conclusionPerimetro({ fuerza: fza, perimetro: per });
 check('la pierna con menos fuerza es la derecha y la de menos perímetro la izquierda: no coinciden', c1.lineas[0].clave === 'discrepan' && c1.clave === 'discrepan');
 check('el resumen corto cabe en una celda y dice lo esencial', c1.resumen === 'La pierna menos fuerte NO es la de menor perímetro' && c1.resumen.length < 60);
-check('el aviso de nivel va aparte, corto y con su pierna', c1.avisos.join() === 'Izquierda: fuerza y perímetro bajos');
+check('el aviso de nivel va aparte, corto y con su pierna (y dice cuál, para poder pintarlo de su color)',
+  c1.avisos.length === 1 && c1.avisos[0].lado === 'L' && c1.avisos[0].texto === 'Izquierda: fuerza y perímetro bajos');
 check('el detalle completo sigue disponible para el título emergente', /P48 de asimetría/.test(c1.detalle) && c1.detalle.length > c1.resumen.length);
 check('cada asimetría se relativiza con su percentil', /P48 de asimetría/.test(c1.lineas[0].texto) && /P12 de asimetría/.test(c1.lineas[0].texto));
 check('una asimetría con percentil bajo se señala como grande para la plantilla', /de las grandes/.test(c1.lineas[0].texto));

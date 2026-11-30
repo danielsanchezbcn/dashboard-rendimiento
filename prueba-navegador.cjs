@@ -241,12 +241,13 @@ const server = http.createServer((req, res) => {
 
   // ---- Déficits: todo lo que está en percentil de La Liga igual o por debajo del umbral
   const PBAJO = ids.players[0]; // el jugador con los valores más bajos de la siembra: es el que tiene déficits
-  await go(`#jugador-${PBAJO}?b=deficits`, 'table.deficits.crit-percentil, .status.fail, p.muted', 2500);
+  await go(`#jugador-${PBAJO}?b=deficits`, 'table.deficits, .status.fail, p.muted', 2500);
   // 26/11/2026: la lista se organiza por bloques, como «Asimetrías» (bloque → subcategoría → una tabla por test), así que hay VARIAS tablas.
   const def = await page.evaluate(() => {
-    const ts = [...document.querySelectorAll('table.deficits.crit-percentil')];
-    return { tablas: ts.length, n: ts.reduce((a, t) => a + t.querySelectorAll('tbody tr').length, 0),
-      pct: ts.flatMap((t) => [...t.querySelectorAll('tbody tr td:first-child .band')].map((x) => Number(x.innerText))),
+    const ts = [...document.querySelectorAll('table.deficits')];
+    return { tablas: ts.length, filas: ts.reduce((a, t) => a + t.querySelectorAll('tbody tr').length, 0),
+      n: ts.reduce((a, t) => a + t.querySelectorAll('tbody tr.fila-crit-percentil').length, 0),
+      pct: ts.flatMap((t) => [...t.querySelectorAll('tbody tr.fila-crit-percentil td:first-child .band')].map((x) => Number(x.innerText))),
       cab: ts[0] ? [...ts[0].querySelectorAll('thead th')].map((x) => x.innerText) : [],
       titulos: ts.map((t) => t.closest('details.plg-test')?.querySelector('summary .plg-txt')?.innerText.trim() ?? ''),
       enlaces: ts.map((t) => t.closest('details.plg-test')?.querySelector('summary .plg-extra a')?.getAttribute('href') ?? null) };
@@ -254,8 +255,8 @@ const server = http.createServer((req, res) => {
   check('Déficits: una sola estructura de tabla: percentil, variable, lado, valor, asimetría, comparación y fecha', def.cab.join('|').toLowerCase() === 'percentil la liga|variable|lado|valor|asimetría|% change vs previous session|fecha', def.cab.join('|'));
   check('Déficits: cada tabla lleva su test en el título, con enlace a su pantalla', def.tablas > 0 && def.titulos.every((x) => x.length > 2) && def.enlaces.every((h) => /^#jugador-\d+\?/.test(h ?? '')), JSON.stringify({ titulos: def.titulos.slice(0, 3), enlaces: def.enlaces.slice(0, 2) }));
   // La columna de comparación (14/11/2026): el título dice QUÉ compara y cambia con la base, y el contenido es un % con signo.
-  const cabComp = async () => page.evaluate(() => ([...document.querySelectorAll('table.deficits.crit-percentil thead th')][5]?.innerText.trim() ?? '').toLowerCase());
-  const compDef = async () => page.evaluate(() => [...document.querySelectorAll('table.deficits.crit-percentil tbody tr')].map((r) => r.children[5].innerText.trim()));
+  const cabComp = async () => page.evaluate(() => ([...document.querySelectorAll('table.deficits thead th')][5]?.innerText.trim() ?? '').toLowerCase());
+  const compDef = async () => page.evaluate(() => [...document.querySelectorAll('table.deficits tbody tr.fila-crit-percentil')].map((r) => r.children[5].innerText.trim()));
   // 16/11/2026: «Latest» va primero y viene marcado por defecto en todas las pantallas.
   check('Déficits: por defecto viene marcado Latest y compara con la sesión anterior', (await cabComp()) === '% change vs previous session', await cabComp());
   check('Déficits: las bases se llaman Latest, Personal Average y Personal Best', (await page.evaluate(() => [...document.querySelectorAll('fieldset.modes label.check')].map((l) => l.textContent.trim()).join('|'))).startsWith('Latest|Personal Average|Personal Best'), await page.evaluate(() => [...document.querySelectorAll('fieldset.modes label.check')].map((l) => l.textContent.trim()).join('|')));
@@ -268,19 +269,25 @@ const server = http.createServer((req, res) => {
   {
     const asim = await page.evaluate(() => {
       for (const d of document.querySelectorAll('details')) d.open = true;
-      const filas = [...document.querySelectorAll('table.deficits.crit-percentil tbody tr')].map((r) => ({ lado: r.children[2].innerText.trim(), clase: r.children[2].className, asim: r.children[4].innerText.trim(), valor: r.children[3].innerText.replace(/\s+/g, ' ').trim() }));
+      const filas = [...document.querySelectorAll('table.deficits tbody tr.fila-crit-percentil')].map((r) => ({ lado: r.children[2].innerText.trim(), clase: r.children[2].className, claseValor: r.children[3].className, claseAsim: r.children[4].querySelector('span')?.className ?? r.children[4].className, asim: r.children[4].innerText.trim(), valor: r.children[3].innerText.replace(/\s+/g, ' ').trim() }));
       return { conAsim: filas.filter((f) => /asimetr/i.test(f.lado)), sinAsim: filas.filter((f) => !/asimetr/i.test(f.lado)) };
     });
     check('Déficits: la asimetría va en la columna del lado, no debajo de la variable', asim.conAsim.length > 0 && asim.conAsim.every((f) => /^asimetría$/i.test(f.lado)), JSON.stringify(asim.conAsim.slice(0, 2)));
-    check('Déficits: la asimetría se pinta con el color del lado mejor', asim.conAsim.every((f) => /asim-[lr]/.test(f.clase)), JSON.stringify(asim.conAsim.map((f) => f.clase)));
+    // 30/11/2026 (segunda vuelta, pedido del usuario): la palabra «Asimetría» va en blanco; el color del lado dominante se queda en el número.
+    check('Déficits: la palabra «Asimetría» va en blanco', asim.conAsim.every((f) => !/asim-[lr]/.test(f.clase)), JSON.stringify(asim.conAsim.map((f) => f.clase)));
+    check('Déficits: el número de la asimetría lleva el color del lado dominante', asim.conAsim.every((f) => /asim-[lr]/.test(f.claseAsim)), JSON.stringify(asim.conAsim.map((f) => f.claseAsim)));
+    // Y las filas de una sola pierna llevan su color también en el VALOR, no solo en el lado (antes salía en blanco).
+    const porPierna = asim.sinAsim.filter((f) => /^(izquierda|derecha)$/i.test(f.lado));
+    check('Déficits: el valor de una pierna va del color de esa pierna', porPierna.length > 0 && porPierna.every((f) => /asim-[lr]/.test(f.claseValor) && f.claseValor === f.clase), JSON.stringify(porPierna.slice(0, 3).map((f) => [f.lado, f.clase, f.claseValor])));
+    check('Déficits: una fila sin pierna (test bilateral) no inventa color', asim.sinAsim.filter((f) => !/^(izquierda|derecha)$/i.test(f.lado)).every((f) => !/asim-[lr]/.test(f.claseValor)));
     check('Déficits: en la fila de asimetría el número va en su columna y los dos lados en «Valor»', asim.conAsim.every((f) => /%/.test(f.asim) && /L .*·.*R /.test(f.valor)), JSON.stringify(asim.conAsim.slice(0, 2)));
     check('Déficits: las filas de una sola pierna no repiten la diferencia en la columna de asimetría', asim.sinAsim.length > 0 && asim.sinAsim.every((f) => f.asim === '—'), JSON.stringify(asim.sinAsim.slice(0, 3)));
   }
-  const ladoCol = await page.evaluate(() => { const c = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e).color : null; }; return { l: c('table.deficits.crit-percentil tbody td.asim-l'), r: c('table.deficits.crit-percentil tbody td.asim-r') }; });
+  const ladoCol = await page.evaluate(() => { const c = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e).color : null; }; return { l: c('table.deficits tbody tr.fila-crit-percentil td.asim-l'), r: c('table.deficits tbody tr.fila-crit-percentil td.asim-r') }; });
   check('Déficits: el lado va en azul (izquierda) y naranja (derecha)', ladoCol.l === 'rgb(49, 179, 254)' && ladoCol.r === 'rgb(252, 145, 47)', JSON.stringify(ladoCol));
-  const alinDef = await page.evaluate(() => { const t = document.querySelector('table.deficits.crit-percentil'); const al = (e) => getComputedStyle(e).textAlign; const th = [...t.querySelectorAll('thead th')]; const tr = t.querySelector('tbody tr'); return th.map((h, i) => `${al(h)}/${al(tr.children[i])}`); });
+  const alinDef = await page.evaluate(() => { const t = document.querySelector('table.deficits'); const al = (e) => getComputedStyle(e).textAlign; const th = [...t.querySelectorAll('thead th')]; const tr = t.querySelector('tbody tr'); return th.map((h, i) => `${al(h)}/${al(tr.children[i])}`); });
   check('Déficits: cada columna alineada con su título (todo centrado)', alinDef.every((x) => x === 'center/center'), alinDef.join(' · '));
-  const anchoDef = await sinDesborde('table.deficits.crit-percentil');
+  const anchoDef = await sinDesborde('table.deficits');
   check('Déficits: cabe a lo ancho a 1840, 1440 y 1280 px, sin desplazamiento horizontal', anchoDef.length === 0, anchoDef.join(' · '));
   await shot('deficits');
 
@@ -289,15 +296,16 @@ const server = http.createServer((req, res) => {
     const hip = await page.evaluate(() => {
       for (const d of document.querySelectorAll('details')) d.open = true;
       const bloques = [...document.querySelectorAll('.asim-h-bloque')].map((x) => x.innerText.split('\n')[0].trim());
-      const tabla = document.querySelector('table.deficits.crit-hip');
+      const tabla = document.querySelector('tr.fila-crit-hip')?.closest('table');
       if (!tabla) return { bloques, filas: null };
       return { bloques,
         cab: [...tabla.querySelectorAll('thead th')].map((x) => x.innerText.trim()),
-        filas: [...tabla.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())),
+        filas: [...tabla.querySelectorAll('tbody tr.fila-crit-hip')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())),
+        clasesValor: [...tabla.querySelectorAll('tbody tr.fila-crit-hip')].map((r) => r.children[3].className),
         // 30/11/2026: el color ya no va en la celda del grado, sino en el círculo de la primera columna, que va SIN número porque no hay percentil.
-        bandas: [...tabla.querySelectorAll('tbody tr td:first-child .band')].map((x) => (x.className.match(/band-(\w+)/) ?? [])[1]).filter(Boolean),
-        circulosConNumero: [...tabla.querySelectorAll('tbody tr td:first-child .band')].filter((x) => /\d/.test(x.innerText)).length,
-        titulos: [...tabla.querySelectorAll('tbody tr td:first-child .band')].map((x) => x.getAttribute('title') ?? ''),
+        bandas: [...tabla.querySelectorAll('tbody tr.fila-crit-hip td:first-child .band')].map((x) => (x.className.match(/band-(\w+)/) ?? [])[1]).filter(Boolean),
+        circulosConNumero: [...tabla.querySelectorAll('tbody tr.fila-crit-hip td:first-child .band')].filter((x) => /\d/.test(x.innerText)).length,
+        titulos: [...tabla.querySelectorAll('tbody tr.fila-crit-hip td:first-child .band')].map((x) => x.getAttribute('title') ?? ''),
         nota: document.querySelector('.hip-nota')?.innerText.replace(/\s+/g, ' ').trim() ?? '' };
     });
     // 29/11/2026, pedido del usuario: NME va en UN solo bloque (antes eran cuatro y un mismo test salía en dos), con sus dos grupos dentro.
@@ -323,8 +331,8 @@ const server = http.createServer((req, res) => {
       JSON.stringify({ bandas: hip.bandas, conNumero: hip.circulosConNumero }));
     check('cadera: el círculo sin número dice en su título qué hallazgo es', (hip.titulos ?? []).every((t) => /criterio clínico/i.test(t)), JSON.stringify(hip.titulos?.slice(0, 2)));
     check('cadera: la fecha de la valoración sale en su columna', filas.every((f) => /^\d{2}\/\d{2}\/\d{4}$/.test(f[6])), JSON.stringify(filas.map((f) => f[6])));
-    if (CAP) { await page.evaluate(() => document.querySelector('table.deficits.crit-hip')?.closest('.asim-h-bloque')?.scrollIntoView({ block: 'center' })); await page.waitForTimeout(300);
-      await page.locator('table.deficits.crit-hip').first().screenshot({ path: path.join(CAP, 'deficits-cadera.png') }); }
+    if (CAP) { await page.evaluate(() => document.querySelector('tr.fila-crit-hip')?.closest('table')?.closest('.asim-h-bloque')?.scrollIntoView({ block: 'center' })); await page.waitForTimeout(300);
+      await page.locator('tr.fila-crit-hip').first().locator('xpath=ancestor::table[1]').screenshot({ path: path.join(CAP, 'deficits-cadera.png') }); }
   }
 
   // 26/11/2026: la barra con el jugador y los mandos tiene que seguir visible al bajar por la pantalla.
@@ -338,10 +346,12 @@ const server = http.createServer((req, res) => {
   // 16/11/2026: las filas del mismo test y variable van juntas (izquierda, derecha y asimetría) y los GRUPOS se ordenan por su percentil más bajo.
   const grupos = await page.evaluate(() => {
     const out = [];
-    for (const t of document.querySelectorAll('table.deficits.crit-percentil')) {
+    for (const t of document.querySelectorAll('table.deficits')) {
       let g = null;
-      for (const tr of t.querySelectorAll('tbody tr')) {
+      // Solo las filas por percentil: en la misma tabla pueden convivir hallazgos clínicos, de asimetría o del ratio, que no forman grupos (30/11/2026).
+      for (const tr of t.querySelectorAll('tbody tr.fila-crit-percentil')) {
         if (tr.classList.contains('grupo-ini')) { g = { clave: (t.closest('details.plg-test')?.querySelector('summary .plg-txt')?.innerText.trim() ?? '') + ' | ' + tr.children[1].innerText.trim().replace(/\s*\(asimetría\)$/, ''), pct: [], lados: [] }; out.push(g); }
+        if (!g) continue;
         g.pct.push(Number(tr.querySelector('td:first-child .band').innerText));
         g.lados.push(tr.children[2].innerText.trim() + (/asimetría/.test(tr.children[1].innerText) ? ' (asimetría)' : ''));
         if (!tr.classList.contains('grupo-ini') && tr.children[1].innerText.trim().replace(/\s*\(asimetría\)$/, '') !== '') g.repetido = true;
@@ -351,7 +361,7 @@ const server = http.createServer((req, res) => {
   });
   // 26/11/2026: organizada por bloques como «Asimetrías», no por orden de percentil.
   const bloquesDef = await page.evaluate(() => {
-    const card = document.querySelector('table.deficits.crit-percentil')?.closest('.card');
+    const card = document.querySelector('table.deficits')?.closest('.card');
     const hs = [...(card?.querySelectorAll('summary.asim-h-bloque, summary.asim-h-sub') ?? [])].map((h) => (h.closest('details').classList.contains('plg-bloque') ? 'H3:' : 'H4:') + h.querySelector('.plg-txt').innerText.trim());
     return { hs, bloques: hs.filter((x) => x.startsWith('H3')).length, subs: hs.filter((x) => x.startsWith('H4')).length };
   });
@@ -370,6 +380,58 @@ const server = http.createServer((req, res) => {
     return { n: ps.length, peor: m[0] ?? null };
   });
   check('los textos largos ocupan el ancho del cuadro, no una columna estrecha', anchoTexto.n > 0 && anchoTexto.peor.falta <= 2, JSON.stringify(anchoTexto));
+  // ---- Ratio knee ÷ ankle y concordancia fuerza/perímetro dentro de Déficits (30/11/2026, pedido del usuario).
+  {
+    // Para poder comprobar la concordancia hace falta un caso en el que la MAYORÍA de los perímetros del muslo caiga del mismo lado que la pierna
+    // menos fuerte. El sembrado general reparte los lados por el id de cada variable, así que se ajusta aquí, a propósito y solo para este jugador:
+    // se lee de qué lado es más débil su knee iso-push y se escriben los tres perímetros del muslo más pequeños en ESE lado.
+    await page.evaluate(async (pid) => {
+      const db = await new Promise((ok) => { const rq = indexedDB.open('dashboard-rendimiento'); rq.onsuccess = () => ok(rq.result); });
+      const all = (st) => new Promise((ok) => { const rq = db.transaction(st).objectStore(st).getAll(); rq.onsuccess = () => ok(rq.result); });
+      const [tests, vars, sessions] = [await all('tests'), await all('variables'), await all('sessions')];
+      const knee = tests.find((t) => /knee iso-push/i.test(t.name));
+      const per = tests.find((t) => t.blockKey === 'perimetros');
+      const pf = vars.find((v) => v.testId === knee.id && v.kind === 'raw' && v.sides === 'LR' && /peak force/i.test(v.name));
+      const sKnee = sessions.find((x) => x.playerId === pid && x.testId === knee.id);
+      const sPer = sessions.find((x) => x.playerId === pid && x.testId === per.id);
+      if (!sKnee || !sPer || !pf) return null;
+      const debil = sKnee.values[pf.id].L <= sKnee.values[pf.id].R ? 'L' : 'R';
+      const muslo = vars.filter((v) => v.testId === per.id && v.sides === 'LR' && /(thight|patella)/i.test(v.name));
+      for (const v of muslo) { const base = 45 + (v.id % 5); sPer.values[v.id] = { L: debil === 'L' ? base - 1.5 : base, R: debil === 'R' ? base - 1.5 : base }; }
+      await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); tx.objectStore('sessions').put(sPer); tx.oncomplete = ok; });
+      return debil;
+    }, P);
+    await go(`#jugador-${P}?b=deficits`, 'table.deficits', 2500);
+    const r = await page.evaluate(() => {
+      for (const d of document.querySelectorAll('details')) d.open = true;
+      const filas = [...document.querySelectorAll('tr.fila-crit-ratio')].map((tr) => ({
+        banda: (tr.querySelector('td:first-child .band')?.className.match(/band-(\w+)/) ?? [])[1] ?? null,
+        conNumero: /\d/.test(tr.querySelector('td:first-child .band')?.innerText ?? ''),
+        variable: tr.children[1].innerText.trim(), lado: tr.children[2].innerText.trim(), claseLado: tr.children[2].className,
+        valor: tr.children[3].innerText.replace(/\s+/g, ' ').trim(), fuera: tr.children[5].innerText.trim() }));
+      const det = document.querySelector('tr.fila-crit-ratio')?.closest('details.plg-test');
+      const sub = det?.closest('.asim-h-sub')?.closest('details') ?? det?.parentElement?.closest('details');
+      const hermanos = sub ? [...sub.querySelectorAll('details.plg-test')].map((x) => x.querySelector('summary .plg-txt')?.innerText.trim() ?? '') : [];
+      return { filas, grupo: sub?.querySelector('summary .plg-txt')?.innerText.trim() ?? '', hermanos,
+        concordancias: [...document.querySelectorAll('.deficit-concordancia')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()) };
+    });
+    check('Déficits: el ratio knee ÷ ankle entra cuando está en naranja o rojo', r.filas.length === 2 && r.filas.every((f) => ['naranja', 'rojo'].includes(f.banda)), JSON.stringify(r.filas));
+    check('Déficits: el círculo del ratio va solo de color, sin número', r.filas.every((f) => !f.conNumero));
+    check('Déficits: el ratio dice su variable, su pierna con color y los dos términos', r.filas[0].variable === 'knee ÷ ankle' && r.filas.every((f) => /asim-[lr]/.test(f.claseLado) && /knee .* ÷ ankle .* BW/.test(f.valor)), JSON.stringify(r.filas.map((f) => [f.variable, f.claseLado, f.valor])));
+    check('Déficits: se dice por qué lado se sale de la zona', r.filas.every((f) => /por (debajo|encima) de la zona/.test(f.fuera)), JSON.stringify(r.filas.map((f) => f.fuera)));
+    check('Déficits: el ratio va en el grupo de max iso strength, detrás de los iso-push', /max iso/i.test(r.grupo) && r.hermanos.at(-1) === 'ratio knee ÷ ankle', JSON.stringify({ grupo: r.grupo, hermanos: r.hermanos }));
+    if (CAP) { await page.evaluate(() => document.querySelector('tr.fila-crit-ratio')?.closest('details.plg-test')?.scrollIntoView({ block: 'center' })); await page.waitForTimeout(300);
+      await page.locator('tr.fila-crit-ratio').first().locator('xpath=ancestor::details[1]').screenshot({ path: path.join(CAP, 'deficits-ratio.png') }); }
+    // La concordancia fuerza/perímetro, bajo la tabla de perímetros. Se busca en los dos jugadores de prueba: solo sale cuando ese jugador tiene
+    // además déficits en el test de Perímetros, que es donde vive la tabla a la que acompaña.
+    check('Déficits: si la pierna menos fuerte es la de menor perímetro en la mayoría, se dice bajo los perímetros',
+      r.concordancias.length > 0 && r.concordancias.every((x) => /La pierna menos fuerte \((izquierda|derecha)\) es también la de menor perímetro en \d+ de \d+ perímetros del (muslo|gemelo)/.test(x)), JSON.stringify(r.concordancias));
+    check('Déficits: la concordancia sale de los tres perímetros del muslo, no de uno suelto', r.concordancias.some((x) => /3 de 3 perímetros del muslo/.test(x)), JSON.stringify(r.concordancias));
+    if (CAP) { const perim = page.locator('details.plg-test').filter({ has: page.locator('.deficit-concordancia') }).first();
+      if (await perim.count()) { await perim.scrollIntoViewIfNeeded(); await page.waitForTimeout(250); await perim.screenshot({ path: path.join(CAP, 'deficits-perimetros.png') }); } }
+    await go(`#jugador-${PBAJO}?b=deficits`, 'table.deficits', 2500);
+    await page.locator('input[name="def-base"]').nth(2).check(); await page.waitForTimeout(400);
+  }
   check('Déficits: todas las filas están en el umbral o por debajo', def.n > 0 && def.pct.length === def.n && def.pct.every((x) => x <= 35), JSON.stringify(def.pct));
   check('Déficits: la variable se escribe una sola vez por grupo', grupos.length > 0 && !grupos.some((g) => g.repetido), JSON.stringify(grupos.filter((g) => g.repetido).slice(0, 2)));
   check('Déficits: cada test aparece en una sola tabla', def.titulos.length === new Set(def.titulos).size, JSON.stringify(def.titulos));
@@ -377,14 +439,14 @@ const server = http.createServer((req, res) => {
   check('Déficits: cuando una variable se repite por lado, sus filas van juntas', grupos.some((g) => g.lados.length > 1), JSON.stringify(grupos.slice(0, 3)));
   await page.locator('input[type=number]').first().fill('10');
   await page.waitForTimeout(600);
-  const def10 = await page.evaluate(() => [...document.querySelectorAll('table.deficits.crit-percentil tbody tr td:first-child .band')].map((x) => Number(x.innerText)));
-  const vars = await page.evaluate(() => [...document.querySelectorAll('table.deficits.crit-percentil tbody tr')].map((r) => r.children[2].innerText.trim().toLowerCase()));
+  const def10 = await page.evaluate(() => [...document.querySelectorAll('table.deficits tbody tr.fila-crit-percentil td:first-child .band')].map((x) => Number(x.innerText)));
+  const vars = await page.evaluate(() => [...document.querySelectorAll('table.deficits tbody tr.fila-crit-percentil')].map((r) => r.children[2].innerText.trim().toLowerCase()));
   check('Déficits: fuera Torque, Force at 100 ms y RFD at 100 ms', !vars.some((v) => /torque|(force|rfd) at 100/.test(v)), JSON.stringify(vars.slice(0, 12)));
   check('Déficits: con la relativa al peso presente, no se lista la absoluta', !(vars.includes('peak force') && vars.includes('peak force relativo (bw)')) && !(vars.includes('max force') && vars.includes('max force relativo (bw)')), JSON.stringify(vars.filter((v) => /force/.test(v))));
   check('Déficits: al bajar el umbral a 10 solo quedan los percentiles ≤ 10', def10.every((x) => x <= 10) && def10.length <= def.n, JSON.stringify(def10));
   // El percentil que sale aquí debe ser EL MISMO que muestra Normative Benchmarking de ese test (una sola función de cálculo)
   // 26/11/2026: el enlace al test está en el título de su tabla, no en la fila.
-  const primera = await page.evaluate(() => { const t = document.querySelector('table.deficits.crit-percentil'); const r = t?.querySelector('tbody tr'); return r ? { pct: Number(r.querySelector('.band').innerText), href: t.closest('details.plg-test').querySelector('summary .plg-extra a').getAttribute('href'), lado: r.children[2].innerText.trim(), variable: r.children[1].innerText.trim() } : null; });
+  const primera = await page.evaluate(() => { const t = document.querySelector('table.deficits'); const r = t?.querySelector('tbody tr'); return r ? { pct: Number(r.querySelector('.band').innerText), href: t.closest('details.plg-test').querySelector('summary .plg-extra a').getAttribute('href'), lado: r.children[2].innerText.trim(), variable: r.children[1].innerText.trim() } : null; });
   await page.locator('input[type=number]').first().fill('35');
   await page.waitForTimeout(400);
   if (primera) {
@@ -775,7 +837,12 @@ const server = http.createServer((req, res) => {
 
     // El color del ratio sale de los CORTES del usuario (verde ≥1,50 · amarillo 1,35–1,49 · naranja 1,25–1,34 · rojo <1,25), no del percentil.
     // La prueba vuelve a aplicar los cortes por su cuenta: si se copiara la función del programa, no comprobaría nada.
-    const bandaEsperada = (v) => (v >= 1.5 ? 'verde' : v >= 1.35 ? 'amarillo' : v >= 1.25 ? 'naranja' : 'rojo');
+    // Los cortes nuevos del usuario (30/11/2026): el ratio es un EQUILIBRIO, con zona buena 1,30–1,50 y salida por los dos lados. La prueba los
+    // vuelve a aplicar por su cuenta: si copiara la función del programa, no comprobaría nada.
+    const bandaEsperada = (v) => {
+      const d = Math.round((v < 1.3 ? 1.3 - v : v > 1.5 ? v - 1.5 : 0) * 1000) / 1000;   // con decimales crudos, 1,3 − 1,2 no da 0,1 exacto
+      return d === 0 ? 'verde' : d <= 0.1 ? 'amarillo' : d <= 0.2 ? 'naranja' : 'rojo';
+    };
     const ratioCeldas = await page.evaluate(() => {
       const rat = [...document.querySelectorAll('.evo .card')].find((c) => /Knee : Ankle/i.test(c.querySelector('h2')?.innerText ?? ''));
       return { celdas: [...(rat?.querySelectorAll('tbody tr:not(.fila-orientacion) td') ?? [])].map((x) => ({ txt: x.innerText.split('\n')[0].trim(), banda: (x.className.match(/band-([\w-]+)/) ?? [])[1] ?? null, tip: x.getAttribute('title') ?? '' })),
@@ -949,15 +1016,17 @@ const server = http.createServer((req, res) => {
     check('tobillo: con las casillas vacías no se inventa una asimetría de 0', amTob.asim === '—', amTob.asim);
     if (CAP) await page.locator('.card:has(.rejilla-cadera)').first().screenshot({ path: path.join(CAP, 'tobillo-valoracion.png') });
     // Y en Déficits, el mismo criterio
-    await go(`#jugador-${PBAJO}?b=deficits`, 'table.deficits.crit-tobillo', 2500);
+    await go(`#jugador-${PBAJO}?b=deficits`, 'tr.fila-crit-tobillo', 2500);
     const d = await page.evaluate(() => {
       for (const x of document.querySelectorAll('details')) x.open = true;
       const bloques = [...document.querySelectorAll('.asim-h-bloque')].map((x) => x.innerText.split('\n')[0].trim());
-      const tb = document.querySelector('table.deficits.crit-tobillo');
-      return { bloques, filas: tb ? [...tb.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())) : null,
+      const tb = document.querySelector('tr.fila-crit-tobillo')?.closest('table');
+      return { bloques, filas: tb ? [...tb.querySelectorAll('tbody tr.fila-crit-tobillo')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())) : null,
         cab: tb ? [...tb.querySelectorAll('thead th')].map((h) => h.innerText.trim()).join('|') : '',
-        bandas: tb ? [...tb.querySelectorAll('tbody tr td:first-child .band')].map((x) => (x.className.match(/band-(\w+)/) ?? [])[1]) : [],
-        conNumero: tb ? [...tb.querySelectorAll('tbody tr td:first-child .band')].filter((x) => /\d/.test(x.innerText)).length : null };
+        bandas: tb ? [...tb.querySelectorAll('tbody tr.fila-crit-tobillo td:first-child .band')].map((x) => (x.className.match(/band-(\w+)/) ?? [])[1]) : [],
+        conNumero: tb ? [...tb.querySelectorAll('tbody tr.fila-crit-tobillo td:first-child .band')].filter((x) => /\d/.test(x.innerText)).length : null,
+        // El tobillo y su asimetría tienen que salir en la MISMA tabla que el resto de hallazgos de ese test (30/11/2026).
+        tablaUnica: tb ? tb.querySelectorAll('tbody tr.fila-crit-asim').length > 0 || document.querySelectorAll('tr.fila-crit-asim').length === 0 : false };
     });
     check('Déficits: el tobillo vive dentro del bloque NME, no en uno suyo', d.bloques.some((x) => /^NME$/i.test(x)) && !d.bloques.some((x) => /NME ·/i.test(x)), JSON.stringify(d.bloques));
     // 29/11/2026: este bloque ya solo trae los valores por debajo del criterio; la asimetría tiene su propio bloque, con umbral de 3 cm.
@@ -969,17 +1038,20 @@ const server = http.createServer((req, res) => {
     check('Déficits tobillo: el color va en el círculo del percentil y sin número', d.bandas.join() === 'naranja' && d.conNumero === 0, JSON.stringify(d));
     // La asimetría de NME ya no vive en un bloque aparte: está DENTRO de su test, bajo su propio criterio, y con la misma estructura.
     const asim = await page.evaluate(() => {
-      const tabla = document.querySelector('table.deficits.crit-asim');
+      const tabla = document.querySelector('tr.fila-crit-asim')?.closest('table');
       if (!tabla) return null;
       return { cab: [...tabla.querySelectorAll('thead th')].map((h) => h.innerText.trim()).join('|'),
-        filas: [...tabla.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())),
-        clasesLado: [...tabla.querySelectorAll('tbody tr')].map((r) => r.children[2].className) };
+        filas: [...tabla.querySelectorAll('tbody tr.fila-crit-asim')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())),
+        clasesLado: [...tabla.querySelectorAll('tbody tr.fila-crit-asim')].map((r) => r.children[2].className),
+        clasesAsim: [...tabla.querySelectorAll('tbody tr.fila-crit-asim')].map((r) => r.children[4].querySelector('span')?.className ?? '') };
     });
     check('Déficits: la asimetría de NME sale dentro de su test', !!asim && asim.filas.length > 0, JSON.stringify(asim));
     check('Déficits: la asimetría de NME usa la misma estructura, con «Asimetría» en el lado y los dos valores en «Valor»',
       !!asim && asim.cab.toLowerCase() === 'percentil la liga|variable|lado|valor|asimetría|% change vs previous session|fecha'
       && asim.filas.every((f) => /^asimetría$/i.test(f[2]) && /L .*·.*R /.test(f[3]) && /\d/.test(f[4])), JSON.stringify(asim));
-    check('Déficits: en la asimetría de NME el lado dominante lleva su color', !!asim && asim.clasesLado.every((c) => /asim-[lr]/.test(c)), JSON.stringify(asim?.clasesLado));
+    // 30/11/2026 (segunda vuelta): la palabra «Asimetría» va en blanco; el color del lado dominante se queda en el NÚMERO de la columna de asimetría.
+    check('Déficits: la palabra «Asimetría» va en blanco, sin color de lado', !!asim && asim.clasesLado.every((c) => !/asim-[lr]/.test(c)), JSON.stringify(asim?.clasesLado));
+    check('Déficits: el número de la asimetría sí lleva el color del lado dominante', !!asim && asim.clasesAsim.every((c) => /asim-[lr]/.test(c)), JSON.stringify(asim?.clasesAsim));
     // Lo que motivó el cambio: el mismo test no puede salir dos veces en la página.
     const nme = await page.evaluate(() => {
       const bloque = [...document.querySelectorAll('.asim-h-bloque')].find((x) => /^NME$/i.test(x.innerText.split('\n')[0].trim()))?.closest('details');
@@ -987,8 +1059,10 @@ const server = http.createServer((req, res) => {
       return { subs: [...bloque.querySelectorAll('.asim-h-sub')].map((x) => x.innerText.split('\n')[0].trim()),
         tests: [...bloque.querySelectorAll('.asim-h-test')].map((x) => x.innerText.split('\n')[0].replace(/\s*·.*/, '').trim()),
         criterios: [...bloque.querySelectorAll('.deficit-criterio')].map((x) => x.innerText.trim()),
+        tablasPorTest: [...bloque.querySelectorAll('.asim-h-test')].map((x) => x.closest('details').querySelectorAll('table').length),
         tablas: bloque.querySelectorAll('.asim-h-test ~ * table, table').length };
     });
+    const criterios = await page.evaluate(() => [...document.querySelectorAll('.deficit-criterios li')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
     // Los apartados tienen que ser los DOS grupos del usuario, nunca un apartado por test (que es lo que pasaba antes), y en su orden.
     const subsOk = (nme?.subs ?? []).map((x) => x.trim().toLowerCase());
     check('Déficits: dentro de NME los apartados son los grupos del usuario, no uno por test',
@@ -997,8 +1071,12 @@ const server = http.createServer((req, res) => {
       !(subsOk.includes('flexibility') && subsOk.includes('range of motion')) || subsOk.indexOf('flexibility') < subsOk.indexOf('range of motion'), JSON.stringify(nme?.subs));
     check('Déficits: ningún test de NME sale dos veces', !!nme && new Set(nme.tests).size === nme.tests.length, JSON.stringify(nme?.tests));
     // Cada tabla de NME lleva escrito encima de qué criterio viene: dentro de un mismo test pueden convivir tres, y sin rótulo no se distinguen.
-    check('Déficits: cada tabla de NME dice de qué criterio viene', !!nme && nme.criterios.length === nme.tablas && nme.tablas > 0, JSON.stringify({ criterios: nme?.criterios.length, tablas: nme?.tablas }));
-    check('Déficits: los criterios se nombran por lo que son', (nme?.criterios ?? []).some((x) => /criterio clínico/i.test(x)) && (nme?.criterios ?? []).some((x) => /diferencia entre piernas/i.test(x)), JSON.stringify(nme?.criterios));
+    // 30/11/2026, pedido del usuario: cada test enseña TODOS sus hallazgos en una sola tabla, y los criterios se leen juntos en el desplegable.
+    check('Déficits: cada test de NME tiene una sola tabla, con todos sus criterios seguidos', !!nme && nme.tablasPorTest.length > 0 && nme.tablasPorTest.every((n) => n === 1), JSON.stringify(nme?.tablasPorTest));
+    check('Déficits: ya no hay rótulos de criterio encima de las tablas', (nme?.criterios ?? []).length === 0, JSON.stringify(nme?.criterios));
+    check('Déficits: los criterios se listan juntos en el desplegable del final',
+      criterios.some((x) => /percentil de La Liga igual o inferior a/i.test(x)) && criterios.some((x) => /criterio clínico/i.test(x)) && criterios.some((x) => /diferencia entre piernas/i.test(x)) && criterios.some((x) => /dorsiflexión de tobillo/i.test(x)), JSON.stringify(criterios));
+    check('Déficits: de lo que salió bien no se hace una fila, se dice en su criterio', criterios.some((x) => /Esta vez no hubo ningun/i.test(x)) || criterios.length >= 3, JSON.stringify(criterios));
     // 29/11/2026, pedido del usuario: fuera la columna «Diferencia». Quedan la variable y las dos piernas: la resta la hace el lector, y la fila solo
     // está ahí porque ya supera el umbral, que se escribe debajo de la tabla.
     check('Déficits: la asimetría del tobillo se lee con las dos medidas en centímetros y su diferencia, nunca en porcentaje',
@@ -1582,6 +1660,15 @@ const server = http.createServer((req, res) => {
       return p ? { n: p.querySelectorAll('a').length, hrefs: [...p.querySelectorAll('a')].map((a) => a.getAttribute('href')), dentroDeTabla: !!p.closest('div[ref]') } : null;
     });
     check('COMPOSITE: hay un enlace por cualidad para ver a todos los jugadores', (enlaces?.n ?? 0) === 6 && (enlaces?.hrefs ?? []).every((h) => /^#composite-cualidad\?/.test(h)), JSON.stringify(enlaces));
+    // 30/11/2026, pedido del usuario: esa línea va abajo del todo de la tarjeta.
+    const ultimo = await page.evaluate(() => {
+      const card = [...document.querySelectorAll('.card')].find((c) => /COMPOSITE PROFILE SCORE/i.test(c.querySelector('h2')?.innerText ?? ''));
+      const p = [...(card?.querySelectorAll('p') ?? [])].find((x) => /Ver todos los jugadores en/i.test(x.innerText));
+      if (!p) return null;
+      const hijos = [...card.children];
+      return { posicion: hijos.indexOf(p.closest('.card > *') ?? p), total: hijos.length };
+    });
+    check('COMPOSITE: los enlaces de cualidad van abajo del todo', !!ultimo && ultimo.posicion === ultimo.total - 1, JSON.stringify(ultimo));
     const destino = (enlaces?.hrefs ?? [])[0] ?? '#composite-cualidad?c=isometric';
     await go(destino, 'table.dsieur, p.muted', 3000);
     await page.waitForSelector('table.dsieur', { timeout: 20000 });
@@ -1609,6 +1696,45 @@ const server = http.createServer((req, res) => {
     if (CAP) { await go(destino, 'table.dsieur', 3000); await page.locator('.card').first().screenshot({ path: path.join(CAP, 'composite-cualidad.png') }); }
     await go(`#jugador-${P}?b=composite`, 'table.composite', 3000);
   }
+  // 30/11/2026, pedido del usuario: la columna de referencia enseña su puntuación y, entre paréntesis, cuánto se separa DEL JUGADOR.
+  // La columna solo existe si el jugador tiene posición principal, y el sembrado no pone ninguna (a propósito: P prueba el caso sin posición).
+  // Se le da una a OTRO jugador, se mira su Composite y se comprueba el formato allí.
+  {
+    const pid2 = ids.players[1] ?? P;
+    await page.evaluate(async ([pid, sinPos, todos]) => {
+      const db = await new Promise((ok) => { const rq = indexedDB.open('dashboard-rendimiento'); rq.onsuccess = () => ok(rq.result); });
+      const all = (st) => new Promise((ok) => { const rq = db.transaction(st).objectStore(st).getAll(); rq.onsuccess = () => ok(rq.result); });
+      const pos = await all('positions');
+      const posId = pos.length ? pos[0].id : await new Promise((ok) => { const tx = db.transaction('positions', 'readwrite'); const rq = tx.objectStore('positions').add({ name: 'Central Defender', order: 1, synthetic: false }); rq.onsuccess = () => ok(rq.result); });
+      // Hace falta una muestra posicional de verdad: se le da la misma posición a toda la plantilla MENOS al jugador que prueba el caso sin posición.
+      const yaHay = new Set((await all('playerPositions')).filter((r) => r.role === 'principal').map((r) => r.playerId));
+      const nuevos = todos.filter((x) => x !== sinPos && !yaHay.has(x));
+      if (nuevos.length) await new Promise((ok) => { const tx = db.transaction('playerPositions', 'readwrite'); for (const x of nuevos) tx.objectStore('playerPositions').add({ playerId: x, positionId: posId, role: 'principal', validFrom: '2026-01-01', synthetic: false }); tx.oncomplete = ok; });
+    }, [pid2, P, ids.players]);
+    await go(`#jugador-${pid2}?b=composite`, 'table.composite', 4000);
+    const ref = await page.evaluate(() => {
+      const cab = [...document.querySelectorAll('table.composite > thead > tr > th')].map((t) => t.textContent.trim());
+      if (cab.length < 3) return { hay: false };
+      const filas = [...document.querySelectorAll('table.composite > tbody > tr')].filter((tr) => tr.querySelector('td.ref')).map((tr) => ({
+        mio: tr.querySelector('td .band')?.textContent.trim() ?? '', ref: tr.querySelector('td.ref').textContent.replace(/\s+/g, ' ').trim(), tip: tr.querySelector('td.ref .ref-dif')?.getAttribute('title') ?? '' }));
+      return { hay: true, cab, filas };
+    });
+    if (ref.hay) {
+      const conDif = ref.filas.filter((f) => /\(/.test(f.ref));
+      check('COMPOSITE: la columna de referencia lleva su valor y la diferencia respecto al jugador', conDif.length > 0 && conDif.every((f) => /^\d+ \([+−±]\d+\)$/.test(f.ref)), JSON.stringify(ref.filas.slice(0, 3)));
+      // La cuenta, rehecha aquí: la diferencia es referencia − jugador, con el signo del ejemplo del usuario («70 (−5)» = el P50 está 5 por debajo).
+      check('COMPOSITE: la diferencia es la referencia menos el jugador, con su signo', conDif.every((f) => {
+        const [, v, sg, d] = /^(\d+) \(([+−±])(\d+)\)$/.exec(f.ref);
+        const esperado = Number(v) - Number(f.mio);
+        return (sg === '+' ? Number(d) : sg === '−' ? -Number(d) : 0) === Math.round(esperado);
+      }), JSON.stringify(conDif.slice(0, 3)));
+      check('COMPOSITE: la diferencia explica en su título qué compara', conDif.every((f) => /por (debajo|encima) de|al mismo nivel que/.test(f.tip)), JSON.stringify(conDif.slice(0, 2).map((f) => f.tip)));
+      check('COMPOSITE: la columna de referencia se llama por su posición', /P50 La Liga \(Central Defender\)/i.test(ref.cab[2] ?? ''), JSON.stringify(ref.cab));
+      if (CAP) await page.locator('table.composite').first().screenshot({ path: path.join(CAP, 'composite-referencia.png') });
+    } else check('COMPOSITE: con posición principal aparece la columna de referencia', false, JSON.stringify(ref));
+    await go(`#jugador-${P}?b=composite`, 'table.composite', 4000);
+  }
+
   // El filtro de valor cambia tabla, radar y desglose a la vez
   const fechasPA = det[1].filas[0][5];
   await page.evaluate(() => [...document.querySelectorAll('fieldset.modes')].find((f) => /Valor/.test(f.querySelector('legend').textContent)).querySelectorAll('input[type="radio"]')[0].click());

@@ -6,7 +6,7 @@ import 'fake-indexeddb/auto';
 import { createDb, initDb } from './db.js';
 import { seedInitialCatalog, PERIMETERS } from './catalogo-inicial.js';
 import { listCatalog } from './catalogo.js';
-import { claveIso, esIsoConPerimetros, variableRelativa, perimetrosDe, testPareja, ratioIso, entradasRatio, evaluaRatio, bandaDeRatio, tramoDeRatio, TRAMOS_RATIO, textoTramosRatio, ratioIsoTodos, ordenarRatio, ORDENES_RATIO, PERIMETROS_ISO, KNEE_ISO, ANKLE_ISO } from './iso-perimetros.js';
+import { claveIso, esIsoConPerimetros, variableRelativa, perimetrosDe, testPareja, ratioIso, entradasRatio, evaluaRatio, bandaDeRatio, tramoDeRatio, esHallazgoRatio, ladoDelTramo, TRAMOS_RATIO, textoTramosRatio, ratioIsoTodos, ordenarRatio, ORDENES_RATIO, PERIMETROS_ISO, KNEE_ISO, ANKLE_ISO } from './iso-perimetros.js';
 import { ejeLongitudinal, rangoGlobal } from './percentiles.js';
 import { sentidoFlexibilidad, ladoMenosFlexible, textoMenosFlexible, JURDAN_HAMS, JURDAN_RECTO } from './ely.js';
 
@@ -128,16 +128,23 @@ check('la sesión del iso-push se guarda con su Peak Force', sesKnee.length === 
 check('la del perímetro se guarda en el test de Perímetros, con su propia fecha', sesPerim.length === 1 && sesPerim[0].date === '2026-10-05');
 check('son dos tests distintos: el cuadro cruza dos fechas y por eso cada fila lleva la suya', sesKnee[0].date !== sesPerim[0].date);
 
-// ---- Criterio de color del ratio (29/11/2026, cortes dados por el usuario: verde ≥1,50 · amarillo 1,35–1,49 · naranja 1,25–1,34 · rojo <1,25)
-check('1,50 o más es verde', bandaDeRatio(1.5) === 'verde' && bandaDeRatio(2) === 'verde');
-check('de 1,35 a 1,49 es amarillo', bandaDeRatio(1.35) === 'amarillo' && bandaDeRatio(1.49) === 'amarillo');
-check('de 1,25 a 1,34 es naranja', bandaDeRatio(1.25) === 'naranja' && bandaDeRatio(1.34) === 'naranja');
-check('por debajo de 1,25 es rojo', bandaDeRatio(1.24) === 'rojo' && bandaDeRatio(0.9) === 'rojo');
-// Los tramos se escriben con el límite inferior cerrado y el superior abierto: entre dos tramos no puede quedar ningún valor sin color.
-check('no hay huecos entre tramos: un 1,345 y un 1,499 tienen color', bandaDeRatio(1.345) === 'naranja' && bandaDeRatio(1.499) === 'amarillo');
+// ---- Criterio de color del ratio (30/11/2026, SEGUNDA versión, decisión del usuario: el ratio es un equilibrio, con zona buena en el centro y
+// salida por los dos lados. Verde 1,30–1,50 · amarillo 1,20–1,29 o 1,51–1,60 · naranja 1,10–1,19 o 1,61–1,70 · rojo <1,10 o >1,70.)
+check('la zona verde es 1,30–1,50, con los dos extremos dentro', bandaDeRatio(1.3) === 'verde' && bandaDeRatio(1.39) === 'verde' && bandaDeRatio(1.5) === 'verde');
+check('pasarse por arriba también sale del verde: 1,51 ya es amarillo', bandaDeRatio(1.51) === 'amarillo' && bandaDeRatio(1.6) === 'amarillo');
+check('y seguir subiendo empeora igual que bajar: 1,61 naranja y 1,71 rojo', bandaDeRatio(1.61) === 'naranja' && bandaDeRatio(1.7) === 'naranja' && bandaDeRatio(1.71) === 'rojo' && bandaDeRatio(2.5) === 'rojo');
+check('por debajo: 1,20–1,29 amarillo, 1,10–1,19 naranja, menos de 1,10 rojo',
+  bandaDeRatio(1.29) === 'amarillo' && bandaDeRatio(1.2) === 'amarillo' && bandaDeRatio(1.19) === 'naranja' && bandaDeRatio(1.1) === 'naranja' && bandaDeRatio(1.09) === 'rojo' && bandaDeRatio(0.9) === 'rojo');
+check('el criterio es simétrico: alejarse lo mismo del centro por arriba o por abajo da el mismo color',
+  bandaDeRatio(1.25) === bandaDeRatio(1.55) && bandaDeRatio(1.15) === bandaDeRatio(1.65) && bandaDeRatio(1.0) === bandaDeRatio(1.8));
+check('no hay huecos entre tramos: cualquier ratio tiene color', [0.5, 1.05, 1.15, 1.25, 1.299, 1.35, 1.4999, 1.505, 1.55, 1.65, 1.705, 3].every((v) => bandaDeRatio(v) !== null));
 check('los tramos se encadenan sin solaparse', TRAMOS_RATIO.every((t, i) => i === 0 || t.desde === TRAMOS_RATIO[i - 1].hasta));
 check('sin ratio no hay color inventado', bandaDeRatio(null) === null && bandaDeRatio(NaN) === null && tramoDeRatio(undefined) === null);
-check('el criterio se puede escribir en una línea', /1,50 o más = verde/.test(textoTramosRatio()) && /menos de 1,25 = rojo/.test(textoTramosRatio()));
+check('el criterio se puede escribir en una línea, con los dos lados de cada color', /verde: de 1,30 a 1,50/.test(textoTramosRatio()) && /rojo: menos de 1,10 o más de 1,70/.test(textoTramosRatio()));
+// Lo que decide si una pierna entra en Déficits y hacia qué lado está desequilibrada.
+check('entran en Déficits los naranjas y los rojos, de los dos lados, y no los amarillos ni los verdes',
+  esHallazgoRatio(1.0) && esHallazgoRatio(1.15) && esHallazgoRatio(1.65) && esHallazgoRatio(1.9) && !esHallazgoRatio(1.25) && !esHallazgoRatio(1.4) && !esHallazgoRatio(1.55));
+check('se sabe por qué lado se sale de la zona', ladoDelTramo(1.0) === 'bajo' && ladoDelTramo(1.4) === 'dentro' && ladoDelTramo(1.9) === 'alto' && ladoDelTramo(null) === null);
 
 // ---- El ratio de toda la plantilla
 const plantilla = { 1: { id: 1, jerseyName: 'A' }, 2: { id: 2, jerseyName: 'B' }, 3: { id: 3, jerseyName: 'C' }, 4: { id: 4, jerseyName: 'D', synthetic: true } };
@@ -147,7 +154,7 @@ const todos = ratioIsoTodos({ kneeSessions: sesK, kneeVar: vK, ankleSessions: se
 const porPid = Object.fromEntries(todos.map((f) => [f.playerId, f]));
 check('sale una fila por jugador con las dos medidas', todos.length === 3 && !porPid[3], JSON.stringify(todos.map((f) => f.playerId)));
 check('el jugador sintético SÍ sale en la lista de la plantilla (no es una referencia estadística)', !!porPid[4]);
-check('cada pierna lleva su ratio y su color', cerca(porPid[1].L.value, 1.5) && porPid[1].L.banda === 'verde' && cerca(porPid[2].L.value, 1.35) && porPid[2].L.banda === 'amarillo');
+check('cada pierna lleva su ratio y su color', cerca(porPid[1].L.value, 1.5) && porPid[1].L.banda === 'verde' && cerca(porPid[2].L.value, 1.35) && porPid[2].L.banda === 'verde');
 check('la pierna sin una de las dos medidas se queda vacía y dice por qué',
   (() => { const sin = ratioIsoTodos({ kneeSessions: sesK, kneeVar: vK, ankleSessions: sesA.filter((s) => s.playerId !== 1), ankleVar: vA, players: plantilla }); const f = sin.find((x) => x.playerId === 1); return !f || (!f.L.defined && /ankle/.test(f.L.reason)); })());
 check('sin las variables relativas no se inventa nada', ratioIsoTodos({ kneeSessions: sesK, kneeVar: null, ankleSessions: sesA, ankleVar: vA, players: plantilla }).length === 0);

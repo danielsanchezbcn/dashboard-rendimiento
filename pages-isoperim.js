@@ -100,7 +100,7 @@ function CeldaConclusion({ c }) {
   if (!c) return html`<td class="muted conclusion-celda">—</td>`;
   return html`<td class="conclusion-celda" title=${c.detalle}>
     <span class=${'conclusion-txt conclusion-' + c.clave}>${c.resumen}</span>
-    ${c.avisos.map((a, i) => html`<small key=${i} class="conclusion-aviso">${a}</small>`)}</td>`;
+    ${c.avisos.map((a, i) => html`<small key=${i} class=${'conclusion-aviso ' + (a.lado === 'L' ? 'asim-l' : 'asim-r')}>${a.texto}</small>`)}</td>`;
 }
 
 function TablaIso({ filas, conclusiones = {} }) {

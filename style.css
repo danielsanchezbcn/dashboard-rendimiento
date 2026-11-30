@@ -526,6 +526,15 @@ table.pano .lr.lr-h { flex-direction: row; justify-content: center; align-items:
 .table-wrap.iso-perim th:nth-child(5) { width: 35%; }
 .table-wrap.iso-ratio th:nth-child(1) { width: 20%; } .table-wrap.iso-ratio th:nth-child(2), .table-wrap.iso-ratio th:nth-child(3) { width: 40%; }
 .iso-perim td, .iso-perim th { overflow-wrap: anywhere; }
+/* Lista de criterios del desplegable de Déficits y nota de concordancia bajo la tabla de perímetros (30/11/2026). */
+/* Diferencia de la referencia respecto al jugador en la tabla del Composite (30/11/2026). */
+.ref-dif { font-size: .78rem; color: var(--muted); }
+.deficit-criterios { margin: .2rem 0 .6rem 1.1rem; padding: 0; color: var(--muted); font-size: .82rem; line-height: 1.45; }
+.deficit-criterios li { margin: .25rem 0; }
+.deficit-concordancia { margin: .4rem 0 .2rem; font-size: .82rem; }
+/* Cabeceras de pierna con su color (30/11/2026, pedido del usuario): el lector asocia la columna a su pierna sin leer el rótulo. */
+.table-wrap.iso-perim th.col-l { color: var(--side-l); } .table-wrap.iso-perim th.col-r { color: var(--side-r); }
+.conclusion-aviso.asim-l { color: var(--side-l); } .conclusion-aviso.asim-r { color: var(--side-r); }
 .conclusion-celda { text-align: left; line-height: 1.25; white-space: normal; }
 .conclusion-txt { display: block; font-weight: 650; font-size: .82rem; }
 .conclusion-aviso { display: block; margin-top: .15rem; color: var(--muted); font-size: .72rem; }
