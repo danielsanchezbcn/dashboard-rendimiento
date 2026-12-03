@@ -869,3 +869,16 @@ table.cohen-bandas tr.fila-mod-alta > td { background: color-mix(in srgb, var(--
 .grado-cohen { display: inline-flex; flex-direction: column; align-items: center; gap: .1rem; line-height: 1.15; }
 .grado-cohen small { font-size: .7rem; color: var(--muted); }
 td.asim-grado { text-align: center; }
+
+/* Cambio longitudinal expresado también en desviaciones típicas de la plantilla (3/12/2026, método de Cohen): va debajo del porcentaje, en pequeño,
+   porque es la lectura de segundo plano. El porcentaje sigue siendo el número principal. */
+small.var-sd { display: block; font-size: .68rem; color: var(--muted); line-height: 1.1; }
+/* Jugador discordante en el mapa de calor: destaca en unas variables y falla en otras, y su percentil medio no lo refleja. */
+tr.fila-discordante > th[scope="row"] { border-left: 3px solid var(--b2); }
+.disc-si { color: var(--b2); }
+
+/* Conclusión de Cohen dentro del Composite (3/12/2026): va bajo la tabla de cualidades, sobre esas mismas puntuaciones. */
+.cohen-conclusion { margin: .9rem 0; }
+.cohen-conclusion .sec-titulo { margin-bottom: .35rem; }
+.cohen-dj { margin-top: .4rem !important; font-size: .82rem !important; color: var(--muted); }
+.cohen-dj.si { color: var(--text, #f1f1f1); }

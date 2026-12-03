@@ -17,7 +17,7 @@ import { valorDeJugador, SIDE_LABEL } from './asociaciones.js';
 import { valorBase } from './evolucion.js';
 import { asimetriaCalculada } from './percentiles.js';
 import { signoDominancia } from './dominancia.js';
-import { bandasDe, bandaDe } from './cohen.js';
+import { bandasDe, bandaDe, quintilDe, discordanciaQuintiles } from './cohen.js';
 
 export const colKey = (v, side) => `${v.testId}.${v.id}.${side}`;
 
@@ -56,12 +56,17 @@ export function tablaPlantilla({ sessions, players, histories, cols, basis = 'pa
       return { key: c.key, value: v.value, ev: refs[c.key].evalDe(p.id, v.value), razon: null };
     });
     const pcts = celdas.map((x) => x.ev).filter((e) => e && e.sufficient && e.percentilePerf !== null).map((e) => e.percentilePerf);
-    return { id: p.id, name: playerLabel(p), alias: aliasOf(p) || playerLabel(p), synthetic: !!p.synthetic, celdas,
+    // 3/12/2026 (método de Cohen): el quintil de cada celda y si el jugador es DISCORDANTE —en el quinto más bajo de la plantilla en unas variables y
+    // en el más alto en otras—. Es lo único del mapa de calor de Cohen que este cuadro no daba ya: su coloreado por quintiles sería repintar con cinco
+    // bandas lo que aquí ya está con seis y con el número del percentil escrito. El percentil medio, en cambio, ESCONDE la discordancia: promedia los
+    // dos extremos y devuelve una media del montón.
+    const quintiles = celdas.map((x) => (x.ev && x.ev.sufficient && !x.ev.positional ? quintilDe(x.ev.percentilePerf) : null));
+    return { id: p.id, name: playerLabel(p), alias: aliasOf(p) || playerLabel(p), synthetic: !!p.synthetic, celdas, quintiles, disc: discordanciaQuintiles(quintiles),
       medio: pcts.length ? pcts.reduce((a, b) => a + b, 0) / pcts.length : null, conDato: celdas.filter((x) => x.value !== null).length };
   }).filter((f) => f.conDato > 0);
   // Los peores arriba: es una pantalla de cribado. Los que no tienen ningún percentil calculable van al final.
   filas.sort((a, b) => (a.medio === null) - (b.medio === null) || (a.medio ?? 0) - (b.medio ?? 0) || a.alias.localeCompare(b.alias, 'es'));
-  return { cols, filas, n: filas.length };
+  return { cols, filas, n: filas.length, discordantes: filas.filter((f) => f.disc.discordante).length };
 }
 
 // Ranking de la plantilla en UNA columna: mejor arriba según la dirección de la variable, con el P50 y el P75 de la referencia.
@@ -149,4 +154,36 @@ export function asimetriasPlantilla({ sessions, players, histories, col, basis =
   filas.sort((a, b) => b.magnitud - a.magnitud || a.alias.localeCompare(b.alias, 'es'));
   return { col, filas, bandas, n: filas.length, invertida: sg === -1, calculada: !!col.calculada, basis,
     altas: filas.filter((x) => x.banda === 'alta').length, modAltas: filas.filter((x) => x.banda === 'mod-alta').length };
+}
+
+// ---- Barras gemelas: altura frente a eficiencia (3/12/2026, método de Cohen) ----
+// Cohen enfrenta la altura de salto con el FT:CT —aquí, por decisión del usuario, el RSI— porque en élite esas dos variables apenas correlacionan
+// (r = 0,3): un jugador puede saltar alto y ser lento en hacerlo, o al revés. Lo que busca son los DISCORDANTES: por encima de la mediana de la
+// plantilla en una de las dos y por debajo en la otra. Ese cruce es el que no se ve mirando cada ranking por separado.
+export function barrasGemelas({ sessions, players, histories, colA, colB, basis = 'pa', posQ = 'all', includeSynthetic = false, minN = MIN_N_DEFAULT, from = null, to = null }) {
+  const gente = poblacion({ players, histories, posQ, includeSynthetic });
+  const porId = Object.fromEntries(Object.values(players).map((p) => [p.id, p]));
+  const refDe = (c) => referenciaPlantilla({ sessions, variable: c.variable, sides: c.variable.sides === 'LR' ? ['L', 'R'] : ['S'], players: porId, histories, basis, from, to, minN });
+  const rA = refDe(colA), rB = refDe(colB);
+  const filas = [];
+  for (const p of gente) {
+    const a = valorDeJugador(sessions, p.id, colA, from, to, basis), b = valorDeJugador(sessions, p.id, colB, from, to, basis);
+    if (!a.defined || !b.defined) continue;
+    const evA = rA.evalDe(p.id, a.value), evB = rB.evalDe(p.id, b.value);
+    // Solo cuenta como «por encima de la mediana» el percentil ORIENTADO A RENDIMIENTO. Sin dirección en el catálogo, el percentil dice dónde cae el
+    // jugador pero no si eso es bueno, así que ese jugador se dibuja y no se juzga.
+    const pA = evA?.sufficient && !evA.positional ? evA.percentilePerf : null;
+    const pB = evB?.sufficient && !evB.positional ? evB.percentilePerf : null;
+    const altoA = pA === null ? null : pA >= 50, altoB = pB === null ? null : pB >= 50;
+    filas.push({ id: p.id, name: playerLabel(p), alias: aliasOf(p) || playerLabel(p), synthetic: !!p.synthetic,
+      a: a.value, b: b.value, evA, evB, pA, pB, altoA, altoB,
+      discordante: altoA !== null && altoB !== null && altoA !== altoB });
+  }
+  const mediana = (xs) => { const o = [...xs].sort((x, y) => x - y); return o.length ? (o.length % 2 ? o[(o.length - 1) / 2] : (o[o.length / 2 - 1] + o[o.length / 2]) / 2) : null; };
+  // Orden: el mejor en la SEGUNDA métrica arriba, que es la que Cohen usa para ordenar (su FT:CT). Con dirección «más bajo es mejor» se invierte.
+  const mejorArriba = (x, y) => (colB.variable.direction === 'lower' ? x.b - y.b : y.b - x.b) || x.alias.localeCompare(y.alias, 'es');
+  filas.sort(mejorArriba);
+  const sinDireccion = [colA, colB].filter((c) => c.variable.direction !== 'higher' && c.variable.direction !== 'lower').map((c) => c.variable);
+  return { colA, colB, filas, n: filas.length, medianaA: mediana(filas.map((f) => f.a)), medianaB: mediana(filas.map((f) => f.b)),
+    discordantes: filas.filter((f) => f.discordante).length, sinDireccion };
 }
