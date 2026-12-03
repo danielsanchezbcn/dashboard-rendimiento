@@ -1,29 +1,23 @@
-// pages-cohen.js — lo que se ve del método de Cohen (1/12/2026): los dos bloques que se AÑADEN al final de la página del CMJ (bandas de asimetría por
-// fase y mapa de fases del salto) y el bloque propio de la ficha con la orientación del perfil de salto.
+// pages-cohen.js — lo que se ve del método de Cohen (1/12/2026): los dos bloques que se AÑADEN al final de la página del CMJ, bandas de asimetría por
+// fase y mapa de fases del salto.
+// 3/12/2026: aquí vivía también una pestaña «Perfil de salto» con la orientación reactividad / producción de fuerza. La quitó el usuario al darse
+// cuenta —con razón— de que duplicaba su Composite: sus cualidades «Energy Storage / Reactivity» y «Propulsive / Dynamic Strength» ya son esas mismas
+// variables, y ponderadas. La conclusión de Cohen vive ahora dentro del Composite, calculada sobre sus puntuaciones (pages-composite.js).
 //
 // Nada de esto sustituye a nada: los bloques del CMJ van al final, después de la Timeline, y la orientación vive en una pestaña nueva de la ficha. El
 // percentil de asimetría que ya calculaba el dashboard sigue intacto y en su sitio; aquí solo está la banda de Cohen, que es lo que pidió el usuario.
 //
 // Toda la aritmética vive en cohen.js, con sus pruebas. Aquí solo se buscan los datos y se pintan.
-import { html, useState } from './libs.js';
-import { useApp } from './context.js';
-import { Card, Desplegable, useLoad } from './componentes.js';
+import { html } from './libs.js';
+import { Desplegable } from './componentes.js';
 import { fmtDay } from './fechas.js';
-import { getSetting } from './db.js';
-import { listCatalog } from './catalogo.js';
-import { listPositions } from './posiciones.js';
-import { expandRelative } from './relativos.js';
-import { withReferenceWeights } from './relaciones.js';
-import { valorBase } from './evolucion.js';
 import { asymText } from './catalogo.js';
 import { asimClase } from './asim-ui.js';
-import { referenciaPlantilla, asimetriaCalculada, entradasAsimetriaCalculada, MIN_N_DEFAULT } from './percentiles.js';
-import { Banda } from './pages-percentiles.js';
+import { asimetriaCalculada, entradasAsimetriaCalculada, MIN_N_DEFAULT } from './percentiles.js';
 import { PAL, BANDA_HEX } from './colores.js';
 import { Copiable } from './copiar.js';
 import { dn, mismoTest } from './nombres.js';
-import { defBanda, FASES_SALTO, esAsimetriaCmjDeCohen, perfilAsimetriasCmj, orientacionSalto, corroboracionDropJump,
-  METRICAS_REACTIVO, METRICAS_PRODUCCION, UMBRAL_MEDIA, SEPARACION_MINIMA, RECOMENDACION_COHEN, NOTA_BANDA_COHEN } from './cohen.js';
+import { defBanda, FASES_SALTO, esAsimetriaCmjDeCohen, perfilAsimetriasCmj, RECOMENDACION_COHEN, NOTA_BANDA_COHEN } from './cohen.js';
 
 const nf = (n, d = 1) => (n === null || n === undefined || !Number.isFinite(Number(n)) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
 const colorDeBanda = (clave) => BANDA_HEX[defBanda(clave)?.banda] ?? PAL.gris3;
@@ -230,108 +224,4 @@ export function BloquesCohenCmj({ player, test, catalog, sessions, refData }) {
           <li class="muted">${FUENTE_FASES}</li></ul>
       <//>
     </section>`;
-}
-
-// ---------- Orientación del perfil de salto (bloque propio de la ficha) ----------
-
-const BASES_SALTO = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']];
-const TESTS_REACTIVOS = ['Double-Leg Hop Test', 'DL Drop Jump 30 cm', 'DL Drop Jump 45 cm'];
-// Variables del Hop Test y del Drop Jump que se enseñan como contexto. El RSI es el que sustituye al FT:CT de Cohen; el tiempo de contacto y la altura
-// son los dos datos con los que él corrobora la lectura en el resumen de Yan Couto.
-const VARS_REACTIVAS = [
-  { clave: 'rsi', re: /^(mean\s*)?rsi\s*\(flight time \/ contact time\)$/i, titulo: 'RSI' },
-  { clave: 'altura', re: /^(mean\s*)?jump height/i, titulo: 'Altura de salto' },
-  { clave: 'contacto', re: /^(mean\s*)?contact time$/i, titulo: 'Tiempo de contacto' },
-];
-
-// Percentil de una variable del jugador, con la misma referencia y las mismas reglas que el resto del dashboard (el jugador fuera de su propia
-// referencia, D28a). Devuelve también si la variable tiene dirección «mejor/peor»: sin ella el percentil no dice si el número es bueno.
-function percentilDe({ variable, sessions, refSessions, players, histories, basis, minN, playerId }) {
-  const mio = valorBase(sessions, variable, 'S', basis);
-  if (!mio) return null;
-  const { evalDe } = referenciaPlantilla({ sessions: refSessions, variable, sides: ['S'], players, histories, basis, minN });
-  const ev = evalDe(playerId, mio.value);
-  return { titulo: dn(variable.name), variable, valor: mio.value, fecha: mio.date, unidad: variable.unit ?? '', ev,
-    percentil: ev?.sufficient ? ev.percentilePerf : null, direccionDefinida: variable.direction === 'higher' || variable.direction === 'lower' };
-}
-
-function FilaMetrica({ m }) {
-  return html`<tr key=${m.titulo}>
-    <th scope="row">${m.titulo}${m.nota ? html`<small class="muted">${m.nota}</small>` : null}</th>
-    <td class="num">${nf(m.valor, 2)} ${m.unidad}</td>
-    <td class="num">${m.ev?.sufficient ? html`<${Banda} ev=${m.ev} />` : html`<span class="muted">${m.ev?.reason ?? 'sin dato'}</span>`}</td>
-    <td>${m.direccionDefinida ? html`<span class="muted">cuenta</span>` : html`<span class="cohen-aviso" title="Sin dirección «mejor/peor» en el catálogo: su percentil solo dice en qué lugar de la plantilla cae, no si eso es bueno. No entra en la media.">no cuenta</span>`}</td>
-  </tr>`;
-}
-
-export function PerfilSalto({ player }) {
-  const { db, version } = useApp();
-  const [basis, setBasis] = useState('last');
-  const { data, error } = useLoad(async () => {
-    const catalog = await listCatalog(db);
-    const [allSessions, players, records, positions, mn, anthropometry] = await Promise.all([
-      db.sessions.toArray(), db.players.toArray(), db.playerPositions.toArray(), listPositions(db), getSetting(db, 'percentileMinN'), db.anthropometry.toArray(),
-    ]);
-    const minN = Number.isInteger(mn) && mn >= 1 ? mn : MIN_N_DEFAULT;
-    const anth = withReferenceWeights(anthropometry, players);
-    const quiero = catalog.tests.filter((t) => !t.archived && (mismoTest(t.name, 'CMJ') || TESTS_REACTIVOS.some((n) => mismoTest(n, t.name))));
-    const porTest = new Map();
-    for (const t of quiero) {
-      const { sessions } = expandRelative(catalog.variables, t.id, allSessions.filter((s) => s.testId === t.id), anth, { tests: catalog.tests, allSessions });
-      porTest.set(t.id, sessions);
-    }
-    return { catalog, tests: quiero, porTest, players, records, positions, minN };
-  }, [db, player.id, version]);
-  if (error) return html`<p class="status fail">${error}</p>`;
-  if (!data) return html`<p>Calculando el perfil de salto…</p>`;
-  const { catalog, tests, porTest, players, records, minN } = data;
-  const playersById = Object.fromEntries(players.map((p) => [p.id, p]));
-  const histories = {}; for (const r of records) (histories[r.playerId] ??= []).push(r);
-  const cmj = tests.find((t) => mismoTest(t.name, 'CMJ')) ?? null;
-  const mias = (t) => (porTest.get(t.id) ?? []).filter((s) => s.playerId === player.id);
-  const pct = (t, variable) => percentilDe({ variable, sessions: mias(t), refSessions: porTest.get(t.id) ?? [], players: playersById, histories, basis, minN, playerId: player.id });
-  const buscar = (t, defs) => defs.map((d) => { const v = catalog.variables.find((x) => x.testId === t.id && !x.archived && d.re.test(String(x.name ?? '').trim())); if (!v) return null; const p = pct(t, v); return p ? { ...p, clave: d.clave, titulo: d.titulo ?? p.titulo, nota: d.nota ?? null } : null; }).filter(Boolean);
-  const reactivo = cmj ? buscar(cmj, METRICAS_REACTIVO) : [];
-  const produccion = cmj ? buscar(cmj, METRICAS_PRODUCCION) : [];
-  const o = orientacionSalto({ reactivo, produccion });
-  const reactivos = tests.filter((t) => !mismoTest(t.name, 'CMJ')).map((t) => ({ test: t, metricas: buscar(t, VARS_REACTIVAS) })).filter((x) => x.metricas.length);
-  const corro = reactivos.filter((x) => /drop jump/i.test(x.test.name)).map((x) => ({ test: x.test,
-    r: corroboracionDropJump({ contacto: x.metricas.find((m) => m.clave === 'contacto'), altura: x.metricas.find((m) => m.clave === 'altura') }) }));
-  // Cabecera como función y no como vnode guardado: el mismo vnode reutilizado en varias tablas es un elemento compartido entre padres distintos.
-  const cabecera = () => html`<tr><th scope="col">Variable</th><th scope="col" class="num">Valor</th><th scope="col" class="num">Percentil</th><th scope="col">En la media</th></tr>`;
-  return html`
-    <${Card} titulo="Orientación del perfil de salto">
-      <p class="muted">Compara dos cualidades del CMJ: la <strong>reactividad</strong> (RSI MOD y COM STIFFNESS) y la <strong>producción de fuerza</strong>
-        (altura de salto y las dos potencias pico). Cuando una está en la media de la plantilla o por encima y la otra queda por debajo, el perfil señala
-        cuál va por detrás. Es la lectura que hace Cohen en el resumen de Yan Couto. Donde él usa FT:CT, aquí se usa el <strong>RSI</strong>.</p>
-      <fieldset class="modes"><legend>Valor del jugador</legend>
-        ${BASES_SALTO.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="salto-base" checked=${basis === k} onChange=${() => setBasis(k)} /> ${n}</label>`)}
-      </fieldset>
-      ${!cmj ? html`<p class="muted">No hay ningún test llamado «CMJ» en el catálogo.</p>` : html`
-        <div class=${'cohen-veredicto v-' + o.clave} role="status">
-          <p class="cohen-veredicto-t">${o.titulo}</p>
-          <p>${o.texto}</p>
-          ${Number.isFinite(o.dif) ? html`<p class="muted">Diferencia entre las dos medias: ${nf(Math.abs(o.dif), 0)} puntos de percentil (la separación mínima para hablar de un perfil es ${o.separacion}).</p>` : null}
-        </div>
-        <h4 class="sec-titulo">Reactividad</h4>
-        ${reactivo.length ? html`<div class="table-wrap cohen"><table><thead>${cabecera()}</thead><tbody>${reactivo.map((m) => html`<${FilaMetrica} key=${m.titulo} m=${m} />`)}</tbody></table></div>`
-          : html`<p class="muted">Este jugador no tiene RSI MOD ni COM STIFFNESS en el CMJ.</p>`}
-        <h4 class="sec-titulo">Producción de fuerza</h4>
-        ${produccion.length ? html`<div class="table-wrap cohen"><table><thead>${cabecera()}</thead><tbody>${produccion.map((m) => html`<${FilaMetrica} key=${m.titulo} m=${m} />`)}</tbody></table></div>`
-          : html`<p class="muted">Este jugador no tiene altura de salto ni potencias pico en el CMJ.</p>`}`}
-      ${reactivos.length ? html`<h4 class="sec-titulo">Comprobación en los tests reactivos</h4>
-        ${corro.map(({ test, r }) => html`<p key=${test.id} class=${r.corrobora ? 'status ok' : 'status'}><strong>${dn(test.name)}:</strong> ${r.texto}</p>`)}
-        ${reactivos.map(({ test, metricas }) => html`<div key=${test.id}><h5>${dn(test.name)}</h5>
-          <div class="table-wrap cohen"><table><thead>${cabecera()}</thead><tbody>${metricas.map((m) => html`<${FilaMetrica} key=${m.titulo} m=${m} />`)}</tbody></table></div></div>`)}` : null}
-      <${Desplegable} titulo="Criterios de este bloque">
-        <ul class="deficit-criterios">
-          <li><strong>En la media o por encima</strong> significa percentil ${UMBRAL_MEDIA} o más. El percentil ${UMBRAL_MEDIA} exacto cuenta como por encima.</li>
-          <li><strong>Separación mínima de ${SEPARACION_MINIMA} puntos</strong> de percentil entre las dos medias para hablar de un perfil. <strong>Este número no es de Cohen</strong>: es un criterio puesto para que un 52 frente a un 48 no se presente como un perfil cuando es ruido. Se puede cambiar.</li>
-          <li>Solo entran en la media las variables con <strong>dirección «mejor/peor»</strong> definida en el catálogo. Sin dirección, el percentil solo dice en qué lugar de la plantilla cae el jugador, no si eso es bueno: esa variable se enseña pero no cuenta. ${o.descartadas?.length ? `Ahora quedan fuera: ${o.descartadas.map((m) => m.titulo).join(', ')}.` : ''}</li>
-          <li>Los percentiles son los del dashboard, con el jugador <strong>fuera</strong> de su propia referencia, y con la misma muestra mínima (${minN}).</li>
-          <li>El bloque dice qué cualidad va por detrás y con qué números. <strong>No prescribe ejercicios</strong>: esa parte de los informes de Cohen es criterio del preparador, no una regla que se pueda calcular.</li>
-          <li>En el tiempo de contacto el percentil está orientado a rendimiento, así que un percentil <strong>bajo</strong> es un contacto <strong>largo</strong>.</li>
-        </ul>
-      <//>
-    <//>`;
 }

@@ -1,5 +1,5 @@
 {
-"version": "10i-0.31.0",
+"version": "10i-0.33.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5703,
@@ -110,8 +110,8 @@
 "sha": "89facc2430c6bb99"
 },
 "cohen.js": {
-"bytes": 22660,
-"sha": "4db66f2310b230f6"
+"bytes": 24590,
+"sha": "20ef67050039b933"
 },
 "colores.js": {
 "bytes": 2833,
@@ -126,8 +126,8 @@
 "sha": "e9503ba6b43a61b8"
 },
 "composite.js": {
-"bytes": 14259,
-"sha": "70ba44a73f3ae3f0"
+"bytes": 14836,
+"sha": "13fc1145d435ba47"
 },
 "comprobar.html": {
 "bytes": 13363,
@@ -143,7 +143,7 @@
 },
 "db.js": {
 "bytes": 7523,
-"sha": "73a0841f43cc14ef"
+"sha": "b5b421b115629445"
 },
 "dominancia.js": {
 "bytes": 4075,
@@ -282,8 +282,8 @@
 "sha": "fb51b2f3f87ad0e1"
 },
 "pages-asociaciones.js": {
-"bytes": 32648,
-"sha": "288f81faa612d30a"
+"bytes": 40394,
+"sha": "fb27bfaae6768b1b"
 },
 "pages-cargas-dos.js": {
 "bytes": 9962,
@@ -298,20 +298,20 @@
 "sha": "7d49ff711e7cfd2f"
 },
 "pages-cohen.js": {
-"bytes": 30374,
-"sha": "1239e901556eef9c"
+"bytes": 20673,
+"sha": "968014a17446eea5"
 },
 "pages-composite.js": {
-"bytes": 38930,
-"sha": "5c375f15f5129299"
+"bytes": 42906,
+"sha": "c0068f544a63c469"
 },
 "pages-cualidad.js": {
 "bytes": 12544,
 "sha": "eab7d4676c416676"
 },
 "pages-deficits.js": {
-"bytes": 43159,
-"sha": "7cffffe1ce558990"
+"bytes": 43298,
+"sha": "63a5c262fdb5bdbf"
 },
 "pages-dsieur.js": {
 "bytes": 6937,
@@ -322,8 +322,8 @@
 "sha": "f11562df87f9452f"
 },
 "pages-evolucion.js": {
-"bytes": 60303,
-"sha": "65d61701e5a0044b"
+"bytes": 60144,
+"sha": "376bcbfb817020ae"
 },
 "pages-fv.js": {
 "bytes": 34451,
@@ -354,8 +354,8 @@
 "sha": "933ec996e7332150"
 },
 "pages-normativo.js": {
-"bytes": 24094,
-"sha": "61419d6f64fd6a74"
+"bytes": 25158,
+"sha": "55a93b988e6c0773"
 },
 "pages-percentiles.js": {
 "bytes": 19820,
@@ -414,12 +414,12 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 81225,
-"sha": "1f215295429363f8"
+"bytes": 82161,
+"sha": "0235e74b029f89c7"
 },
 "teamwide.js": {
-"bytes": 10823,
-"sha": "5741144836e73b0b"
+"bytes": 14574,
+"sha": "89f97f177b72802d"
 },
 "tobillo.js": {
 "bytes": 4974,

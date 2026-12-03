@@ -14,7 +14,8 @@ import { columnasNormativas } from './pages-normativo.js';
 import { Banda } from './pages-percentiles.js';
 import { MIN_N_DEFAULT, perfQuantile, bandFor, BANDS } from './percentiles.js';
 import { fitLoadVelocity, classText } from './fuerzavelocidad.js';
-import { CUALIDADES, UMBRALES_DEFAULT, T, claveDesc, calcular, referenciaPosicional, pesosDe, expandirImpulsos, alturaDropJump, orientacionDe, tendencia, DESC_IMP100, DESC_CPP } from './composite.js';
+import { CUALIDADES, UMBRALES_DEFAULT, T, claveDesc, calcular, referenciaPosicional, pesosDe, expandirImpulsos, alturaDropJump, orientacionDe, tendencia, DESC_IMP100, DESC_CPP, DESC_DJ_CT, DESC_DJ_JH, CUALIDAD_REACTIVA, CUALIDAD_PROPULSIVA } from './composite.js';
+import { orientacionCualidades, corroboracionDropJump, UMBRAL_MEDIA, SEPARACION_MINIMA } from './cohen.js';
 import { BotonesImagen, Copiable, chartToBlob } from './copiar.js';
 import { FUENTE_GRAFICOS } from './fuentes.js';
 import { PAL } from './colores.js';
@@ -184,6 +185,29 @@ export function medidasNormales({ player, catalog, tests, djTests, base: b }) {
   };
   return { columnas, colDe, medidaCol, medida };
 }
+
+// ---- Conclusión de Cohen sobre las cualidades del Composite (3/12/2026).
+// No repite ninguna variable: lee las dos puntuaciones que la tabla de arriba acaba de enseñar y dice cuál va por detrás. Lo único que añade sobre el
+// Composite es la FRASE —qué priorizar y con qué números— y la comprobación en el Drop Jump, que es la observación de Cohen sobre Yan Couto.
+const ConclusionCohen = ({ orientacion: o, dj }) => html`<section class="cohen-conclusion">
+  <h4 class="sec-titulo">Conclusión del perfil de salto (método Cohen)</h4>
+  <div class=${'cohen-veredicto v-' + o.clave} role="status">
+    <p class="cohen-veredicto-t">${o.titulo}</p>
+    <p>${o.texto}</p>
+    ${Number.isFinite(o.dif) ? html`<p class="muted">Diferencia entre las dos cualidades: ${Math.abs(Math.round(o.dif))} puntos (la separación mínima para hablar de un perfil es ${o.separacion}).</p>` : null}
+    ${dj?.corrobora !== null ? html`<p class=${dj.corrobora ? 'cohen-dj si' : 'cohen-dj'}><strong>Drop Jump:</strong> ${dj.texto}</p>` : null}
+  </div>
+  <${Desplegable} titulo="Criterios de esta conclusión">
+    <ul class="deficit-criterios">
+      <li>Compara las puntuaciones de <strong>Energy Storage / Reactivity</strong> y <strong>Propulsive / Dynamic Strength</strong> tal como las calcula este mismo cuadro, <strong>con tus pesos</strong>. No se recalcula nada por separado: una sola definición de cada cualidad en todo el dashboard.</li>
+      <li><strong>En la media o por encima</strong> significa ${UMBRAL_MEDIA} o más. El ${UMBRAL_MEDIA} exacto cuenta como por encima.</li>
+      <li><strong>Separación mínima de ${SEPARACION_MINIMA} puntos</strong> entre las dos para hablar de un perfil. <strong>Este número no es de Cohen</strong>: está puesto para que un 52 frente a un 48 no se presente como un perfil cuando es ruido. Se puede cambiar.</li>
+      <li>La <strong>comprobación del Drop Jump</strong> —contacto largo con buena altura— es la observación de Cohen en el resumen de Yan Couto. Es una comprobación aparte: no decide la conclusión. En el tiempo de contacto el percentil está orientado a rendimiento, así que un percentil bajo es un contacto largo.</li>
+      <li>Donde Cohen usa FT:CT, aquí se usa el <strong>RSI</strong>, que es la variable principal de tu cualidad reactiva. VALD describe FT:CT como «comparable a RSImod».</li>
+      <li>Dice <strong>qué cualidad va por detrás y con qué números</strong>. No prescribe ejercicios: esa parte de los informes de Cohen es criterio del preparador, no una regla que se pueda calcular.</li>
+    </ul>
+  <//>
+</section>`;
 
 // ---- Puntuación con el color del percentil exacto de La Liga (mismo código de color que el resto del dashboard).
 const Puntuacion = ({ q }) => (q.estado === 'ok'
@@ -400,6 +424,12 @@ export function CompositeProfile({ player, positionId = null }) {
     return html`${v} <span class=${'ref-dif ' + (d < 0 ? 'ref-dif-abajo' : d > 0 ? 'ref-dif-arriba' : '')} title=${`La referencia está ${d === 0 ? 'al mismo nivel que' : d < 0 ? `${Math.abs(d)} punto(s) por debajo de` : `${d} punto(s) por encima de`} la puntuación del jugador (${mio}).`}>(${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d)})</span>`;
   };
 
+  // Conclusión de Cohen: enfrenta las dos cualidades del propio usuario, con sus pesos, y corrobora con el Drop Jump que ya está cargado.
+  const cualDe = (id) => { const q = qs.find((x) => x.id === id); return q && q.estado === 'ok' && Number.isFinite(q.score) ? { id, nombre: q.nombre, score: q.score } : { id, nombre: CUALIDADES.find((c) => c.id === id)?.nombre ?? id, score: null }; };
+  const oriCohen = orientacionCualidades({ reactiva: cualDe(CUALIDAD_REACTIVA), propulsiva: cualDe(CUALIDAD_PROPULSIVA) });
+  const medDj = (d) => { const x = medida(d); return x ? { percentil: x.pct, direccionDefinida: x.v?.direction === 'higher' || x.v?.direction === 'lower' } : null; };
+  const djCohen = corroboracionDropJump({ contacto: medDj(DESC_DJ_CT), altura: medDj(DESC_DJ_JH) });
+
   return html`<${Card} titulo="COMPOSITE PROFILE SCORE">
     <${BarraFija} jugador=${playerLabel(player)}>
       <fieldset class="modes"><legend>Valor</legend>${BASES.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="cps-base" checked=${base === k} onChange=${() => setBase(k)} /> ${n}</label>`)}</fieldset>
@@ -425,6 +455,10 @@ export function CompositeProfile({ player, positionId = null }) {
       })}</tbody>
     </table></div>
     <p class="muted">Percentiles sobre N = ${nTexto} jugadores de la base.</p></div>
+    ${/* 3/12/2026 (observación del usuario): la conclusión de Cohen vive AQUÍ, sobre las puntuaciones de sus propias cualidades, y no en una pestaña
+         aparte que repetía las mismas variables con una media plana. Va fuera de `refTabla` para que la tabla que se exporta como imagen siga siendo
+         solo la tabla. */ ''}
+    <${ConclusionCohen} orientacion=${oriCohen} dj=${djCohen} />
     <div ref=${refRadar}><${Copiable} nombre=${`composite-radar-${player.id}`}><${RadarCualidades} ejes=${ejes} series=${series} playerName=${playerLabel(player)} svgRef=${refSvg} pie=${pieRadar} /><//></div>
     <${BotonesImagen} rotulo="Radar" obtener=${() => refRadar.current} hacerBlob=${() => chartToBlob(refRadar.current)} nombre=${`composite-radar-${player.id}`} />
     <${NotaMetodo} umbrales=${umbrales} minN=${minN} />

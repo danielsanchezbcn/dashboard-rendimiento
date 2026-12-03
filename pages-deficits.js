@@ -27,7 +27,7 @@ import { deficitsHip, ultimaValoracion, valoracionPrevia, UMBRAL_ROM, GRADOS_ROM
 import { testHip, PERFIL_TOBILLO } from './hip-excel.js';
 import { deficitsTobillo, textoTramos, redondea as redondeaCm, UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
 import { deficitsAsimetriaNme, textoDiferencia, textoMayor, textoValorLado, TESTS_ASIMETRIA, defDeTest } from './nme-asimetrias.js';
-import { defBanda, BANDAS_COHEN } from './cohen.js';
+import { defBanda, BANDAS_COHEN, textoSd } from './cohen.js';
 // Qué grados de Cohen entran en Déficits. Decisión del usuario (3/12/2026), sabiendo el número: con ~20 asimetrías y 22 jugadores, solo HIGH marca al
 // 17 % en cada variable y HIGH + MOD HIGH al 28 %; el criterio anterior (percentil ≤ 35) marcaba al 36 %.
 const BANDAS_DEFICIT = ['alta', 'mod-alta'];
@@ -69,7 +69,7 @@ export function deficitsDeTest({ player, test, catalog, refData, base, umbral })
       if (!ev.sufficient) { sinMuestra.push({ test, variable: c.v, side: sd, n: ev.n, minN: ev.minN, razon: ev.reason ?? '' }); continue; }
       if (ev.band === null || ev.positional || ev.percentilePerf > umbral) continue;
       // La misma comparación que muestra Normative Benchmarking para esa base: viene ya calculada en `columnasNormativas`, no se recalcula aquí.
-      out.push({ tipo: 'valor', test, variable: c.v, side: sd, value: l.x.value, date: l.x.date, from: l.x.from ?? l.x.date, unit: c.v.unit ?? '', ev, vari: l.vari ?? null, variPuntos: null });
+      out.push({ tipo: 'valor', test, variable: c.v, side: sd, value: l.x.value, date: l.x.date, from: l.x.from ?? l.x.date, unit: c.v.unit ?? '', ev, vari: l.vari ?? null, variSd: l.variSd ?? null, variPuntos: null });
     }
     // 3/12/2026 (decisión del usuario): la asimetría entra en Déficits por el GRADO DE COHEN —HIGH y MOD HIGH—, no por el percentil de asimetría,
     // que desaparece de todo el dashboard. Los tests de NME con criterio propio en diferencia absoluta (grados, centímetros, puntos) quedan fuera de
@@ -145,7 +145,7 @@ function filasPercentil(grupos) {
         : `${nf(f.value)}${f.unit ? ` ${f.unit}` : ''}`,
       asimetria: asim ? html`<${AsimTexto} pct=${dom} />` : null,
       tituloAsim: asim ? (dominanciaInvertida(f.variable) ? NOTA_DOMINANCIA : 'La letra y el color son los del lado dominante.') : undefined,
-      vari: asim ? fmtPuntos(f.variPuntos) : fmtVar(f.vari),
+      vari: asim ? fmtPuntos(f.variPuntos) : html`${fmtVar(f.vari) ?? '—'}${textoSd(f.variSd) ? html`<small class="var-sd">${textoSd(f.variSd)}</small>` : null}`,
       tituloVari: asim ? 'El cambio de una asimetría se da en puntos de su propia unidad, no en porcentaje de variación.' : undefined,
       fecha: fechaTexto(f),
     };

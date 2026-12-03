@@ -12,11 +12,11 @@ import { MIN_N_DEFAULT, BANDS } from './percentiles.js';
 import { expandRelative } from './relativos.js';
 import { withReferenceWeights } from './relaciones.js';
 import { variableOptions, crossSectional, withinPlayer, BASES_TW } from './asociaciones.js';
-import { columnasDeTest, tablaPlantilla, rankingVariable, matrizCorrelaciones, columnasAsimetria, asimetriasPlantilla } from './teamwide.js';
+import { columnasDeTest, tablaPlantilla, rankingVariable, matrizCorrelaciones, columnasAsimetria, asimetriasPlantilla, barrasGemelas } from './teamwide.js';
 import { dn } from './nombres.js';
 import { BANDA_HEX, PAL } from './colores.js';
 import { asymText } from './catalogo.js';
-import { defBanda, BANDAS_COHEN, NOTA_BANDA_COHEN } from './cohen.js';
+import { defBanda, BANDAS_COHEN, NOTA_BANDA_COHEN, TEXTO_DISCORDANCIA } from './cohen.js';
 
 const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
 const BANDAS = BANDS.map((b) => b.key); // las claves de color salen de percentiles.js: una sola definición
@@ -60,11 +60,15 @@ function Dispersion({ res, xo, yo }) {
 function MapaCalor({ tabla, unidadDe }) {
   if (!tabla.filas.length) return html`<p class="muted">Ningún jugador de esta población tiene datos de este test.</p>`;
   return html`<${Copiable} nombre="mapa-calor"><div class="table-wrap"><table class="calor">
-    <thead><tr><th scope="col">Jugador</th>${tabla.cols.map((c) => html`<th key=${c.key} scope="col"><span class="calor-var">${dn(c.variable.name)}</span>${c.side !== 'S' ? html`<small class=${c.side === 'L' ? 'asim-l' : 'asim-r'}>${c.side}</small>` : null}${unidadDe(c) ? html`<small>${unidadDe(c)}</small>` : null}</th>`)}<th scope="col" class="num">Percentil medio</th></tr></thead>
-    <tbody>${tabla.filas.map((f) => html`<tr key=${f.id}><th scope="row" title=${f.name}>${f.alias}${f.synthetic ? html` <span class="muted">(sintético)</span>` : null}</th>
+    <thead><tr><th scope="col">Jugador</th>${tabla.cols.map((c) => html`<th key=${c.key} scope="col"><span class="calor-var">${dn(c.variable.name)}</span>${c.side !== 'S' ? html`<small class=${c.side === 'L' ? 'asim-l' : 'asim-r'}>${c.side}</small>` : null}${unidadDe(c) ? html`<small>${unidadDe(c)}</small>` : null}</th>`)}<th scope="col" class="num">Percentil medio</th><th scope="col" class="num" title=${TEXTO_DISCORDANCIA}>Quintiles</th></tr></thead>
+    <tbody>${tabla.filas.map((f) => html`<tr key=${f.id} class=${f.disc.discordante ? 'fila-discordante' : null}><th scope="row" title=${f.name}>${f.alias}${f.synthetic ? html` <span class="muted">(sintético)</span>` : null}</th>
       ${f.celdas.map((x) => html`<td key=${x.key} class=${'calor-c' + (x.ev && x.ev.band !== null ? ' band-' + BANDAS[x.ev.band] : '')} title=${x.value === null ? (x.razon ?? 'Sin dato') : x.ev && !x.ev.sufficient ? `Muestra insuficiente: ${x.ev.n} de ${x.ev.minN}` : ''}>
         ${x.value === null ? html`<span class="muted">—</span>` : html`<span class="calor-v">${nf(x.value)}</span>${x.ev && x.ev.sufficient && x.ev.percentilePerf !== null ? html`<small class="calor-p">p${nf(x.ev.percentilePerf, 0)}</small>` : html`<small class="calor-p muted">n&lt;${x.ev?.minN ?? ''}</small>`}`}</td>`)}
-      <td class="num">${f.medio === null ? html`<span class="muted">—</span>` : nf(f.medio, 0)}</td></tr>`)}</tbody></table></div><//>`;
+      <td class="num">${f.medio === null ? html`<span class="muted">—</span>` : nf(f.medio, 0)}</td>
+      ${/* 3/12/2026 (Cohen): el recorrido de quintiles del jugador. Q1–Q5 en la misma fila es justo lo que el percentil medio no deja ver. */ ''}
+      <td class="num">${f.disc.min === null ? html`<span class="muted">—</span>`
+        : f.disc.discordante ? html`<strong class="disc-si" title=${TEXTO_DISCORDANCIA}>Q${f.disc.min}–Q${f.disc.max}</strong>`
+          : html`<span class="muted">Q${f.disc.min}${f.disc.max !== f.disc.min ? `–Q${f.disc.max}` : ''}</span>`}</td></tr>`)}</tbody></table></div><//>`;
 }
 
 // ---- Ranking de la plantilla en una variable: una barra por jugador, mejor arriba, con el P50 y el P75 de la referencia marcados.
@@ -86,6 +90,42 @@ function Ranking({ res, etiqueta }) {
     <line x1=${L} x2=${L} y1=${T - 4} y2=${H - B + 2} class="axis" />
     <text x=${(L + W - R) / 2} y=${H - 8} text-anchor="middle" class="axlabel">${etiqueta}</text>
   </svg><//>`;
+}
+
+// ---- Barras gemelas: dos métricas de la plantilla, una al lado de la otra, con los discordantes marcados (3/12/2026, método de Cohen).
+// Los dos paneles comparten el orden de las filas —el de la segunda métrica—, que es lo que permite ver el cruce de un vistazo: una barra larga a la
+// izquierda con una corta a la derecha, en la misma fila, es un jugador que destaca en una cosa y no en la otra.
+function BarrasGemelas({ res, etiqA, etiqB }) {
+  if (!res.filas.length) return html`<p class="muted">Ningún jugador de esta población tiene datos de las dos métricas.</p>`;
+  const W = 680, filaH = 21, T = 46, B = 26, L = 78, GAP = 26;
+  const H = T + res.filas.length * filaH + B;
+  const anchoPanel = (W - L - GAP - 14) / 2;
+  const maxA = Math.max(...res.filas.map((f) => f.a), 0) * 1.02 || 1;
+  const maxB = Math.max(...res.filas.map((f) => f.b), 0) * 1.02 || 1;
+  const panel = (i) => L + i * (anchoPanel + GAP);
+  const ancho = (v, max) => Math.max(1.5, (Math.max(0, v) / max) * anchoPanel);
+  return html`<${Copiable} nombre="barras-gemelas"><div class="doc-panel">
+    <svg viewBox=${`0 0 ${W} ${H}`} width="100%" role="img" style="display:block"
+      aria-label=${`${etiqA} frente a ${etiqB} en ${res.n} jugadores, ordenados por ${etiqB}. Discordantes (por encima de la mediana en una y por debajo en la otra): ${res.discordantes}.`}>
+      <rect width=${W} height=${H} fill=${PAL.fondo} />
+      ${[[0, etiqA, res.medianaA, maxA], [1, etiqB, res.medianaB, maxB]].map(([i, etiq, med, max]) => html`<g key=${'p' + i}>
+        <text x=${panel(i)} y=${T - 26} font-size="10.5" font-weight="700" fill=${PAL.texto}>${etiq}</text>
+        ${med !== null ? html`<line x1=${panel(i) + ancho(med, max)} x2=${panel(i) + ancho(med, max)} y1=${T - 14} y2=${H - B + 4} stroke=${PAL.texto} stroke-opacity="0.8" stroke-dasharray="4 3" />
+          <text x=${panel(i) + ancho(med, max) + 4} y=${T - 16} font-size="9" fill=${PAL.texto} fill-opacity="0.8">mediana</text>` : null}
+        <line x1=${panel(i)} x2=${panel(i)} y1=${T - 10} y2=${H - B + 4} stroke=${PAL.texto} stroke-opacity="0.5" />
+      </g>`)}
+      ${res.filas.map((f, j) => { const y = T + j * filaH; return html`<g key=${f.id}>
+        ${f.discordante ? html`<rect x="2" y=${y + 1} width=${W - 4} height=${filaH - 3} fill="none" stroke=${BANDA_HEX.naranja} stroke-width="1.4" rx="3" />` : null}
+        <text x=${L - 8} y=${y + 14} text-anchor="end" font-size="10.5" fill=${PAL.texto}>${f.alias}</text>
+        ${[[0, f.a, maxA, f.altoA], [1, f.b, maxB, f.altoB]].map(([i, v, max, alto]) => html`<g key=${'b' + i}>
+          <rect x=${panel(i)} y=${y + 4} width=${ancho(v, max)} height=${filaH - 9} fill=${alto === null ? PAL.gris3 : alto ? BANDA_HEX.verde : BANDA_HEX.naranja} stroke=${PAL.texto} stroke-opacity="0.3" stroke-width="0.6">
+            <title>${f.name} · ${i ? etiqB : etiqA}: ${nf(v)}${alto === null ? ' (sin dirección en el catálogo)' : alto ? ' · por encima de la mediana' : ' · por debajo de la mediana'}</title></rect>
+          <text x=${panel(i) + ancho(v, max) + 4} y=${y + 14} font-size="9.5" fill=${PAL.texto} fill-opacity="0.85" paint-order="stroke" stroke=${PAL.fondo} stroke-width="3" stroke-linejoin="round">${nf(v)}</text>
+        </g>`)}
+      </g>`; })}
+      <text x="2" y=${H - 8} font-size="9.5" fill=${PAL.texto} fill-opacity="0.75">Recuadro naranja: por encima de la mediana en una métrica y por debajo en la otra. Barra verde: por encima de su mediana.</text>
+    </svg>
+  </div><//>`;
 }
 
 // ---- Asimetrías de toda la plantilla con las bandas de Cohen (1/12/2026): una fila por jugador, barra hacia su pierna, color de su banda, y las
@@ -178,6 +218,10 @@ export function Relaciones({ query = {} }) {
   const resMatriz = colsA.length && colsB.length ? matrizCorrelaciones({ ...comun, filas: colsA, columnas: colsB }) : null;
   // Asimetrías de toda la plantilla (1/12/2026): una asimetría cada vez, elegida de entre las de VALD y las que calcula el dashboard en porcentaje.
   const optsAsim = columnasAsimetria(data.catalog, data.sessions).map((c) => ({ ...c, label: `${dn(c.test.name)} · ${dn(c.variable.name)}${c.calculada ? ' (calculada)' : ''}` }));
+  // Barras gemelas (3/12/2026): dos métricas cualesquiera de la base, enfrentadas. Las opciones son las mismas del ranking, que ya trae una por test,
+  // variable y lado.
+  const colGA = optsRank.find((o) => o.key === query.ga) ?? null, colGB = optsRank.find((o) => o.key === query.gb) ?? null;
+  const resGem = colGA && colGB && colGA.key !== colGB.key ? barrasGemelas({ ...comun, colA: colGA, colB: colGB }) : null;
   const colAsim = optsAsim.find((o) => o.key === query.as) ?? null;
   const resAsim = colAsim ? asimetriasPlantilla({ ...comun, col: colAsim }) : null;
   const select = (name, val) => html`<select value=${val ?? ''} onChange=${(e) => set({ [name]: e.target.value })}><option value="">— Elige una variable —</option>${opts.map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}</select>`;
@@ -220,7 +264,7 @@ export function Relaciones({ query = {} }) {
 
     ${/* 26/11/2026: tres cuadros que abarcan toda la base de datos, con la misma base (Latest / PA / PB), población y periodo de arriba. */ ''}
     <${Card} titulo="Mapa de calor de percentiles">
-      <p class="muted">Una fila por jugador y una columna por variable y pierna: el número es el valor en sus unidades y el color, la banda del percentil de La Liga. Los jugadores van del percentil medio más bajo al más alto, para ver primero dónde hay que mirar. No se usa la media de las dos piernas: la referencia junta izquierda y derecha, así que cada pierna lleva su columna.</p>
+      <p class="muted">Una fila por jugador y una columna por variable y pierna: el número es el valor en sus unidades y el color, la banda del percentil de La Liga. Los jugadores van del percentil medio más bajo al más alto, para ver primero dónde hay que mirar. No se usa la media de las dos piernas: la referencia junta izquierda y derecha, así que cada pierna lleva su columna. La última columna da el <strong>recorrido de quintiles</strong> del jugador: cuando va de Q1 a Q4 o más, queda <strong>marcado como discordante</strong>, porque destaca en unas variables y falla en otras y su percentil medio no lo deja ver.</p>
       <div class="filters"><label>Test ${selTest('tc', testCalor)}</label></div>
       ${!colsCalor.length ? html`<p class="muted">Elige un test con datos.</p>` : html`<${MapaCalor} tabla=${tablaCalor} unidadDe=${(c) => c.unit} />`}
     <//>
@@ -236,6 +280,30 @@ export function Relaciones({ query = {} }) {
       <p class="muted">Spearman ρ entre cada variable del primer test y cada una del segundo, con una observación por jugador (el valor elegido arriba). Si eliges el mismo test en los dos, sale la matriz del test consigo mismo. Las celdas con menos jugadores que la muestra mínima no se calculan.</p>
       <div class="filters"><label>Test (filas) ${selTest('ma', testA)}</label><label>Test (columnas) ${selTest('mb', testB)}</label></div>
       ${!colsA.length || !colsB.length ? html`<p class="muted">Elige dos tests con datos.</p>` : html`<${Matriz} res=${resMatriz} />`}
+    <//>
+
+    ${/* 3/12/2026: barras gemelas de Cohen. Se añade antes de las asimetrías de plantilla, que entró el 1/12 y se queda la última. */ ''}
+    <${Card} titulo="Dos métricas enfrentadas" id="cohen-gemelas">
+      <p class="muted">Dos paneles de la plantilla, uno al lado del otro y con <strong>las filas en el mismo orden</strong>, el de la segunda métrica.
+        Sirve para encontrar a los <strong>discordantes</strong>: los que están por encima de la mediana en una de las dos y por debajo en la otra. Cohen
+        enfrenta así la altura de salto con la eficiencia del salto —en élite esas dos apenas correlacionan (r = 0,3)—, pero vale para cualquier par.</p>
+      <div class="filters">
+        <label>Métrica A ${html`<select value=${query.ga ?? ''} onChange=${(e) => set({ ga: e.target.value })}><option value="">— Elige una variable —</option>${optsRank.map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}</select>`}</label>
+        <label>Métrica B (ordena) ${html`<select value=${query.gb ?? ''} onChange=${(e) => set({ gb: e.target.value })}><option value="">— Elige una variable —</option>${optsRank.map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}</select>`}</label>
+      </div>
+      ${!colGA || !colGB ? html`<p class="muted">Elige dos variables. Para reproducir la lectura de Cohen: altura de salto en A y RSI en B.</p>`
+        : colGA.key === colGB.key ? html`<p class="status warn">Elige dos variables distintas.</p>` : html`
+        <p><strong>Jugadores:</strong> ${resGem.n}. <strong>Discordantes:</strong> ${resGem.discordantes}.</p>
+        ${resGem.sinDireccion.length ? html`<p class="status warn">${resGem.sinDireccion.map((v) => dn(v.name)).join(' y ')} no tiene dirección «mejor/peor» en el catálogo, así que no se puede decir si está por encima o por debajo de la mediana: esos jugadores se dibujan en gris y no cuentan como discordantes.</p>` : null}
+        <${BarrasGemelas} res=${resGem} etiqA=${colGA.label} etiqB=${colGB.label} />
+        <${Desplegable} titulo="Criterios de este cuadro">
+          <ul class="deficit-criterios">
+            <li><strong>Discordante:</strong> por encima de la mediana de la plantilla en una métrica y por debajo en la otra. «Por encima» es percentil 50 o más, y el percentil 50 exacto cuenta como por encima.</li>
+            <li>El orden de las filas lo manda la <strong>métrica B</strong>, en las dos. Si compartieran escala pero no orden, el cruce no se vería.</li>
+            <li>Cada panel tiene <strong>su propia escala</strong>: son variables con unidades distintas y no se normalizan. Lo que se compara entre paneles es la posición respecto a la mediana, no la longitud de la barra.</li>
+            <li>La mediana es la de los jugadores dibujados, no la de toda la base: cambia si filtras por posición o por periodo.</li>
+          </ul>
+        <//>`}
     <//>
 
     ${/* 1/12/2026: primera vista grupal del método de Cohen, elegida por el usuario. Se añade AL FINAL para que ninguno de los cuadros anteriores

@@ -157,58 +157,48 @@ export const NOTA_BANDA_COHEN = 'Las bandas son las de Daniel Cohen: se calculan
 
 // ---------- Orientación del perfil de salto ----------
 
-// Qué automatiza esto. En el resumen de Yan Couto, Cohen concluye que el jugador es rígido y reactivo (stiffness y FT:CT en la media o por encima)
-// pero no produce fuerza (altura y potencias pico por debajo), y que por tanto toca fuerza excéntrica antes que más trabajo reactivo. Esa lectura es
-// una comparación entre dos grupos de percentiles, así que se puede calcular. Lo que NO se automatiza es la prescripción: la pantalla dice qué
-// cualidad va por detrás y con qué números, no qué ejercicios hacer.
+// Qué automatiza esto. En el resumen de Yan Couto, Cohen concluye que el jugador es rígido y reactivo pero no produce fuerza, y que por tanto toca
+// fuerza excéntrica antes que más trabajo reactivo. Esa lectura es una comparación entre dos cualidades, así que se puede calcular.
 //
-// Sustitución que manda el usuario (1/12/2026), literal: «Donde Cohen utiliza FT:CT en mi caso utilizaremos RSI». En el CMJ, RSI MOD.
-export const METRICAS_REACTIVO = [
-  { clave: 'rsi', re: /^rsi\s*mod$/i, titulo: 'RSI MOD', nota: 'Sustituye al FT:CT de Cohen, por decisión del usuario.' },
-  { clave: 'stiffness', re: /^com\s*stiffness$/i, titulo: 'COM STIFFNESS', nota: 'Rigidez del centro de masas: cuánto se deforma el sistema al frenar.' },
-];
-export const METRICAS_PRODUCCION = [
-  { clave: 'altura', re: /^jh\s*\(imp-mom\)$/i, titulo: 'JH (imp-mom)', nota: 'Altura de salto por impulso-momento.' },
-  { clave: 'pot-con', re: /^con\s*peak\s*power\s*\/\s*bm$/i, titulo: 'CON PEAK POWER/BM', nota: 'Potencia pico concéntrica relativa al peso.' },
-  { clave: 'pot-ecc', re: /^ecc\s*peak\s*power\s*\/\s*bm$/i, titulo: 'ECC PEAK POWER/BM', nota: 'Potencia pico excéntrica relativa al peso.' },
-];
+// 3/12/2026 (observación del usuario, y tenía razón): esto se calculaba antes con una media plana de percentiles de cinco variables, en una pestaña
+// propia. Era DUPLICAR el Composite: su cualidad «Energy Storage / Reactivity» ya es RSI MOD y COM STIFFNESS ponderadas 0,8 / 0,2, y «Propulsive /
+// Dynamic Strength» ya es la altura y las potencias con sus pesos. Ahora la conclusión se calcula sobre SUS puntuaciones, con SUS pesos, y vive
+// dentro del Composite. Una sola definición de cada cualidad en todo el dashboard.
+//
+// Sustitución que manda el usuario (1/12/2026), literal: «Donde Cohen utiliza FT:CT en mi caso utilizaremos RSI». En el CMJ, RSI MOD, que es
+// justamente la variable principal de su cualidad reactiva.
 
 // Umbral de «en la media o por encima»: la mediana de la plantilla. El percentil 50 EXACTO cuenta como por encima, igual que el usuario decidió para
-// la orientación del ratio knee÷ankle el 30/11/2026.
+// la orientación del ratio knee ÷ ankle el 30/11/2026.
 export const UMBRAL_MEDIA = 50;
-// Separación mínima entre los dos grupos para hablar de un perfil. ESTE NÚMERO NO ES DE COHEN: es un criterio mío, para que un 52 frente a un 48 no se
-// presente como un perfil cuando es ruido. Se deja aquí, con nombre, para que el usuario pueda cambiarlo.
+// Separación mínima entre las dos cualidades para hablar de un perfil. ESTE NÚMERO NO ES DE COHEN: es un criterio mío, para que un 52 frente a un 48
+// no se presente como un perfil cuando es ruido. Se deja aquí, con nombre, para que el usuario pueda cambiarlo.
 export const SEPARACION_MINIMA = 15;
 
-const promedio = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
-
-// `reactivo` y `produccion` = [{ clave, titulo, percentil, direccionDefinida, valor, unidad }]. Solo entran en la cuenta las métricas cuyo percentil
-// está ORIENTADO A RENDIMIENTO, es decir, las que tienen dirección «mejor/peor» en el catálogo. Si una variable no la tiene, su percentil solo dice en
-// qué lugar de la plantilla cae, no si eso es bueno: se enseña aparte y no decide nada. Inventarle la dirección sería suponer datos.
-export function orientacionSalto({ reactivo = [], produccion = [], separacion = SEPARACION_MINIMA } = {}) {
-  const usable = (xs) => xs.filter((m) => m.direccionDefinida && Number.isFinite(m.percentil));
-  const r = usable(reactivo), p = usable(produccion);
-  const descartadas = [...reactivo, ...produccion].filter((m) => !m.direccionDefinida && Number.isFinite(m.percentil));
-  const base = { reactivo: r, produccion: p, descartadas, mediaReactivo: promedio(r.map((m) => m.percentil)), mediaProduccion: promedio(p.map((m) => m.percentil)), separacion };
-  if (!r.length || !p.length) {
+// `reactiva` y `propulsiva`: { nombre, score } de las cualidades del Composite. El score ya es una media ponderada de percentiles, así que las dos
+// son comparables entre sí sin tocar nada.
+export function orientacionCualidades({ reactiva = null, propulsiva = null, separacion = SEPARACION_MINIMA } = {}) {
+  const r = Number.isFinite(reactiva?.score) ? reactiva.score : null;
+  const p = Number.isFinite(propulsiva?.score) ? propulsiva.score : null;
+  const base = { reactiva, propulsiva, separacion, scoreReactiva: r, scorePropulsiva: p };
+  if (r === null || p === null) {
     return { ...base, clave: 'sin-datos', titulo: 'Sin datos suficientes', resumen: 'No se puede orientar el perfil',
-      texto: `Hacen falta percentiles de las dos cualidades con la dirección «mejor/peor» definida en el catálogo. Ahora hay ${r.length} de reactividad y ${p.length} de producción de fuerza.` };
+      texto: `Hacen falta las dos cualidades puntuadas. Ahora falta ${r === null && p === null ? 'las dos' : r === null ? `«${reactiva?.nombre ?? 'la reactiva'}»` : `«${propulsiva?.nombre ?? 'la propulsiva'}»`}.` };
   }
-  const dif = base.mediaReactivo - base.mediaProduccion;
+  const dif = r - p;
   const alta = (x) => x >= UMBRAL_MEDIA;
-  const n = (x) => Math.round(x);
-  const cifras = `Reactividad ${n(base.mediaReactivo)} (${r.map((m) => `${m.titulo} ${n(m.percentil)}`).join(', ')}); producción de fuerza ${n(base.mediaProduccion)} (${p.map((m) => `${m.titulo} ${n(m.percentil)}`).join(', ')}).`;
-  if (alta(base.mediaReactivo) && alta(base.mediaProduccion)) {
+  const cifras = `${reactiva.nombre}: ${Math.round(r)}. ${propulsiva.nombre}: ${Math.round(p)}.`;
+  if (alta(r) && alta(p)) {
     return { ...base, dif, clave: 'ambas-altas', titulo: 'Las dos cualidades en la media o por encima', resumen: 'Sin prioridad marcada',
-      texto: `Ninguna de las dos cualidades queda por debajo de la mediana de la plantilla, así que el perfil no señala una prioridad por sí solo. ${cifras}` };
+      texto: `Ninguna de las dos queda por debajo de la mediana de la plantilla, así que el perfil no señala una prioridad por sí solo. ${cifras}` };
   }
-  if (!alta(base.mediaReactivo) && !alta(base.mediaProduccion)) {
+  if (!alta(r) && !alta(p)) {
     return { ...base, dif, clave: 'ambas-bajas', titulo: 'Las dos cualidades por debajo de la mediana', resumen: 'Las dos por debajo',
-      texto: `Las dos cualidades quedan por debajo de la mediana de la plantilla. La diferencia entre ellas solo dice cuál va relativamente menos atrasada, no cuál priorizar: esta lectura no orienta. ${cifras}` };
+      texto: `Las dos quedan por debajo de la mediana de la plantilla. La diferencia entre ellas solo dice cuál va relativamente menos atrasada, no cuál priorizar: esta lectura no orienta. ${cifras}` };
   }
   if (Math.abs(dif) < separacion) {
     return { ...base, dif, clave: 'equilibrado', titulo: 'Perfil equilibrado', resumen: 'Equilibrado',
-      texto: `Las dos cualidades quedan a menos de ${separacion} puntos de percentil, que es la separación mínima fijada para hablar de un perfil. ${cifras}` };
+      texto: `Las dos cualidades quedan a menos de ${separacion} puntos, que es la separación mínima fijada para hablar de un perfil. ${cifras}` };
   }
   if (dif > 0) {
     return { ...base, dif, clave: 'reactivo-con-deficit-de-fuerza', titulo: 'Reactivo, con la producción de fuerza por detrás', resumen: 'Falta producción de fuerza',
@@ -231,3 +221,41 @@ export function corroboracionDropJump({ contacto = null, altura = null } = {}) {
   if (!lento && salta) return { clave: 'rapido-y-alto', corrobora: false, texto: `El Drop Jump no apunta en ese sentido: el contacto es corto y la altura buena. ${cifras}` };
   return { clave: 'otro', corrobora: false, texto: `El Drop Jump no reproduce el patrón de contacto largo con buena altura. ${cifras}` };
 }
+
+// ---------- Quintiles de equipo y discordancia de ranking (3/12/2026) ----------
+
+// Los cinco quintiles tal como los escribe Cohen en sus mapas de calor: «0-20, 21-40, 41-60, 61-80, 81-100». El borde exacto cae en el quintil de
+// abajo, igual que en todas las demás bandas del dashboard.
+export const QUINTILES = [
+  { n: 1, titulo: 'Q1', rango: '0–20', desc: 'el quinto más bajo de la plantilla' },
+  { n: 2, titulo: 'Q2', rango: '21–40', desc: '' }, { n: 3, titulo: 'Q3', rango: '41–60', desc: 'la zona media' },
+  { n: 4, titulo: 'Q4', rango: '61–80', desc: '' }, { n: 5, titulo: 'Q5', rango: '81–100', desc: 'el quinto más alto' },
+];
+export const quintilDe = (percentil) => (!Number.isFinite(percentil) ? null : percentil <= 20 ? 1 : percentil <= 40 ? 2 : percentil <= 60 ? 3 : percentil <= 80 ? 4 : 5);
+
+// Discordancia de ranking: el jugador que está en el quinto más bajo de la plantilla en unas variables y en el más alto en otras. Cohen la usa para
+// decidir a quién mirar de cerca, y es justo lo que un percentil MEDIO esconde: dos jugadores con media 50 pueden ser uno plano y otro con Q1 y Q5.
+// Criterio: separación de 3 quintiles o más entre el mejor y el peor, que es la forma comprobable de su «Q1 en unas y Q4-Q5 en otras». Hacen falta al
+// menos dos variables con quintil; con una sola no hay discordancia que medir.
+export const SEPARACION_QUINTILES = 3;
+export function discordanciaQuintiles(quintiles) {
+  const qs = (quintiles ?? []).filter((q) => Number.isFinite(q));
+  if (qs.length < 2) return { discordante: false, min: null, max: null, rango: null, n: qs.length };
+  const min = Math.min(...qs), max = Math.max(...qs);
+  return { discordante: max - min >= SEPARACION_QUINTILES, min, max, rango: max - min, n: qs.length };
+}
+export const TEXTO_DISCORDANCIA = 'Jugador discordante: está en los quintiles más bajos de la plantilla en unas variables y en los más altos en otras. Su percentil medio no lo refleja, porque promedia los dos extremos y sale una media del montón.';
+
+// ---------- Cambio longitudinal en desviaciones típicas del grupo (3/12/2026) ----------
+
+// Por qué hace falta. El dashboard expresa el cambio en PORCENTAJE, y un 5 % de altura de salto y un 5 % de RFD no son comparables: cada variable
+// tiene su propia dispersión. Cohen expresa el cambio en SD del grupo precisamente para poder compararlos en la misma frase («la altura mejora casi
+// 2 SD frente a pretemporada, la cinética alrededor de 1 SD»). El porcentaje se queda donde está; esto se añade al lado.
+export function cambioEnSd({ actual, referencia, valoresGrupo }) {
+  if (!Number.isFinite(actual) || !Number.isFinite(referencia)) return null;
+  const { sd, n } = mediaSd(valoresGrupo ?? []);
+  if (!Number.isFinite(sd) || sd === 0 || n < 2) return null;
+  return (actual - referencia) / sd;
+}
+// Texto corto para la celda: el signo siempre escrito, porque un cambio de −1,2 SD y otro de +1,2 SD se parecen demasiado de un vistazo.
+export const textoSd = (sd, d = 1) => (Number.isFinite(sd) ? `${sd >= 0 ? '+' : '−'}${Math.abs(sd).toLocaleString('es-ES', { maximumFractionDigits: d })} SD` : null);

@@ -129,6 +129,13 @@ export const CUALIDADES = [
 // Descriptores de la comparación propulsivo / explosivo: se decide con PERCENTILES, nunca con valores.
 export const DESC_IMP100 = relCmj(V.conImp100);
 export const DESC_CPP = m(T.cmj, V.cpp);
+// Descriptores del Drop Jump que necesita la conclusión de Cohen (3/12/2026): su comprobación es «contacto largo con buena altura». Ya los recoge
+// `medidasNormales` porque son las interpretativas de Short GCT, así que no cuestan una columna más.
+export const DESC_DJ_CT = orzM(V.djCt);
+export const DESC_DJ_JH = orzM(V.djJh);
+// Las dos cualidades que enfrenta la lectura de Cohen, por id. Si alguna vez cambian de nombre o de pesos, la conclusión las sigue encontrando.
+export const CUALIDAD_REACTIVA = 'reactivity';
+export const CUALIDAD_PROPULSIVA = 'propulsive';
 
 // Texto de orientación de una medida: la primera regla que se cumple, sobre su propio percentil.
 export function orientacionDe(desc, pct, umbrales = UMBRALES_DEFAULT) {
