@@ -1067,4 +1067,6 @@ Esto obliga a cambiar la **orientación del entrenamiento**, y es el cambio de f
 
 **3. Decidir en bloque.** Con 475 conflictos del mismo tipo, elegir uno a uno no es una opción. Un selector al pie de la tabla aplica la misma decisión a todos; si luego se cambia alguno a mano, el selector deja de mostrar un valor único.
 
+**4. Y decir lo que de verdad va a pasar.** El recuento del pie solo contaba las sesiones que se CREAN, así que con los 475 conflictos puestos en «completar» la pantalla decía «0 sesiones se guardarán» mientras 475 sesiones estaban a punto de cambiar: literalmente cierto y justo lo contrario de lo que iba a ocurrir, con el botón de guardar debajo. Ahora cada acción se cuenta por separado, se avisa de que cambiar sesiones guardadas NO se puede deshacer, y «reemplazar» añade que borra lo que el fichero no trae. El cálculo vive en una función aparte () con 17 comprobaciones propias: el fallo entró por un texto sin pruebas.
+
 **Comprobado sobre los ficheros reales del usuario** (el CMJ nuevo importado encima del antiguo): 469 sesiones completadas, 13 nuevas, 0 duplicadas, **469 de 469 conservando `ECC PEAK VELOCITY`** y las 482 con el impulso por pierna. Más 6 comprobaciones unitarias nuevas, incluida la que demuestra la diferencia con «reemplazar».
