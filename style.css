@@ -924,3 +924,5 @@ td.conflictos-todos { background: var(--surface); border-top: 2px solid var(--li
 td.conflictos-todos label { display: inline-flex; flex-wrap: wrap; gap: .4rem; align-items: center; font-weight: 600; }
 td.conflictos-todos select { max-width: 32rem; }
 td.conflictos-todos p { margin: .4rem 0 0; font-size: .82rem; }
+/* Aviso cuando la importación va a CAMBIAR sesiones ya guardadas (completar o reemplazar), que no se puede deshacer (3/12/2026). */
+p.aviso-cambios { border-left: 3px solid var(--b2); background: color-mix(in srgb, var(--b2) 10%, transparent); padding: .5rem .7rem; border-radius: .3rem; }
