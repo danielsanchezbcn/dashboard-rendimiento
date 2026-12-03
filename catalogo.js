@@ -151,7 +151,10 @@ export const usaPanelColumnas = (test) => (typeof test?.panelColumnas === 'boole
 export const testExcluidoDeAsimetrias = (test) => (typeof test?.excluirAsimetrias === 'boolean' ? test.excluirAsimetrias : !!perfilDefecto(test)?.sinAsimetrias);
 // Variables auxiliares: por defecto no entran ni en Asimetrías ni en Déficits (12/11/2026). Torque del Nordic (sale de la fuerza máxima, no añade nada)
 // y Force at 100 ms / RFD at 100 ms en cualquier test (el usuario las deja fuera por ahora).
-export const variableAuxiliarPorDefecto = (name) => /\btorque\b/i.test(name) || /^(force|rfd) at 100\s*ms$/i.test(String(name).trim());
+// 3/12/2026: y las variables «… PER LIMB», que son el valor por pierna de una medida cuya asimetría YA se guarda en su propia variable «… ASYM»
+// (en el CMJ, «CON IMPULSE 100ms PER LIMB» y «CON IMPULSE 100ms ASYM»). Si entraran, cada asimetría saldría dos veces, una calculada al vuelo de
+// las dos piernas y otra de la variable de asimetría, con el mismo número. Se puede cambiar a mano en el Catálogo, como todas.
+export const variableAuxiliarPorDefecto = (name) => /\btorque\b/i.test(name) || /^(force|rfd) at 100\s*ms$/i.test(String(name).trim()) || /\bper limb$/i.test(String(name).trim());
 export const sinAsimetriaPorDefecto = variableAuxiliarPorDefecto;
 // Déficits (pages-deficits.js): se puede excluir una variable a mano desde el Catálogo; por defecto quedan fuera las auxiliares de arriba.
 export const variableExcluidaDeDeficits = (v) => (typeof v?.excluirDeficits === 'boolean' ? v.excluirDeficits : variableAuxiliarPorDefecto(v?.name ?? ''));

@@ -16,7 +16,7 @@ import { mismoTest } from './nombres.js';
 import { HIP_TEST, ESCALA_ROM, ESCALA_IMPINGEMENT, ESCALA_TOBILLO } from './hip.js';
 import { TOBILLO_TEST, TOBILLO_VARIABLE } from './tobillo.js';
 
-export const CATALOG_SEED_VERSION = 23; // 23 (29/11/2026): los tests clínicos de NME entran en «Asimetrías» (en diferencia absoluta)
+export const CATALOG_SEED_VERSION = 24; // 24 (3/12/2026): el CMJ gana la fuerza de aterrizaje bilateral y las dos series por pierna que necesita Load Monitoring
 
 const BLOCKS = [
   { key: 'fuerza', name: 'Manifestaciones de la fuerza' },
@@ -45,19 +45,40 @@ const TESTS = [
 const v = (name, unit = null, sides = 'single') => ({ name, unit, sides });
 const asym = (name) => v(name, '%');
 
+// CMJ. 3/12/2026: el usuario cambia su plantilla de exportación de ForceDecks (fichero «CMJ.csv» de ese día) y el ORDEN de esta lista es el orden
+// en el que quiere ver las variables, como siempre. Los cambios de esa exportación:
+//   · entra «CON IMPULSE 100ms PER LIMB», el impulso concéntrico de 100 ms por pierna (columnas «… [N s] (L)» y «(R)»);
+//   · deja de enviar la asimetría de ese impulso ya calculada: ahora la calcula el dashboard a partir de las dos piernas, con la fórmula D25
+//     (derecha − izquierda) ÷ la mayor × 100. Comprobado sobre las 481 sesiones que están en los dos ficheros, el antes y el después: la mediana
+//     de la diferencia es 0,06 puntos y el máximo 0,65, y el lado solo cambia en 2 sesiones cuya asimetría es prácticamente cero. O sea, la serie
+//     histórica no se mueve, y de hecho gana precisión (VALD mandaba la asimetría con dos cifras significativas: «11 R», «20 R»);
+//   · deja de enviar ECC PEAK VELOCITY: la variable SE QUEDA aquí, al final, porque tiene datos históricos que no hay que perder; simplemente los
+//     ficheros nuevos no la traerán y el importador avisará de que falta.
+// Por qué «PER LIMB» es una variable aparte y no el bilateral repartido: medido sobre las 497 filas de su propio fichero, el valor bilateral
+// dividido por la suma de las dos piernas da 0,619 ± 0,047 —ni 1 ni 0,5—, y hay filas donde el bilateral es MENOR que cada pierna por separado
+// (132,6 frente a 101,4 y 102,2). No son la misma medida, así que no se mezclan.
+// La fuerza de aterrizaje por pierna NO entra: ForceDecks solo le deja exportar 20 variables y prefiere seguir enviando su asimetría ya calculada.
 const CMJ_VARIABLES = [
   v('ECC DECEL PHASE DURATION', 's'), v('CONCENTRIC DURATION', 'ms'), v('CONTRACTION TIME', 'ms'), v('DEPTH', 'cm'), v('RSI MOD', 'm/s'),
-  v('COM STIFFNESS', 'N/m'), v('ECC DECEL RFD', 'N/s/kg'), v('CON IMPULSE 100ms', 'N s'), v('CON PEAK POWER/BM', 'W/kg'), v('CON IMPULSE', 'N s'),
-  v('JH (imp-mom)', 'cm'), v('FORCE AT 0 VELOCITY', 'N/kg'), v('ECC DECELERATION IMPULSE', 'N s'), v('ECC PEAK POWER/BM', 'W/kg'), v('ECC PEAK VELOCITY', 'm/s'),
-  asym('ECC DECEL RFD ASYM'), asym('CON IMPULSE 100ms ASYM'), asym('CON IMPULSE ASYM'), asym('ECC DECEL IMPULSE ASYM'), asym('PEAK LANDING FORCE ASYM'),
+  v('COM STIFFNESS', 'N/m'), v('ECC DECEL RFD', 'N/s/kg'), asym('ECC DECEL RFD ASYM'), v('CON IMPULSE 100ms', 'N s'),
+  { ...v('CON IMPULSE 100ms PER LIMB', 'N s', 'LR'), notes: 'Impulso concéntrico de los primeros 100 ms POR PIERNA, de las columnas «… [N s] (L)» y «(R)» de ForceDecks. No es el bilateral repartido: es otra medida (ver el comentario del código). Añadida el 3/12/2026.' },
+  asym('CON IMPULSE 100ms ASYM'), v('CON PEAK POWER/BM', 'W/kg'), v('CON IMPULSE', 'N s'), asym('CON IMPULSE ASYM'),
+  v('JH (imp-mom)', 'cm'), v('FORCE AT 0 VELOCITY', 'N/kg'), v('ECC DECELERATION IMPULSE', 'N s'), asym('ECC DECEL IMPULSE ASYM'),
+  v('ECC PEAK POWER/BM', 'W/kg'), asym('PEAK LANDING FORCE ASYM'),
+  v('ECC PEAK VELOCITY', 'm/s'), // al final: ya no se exporta, se conserva por los datos históricos
 ];
 
 // SL CMJ: un valor por lado (izquierdo y derecho), sin asimetrías. Takeoff Peak Force y Peak Landing Force van relativos a la masa (N/kg),
 // como en las exportaciones CSV de VALD del 7/11/2026 (el PDF mostraba N): las exportaciones son el formato desde el que se cargan los datos.
+// 3/12/2026: el usuario cambia también la exportación del SL CMJ (fichero «SL_CMJ.csv» de ese día). Entran CON IMPULSE y ECC DECELERATION IMPULSE,
+// y el orden de esta lista es el de su fichero, que es el que quiere ver. TAKEOFF PEAK FORCE / BM se queda al final: ya no la exporta, pero tiene
+// datos históricos. Las columnas «(Asym)(%)» del fichero no se importan: la asimetría la calcula el dashboard a partir de las dos piernas.
 const SL_CMJ_VARIABLES = [
-  ['CONCENTRIC PEAK FORCE / BM', 'N/kg'], ['TAKEOFF PEAK FORCE / BM', 'N/kg'], ['ECC DECEL PHASE DURATION', 's'], ['CONCENTRIC DURATION', 'ms'], ['CONTRACTION TIME', 'ms'],
-  ['DEPTH', 'cm'], ['JH (imp-mom)', 'cm'], ['RSI MOD', 'm/s'], ['COM STIFFNESS', 'N/m'], ['ECC DECEL RFD', 'N/s/kg'], ['CON IMPULSE 100ms', 'N s'],
-  ['CON PEAK POWER/BM', 'W/kg'], ['FORCE AT 0 VELOCITY', 'N/kg'], ['ECC PEAK POWER/BM', 'W/kg'], ['ECC PEAK VELOCITY', 'm/s'], ['PEAK LANDING FORCE / BM', 'N/kg'],
+  ['ECC DECEL PHASE DURATION', 's'], ['CONCENTRIC DURATION', 'ms'], ['CONTRACTION TIME', 'ms'], ['DEPTH', 'cm'], ['RSI MOD', 'm/s'],
+  ['COM STIFFNESS', 'N/m'], ['ECC DECEL RFD', 'N/s/kg'], ['CON IMPULSE 100ms', 'N s'], ['CON PEAK POWER/BM', 'W/kg'], ['CON IMPULSE', 'N s'],
+  ['CONCENTRIC PEAK FORCE / BM', 'N/kg'], ['JH (imp-mom)', 'cm'], ['FORCE AT 0 VELOCITY', 'N/kg'], ['ECC DECELERATION IMPULSE', 'N s'],
+  ['ECC PEAK POWER/BM', 'W/kg'], ['ECC PEAK VELOCITY', 'm/s'], ['PEAK LANDING FORCE / BM', 'N/kg'],
+  ['TAKEOFF PEAK FORCE / BM', 'N/kg'], // al final: ya no se exporta, se conserva por los datos históricos
 ].map(([n, u]) => v(n, u, 'LR'));
 
 const SQUAT_JUMP_VARIABLES = [v('JH (imp-mom)', 'cm'), v('RSI MOD', 'm/s'), v('CON IMPULSE 100ms', 'N s'), v('CON RFD 100ms', 'N/s')];
@@ -111,6 +132,8 @@ export const LEG_PRESS_BILATERAL = 'Double-Leg Leg Press 45° 8RM';
 export const LEG_PRESS_UNILATERAL = 'Single-Leg Leg Press 45° 8RM';
 const MAX_LOAD_LR = [{ name: 'Carga máxima (kg)', unit: 'kg', sides: 'LR', manifestation: HDS, notes: LOAD_NOTE + ' Carga máxima movilizada por pierna hasta el momento; sin Personal Average.' }];
 const HOLD_LOAD = [{ name: 'Carga externa (kg)', unit: 'kg', sides: 'single', manifestation: MAXISO, notes: LOAD_NOTE + ' Carga externa añadida con la que se han trabajado 3 series de 20 s; sin Personal Average.' }];
+// Tests cuyo ORDEN de variables se ha revisado y hay que renumerar en las bases que ya existen (3/12/2026).
+const ORDEN_REVISADO = ['CMJ', 'SL CMJ'];
 const VARIABLES_BY_TEST = {
   'Nordic Hamstring Exercise': NORDIC_VARIABLES,
   // 24/11/2026: en los RM la carga va POR PIERNA en todos menos en el Double-Leg Leg Press, que es el único bilateral (criterio del usuario).
@@ -704,6 +727,24 @@ async function migrateCatalog(db, prev) {
       }
     };
     for (const [name, specs] of Object.entries(VARIABLES_BY_TEST)) await apply(name, specs);
+
+    // 3/12/2026 — ORDEN de las variables del CMJ y del SL CMJ. El usuario cambió su plantilla de exportación y, como siempre, el orden de su
+    // fichero es el orden en el que quiere verlas. En una base ya existente las variables nuevas se habían añadido al final, así que hay que
+    // renumerar; en una base nueva la semilla ya las crea en orden y esto no cambia nada.
+    // Cómo se renumera sin tocar nada más: se toman los números de orden que ESAS variables ya ocupaban, se ordenan, y se reparten en la nueva
+    // secuencia. Así ninguna otra variable de ningún otro test se mueve de sitio, y el cambio es el mínimo posible.
+    const reordenar = async (testName, specs) => {
+      const t = tests.find((x) => mismoTest(x.name, testName));
+      if (!t) return;
+      const vs = await db.variables.where('testId').equals(t.id).toArray();
+      if (vs.length < 2) return;
+      const pos = (x) => { const i = specs.findIndex((sp) => lc(sp.name) === lc(x.name)); return i < 0 ? specs.length : i; };
+      // Las que no están en la lista (creadas por el usuario o calculadas) van después, conservando su orden relativo.
+      const nuevo = [...vs].sort((a, b) => pos(a) - pos(b) || (a.order ?? 0) - (b.order ?? 0) || a.id - b.id);
+      const huecos = vs.map((x) => x.order ?? 0).sort((a, b) => a - b);
+      for (const [i, x] of nuevo.entries()) if ((x.order ?? 0) !== huecos[i]) { await db.variables.update(x.id, { order: huecos[i], updatedAt: ts }); res.reordenadas = (res.reordenadas ?? 0) + 1; }
+    };
+    for (const name of ORDEN_REVISADO) await reordenar(name, VARIABLES_BY_TEST[name] ?? []);
 
     // 3 ter) Los iso-hold dejan de usar %SW y pasan todos a %BW (14/11/2026, decisión del usuario). Son variables calculadas, no hay datos que migrar.
     for (const x of (await db.variables.toArray()).filter((y) => y.formula?.op === 'ISO_LOAD_SW')) {
