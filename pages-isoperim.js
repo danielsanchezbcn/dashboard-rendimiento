@@ -15,7 +15,8 @@ import { expandRelative } from './relativos.js';
 import { pairContext } from './isohold.js';
 import { withReferenceWeights } from './relaciones.js';
 import { valorBase } from './evolucion.js';
-import { referenciaPlantilla, entradasAsimetria, evaluate, BANDS, MIN_N_DEFAULT } from './percentiles.js';
+import { referenciaPlantilla, asimetriaCohen, BANDS, MIN_N_DEFAULT } from './percentiles.js';
+import { defBanda } from './cohen.js';
 import { asymmetryPct } from './catalogo.js';
 import { claveIso, variableRelativa, perimetrosDe, testPareja, ratioIso, entradasRatio, evaluaRatio, tramoDeRatio, textoTramosRatio, orientacionRatio, conclusionPerimetro, PCT_NIVEL_MIN, PCT_NIVEL_ALTO, RATIO_OBJETIVO, KNEE_ISO, ANKLE_ISO } from './iso-perimetros.js';
 
@@ -60,12 +61,11 @@ function filaDe({ variable, sessions, playerId, players, base, minN, etiqueta })
     celdas[sd] = { x, ev: x ? ref.evalDe(playerId, x.value) : null };
   }
   const fechas = LADOS.map((sd) => celdas[sd].x?.date).filter(Boolean).sort();
-  // 30/11/2026, pedido del usuario: el percentil de la ASIMETRÍA, para saber si un 2 % es mucho o poco en esta plantilla. Misma cuenta que usa
-  // Normative Benchmarking (`entradasAsimetria`, dirección «menos es mejor»), no una copia: el mismo jugador no puede tener dos percentiles.
+  // 30/11/2026, pedido del usuario: saber si un 2 % de asimetría es mucho o poco en esta plantilla. 3/12/2026: eso lo dice ahora el GRADO DE COHEN
+  // (NORMAL / MOD HIGH / HIGH) en lugar del percentil de asimetría, que desaparece de todas las pantallas. La cuenta vive en percentiles.js
+  // (`asimetriaCohen`), no es una copia: el mismo jugador no puede recibir dos grados distintos según la pantalla.
   const asim = celdas.L.x && celdas.R.x ? asymmetryPct(celdas.L.x.value, celdas.R.x.value) : null;
-  const evAsim = Number.isFinite(asim)
-    ? evaluate(entradasAsimetria({ sessions, variable, players: porId, basis: base }), { playerId, value: Math.abs(asim), direction: 'lower', minN })
-    : null;
+  const evAsim = Number.isFinite(asim) ? asimetriaCohen({ sessions, variable, players: porId, basis: base, minN, magnitud: asim }) : null;
   return { variable, etiqueta: etiqueta ?? dn(variable.name), unidad: variable.unit ?? '', celdas, asim, evAsim, fecha: fechas.at(-1) ?? null, desde: celdas.L?.x?.from ?? celdas.R?.x?.from ?? null };
 }
 
@@ -82,15 +82,16 @@ function Celda({ c, unidad, lado }) {
     <small class=${'lado-' + (lado ?? '').toLowerCase()}>${nf(c.x.value)}${unidad ? ` ${unidad}` : ''}</small></td>`;
 }
 
-// Celda de la asimetría: su percentil manda el color («menos asimetría es mejor», así que un percentil bajo = asimetría grande) y debajo va el %.
+// Celda de la asimetría: el grado de Cohen manda el color y el nombre, y debajo va el % con su pierna. La distancia en SD a la media de la plantilla
+// va en el título emergente: la columna es estrecha y tres líneas no caben.
 function CeldaAsim({ f }) {
   if (!Number.isFinite(f.asim)) return html`<td class="muted">—</td>`;
-  const b = bandaDe(f.evAsim);
-  const tip = b
-    ? `Percentil ${nf(f.evAsim.percentilePerf, 0)} de ${f.evAsim.n} jugadores: menos asimetría es mejor, así que un percentil BAJO significa una asimetría grande para la plantilla.`
-    : (f.evAsim?.reason ?? 'Sin percentil de asimetría');
-  return html`<td class=${b ? `band-${b.key}` : ''} title=${tip}>
-    ${b ? html`<strong>P${nf(f.evAsim.percentilePerf, 0)}</strong>` : html`<span class="muted">sin percentil</span>`}
+  const d = defBanda(f.evAsim?.banda);
+  const tip = d
+    ? `${d.titulo}: ${d.rango}. En esta plantilla (N = ${f.evAsim.n}) la media de esta asimetría es ${nf(f.evAsim.bandas.media, 1)} % y los límites están en ${nf(f.evAsim.bandas.limite05, 1)} % y ${nf(f.evAsim.bandas.limite1, 1)} %. Esta asimetría está a ${nf(f.evAsim.sd, 1)} SD de la media.`
+    : (f.evAsim?.razon ?? 'Sin grado de asimetría');
+  return html`<td class=${d ? `band-${d.banda}` : ''} title=${tip}>
+    ${d ? html`<strong>${d.titulo}</strong>` : html`<span class="muted">sin grado</span>`}
     <small class=${'lado-' + (f.asim > 0 ? 'r' : f.asim < 0 ? 'l' : '')}>${nf(Math.abs(f.asim), 1)} % ${f.asim > 0 ? 'R' : f.asim < 0 ? 'L' : ''}</small></td>`;
 }
 
@@ -130,7 +131,7 @@ export function PanelPerimetros({ player, test, q = {} }) {
   const hayPerim = filasPerim.some((f) => LADOS.some((sd) => f.celdas[sd].x));
   const segmento = d.clave === 'knee' ? 'del muslo' : 'del gemelo';
   // 30/11/2026, pedido del usuario: la conclusión va CORTA y dentro de la tabla, en su propia columna; el detalle, en el título emergente.
-  const datos = (f) => ({ L: { valor: f.celdas.L.x?.value ?? null, pct: f.celdas.L.ev?.sufficient ? f.celdas.L.ev.percentilePerf : null }, R: { valor: f.celdas.R.x?.value ?? null, pct: f.celdas.R.ev?.sufficient ? f.celdas.R.ev.percentilePerf : null }, asim: f.asim, asimPct: f.evAsim?.sufficient ? f.evAsim.percentilePerf : null });
+  const datos = (f) => ({ L: { valor: f.celdas.L.x?.value ?? null, pct: f.celdas.L.ev?.sufficient ? f.celdas.L.ev.percentilePerf : null }, R: { valor: f.celdas.R.x?.value ?? null, pct: f.celdas.R.ev?.sufficient ? f.celdas.R.ev.percentilePerf : null }, asim: f.asim, asimBanda: f.evAsim?.banda ?? null });
   const conclusiones = Object.fromEntries(filasPerim.map((fp) => [fp.variable.id, conclusionPerimetro({ fuerza: datos(filaIso), perimetro: datos(fp) })]));
   return html`<${Card} titulo="Strength vs. Perimeters">
     <${TablaIso} filas=${filas} conclusiones=${conclusiones} />
@@ -139,7 +140,7 @@ export function PanelPerimetros({ player, test, q = {} }) {
     <${Desplegable} titulo="Qué se compara aquí y qué significa el color">
       <p class="muted">Arriba, la <strong>medida relativa al peso</strong> del iso-push (${dn(rel.name)}); debajo, los perímetros ${segmento} del mismo jugador. Cada celda enseña el <strong>percentil de esa pierna frente a La Liga</strong> y, en pequeño, el valor con el que se ha calculado. El percentil sale de la misma función que «Normative Benchmarking» (las dos piernas de todos los jugadores en una sola distribución, sin el propio jugador y sin datos sintéticos, mínimo ${d.minN} jugadores), así que no puede salir aquí distinto que allí.</p>
       <p class="muted">Se usa el valor de la base que elijas arriba, en «Normative Benchmarking» (ahora: <strong>${ROTULO_BASE[base]}</strong>), y cada fila lleva su propia fecha: el iso-push y los perímetros casi nunca se miden el mismo día. Los perímetros no tienen Personal Best (no hay un perímetro «mejor»), así que con esa base sus celdas salen vacías.</p>
-      <p class="muted"><strong>La conclusión no es una correlación</strong>, y la diferencia importa: una correlación necesita una muestra, y aquí hay dos números por pierna. Lo que se dice es comprobable: si la pierna con menos fuerza es también la de menor perímetro (<strong>concordancia de lado</strong>), cómo de grande es cada asimetría <strong>comparada con la plantilla</strong> (su percentil de asimetría: un 2 % de fuerza y un 2 % de perímetro pueden ser un P40 y un P8, misma cifra e importancia muy distinta) y si en una misma pierna <strong>coinciden percentil de fuerza bajo y percentil de perímetro bajo</strong> (o fuerza baja con perímetro alto). Se usan ${PCT_NIVEL_MIN} y ${PCT_NIVEL_ALTO} como cortes de «bajo» y «alto», los mismos del resto del dashboard.</p>
+      <p class="muted"><strong>La conclusión no es una correlación</strong>, y la diferencia importa: una correlación necesita una muestra, y aquí hay dos números por pierna. Lo que se dice es comprobable: si la pierna con menos fuerza es también la de menor perímetro (<strong>concordancia de lado</strong>), cómo de grande es cada asimetría <strong>comparada con la plantilla</strong> (su grado de Cohen: un 2 % de fuerza y un 2 % de perímetro pueden salir NORMAL uno y HIGH el otro, misma cifra e importancia muy distinta) y si en una misma pierna <strong>coinciden percentil de fuerza bajo y percentil de perímetro bajo</strong> (o fuerza baja con perímetro alto). Se usan ${PCT_NIVEL_MIN} y ${PCT_NIVEL_ALTO} como cortes de «bajo» y «alto», los mismos del resto del dashboard.</p>
       <p class="muted"><strong>Cuidado con el color de los perímetros.</strong> En el iso-push el verde es mejor: la variable tiene dirección «más alto es mejor». En un perímetro <strong>no hay mejor ni peor</strong> —un muslo más grueso no es un muslo mejor—, así que su color indica solo <strong>dónde cae en la plantilla</strong>. La lectura útil es la comparación entre filas y entre piernas: un percentil de fuerza bajo con un perímetro alto, o al revés, en una sola pierna, es lo que merece una mirada. Esto es descriptivo; no es una medida de calidad muscular ni sustituye a una ecografía o una DEXA.</p>
     <//>
   <//>`;

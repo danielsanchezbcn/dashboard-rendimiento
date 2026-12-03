@@ -247,12 +247,15 @@ const server = http.createServer((req, res) => {
     const ts = [...document.querySelectorAll('table.deficits')];
     return { tablas: ts.length, filas: ts.reduce((a, t) => a + t.querySelectorAll('tbody tr').length, 0),
       n: ts.reduce((a, t) => a + t.querySelectorAll('tbody tr.fila-crit-percentil').length, 0),
-      pct: ts.flatMap((t) => [...t.querySelectorAll('tbody tr.fila-crit-percentil td:first-child .band')].map((x) => Number(x.innerText))),
+      // 3/12/2026: las filas de asimetría llevan el GRADO de Cohen en esa celda, no un número. Se separan las dos cosas en vez de leer «Number(texto)»
+      // sobre una píldora que ahora pone «MOD HIGH», que daría NaN y haría pasar la comprobación por accidente.
+      pct: ts.flatMap((t) => [...t.querySelectorAll('tbody tr.fila-crit-percentil')].filter((r) => !/asimetría/i.test(r.children[2]?.innerText ?? '')).map((r) => Number(r.querySelector('td:first-child .band')?.innerText))),
+      grados: ts.flatMap((t) => [...t.querySelectorAll('tbody tr.fila-crit-percentil')].filter((r) => /asimetría/i.test(r.children[2]?.innerText ?? '')).map((r) => (r.querySelector('td:first-child .band')?.innerText ?? '').trim())),
       cab: ts[0] ? [...ts[0].querySelectorAll('thead th')].map((x) => x.innerText) : [],
       titulos: ts.map((t) => t.closest('details.plg-test')?.querySelector('summary .plg-txt')?.innerText.trim() ?? ''),
       enlaces: ts.map((t) => t.closest('details.plg-test')?.querySelector('summary .plg-extra a')?.getAttribute('href') ?? null) };
   });
-  check('Déficits: una sola estructura de tabla: percentil, variable, lado, valor, asimetría, comparación y fecha', def.cab.join('|').toLowerCase() === 'percentil la liga|variable|lado|valor|asimetría|% change vs previous session|fecha', def.cab.join('|'));
+  check('Déficits: una sola estructura de tabla: percentil, variable, lado, valor, asimetría, comparación y fecha', def.cab.join('|').toLowerCase() === 'percentil / grado|variable|lado|valor|asimetría|% change vs previous session|fecha', def.cab.join('|'));
   check('Déficits: cada tabla lleva su test en el título, con enlace a su pantalla', def.tablas > 0 && def.titulos.every((x) => x.length > 2) && def.enlaces.every((h) => /^#jugador-\d+\?/.test(h ?? '')), JSON.stringify({ titulos: def.titulos.slice(0, 3), enlaces: def.enlaces.slice(0, 2) }));
   // La columna de comparación (14/11/2026): el título dice QUÉ compara y cambia con la base, y el contenido es un % con signo.
   const cabComp = async () => page.evaluate(() => ([...document.querySelectorAll('table.deficits thead th')][5]?.innerText.trim() ?? '').toLowerCase());
@@ -312,7 +315,7 @@ const server = http.createServer((req, res) => {
     check('Déficits: NME va en un solo bloque, sin bloques sueltos por criterio', hip.bloques.some((b) => /^NME$/i.test(b)) && !hip.bloques.some((b) => /NME ·/i.test(b)), JSON.stringify(hip.bloques));
     // 30/11/2026, pedido del usuario: la cadera usa la MISMA estructura que el resto; el test va en «Variable» y el grado en «Valor».
     check('cadera: la tabla tiene la misma estructura que las demás',
-      (hip.cab ?? []).map((x) => x.toLowerCase()).join('|').replace(/% [^|]+/, '%') === 'percentil la liga|variable|lado|valor|asimetría|%|fecha', JSON.stringify(hip.cab));
+      (hip.cab ?? []).map((x) => x.toLowerCase()).join('|').replace(/% [^|]+/, '%') === 'percentil / grado|variable|lado|valor|asimetría|%|fecha', JSON.stringify(hip.cab));
     const filas = hip.filas ?? [];
     check('cadera: salen los cinco hallazgos y ninguno más (el grado 1 y los ceros no entran)', filas.length === 5, JSON.stringify(filas));
     check('cadera: el impingement positivo sale solo en la derecha, y se lee en la columna del valor',
@@ -432,18 +435,21 @@ const server = http.createServer((req, res) => {
     await go(`#jugador-${PBAJO}?b=deficits`, 'table.deficits', 2500);
     await page.locator('input[name="def-base"]').nth(2).check(); await page.waitForTimeout(400);
   }
-  check('Déficits: todas las filas están en el umbral o por debajo', def.n > 0 && def.pct.length === def.n && def.pct.every((x) => x <= 35), JSON.stringify(def.pct));
+  check('Déficits: todas las filas de valor están en el umbral o por debajo', def.pct.length > 0 && def.pct.every((x) => Number.isFinite(x) && x <= 35), JSON.stringify(def.pct));
+  // 3/12/2026 (decisión del usuario): la asimetría entra por el grado de Cohen, no por el percentil. Solo HIGH y MOD HIGH.
+  check('Déficits: las filas de asimetría entran por grado de Cohen, y solo HIGH o MOD HIGH', def.grados.length > 0 && def.grados.every((g) => g === 'HIGH' || g === 'MOD HIGH'), JSON.stringify(def.grados));
+  check('Déficits: y ese grado se lee escrito, no solo por el color', def.grados.every((g) => g.length > 2));
   check('Déficits: la variable se escribe una sola vez por grupo', grupos.length > 0 && !grupos.some((g) => g.repetido), JSON.stringify(grupos.filter((g) => g.repetido).slice(0, 2)));
   check('Déficits: cada test aparece en una sola tabla', def.titulos.length === new Set(def.titulos).size, JSON.stringify(def.titulos));
   check('Déficits: dentro del grupo, izquierda, derecha y asimetría en ese orden', grupos.every((g) => { const r = g.lados.map((l) => (/asimetría/.test(l) ? 2 : /Izquierda/.test(l) ? 0 : /Derecha/.test(l) ? 1 : 3)); return r.every((x, i) => i === 0 || x >= r[i - 1]); }), JSON.stringify(grupos.filter((g) => g.lados.length > 1).slice(0, 2)));
   check('Déficits: cuando una variable se repite por lado, sus filas van juntas', grupos.some((g) => g.lados.length > 1), JSON.stringify(grupos.slice(0, 3)));
   await page.locator('input[type=number]').first().fill('10');
   await page.waitForTimeout(600);
-  const def10 = await page.evaluate(() => [...document.querySelectorAll('table.deficits tbody tr.fila-crit-percentil td:first-child .band')].map((x) => Number(x.innerText)));
+  const def10 = await page.evaluate(() => [...document.querySelectorAll('table.deficits tbody tr.fila-crit-percentil')].filter((r) => !/asimetría/i.test(r.children[2]?.innerText ?? '')).map((r) => Number(r.querySelector('td:first-child .band')?.innerText)));
   const vars = await page.evaluate(() => [...document.querySelectorAll('table.deficits tbody tr.fila-crit-percentil')].map((r) => r.children[2].innerText.trim().toLowerCase()));
   check('Déficits: fuera Torque, Force at 100 ms y RFD at 100 ms', !vars.some((v) => /torque|(force|rfd) at 100/.test(v)), JSON.stringify(vars.slice(0, 12)));
   check('Déficits: con la relativa al peso presente, no se lista la absoluta', !(vars.includes('peak force') && vars.includes('peak force relativo (bw)')) && !(vars.includes('max force') && vars.includes('max force relativo (bw)')), JSON.stringify(vars.filter((v) => /force/.test(v))));
-  check('Déficits: al bajar el umbral a 10 solo quedan los percentiles ≤ 10', def10.every((x) => x <= 10) && def10.length <= def.n, JSON.stringify(def10));
+  check('Déficits: al bajar el umbral a 10 solo quedan los percentiles ≤ 10', def10.every((x) => Number.isFinite(x) && x <= 10) && def10.length <= def.pct.length, JSON.stringify(def10));
   // El percentil que sale aquí debe ser EL MISMO que muestra Normative Benchmarking de ese test (una sola función de cálculo)
   // 26/11/2026: el enlace al test está en el título de su tabla, no en la fila.
   const primera = await page.evaluate(() => { const t = document.querySelector('table.deficits'); const r = t?.querySelector('tbody tr'); return r ? { pct: Number(r.querySelector('.band').innerText), href: t.closest('details.plg-test').querySelector('summary .plg-extra a').getAttribute('href'), lado: r.children[2].innerText.trim(), variable: r.children[1].innerText.trim() } : null; });
@@ -758,8 +764,8 @@ const server = http.createServer((req, res) => {
       (k.filas ?? []).map((f) => f[0].split(' · ')[0]).join('|').toLowerCase() === 'peak force relativo (bw)|middle thight perimeter|10 cm above patella perimeter|5 cm above patella perimeter', JSON.stringify((k.filas ?? []).map((f) => f[0])));
     check('Knee Iso-Push: la tabla va con izquierda, derecha, asimetría y conclusión en su columna', k.cab.toLowerCase() === 'medida|left|right|asimetría|conclusión', k.cab);
     check('Knee Iso-Push: cada celda enseña su percentil con su color', (k.bandas ?? []).length === 12 && (k.bandas ?? []).every((b) => b !== 'sin color') && (k.filas ?? []).every((f) => /^P\d+/.test(f[1]) && /^P\d+/.test(f[2])), JSON.stringify([k.bandas, (k.filas ?? []).map((f) => f.slice(1))]));
-    check('Knee Iso-Push: la asimetría de cada medida lleva su propio percentil, con el porcentaje debajo',
-      (k.filas ?? []).every((f) => /^P\d+/.test(f[3]) && /\d+(,\d)? %/.test(f[3])), JSON.stringify((k.filas ?? []).map((f) => f[3])));
+    check('Knee Iso-Push: la asimetría de cada medida lleva su grado de Cohen, con el porcentaje debajo',
+      (k.filas ?? []).every((f) => /^(NORMAL|MOD HIGH|HIGH)/.test(f[3]) && /\d+(,\d)? %/.test(f[3])), JSON.stringify((k.filas ?? []).map((f) => f[3])));
     check('Knee Iso-Push: cada celda enseña también el valor con el que se ha calculado', (k.filas ?? []).every((f) => /\d/.test(f[1].split('\n').slice(1).join('')) || / /.test(f[1])), JSON.stringify((k.filas ?? [])[0]));
     check('Knee Iso-Push: el texto explicativo va plegado', k.plegadoPerim === true);
     // Orden pedido: el cuadro de perímetros entre «Benchmark-Contextualized Positioning» y «Timeline», y el ratio JUSTO antes de «Timeline».
@@ -815,7 +821,7 @@ const server = http.createServer((req, res) => {
       check('perímetros: la conclusión es una columna más de la tabla', (c?.cab ?? '').toLowerCase() === 'medida|left|right|asimetría|conclusión', c?.cab);
       check('perímetros: la conclusión es corta y de una línea', (c?.filas ?? []).filter((f) => f.resumen).every((f) => f.resumen.length < 60 && /pierna menos fuerte|Sin lado menor|Falta alguna medida/.test(f.resumen)), JSON.stringify((c?.filas ?? []).map((f) => f.resumen)));
       check('perímetros: cada perímetro tiene su conclusión y la fila de fuerza no', (c?.filas ?? []).filter((f) => f.resumen).length === 3 && !(c?.filas ?? [])[0].resumen, JSON.stringify((c?.filas ?? []).map((f) => [f.medida, f.resumen])));
-      check('perímetros: el detalle completo sigue estando, en el título emergente', (c?.filas ?? []).filter((f) => f.resumen).every((f) => /P\d+ de asimetría en la plantilla|sin percentil de asimetría/.test(f.detalle)), JSON.stringify((c?.filas ?? []).map((f) => f.detalle.slice(0, 60))));
+      check('perímetros: el detalle completo sigue estando, en el título emergente', (c?.filas ?? []).filter((f) => f.resumen).every((f) => /NORMAL para la plantilla|MOD HIGH|HIGH: por encima|sin grado: muestra insuficiente/.test(f.detalle)), JSON.stringify((c?.filas ?? []).map((f) => f.detalle.slice(0, 80))));
       check('perímetros: ya no hay párrafos largos debajo de la tabla', (c?.parrafos ?? 0) === 0, String(c?.parrafos));
       // Los valores pequeños van con el color de su pierna; sobre banda clara, con su versión oscura para que se lean.
       const azules = ['rgb(49, 179, 254)', 'rgb(10, 84, 144)', 'rgb(183, 228, 255)'];
@@ -1033,7 +1039,7 @@ const server = http.createServer((req, res) => {
     check('Déficits tobillo: un hallazgo, la pierna por debajo del criterio', (d.filas ?? []).length === 1, JSON.stringify(d.filas));
     // 30/11/2026, pedido del usuario: misma estructura que las demás tablas, con la medida en «Valor» y la fecha en su columna.
     check('Déficits tobillo: la tabla tiene la misma estructura que las demás',
-      (d.cab ?? '').toLowerCase() === 'percentil la liga|variable|lado|valor|asimetría|% change vs previous session|fecha', d.cab);
+      (d.cab ?? '').toLowerCase() === 'percentil / grado|variable|lado|valor|asimetría|% change vs previous session|fecha', d.cab);
     check('Déficits tobillo: la derecha, con 7 cm en la columna del valor y su fecha', (d.filas ?? []).some((f) => /Derecha/.test(f[2]) && f[3] === '7 cm' && /^\d{2}\/\d{2}\/\d{4}$/.test(f[6])), JSON.stringify(d.filas));
     check('Déficits tobillo: el color va en el círculo del percentil y sin número', d.bandas.join() === 'naranja' && d.conNumero === 0, JSON.stringify(d));
     // La asimetría de NME ya no vive en un bloque aparte: está DENTRO de su test, bajo su propio criterio, y con la misma estructura.
@@ -1047,7 +1053,7 @@ const server = http.createServer((req, res) => {
     });
     check('Déficits: la asimetría de NME sale dentro de su test', !!asim && asim.filas.length > 0, JSON.stringify(asim));
     check('Déficits: la asimetría de NME usa la misma estructura, con «Asimetría» en el lado y los dos valores en «Valor»',
-      !!asim && asim.cab.toLowerCase() === 'percentil la liga|variable|lado|valor|asimetría|% change vs previous session|fecha'
+      !!asim && asim.cab.toLowerCase() === 'percentil / grado|variable|lado|valor|asimetría|% change vs previous session|fecha'
       && asim.filas.every((f) => /^asimetría$/i.test(f[2]) && /L .*·.*R /.test(f[3]) && /\d/.test(f[4])), JSON.stringify(asim));
     // 30/11/2026 (segunda vuelta): la palabra «Asimetría» va en blanco; el color del lado dominante se queda en el NÚMERO de la columna de asimetría.
     check('Déficits: la palabra «Asimetría» va en blanco, sin color de lado', !!asim && asim.clasesLado.every((c) => !/asim-[lr]/.test(c)), JSON.stringify(asim?.clasesLado));
@@ -1174,14 +1180,16 @@ const server = http.createServer((req, res) => {
   const filaPano = async (lab) => page.evaluate((l) => { const r = [...document.querySelectorAll('table.pano tbody tr')].find((x) => x.querySelector('th').innerText.trim() === l); return r ? [...r.querySelectorAll('td')].map((td) => td.innerText.trim()) : null; }, lab);
   const filaPanoColor = async (lab) => page.evaluate((l) => { const r = [...document.querySelectorAll('table.pano tbody tr')].find((x) => x.querySelector('th').innerText.trim() === l); return r ? r.querySelectorAll('.asim-l, .asim-r').length : 0; }, lab);
   await go(`#jugador-${P}?t=${t.per}&b=perimetros`, 'table.pano');
-  check('Perímetros: filas Value · La Liga percentile · Asymmetry · percentil de asimetría', (await texts('table.pano tbody th')).join('|') === 'Value (% change vs previous session)|La Liga percentile|La Liga (position) percentile|Asymmetry|Asymmetry (La Liga percentile)', (await texts('table.pano tbody th')).join('|'));
+  check('Perímetros: filas Value · La Liga percentile · Asymmetry · percentil de asimetría', (await texts('table.pano tbody th')).join('|') === 'Value (% change vs previous session)|La Liga percentile|La Liga (position) percentile|Asymmetry|Asymmetry (Cohen grade)', (await texts('table.pano tbody th')).join('|'));
   check('Perímetros: 5 variables y texto de asimetría en color', (await page.locator('table.pano thead tr:first-child th').count()) === 5 && (await filaPanoColor('Asymmetry')) >= 1);
-  check('Perímetros: percentil de asimetría con valores o «n<»', (await filaPano('Asymmetry (La Liga percentile)')).every((x) => /^(\d+|n<\d+)$/.test(x)), (await filaPano('Asymmetry (La Liga percentile)')).join(','));
+  check('Perímetros: el grado de asimetría sale con su nombre y su distancia en SD', (await filaPano('Asymmetry (Cohen grade)')).every((x) => /^(NORMAL|MOD HIGH|HIGH)\n[+−]\d+(,\d)? SD$/.test(x)), (await filaPano('Asymmetry (Cohen grade)')).join(' / '));
   await shot('perimetros');
 
   // ---- Jurdan Test: L y R lado a lado, percentil de cada lado, asimetría en grados
   await go(`#jugador-${P}?t=${t.jur}&b=nme`, 'table.pano');
-  check('Jurdan: filas Value · La Liga percentile · Asymmetry (°), sin percentil de asimetría', (await texts('table.pano tbody th')).join('|') === 'Value (% change vs previous session)|La Liga percentile|La Liga (position) percentile|Asymmetry', (await texts('table.pano tbody th')).join('|'));
+  // 3/12/2026: el grado de Cohen SÍ se calcula en grados, centímetros y puntos, cosa que el percentil de asimetría no podía hacer (la media y la
+  // desviación típica funcionan en cualquier unidad). Así que el Jurdan ya tiene su fila de grado.
+  check('Jurdan: filas Value · La Liga percentile · Asymmetry (°) · grado de Cohen, que sí funciona en grados', (await texts('table.pano tbody th')).join('|') === 'Value (% change vs previous session)|La Liga percentile|La Liga (position) percentile|Asymmetry|Asymmetry (Cohen grade)', (await texts('table.pano tbody th')).join('|'));
   check('Jurdan: 4 variables, con L y R por separado (izquierda a la izquierda) en valor y percentil', (await page.locator('table.pano thead tr:first-child th').count()) === 4 && (await page.locator('table.pano thead tr.lados th').allInnerTexts()).join('') === 'LRLRLRLR' && (await filaPano('La Liga percentile')).length === 8);
   check('Jurdan: asimetría en grados con letra de lado y color', (await filaPano('Asymmetry')).every((x) => /^\d+(,\d+)? ° [LR]$|^0 °$/.test(x)) && (await filaPanoColor('Asymmetry')) >= 1, (await filaPano('Asymmetry')).join(','));
   check('Jurdan: sin opción Personal Best (ángulos sin dirección)', !(await texts('section.panorama fieldset.modes label')).some((x) => /Personal Best/.test(x)));
@@ -1782,10 +1790,14 @@ const server = http.createServer((req, res) => {
   const caps = await texts('details.plg-test:has(table.asim) > summary .plg-txt'); const filas = await texts('table.asim tbody th');
   check('Asimetrías: aparecen cmj, sl cmj y perímetros', ['cmj', 'sl cmj', 'perímetros'].every((n) => caps.includes(n)), caps.join('|'));
   check('Asimetrías: Nordic, torque y 100 ms fuera; las 5 asimetrías de CMJ dentro', !caps.some((c) => /nordic/i.test(c)) && !filas.some((f) => /torque|(force|rfd) at 100 ms/i.test(f)) && filas.filter((f) => /asym$/i.test(f)).length === 5, filas.join('|'));
-  const centr = await page.evaluate(() => { const t = document.querySelector('table.asim'); const al = (e) => getComputedStyle(e).textAlign; return [...t.querySelectorAll('thead th')].slice(2).every((h) => al(h) === 'center') && [...t.querySelectorAll('tbody td.num')].every((d) => al(d) === 'center') && t.querySelectorAll('thead th').length === 6; });
-  check('Asimetrías: 6 columnas y Asimetría · Valores · Comparación · Fecha centrados bajo su título', centr);
+  // 3/12/2026: séptima columna, «Grado», con el grado de asimetría de Cohen que sustituye al percentil de asimetría.
+  const centr = await page.evaluate(() => { const t = document.querySelector('table.asim'); const al = (e) => getComputedStyle(e).textAlign; return [...t.querySelectorAll('thead th')].slice(2).every((h) => al(h) === 'center') && [...t.querySelectorAll('tbody td.num')].every((d) => al(d) === 'center') && t.querySelectorAll('thead th').length === 7; });
+  check('Asimetrías: 7 columnas y Asimetría · Valores · Grado · Comparación · Fecha centrados bajo su título', centr);
+  const grados = await page.evaluate(() => [...document.querySelectorAll('table.asim tbody td.asim-grado')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
+  check('Asimetrías: cada fila lleva su grado de Cohen, con el nombre escrito y la distancia en SD', grados.length > 0 && grados.every((g) => /^(NORMAL|MOD HIGH|HIGH) [+−]\d+(,\d)? SD$|^(sin grado|—)$/.test(g)), JSON.stringify(grados.slice(0, 6)));
+  check('Asimetrías: y hay al menos un grado de verdad, no todo rayas', grados.some((g) => /^(NORMAL|MOD HIGH|HIGH)/.test(g)), JSON.stringify(grados.slice(0, 6)));
   // La columna de comparación (14/11/2026): título que dice qué compara, y por lado.
-  const cabAsim = async () => page.evaluate(() => ([...document.querySelectorAll('table.asim thead th')][4]?.innerText.trim() ?? '').toLowerCase());
+  const cabAsim = async () => page.evaluate(() => ([...document.querySelectorAll('table.asim thead th')][5]?.innerText.trim() ?? '').toLowerCase());
   check('Asimetrías: por defecto viene marcado Latest', (await cabAsim()) === '% change vs previous session', await cabAsim());
   const compAsim = await texts('table.asim tbody td.asim-comp');
   check('Asimetrías: la comparación sale por lado (L y R) o en puntos porcentuales en las variables ASYM de VALD', compAsim.length > 0 && compAsim.every((x) => /^L .+ · R .+$|p\.p\.$|^—$/.test(x.replace(/\s+/g, ' ').trim())), JSON.stringify(compAsim.slice(0, 4)));
@@ -1930,6 +1942,161 @@ const server = http.createServer((req, res) => {
   await go('#configuracion', '.card');
   await page.waitForFunction(() => [...document.querySelectorAll('.card')].some((x) => /Comprobación de nombres/.test(x.textContent)), null, { timeout: 8000 }).catch(() => {});
   check('ajustes: la comprobación de nombres no encuentra ningún problema', (await page.locator('.card', { hasText: 'Comprobación de nombres' }).locator('p.status.ok').count()) === 1, await page.evaluate(() => { const c = [...document.querySelectorAll('.card')].find((x) => /Comprobación de nombres/.test(x.textContent)); return c ? c.innerText.slice(0, 400) : 'no está la tarjeta'; }));
+
+  // ---- Método de Cohen (1/12/2026, pedido del usuario): bandas de asimetría del CMJ por fase, mapa de fases, orientación del perfil de salto y
+  // asimetrías de toda la plantilla en Team-Wide.
+  // Va AQUÍ, casi al final, y no junto a las demás comprobaciones del CMJ, por dos razones. La primera: la siembra general da a las cinco asimetrías
+  // el MISMO valor en los doce jugadores, así que la desviación típica es 0, no hay bandas que trazar y no se podría comprobar nada; hay que sembrar
+  // variación a propósito. La segunda: esa siembra cambia datos con los que ya se han comprobado el gráfico de asimetrías, la pestaña Asimetrías y el
+  // Composite, así que tiene que ocurrir DESPUÉS de todo eso. Y antes del bloque que renombra el Hop Test, que el perfil de salto localiza por nombre.
+  {
+    const vCmj = Object.entries(ids.vars).filter(([, v]) => v.testId === t.cmj).map(([id, v]) => ({ id: Number(id), name: v.name }));
+    const nom = (n) => vCmj.find((v) => v.name.trim().toLowerCase() === n.toLowerCase())?.id ?? null;
+    const asymIds = ['ECC DECEL RFD ASYM', 'ECC DECEL IMPULSE ASYM', 'CON IMPULSE 100ms ASYM', 'CON IMPULSE ASYM', 'PEAK LANDING FORCE ASYM'].map(nom);
+    check('Cohen: el CMJ tiene las cinco variables de asimetría del método', asymIds.every((x) => x !== null), JSON.stringify(asymIds));
+    // Perfil tipo Yan Couto para el jugador de la prueba: reactividad arriba del todo de la plantilla y producción de fuerza abajo del todo.
+    const perfilIds = { [nom('RSI MOD')]: 5, [nom('COM STIFFNESS')]: 999, [nom('JH (imp-mom)')]: 1, [nom('CON PEAK POWER/BM')]: 1, [nom('ECC PEAK POWER/BM')]: 1 };
+    check('Cohen: el CMJ tiene las cinco variables del perfil de salto', Object.keys(perfilIds).every((k) => k !== 'null'), JSON.stringify(Object.keys(perfilIds)));
+    // Magnitudes sembradas: los once compañeros entre 2 y 6, y el jugador de la prueba muy arriba en DOS fases y en la media en las otras tres. Las dos
+    // altas van a piernas DISTINTAS (el RFD de deceleración a la derecha, el impulso de 100 ms a la izquierda): así se disparan los tres motivos de marcado.
+    const otros = [2, 3, 4, 5, 2, 4, 5, 2, 3, 4, 5];
+    const mio = [20, 3, -18, 3, 3];
+    const sembrado = await page.evaluate(async ({ cmj, players, asymIds, otros, mio, iP, perfilIds }) => {
+      const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); });
+      const todas = await new Promise((ok) => { const rq = db.transaction('sessions').objectStore('sessions').getAll(); rq.onsuccess = () => ok(rq.result); });
+      // Se siembra en las TRES sesiones de CMJ el mismo valor, a propósito: así el Latest, el Personal Average y el Personal Best coinciden y la
+      // comprobación mide la banda, no la aritmética de la base. Sembrar solo la última dejaría el Personal Average mezclado con los valores viejos.
+      const ss = todas.filter((s) => s.testId === cmj && players.includes(s.playerId));
+      const puesto = {};
+      for (const s of ss) {
+        const i = players.indexOf(s.playerId);
+        asymIds.forEach((vid, j) => {
+          const mag = i === iP ? mio[j] : otros[(i < iP ? i : i - 1) % otros.length] * (j % 2 ? -1 : 1);
+          s.values[vid] = { S: mag };
+          if (s.date === '2026-10-01') (puesto[vid] ??= []).push({ i, v: mag });
+        });
+        if (i === iP) for (const [vid, val] of Object.entries(perfilIds)) s.values[Number(vid)] = { S: val };
+        s.updatedAt = new Date().toISOString();
+      }
+      await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); const st = tx.objectStore('sessions'); for (const s of ss) st.put(s); tx.oncomplete = ok; });
+      return puesto;
+    }, { cmj: t.cmj, players: ids.players, asymIds, otros, mio, iP, perfilIds });
+    check('Cohen: la siembra alcanza a los doce jugadores en las cinco asimetrías', Object.keys(sembrado).length === 5 && Object.values(sembrado).every((l) => l.length === 12), JSON.stringify(Object.values(sembrado).map((l) => l.length)));
+    // La banda esperada se recalcula AQUÍ, a partir de los valores sembrados, en lugar de escribirla a mano: si la pantalla y esta cuenta no coinciden,
+    // el fallo es del código y no de una etiqueta copiada. Es el mismo recurso que se usó con las bandas del ratio knee ÷ ankle.
+    const esperado = {};
+    for (const [vid, lista] of Object.entries(sembrado)) {
+      const mags = lista.map((x) => Math.abs(x.v));
+      const media = mags.reduce((a, b) => a + b, 0) / mags.length;
+      const sd = Math.sqrt(mags.reduce((a, x) => a + (x - media) ** 2, 0) / (mags.length - 1));
+      const mag = Math.abs(lista.find((x) => x.i === iP).v);
+      esperado[vid] = { banda: mag <= media + 0.5 * sd + 1e-9 ? 'NORMAL' : mag <= media + sd + 1e-9 ? 'MOD HIGH' : 'HIGH', media, l05: media + 0.5 * sd, l1: media + sd, mag };
+    }
+    check('Cohen: la siembra produce dos HIGH y tres NORMAL, que es lo que se quería probar',
+      Object.values(esperado).filter((e) => e.banda === 'HIGH').length === 2 && Object.values(esperado).filter((e) => e.banda === 'NORMAL').length === 3,
+      JSON.stringify(Object.values(esperado).map((e) => e.banda)));
+
+    await go(`#jugador-${P}?t=${t.cmj}&b=fuerza`, '#cohen-asimetrias table.cohen-bandas');
+    const tabla = await page.evaluate(() => [...document.querySelectorAll('#cohen-asimetrias table.cohen-bandas tbody tr')].map((tr) => {
+      const tds = [...tr.querySelectorAll('td')], g = (n) => tds[tds.length - n];
+      return { nombre: (g(7).querySelector('small')?.textContent ?? '').trim(), asim: g(6).innerText.trim(), banda: g(5).innerText.trim(),
+        media: g(4).innerText.trim(), l05: g(3).innerText.trim(), l1: g(2).innerText.trim(), n: g(1).innerText.trim(),
+        fase: tr.querySelector('th.cohen-fase')?.innerText.split('\n')[0].trim() ?? null, clase: tr.className };
+    }));
+    check('Cohen: el bloque sale al final del CMJ con una fila por asimetría', tabla.length === 5, JSON.stringify(tabla.map((x) => x.nombre)));
+    const porNombre = Object.fromEntries(tabla.map((x) => [x.nombre.toLowerCase(), x]));
+    let bandasOk = true, detalleBandas = [];
+    for (const [vid, e] of Object.entries(esperado)) {
+      const nombreVar = ids.vars[vid].name.trim().toLowerCase();
+      const fila = porNombre[nombreVar];
+      if (!fila || fila.banda !== e.banda) { bandasOk = false; detalleBandas.push(`${nombreVar}: pantalla ${fila?.banda} vs calculado ${e.banda}`); }
+    }
+    check('Cohen: la banda de cada asimetría es la que sale de la media y la SD de la plantilla', bandasOk, detalleBandas.join(' · '));
+    const esp = (n) => esperado[asymIds[n]];
+    const dec = (x) => Number(String(x).replace(/[^\d,.-]/g, '').replace(',', '.'));
+    check('Cohen: la fila del RFD de deceleración es HIGH y apunta a la derecha', porNombre['ecc decel rfd asym']?.banda === 'HIGH' && /\bR\b/.test(porNombre['ecc decel rfd asym']?.asim ?? ''), JSON.stringify(porNombre['ecc decel rfd asym']));
+    check('Cohen: la del impulso de 100 ms es HIGH y apunta a la izquierda', porNombre['con impulse 100ms asym']?.banda === 'HIGH' && /\bL\b/.test(porNombre['con impulse 100ms asym']?.asim ?? ''), JSON.stringify(porNombre['con impulse 100ms asym']));
+    check('Cohen: la magnitud escrita es la sembrada, sin signo', dec(porNombre['ecc decel rfd asym']?.asim) === 20 && dec(porNombre['con impulse 100ms asym']?.asim) === 18, `${porNombre['ecc decel rfd asym']?.asim} · ${porNombre['con impulse 100ms asym']?.asim}`);
+    check('Cohen: la media y los dos límites de la plantilla coinciden con el cálculo', Math.abs(dec(porNombre['ecc decel rfd asym'].media) - esp(0).media) < 0.1 && Math.abs(dec(porNombre['ecc decel rfd asym'].l05) - esp(0).l05) < 0.1 && Math.abs(dec(porNombre['ecc decel rfd asym'].l1) - esp(0).l1) < 0.1,
+      `pantalla ${porNombre['ecc decel rfd asym'].media}/${porNombre['ecc decel rfd asym'].l05}/${porNombre['ecc decel rfd asym'].l1} vs ${esp(0).media.toFixed(2)}/${esp(0).l05.toFixed(2)}/${esp(0).l1.toFixed(2)}`);
+    check('Cohen: la N de cada fila es la plantilla entera, los doce', tabla.every((x) => x.n === '12'), JSON.stringify(tabla.map((x) => x.n)));
+    check('Cohen: las fases agrupan sus variables y la deceleración lleva las dos primeras', tabla.filter((x) => x.fase).length === 4 && /deceleración/i.test(tabla[0].fase ?? '') && !tabla[1].fase, JSON.stringify(tabla.map((x) => x.fase)));
+    check('Cohen: las filas HIGH llevan su clase para el tinte de color', tabla.filter((x) => /fila-alta/.test(x.clase)).length === 2, JSON.stringify(tabla.map((x) => x.clase)));
+    const marca = await page.evaluate(() => { const d = document.querySelector('#cohen-asimetrias .cohen-marca'); return d ? { txt: d.innerText.replace(/\s+/g, ' '), motivos: d.querySelectorAll('li').length, enlaces: [...d.querySelectorAll('a')].map((a) => a.textContent.trim()) } : null; });
+    check('Cohen: el jugador queda marcado por el criterio de Cohen', !!marca && /marcado por el criterio de Cohen/i.test(marca.txt), JSON.stringify(marca).slice(0, 200));
+    check('Cohen: se explican los tres motivos (hay HIGH, las fases no apuntan a la misma pierna y no es general)', marca?.motivos === 3 && /no apuntan a la misma pierna/.test(marca.txt) && /no es general/.test(marca.txt), JSON.stringify(marca?.motivos));
+    check('Cohen: la recomendación distingue déficit de capacidad de estrategia compensatoria', /DÉFICIT DE CAPACIDAD/.test(marca?.txt ?? '') && /ESTRATEGIA COMPENSATORIA/.test(marca?.txt ?? ''));
+    check('Cohen: se enlazan los tests unilaterales y de fuerza por pierna de este jugador', (marca?.enlaces ?? []).some((x) => /sl cmj/i.test(x)) && (marca?.enlaces ?? []).some((x) => /knee iso-push/i.test(x)), JSON.stringify(marca?.enlaces));
+    const anchoCohen = await sinDesborde('#cohen-asimetrias table.cohen-bandas');
+    check('Cohen: la tabla cabe a lo ancho a 1840, 1440 y 1280 px', anchoCohen.length === 0, anchoCohen.join(' · '));
+    // `textContent` y no `innerText`: un <details> cerrado oculta su contenido, e `innerText` solo devolvería el título.
+    const criterios = await page.evaluate(() => { const d = [...document.querySelectorAll('#cohen-asimetrias details')].find((x) => /Criterios y límites/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
+    check('Cohen: los criterios van en el desplegable, con el borde exacto en la banda mejor y la SD con n − 1', !!criterios && /se queda en la banda mejor/.test(criterios) && /n − 1/.test(criterios) && /no sustituye/.test(criterios), (criterios ?? '').slice(0, 160));
+    // Mapa de fases: el dibujo con los cinco puntos numerados sobre la curva esquemática.
+    const mapa = await page.evaluate(() => { const s = document.querySelector('#cohen-fases svg'); return s ? { circulos: s.querySelectorAll('circle').length, texto: s.textContent.replace(/\s+/g, ' '), alt: s.getAttribute('aria-label') ?? '' } : null; });
+    check('Cohen: el mapa de fases dibuja los cinco puntos, uno por asimetría (y su leyenda)', !!mapa && mapa.circulos === 10, JSON.stringify(mapa?.circulos));
+    check('Cohen: el mapa rotula los tramos del ciclo y dice que la curva es un esquema', !!mapa && ['Reposo', 'Descarga', 'Frenado', 'Deceleración', 'P1 (100 ms)', 'P2', 'Vuelo', 'Aterrizaje'].every((x) => mapa.texto.includes(x)) && /esquemática, no la de este salto/.test(mapa.texto), (mapa?.texto ?? '').slice(0, 260));
+    check('Cohen: el mapa separa la fase excéntrica de la concéntrica y marca el pico de fuerza de despegue', /FASE EXCÉNTRICA/.test(mapa?.texto ?? '') && /FASE CONCÉNTRICA/.test(mapa?.texto ?? '') && /Pico de fuerza de despegue \(velocidad 0\)/.test(mapa?.texto ?? ''), (mapa?.texto ?? '').slice(0, 200));
+    check('Cohen: el mapa cita a Cohen y Kennedy (NSCA, 2021)', /Cohen y Kennedy/.test(mapa?.texto ?? '') && /NSCA, 2021/.test(mapa?.texto ?? ''));
+    check('Cohen: el dibujo tiene texto alternativo con las cinco asimetrías', /asimetrías situadas en su fase/.test(mapa?.alt ?? '') && (mapa?.alt.match(/%/g) ?? []).length >= 5, (mapa?.alt ?? '').slice(0, 160));
+    await shot('cohen-cmj');
+    if (CAP) await page.locator('#cohen-asimetrias').screenshot({ path: path.join(CAP, 'cohen-asimetrias.png') });
+    if (CAP) await page.locator('#cohen-fases').screenshot({ path: path.join(CAP, 'cohen-fases.png') });
+    // Y que no aparezca donde no toca: el Squat Jump no es el CMJ.
+    await go(`#jugador-${P}?t=${t.sj}&b=fuerza`, '.evo');
+    check('Cohen: los bloques solo salen en el CMJ, no en los demás tests', (await page.locator('#cohen-asimetrias').count()) === 0 && (await page.locator('#cohen-fases').count()) === 0);
+
+    // ---- Orientación del perfil de salto: pestaña propia de la ficha, porque cruza CMJ, Drop Jump y Hop Test.
+    const pest = await texts('div[role=tablist] button');
+    check('perfil de salto: la pestaña nueva es la ÚLTIMA, para que ninguna cambie de sitio', /PERFIL DE SALTO/.test(pest[pest.length - 1] ?? ''), pest.join('|'));
+    await go(`#jugador-${P}?b=salto`, '.cohen-veredicto');
+    const ver = await page.evaluate(() => { const d = document.querySelector('.cohen-veredicto'); return { clase: d.className, titulo: d.querySelector('.cohen-veredicto-t')?.innerText.trim() ?? '', txt: d.innerText.replace(/\s+/g, ' ') }; });
+    check('perfil de salto: con reactividad alta y producción baja sale el perfil de Yan Couto', /v-reactivo-con-deficit-de-fuerza/.test(ver.clase) && /producción de fuerza por detrás/i.test(ver.titulo), JSON.stringify(ver).slice(0, 220));
+    check('perfil de salto: el texto cita el resumen de Yan Couto y enseña los percentiles de cada métrica', /Yan Couto/.test(ver.txt) && /RSI MOD 100/.test(ver.txt) && /Reactividad 100/.test(ver.txt), ver.txt.slice(0, 240));
+    check('perfil de salto: se escribe la diferencia entre las dos medias y la separación mínima', /Diferencia entre las dos medias: 100 puntos/.test(ver.txt) && /separación mínima para hablar de un perfil es 15/.test(ver.txt), ver.txt.slice(-200));
+    const secs = await texts('h4.sec-titulo');
+    const secsMin = secs.map((x) => x.toLowerCase());
+    check('perfil de salto: están las dos cualidades y la comprobación en los tests reactivos', ['reactividad', 'producción de fuerza', 'comprobación en los tests reactivos'].every((x) => secsMin.includes(x)), secs.join('|'));
+    const filasSalto = await page.evaluate(() => [...document.querySelectorAll('.table-wrap.cohen table tbody tr')].map((tr) => ({ v: tr.querySelector('th')?.innerText.split('\n')[0].trim() ?? '', p: tr.querySelectorAll('td')[1]?.innerText.trim() ?? '', cuenta: tr.querySelectorAll('td')[2]?.innerText.trim() ?? '' })));
+    check('perfil de salto: RSI MOD y COM STIFFNESS en el percentil 100 y las tres de fuerza en el 0', filasSalto.filter((f) => /^(RSI MOD|COM STIFFNESS)$/.test(f.v)).every((f) => /100/.test(f.p)) && filasSalto.filter((f) => /^(JH|CON PEAK POWER|ECC PEAK POWER)/.test(f.v)).every((f) => /\b0\b/.test(f.p)), JSON.stringify(filasSalto.slice(0, 6)));
+    check('perfil de salto: cada métrica dice si cuenta para la media o no', filasSalto.length >= 5 && filasSalto.every((f) => /cuenta/.test(f.cuenta)), JSON.stringify(filasSalto.map((f) => f.cuenta)));
+    const critSalto = await page.evaluate(() => { const d = [...document.querySelectorAll('details')].find((x) => /Criterios de este bloque/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
+    check('perfil de salto: el desplegable avisa de que los 15 puntos NO son de Cohen y de que no se prescriben ejercicios', /Este número no es de Cohen/.test(critSalto ?? '') && /No prescribe ejercicios/.test(critSalto ?? ''), (critSalto ?? '').slice(0, 180));
+    check('perfil de salto: se explica que un percentil bajo de tiempo de contacto es un contacto largo', /percentil bajo es un contacto largo/i.test((critSalto ?? '').replace(/\s+/g, ' ')), (critSalto ?? '').slice(-200));
+    await shot('cohen-perfil-salto');
+    if (CAP) await page.locator('section.card', { hasText: 'Orientación del perfil de salto' }).first().screenshot({ path: path.join(CAP, 'cohen-perfil-salto.png') });
+
+    // ---- Team-Wide Analysis: asimetrías de toda la plantilla, con las bandas de Cohen a los dos lados.
+    // Con «Latest» y la plantilla entera las bandas son las MISMAS que en la ficha del jugador: es la coherencia que se promete en pantalla.
+    // Sin `tb`: la base por defecto es el Personal Average, que es la que la pantalla promete que coincide con el bloque del CMJ de la ficha. Y con la
+    // siembra hecha en las tres sesiones, el Latest da lo mismo.
+    await go(`#relaciones?as=${t.cmj}.${asymIds[0]}.A`, '#cohen-plantilla svg');
+    const plantilla = await page.evaluate(() => {
+      const c = document.querySelector('#cohen-plantilla'), s = c.querySelector('svg');
+      const barras = [...s.querySelectorAll('rect')].slice(1);
+      return { resumen: ([...c.querySelectorAll('p')].find((p) => /Jugadores:/.test(p.textContent))?.innerText ?? '').replace(/\s+/g, ' '), barras: barras.length,
+        lineas: s.querySelectorAll('line[stroke-dasharray]').length, etiquetas: [...s.querySelectorAll('text')].map((x) => x.textContent.trim()),
+        alt: s.getAttribute('aria-label') ?? '', opciones: [...c.querySelectorAll('select option')].map((o) => o.text) };
+    });
+    check('Team-Wide: el cuadro nuevo dibuja una barra por jugador de la plantilla', plantilla.barras === 12, String(plantilla.barras));
+    check('Team-Wide: las bandas se trazan a los dos lados (0,5 SD y 1 SD, izquierda y derecha)', plantilla.lineas === 4 && plantilla.etiquetas.filter((x) => x === '0,5 SD').length === 2 && plantilla.etiquetas.filter((x) => x === '1 SD').length === 2, JSON.stringify({ l: plantilla.lineas, e: plantilla.etiquetas.filter((x) => /SD/.test(x)) }));
+    const dePantalla = (re) => dec((plantilla.resumen.match(re) ?? [])[1] ?? '');
+    check('Team-Wide: se cuentan los HIGH y los MOD HIGH y se escriben los límites de la plantilla',
+      /HIGH: 1\b/.test(plantilla.resumen) && /MOD HIGH: 0\b/.test(plantilla.resumen)
+      && Math.abs(dePantalla(/Media de la plantilla: ([\d.,]+)/) - esp(0).media) < 0.01 && Math.abs(dePantalla(/0,5 SD = ([\d.,]+)/) - esp(0).l05) < 0.01,
+      `${plantilla.resumen.slice(0, 220)} || esperado media ${esp(0).media.toFixed(2)} y 0,5 SD ${esp(0).l05.toFixed(2)}`);
+    const l1Plantilla = dec((plantilla.resumen.match(/1 SD = ([\d.,]+)/) ?? [])[1] ?? '');
+    check('Team-Wide: los límites son los MISMOS que en el bloque del CMJ de la ficha, que es lo que la pantalla promete',
+      Math.abs(l1Plantilla - dec(porNombre['ecc decel rfd asym'].l1)) < 0.1, `ficha ${porNombre['ecc decel rfd asym'].l1} · plantilla ${l1Plantilla}`);
+    check('Team-Wide: el más asimétrico va primero, con su magnitud y su pierna', /^J6 20 % R/.test(plantilla.alt.replace(/^.*?: /, '')), plantilla.alt.slice(0, 160));
+    check('Team-Wide: el selector ofrece las asimetrías de VALD y las que calcula el dashboard', plantilla.opciones.filter((o) => /\(calculada\)/.test(o)).length >= 1 && plantilla.opciones.some((o) => /asym/i.test(o)), JSON.stringify(plantilla.opciones.slice(0, 4)));
+    check('Team-Wide: se dice que el 0 queda en el centro y cada lado es una pierna', plantilla.etiquetas.includes('◄ izquierda') && plantilla.etiquetas.includes('derecha ►') && plantilla.etiquetas.includes('0 %'));
+    const critTw = await page.evaluate(() => { const d = [...document.querySelectorAll('#cohen-plantilla details')].find((x) => /Criterios de este cuadro/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
+    check('Team-Wide: el desplegable explica que con la plantilla entera las bandas son las mismas que en la ficha', /son exactamente las mismas que en el bloque del CMJ/.test(critTw ?? ''), (critTw ?? '').slice(0, 200));
+    check('Team-Wide: y que las asimetrías en diferencia absoluta quedan fuera de este cuadro', /diferencia absoluta/.test(critTw ?? '') && /su propio bloque en Déficits/.test(critTw ?? ''));
+    await shot('cohen-plantilla');
+    if (CAP) await page.locator('#cohen-plantilla').screenshot({ path: path.join(CAP, 'cohen-plantilla.png') });
+  }
 
   // ---- Reglas por propiedad: la tarjeta del catálogo y que renombrar un test no rompa nada
   await go(`#catalogo-test-${t.hop}`, 'form.fields');

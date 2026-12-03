@@ -9,11 +9,11 @@ import { isIsoDerived, LOAD_VARIABLE_NAMES } from './isohold.js';
 import { isAsymVariable, asimetriaLR, asymText, asymSideLetter, esDiferenciaAbsoluta, unidadAsimetria, usaPanelColumnas } from './catalogo.js';
 import { valorBase, valorPrevio, variacionPct, personalBestFor, fmtVar, rotuloComp, TIP_COMP } from './evolucion.js';
 import { refContext, Banda } from './pages-percentiles.js';
-import { evaluate, entradasAsimetria } from './percentiles.js';
+import { evaluate, asimetriaCohen } from './percentiles.js';
 import { placeAgainstPremier, PREMIER_SEASON } from './premier.js';
 import { findNatera, classifyNatera, NATERA_SOURCE } from './natera.js';
 import { fmtDay } from './fechas.js';
-import { AsimTexto, asimClase } from './asim-ui.js';
+import { AsimTexto, asimClase, GradoCohen } from './asim-ui.js';
 import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominancia.js';
 import { Desplegable } from './componentes.js';
 import { dn } from './nombres.js';
@@ -70,7 +70,11 @@ export function columnasNormativas({ player, test, catalog, sessions, refData, v
   // Asimetría absoluta de cada jugador con ambos lados (misma base): cada medida se compara solo consigo misma.
   // 30/11/2026: la cuenta vive en percentiles.js (`entradasAsimetria`), compartida con «Strength vs. Perimeters», para que la misma asimetría no
   // pueda dar dos percentiles distintos según la pantalla. Aquí solo se le pasan las sesiones y los filtros de este cuadro.
-  const asymEntries = (v) => entradasAsimetria({ sessions: refData.sessions, variable: v, players: playersById, histories, basis: base, positionId, from, to, protocolId: f.protocolId });
+  // 3/12/2026: donde antes iba el percentil de asimetría ahora va el GRADO DE COHEN (NORMAL / MOD HIGH / HIGH), por decisión del usuario. El cálculo
+  // vive en percentiles.js (`asimetriaCohen`), compartido con «Strength vs. Perimeters», «Asimetrías» y «Déficits», para que la misma asimetría no
+  // pueda recibir dos grados distintos según la pantalla. A diferencia del percentil, ahora también se calcula para las medidas que van en diferencia
+  // absoluta (grados, centímetros, puntos): la media y la SD funcionan en cualquier unidad.
+  const gradoAsim = (v, magnitud) => asimetriaCohen({ sessions: refData.sessions, variable: v, players: playersById, histories, basis: base, positionId, from, to, protocolId: f.protocolId, minN, magnitud });
   return vars.map((v) => {
     const sides = v.sides === 'LR' ? ['L', 'R'] : ['S'];
     const srcVar = isRelative(v) ? catalog.variables.find((x) => x.id === v.formula.operands[0]) ?? null : null;
@@ -88,7 +92,7 @@ export function columnasNormativas({ player, test, catalog, sessions, refData, v
     }
     const L = lado.L?.x, R = lado.R?.x;
     const asim = L && R ? asimetriaLR(v, L.value, R.value) : null;
-    const evAsim = Number.isFinite(asim) && !esDiferenciaAbsoluta(v) ? evaluate(asymEntries(v), { playerId: player.id, value: Math.abs(asim), direction: 'lower', minN }) : null;
+    const evAsim = Number.isFinite(asim) && sides.length === 2 ? gradoAsim(v, asim) : null;
     return { v, sides, span: sides.length, lado, asim, evAsim, ctx, nat, hayPl: !!ctx.plRef, est: !!ctx.plRef?.estimated, asy: isAsymVariable(v) };
   });
 }
@@ -157,7 +161,7 @@ export function NormativeBenchmarking({ player, test, catalog, sessions, refData
       ${tieneNat ? html`<tr><th scope="row" class="pano-lab" title="Natera classification (Run-Specific Iso-Push only, relative maximal strength)">Natera benchmarks</th>${blk.flatMap((c) => (!c.nat ? [celdaUnica(c, html`<span class="muted">—</span>`)] : celdasLado(c, (l) => (l.nat ? html`<span class=${`badge band-${l.nat.band}`}>${l.nat.text}</span>` : html`<span class="muted">—</span>`))))}</tr>` : null}
       ${/* 30/11/2026: la letra y el color son los del lado DOMINANTE; en las medidas de movilidad ese es el del número más bajo. La magnitud no cambia. */ ''}
       ${tieneLR ? html`<tr><th scope="row" class="pano-lab" title=${'Interlimb asymmetry: |R − L| ÷ max × 100 with the letter of the dominant side (for variables in degrees or clinical scales: R − L, in its unit). ' + NOTA_DOMINANCIA}>Asymmetry</th>${blk.map((c) => { const dm = pctDominancia(c.v, c.asim); return celdaUnica(c, c.sides.length === 2 && Number.isFinite(c.asim) ? html`<span title=${dominanciaInvertida(c.v) ? NOTA_DOMINANCIA : undefined}><${AsimTexto} pct=${dm} texto=${esDiferenciaAbsoluta(c.v) ? `${nf(Math.abs(dm), 1)} ${unidadAsimetria(c.v)}${asymSideLetter(dm) ? ' ' + asymSideLetter(dm) : ''}` : null} /></span>` : '—'); })}</tr>` : null}
-      ${tieneEvAsim ? html`<tr><th scope="row" class="pano-lab" title="Indicative percentile of this asymmetry against the same measure in the other players, regardless of side. More asymmetry = worse: a low percentile means a large asymmetry for La Liga. Not computed for variables in degrees.">Asymmetry (La Liga percentile)</th>${blk.map((c) => celdaUnica(c, c.evAsim ? celdaPercentil(c.evAsim) : '—'))}</tr>` : null}
+      ${tieneEvAsim ? html`<tr><th scope="row" class="pano-lab" title="Daniel Cohen's grade for this asymmetry, against the same measure in the rest of the squad: NORMAL up to mean + 0.5 SD, MOD HIGH up to mean + 1 SD, HIGH above that. The number below is how far it is from the squad mean, in standard deviations.">Asymmetry (Cohen grade)</th>${blk.map((c) => celdaUnica(c, c.evAsim ? html`<${GradoCohen} ev=${c.evAsim} />` : '—'))}</tr>` : null}
     </tbody></table></div>`;
   // Motivos por los que no hay Personal Best (se listan en las notas; en la tabla la celda lleva el motivo como ayuda).
   const sinPB = base === 'pb' ? cols.flatMap((c) => c.sides.map((sd) => (c.lado[sd].pbReason ? `${dn(c.v.name)}${c.sides.length === 2 ? ` (${sd})` : ''}: ${c.lado[sd].pbReason}` : null)).filter(Boolean)) : [];

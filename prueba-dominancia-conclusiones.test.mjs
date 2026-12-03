@@ -81,26 +81,26 @@ check('sin perímetros medidos tampoco', concordanciaSegmento({ fuerza: fzaConc,
 // ---- Fuerza frente a perímetro --------------------------------------------------------------------------------------------------------------
 const lado = (valor, pct) => ({ valor, pct });
 // Datos reales del cuadro del usuario: fuerza L 2,52 (P17) · R 2,48 (P15); perímetro de gemelo L 35,8 (P21) · R 36,8 (P36).
-const fza = { L: lado(2.52, 17), R: lado(2.48, 15), asim: -1.6, asimPct: 48 };
-const per = { L: lado(35.8, 21), R: lado(36.8, 36), asim: 2.7, asimPct: 12 };
+const fza = { L: lado(2.52, 17), R: lado(2.48, 15), asim: -1.6, asimBanda: 'normal' };
+const per = { L: lado(35.8, 21), R: lado(36.8, 36), asim: 2.7, asimBanda: 'alta' };
 const c1 = conclusionPerimetro({ fuerza: fza, perimetro: per });
 check('la pierna con menos fuerza es la derecha y la de menos perímetro la izquierda: no coinciden', c1.lineas[0].clave === 'discrepan' && c1.clave === 'discrepan');
 check('el resumen corto cabe en una celda y dice lo esencial', c1.resumen === 'La pierna menos fuerte NO es la de menor perímetro' && c1.resumen.length < 60);
 check('el aviso de nivel va aparte, corto y con su pierna (y dice cuál, para poder pintarlo de su color)',
   c1.avisos.length === 1 && c1.avisos[0].lado === 'L' && c1.avisos[0].texto === 'Izquierda: fuerza y perímetro bajos');
-check('el detalle completo sigue disponible para el título emergente', /P48 de asimetría/.test(c1.detalle) && c1.detalle.length > c1.resumen.length);
-check('cada asimetría se relativiza con su percentil', /P48 de asimetría/.test(c1.lineas[0].texto) && /P12 de asimetría/.test(c1.lineas[0].texto));
-check('una asimetría con percentil bajo se señala como grande para la plantilla', /de las grandes/.test(c1.lineas[0].texto));
+check('el detalle completo sigue disponible para el título emergente', /NORMAL para la plantilla/.test(c1.detalle) && c1.detalle.length > c1.resumen.length);
+check('cada asimetría se relativiza con su grado de Cohen, no con un percentil', /NORMAL para la plantilla/.test(c1.lineas[0].texto) && /HIGH: por encima de media \+ 1 SD/.test(c1.lineas[0].texto) && !/P\d+ de asimetría/.test(c1.lineas[0].texto), c1.lineas[0].texto);
+check('sin grado (muestra insuficiente) se dice, en lugar de callarlo', /sin grado: muestra insuficiente/.test(conclusionPerimetro({ fuerza: { ...fza, asimBanda: null }, perimetro: per }).lineas[0].texto));
 check('con fuerza baja y perímetro bajo en la misma pierna, se dice', c1.lineas.some((l) => l.clave === 'bajo-bajo' && l.lado === 'L'));
 check('no se llama correlación a una concordancia de lado', c1.lineas.every((l) => !/correlacion(an|a)\b/i.test(l.texto)) && /no hay correlación que calcular|Mirar primero/.test(c1.lineas.map((l) => l.texto).join(' ')));
 
-const mismoLado = conclusionPerimetro({ fuerza: { L: lado(2.4, 20), R: lado(2.9, 60), asim: 17, asimPct: 30 }, perimetro: { L: lado(34, 25), R: lado(37, 55), asim: 8, asimPct: 20 } });
+const mismoLado = conclusionPerimetro({ fuerza: { L: lado(2.4, 20), R: lado(2.9, 60), asim: 17, asimBanda: 'mod-alta' }, perimetro: { L: lado(34, 25), R: lado(37, 55), asim: 8, asimBanda: 'mod-alta' } });
 check('cuando coinciden, se dice que coinciden y que eso no es una correlación', mismoLado.lineas[0].clave === 'coinciden' && /no es lo mismo que estar correlacionadas/.test(mismoLado.lineas[0].texto));
 check('y el resumen corto lo dice en afirmativo', mismoLado.resumen === 'La pierna menos fuerte es la de menor perímetro');
-const altoBajo = conclusionPerimetro({ fuerza: { L: lado(2.0, 15), R: lado(2.9, 70), asim: 30, asimPct: 10 }, perimetro: { L: lado(40, 80), R: lado(39, 75), asim: 2, asimPct: 60 } });
+const altoBajo = conclusionPerimetro({ fuerza: { L: lado(2.0, 15), R: lado(2.9, 70), asim: 30, asimBanda: 'alta' }, perimetro: { L: lado(40, 80), R: lado(39, 75), asim: 2, asimBanda: 'normal' } });
 check(`fuerza baja con perímetro alto (P${PCT_NIVEL_ALTO} o más) se señala aparte`, altoBajo.lineas.some((l) => l.clave === 'bajo-alto' && l.lado === 'L'));
 check('sin una de las dos piernas no se concluye nada', conclusionPerimetro({ fuerza: { L: lado(2, 20), R: lado(null, null) }, perimetro: per }).lineas[0].clave === 'sin-dato');
-check('con las dos piernas iguales se dice que no hay lado menor', conclusionPerimetro({ fuerza: { L: lado(2.5, 30), R: lado(2.5, 30), asim: 0, asimPct: 90 }, perimetro: per }).lineas[0].clave === 'simetrico');
+check('con las dos piernas iguales se dice que no hay lado menor', conclusionPerimetro({ fuerza: { L: lado(2.5, 30), R: lado(2.5, 30), asim: 0, asimBanda: 'normal' }, perimetro: per }).lineas[0].clave === 'simetrico');
 check('ladoMenor distingue entre «iguales» y «falta un dato»', ladoMenor({ L: lado(1, 1), R: lado(1, 1) }) === null && ladoMenor({ L: lado(1, 1), R: lado(null, null) }) === undefined && ladoMenor({ L: lado(1, 1), R: lado(2, 2) }) === 'L');
 
 // ---- Tabla de una cualidad en toda la plantilla ----------------------------------------------------------------------------------------------

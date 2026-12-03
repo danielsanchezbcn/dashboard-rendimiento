@@ -29,6 +29,7 @@ import { AsimTexto } from './asim-ui.js';
 import { Deficits } from './pages-deficits.js';
 import { CompositeProfile } from './pages-composite.js';
 import { PanelAsimetrias } from './pages-asimetrias.js';
+import { BloquesCohenCmj, PerfilSalto } from './pages-cohen.js';
 import { buildSeries, personalAverage, personalBestFor, currentResult, asymmetrySeries, asymmetryValueSeries, setSessionExcluded, deleteSessionPermanently, correctSession } from './evolucion.js';
 import { playerLabel, nameMatchesPlayer } from './jugadores.js';
 import { findNatera, NATERA_HEX } from './natera.js';
@@ -376,6 +377,9 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
     <details class="notas"><summary>Notas sobre los datos del gráfico y la tabla</summary>
     <p class="muted">Cada punto es el Average de una sesión (media de sus repeticiones). Las sesiones excluidas no cuentan en el Personal Best, el Personal Average ni en ningún análisis. La Máxima repetición no está disponible: los datos importados traen una media por sesión.</p>
     </details>
+    ${/* 1/12/2026 (decisión del usuario: «al final del CMJ»): los dos bloques del método de Cohen —bandas de asimetría por fase y mapa de fases del
+         salto— se AÑADEN aquí, al final del CMJ y después de la Timeline. No tocan nada de lo anterior: en el resto de los tests no se dibuja nada. */ ''}
+    ${cmj ? html`<${BloquesCohenCmj} key=${'cohen' + test.id + player.id} player=${player} test=${test} catalog=${catalog} sessions=${sessions} refData=${refData} />` : null}
   </div>`;
 }
 
@@ -471,7 +475,9 @@ function AltaManualResultado({ player, test, catalog, reload }) {
     <${Msg} msg=${msg} /><//>`;
 }
 
-const BLOQUES = [['edicion', 'Edición'], ['fuerza', 'Manifestaciones de la fuerza'], ['perimetros', 'Datos antropométricos'], ['nme', 'NME'], ['asimetrias', 'Asimetrías'], ['deficits', 'Déficits'], ['composite', 'COMPOSITE PROFILE SCORE']];
+// 1/12/2026: «PERFIL DE SALTO» se añade AL FINAL de la lista, para que ninguna pestaña cambie de sitio. Es el bloque que pidió el usuario «aparte»
+// para la orientación del perfil, que cruza CMJ, Drop Jump y Hop Test y por eso no cabe dentro de un solo test.
+const BLOQUES = [['edicion', 'Edición'], ['fuerza', 'Manifestaciones de la fuerza'], ['perimetros', 'Datos antropométricos'], ['nme', 'NME'], ['asimetrias', 'Asimetrías'], ['deficits', 'Déficits'], ['composite', 'COMPOSITE PROFILE SCORE'], ['salto', 'PERFIL DE SALTO']];
 
 // Edición y Datos antropométricos llegan ya hechos desde la ficha (`edicion`, `antrop`); el perfil carga-velocidad (`fv`) solo se muestra en los tests de perfil F–V.
 export function ResultadosJugador({ player, query = {}, edicion = null, antrop = null, fv = null }) {
@@ -540,7 +546,7 @@ export function ResultadosJugador({ player, query = {}, edicion = null, antrop =
       ${cuerpoTest()}`;
   return html`<${Card} titulo="Resultados por bloque">
     ${test ? html`<${Migas} items=${[{ label: 'Players', href: '#jugadores' }, { label: playerLabel(player) }, { label: dn(test.name) }]} />` : null}
-    <div role="tablist" aria-label="Bloques" class="tabs">${BLOQUES.map(([k, n]) => html`<button type="button" role="tab" key=${k} aria-selected=${block === k} class=${block === k ? 'tab on' : 'tab'} onClick=${() => setQ({ b: k, t: undefined, v: undefined, va: undefined })}>${n}${['edicion', 'asimetrias', 'deficits', 'composite'].includes(k) ? '' : html` <span class="muted">(${allOf(k).filter(hasSessions).length})</span>`}</button>`)}</div>
-    ${block === 'edicion' ? edicion : block === 'composite' ? html`<${CompositeProfile} player=${player} positionId=${positionId} />` : block === 'deficits' ? html`<${Deficits} player=${player} />` : block === 'asimetrias' ? html`<${PanelAsimetrias} catalog=${catalog} sessions=${sessions} q=${query} setQ=${setQ} jugador=${playerLabel(player)} />` : block === 'perimetros' ? html`${listaTests()}${antrop}` : listaTests()}
+    <div role="tablist" aria-label="Bloques" class="tabs">${BLOQUES.map(([k, n]) => html`<button type="button" role="tab" key=${k} aria-selected=${block === k} class=${block === k ? 'tab on' : 'tab'} onClick=${() => setQ({ b: k, t: undefined, v: undefined, va: undefined })}>${n}${['edicion', 'asimetrias', 'deficits', 'composite', 'salto'].includes(k) ? '' : html` <span class="muted">(${allOf(k).filter(hasSessions).length})</span>`}</button>`)}</div>
+    ${block === 'edicion' ? edicion : block === 'composite' ? html`<${CompositeProfile} player=${player} positionId=${positionId} />` : block === 'salto' ? html`<${PerfilSalto} key=${'salto' + player.id} player=${player} />` : block === 'deficits' ? html`<${Deficits} player=${player} />` : block === 'asimetrias' ? html`<${PanelAsimetrias} catalog=${catalog} sessions=${sessions} q=${query} setQ=${setQ} jugador=${playerLabel(player)} />` : block === 'perimetros' ? html`${listaTests()}${antrop}` : listaTests()}
   <//>`;
 }

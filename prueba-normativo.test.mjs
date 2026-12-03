@@ -100,9 +100,14 @@ const exp2 = expandRelative(cat.variables, lp.id, sesLP2, anth2, { tests: cat.te
 const refLP2 = { sessions: exp2.sessions, players: await db.players.toArray(), records: [], positions: [], minN: 10 };
 const colDe = (pl) => columnasNormativas({ player: pl, test: lp, catalog: cat, sessions: exp2.sessions.filter((s) => s.playerId === pl.id), refData: refLP2, vars: [carga], base: 'last', f: {}, positionId: null })[0];
 const equilibrado = colDe(yo), cojo = colDe(players[11]);
-check('la asimetría trae su propio percentil y más asimetría es peor percentil',
-  equilibrado.evAsim && cojo.evAsim && Math.abs(cojo.asim) > Math.abs(equilibrado.asim) && cojo.evAsim.percentilePerf < equilibrado.evAsim.percentilePerf,
-  `asim ${equilibrado.asim?.toFixed(1)}% → P${equilibrado.evAsim?.percentilePerf?.toFixed(0)} · asim ${cojo.asim?.toFixed(1)}% → P${cojo.evAsim?.percentilePerf?.toFixed(0)}`);
+// 3/12/2026: donde antes iba el percentil de asimetría va el GRADO DE COHEN. La propiedad que importa sigue siendo la misma: más asimetría, peor
+// veredicto. Se comprueba por partida doble —la banda no puede mejorar y la distancia en SD tiene que crecer—, que es lo que de verdad hay que sostener.
+const PEOR = ['normal', 'mod-alta', 'alta'];
+check('la asimetría trae su propio grado de Cohen y más asimetría es peor grado',
+  equilibrado.evAsim && cojo.evAsim && Math.abs(cojo.asim) > Math.abs(equilibrado.asim)
+  && cojo.evAsim.sd > equilibrado.evAsim.sd && PEOR.indexOf(cojo.evAsim.banda) >= PEOR.indexOf(equilibrado.evAsim.banda),
+  `asim ${equilibrado.asim?.toFixed(1)}% → ${equilibrado.evAsim?.banda} (${equilibrado.evAsim?.sd?.toFixed(2)} SD) · asim ${cojo.asim?.toFixed(1)}% → ${cojo.evAsim?.banda} (${cojo.evAsim?.sd?.toFixed(2)} SD)`);
+check('y el grado trae los límites de la plantilla, para poder explicarlo', cojo.evAsim.suficiente && cojo.evAsim.bandas.limite1 > cojo.evAsim.bandas.limite05 && cojo.evAsim.n >= 10, JSON.stringify(cojo.evAsim.bandas));
 check('la variable calculada (%BW) recibe percentil como cualquier otra', cLP[1].lado.L.ev.sufficient === true && Number.isFinite(cLP[1].lado.L.ev.percentilePerf));
 check('%BW y la carga dan el MISMO percentil cuando todos pesan igual: el relativo solo cambia la escala', cLP[0].lado.L.ev.percentilePerf === cLP[1].lado.L.ev.percentilePerf, `${cLP[0].lado.L.ev.percentilePerf} vs ${cLP[1].lado.L.ev.percentilePerf}`);
 

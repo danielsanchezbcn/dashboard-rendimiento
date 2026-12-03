@@ -7,9 +7,10 @@
 // (más bajo es mejor → 100 − percentil estadístico). Con rango objetivo o sin dirección no hay percentil de rendimiento ni color.
 // No se cubren variables derivadas (relativas): las sesiones solo guardan valores originales.
 
-import { valorBase } from './evolucion.js';
-import { asymmetryPct } from './catalogo.js';
+import { valorBase, buildSeries } from './evolucion.js';
+import { asymmetryPct, isAsymVariable, asimetriaLR } from './catalogo.js';
 import { positionOnDate } from './posiciones.js';
+import { bandasDe, bandaDe } from './cohen.js';
 
 export const MIN_N_DEFAULT = 10;
 
@@ -81,10 +82,74 @@ export function buildReference({ sessions, variable, side, players, histories = 
 // percentil de asimetría («menos asimetría es mejor», dirección 'lower'), que es lo que permite saber si un 2 % es mucho o poco en esta plantilla.
 // 30/11/2026: vive aquí, en un solo sitio, porque ya la usan dos pantallas (Normative Benchmarking y «Strength vs. Perimeters») y dos copias de la
 // misma cuenta acabarían dando dos percentiles distintos para la misma asimetría.
+// Valor de una variable de asimetría YA CALCULADA (las cinco ASYM que trae el fichero de VALD: un solo valor con signo, donde el signo ES la pierna).
+// 1/12/2026. Estas variables NO pueden pasar por `valorBase` con base Personal Average, y es un error fácil de cometer: promediar el valor CON SIGNO
+// cancela los cambios de lado. Un jugador con un 10 % a la derecha en septiembre y un 10 % a la izquierda en octubre daría 0, y ese jugador no es
+// simétrico: es inconsistente, que es otra cosa y probablemente peor. Así que:
+//   · la MAGNITUD se promedia (Personal Average) o se coge la menor (Personal Best: en una asimetría, menos es mejor, que es la dirección 'lower'
+//     con la que el dashboard ya trata los percentiles de asimetría);
+//   · el SIGNO —la pierna— se toma siempre de la medición más reciente, que es el lado que el jugador tiene hoy.
+// Para las variables medidas por lados no hace falta nada de esto: ahí se promedia cada pierna y la asimetría se calcula después (`entradasAsimetria`).
+export function asimetriaCalculada(sessions, variable, basis = 'pa', filters = {}) {
+  const { valid } = buildSeries(sessions, variable.id, 'S', filters);
+  if (!valid.length) return null;
+  const ult = valid[valid.length - 1];
+  const mags = valid.map((p) => Math.abs(p.value));
+  const magnitud = basis === 'last' ? Math.abs(ult.value)
+    : basis === 'first' ? Math.abs(valid[0].value)
+      : basis === 'pb' ? Math.min(...mags)
+        : mags.reduce((a, b) => a + b, 0) / mags.length;
+  return { value: magnitud * (ult.value < 0 ? -1 : 1), magnitud, date: ult.date, n: valid.length, sesiones: valid.length };
+}
+
+// Un valor por jugador para una variable de asimetría ya calculada, con la regla de arriba. Equivalente a `buildReference` pero sin el promedio con signo.
+export function entradasAsimetriaCalculada({ sessions, variable, players, basis = 'pa', from = null, to = null, protocolId, includeSynthetic = false }) {
+  const by = new Map();
+  for (const s of sessions) { if (!by.has(s.playerId)) by.set(s.playerId, []); by.get(s.playerId).push(s); }
+  const entries = [];
+  for (const [playerId, list] of by) {
+    const pl = players[playerId];
+    if (!pl || (pl.synthetic && !includeSynthetic)) continue;
+    const v = asimetriaCalculada(list, variable, basis, { from, to, protocolId });
+    if (v) entries.push({ playerId, value: v.value, magnitud: v.magnitud, date: v.date });
+  }
+  return entries;
+}
+
 export function entradasAsimetria({ sessions, variable, players, histories = {}, basis = 'pa', positionId = null, from = null, to = null, protocolId }) {
   const lado = (sd) => new Map(buildReference({ sessions, variable, side: sd, players, histories, basis: basis === 'last' ? 'pa' : basis, positionId, from, to, protocolId }).map((e) => [e.playerId, e.value]));
   const L = lado('L'), R = lado('R');
   return [...L].filter(([id]) => R.has(id)).map(([playerId, l]) => ({ playerId, value: Math.abs(asymmetryPct(l, R.get(playerId))) })).filter((e) => Number.isFinite(e.value));
+}
+
+// Grado de una asimetría por el método de Daniel Cohen, para CUALQUIER variable: las cinco que VALD ya trae calculadas y las que salen de comparar
+// las dos piernas. Decisión del usuario (3/12/2026): este grado SUSTITUYE al percentil de asimetría en todas las pantallas. El percentil de cada
+// variable (el de rendimiento) no se toca: lo que desaparece es solo el percentil DE LA ASIMETRÍA.
+//
+// Por qué se sustituye y no se suman los dos: medido sobre plantillas simuladas, las dos reglas dan el mismo veredicto en el 96 % de los jugadores
+// —la banda de media + 1 SD marca al 13-16 % de la plantilla sea cual sea la forma de la distribución, o sea, viene a ser el percentil 85—. Tener
+// dos números que dicen casi lo mismo solo añade ruido. Lo que sí cambia es DÓNDE está el corte: el percentil ≤ 35 marcaba al 36 % de la plantilla
+// en cada variable y la banda de Cohen marca al 17 % (HIGH) o al 28 % (MOD HIGH o más).
+//
+// Devuelve, además de la banda, la DISTANCIA EN SD a la media de la plantilla, que es lo que un percentil no puede dar: dice cuánto se sale, no solo
+// en qué puesto va.
+export function asimetriaCohen({ sessions, variable, players, histories = {}, basis = 'pa', positionId = null, from = null, to = null, protocolId, minN = MIN_N_DEFAULT, magnitud = null }) {
+  const base = basis === 'last' ? 'pa' : basis;                       // la referencia de plantilla siempre va por Personal Average (regla D28)
+  let valores;
+  if (isAsymVariable(variable)) {
+    valores = entradasAsimetriaCalculada({ sessions, variable, players, basis: base, from, to, protocolId }).map((e) => e.magnitud);
+  } else {
+    // `asimetriaLR` y no `asymmetryPct`: en las medidas que van en diferencia absoluta (grados del Jurdan, centímetros de Ely's y del tobillo, puntos
+    // de la escala de cadera) la asimetría de la plantilla tiene que salir en LA MISMA unidad que la del jugador, o la banda compararía peras con
+    // manzanas. Esto es justo lo que el percentil de asimetría no podía hacer: ahí estas variables se quedaban sin número.
+    const lado = (sd) => new Map(buildReference({ sessions, variable, side: sd, players, histories, basis: base, positionId, from, to, protocolId }).map((e) => [e.playerId, e.value]));
+    const L = lado('L'), R = lado('R');
+    valores = [...L].filter(([id]) => R.has(id)).map(([id, l]) => Math.abs(asimetriaLR(variable, l, R.get(id)))).filter((x) => Number.isFinite(x));
+  }
+  const bandas = bandasDe({ valores, minN });
+  const m = Number.isFinite(magnitud) ? Math.abs(magnitud) : null;
+  return { bandas, banda: bandaDe(m, bandas), magnitud: m, n: bandas.n, suficiente: bandas.suficiente, razon: bandas.razon,
+    sd: bandas.suficiente && m !== null ? (m - bandas.media) / bandas.sd : null };
 }
 
 export function referenciaPlantilla({ sessions, variable, sides, players, histories = {}, basis = 'pa', positionId = null, from = null, to = null, protocolId, minN = MIN_N_DEFAULT }) {
