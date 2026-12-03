@@ -1,5 +1,6 @@
 // pages-asociaciones.js — fase 6c: vista exploratoria de relaciones entre variables. Criterio estadístico PROVISIONAL (pendiente de confirmar).
 import { Copiable } from './copiar.js';
+import { evolucionGrupo, lecturaFila, NOTA_SIN_CONTROL, NOTA_FDR } from './grupo.js';
 import { html } from './libs.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, useLoad } from './componentes.js';
@@ -12,7 +13,7 @@ import { MIN_N_DEFAULT, BANDS } from './percentiles.js';
 import { expandRelative } from './relativos.js';
 import { withReferenceWeights } from './relaciones.js';
 import { variableOptions, crossSectional, withinPlayer, BASES_TW } from './asociaciones.js';
-import { columnasDeTest, tablaPlantilla, rankingVariable, matrizCorrelaciones, columnasAsimetria, asimetriasPlantilla, barrasGemelas } from './teamwide.js';
+import { columnasDeTest, tablaPlantilla, rankingVariable, matrizCorrelaciones, columnasAsimetria, asimetriasPlantilla, barrasGemelas, seriesPorColumna } from './teamwide.js';
 import { dn } from './nombres.js';
 import { BANDA_HEX, PAL } from './colores.js';
 import { asymText } from './catalogo.js';
@@ -173,6 +174,35 @@ function Matriz({ res }) {
         ${x.misma ? html`<span class="muted">—</span>` : x.r === null ? html`<span class="muted">${x.sufficient ? 'n/d' : `n=${x.n}`}</span>` : nf(x.r)}</td>`)}</tr>`)}</tbody></table></div><//>`;
 }
 
+
+// ---------- Evolución del grupo (3/12/2026) ----------
+
+// Recrea los dos primeros apartados del informe «Evolució del CMJ» que trajo el usuario: primer registro contra último, y tendencia con todas las
+// fechas. Toda la estadística está en contrastes.js (comprobada contra SciPy) y la lógica en grupo.js; aquí solo se pinta.
+function TablaEvolucion({ res, modo }) {
+  const sig = (q) => (Number.isFinite(q) && q < 0.05 ? 'evo-si' : null);
+  const np = (x) => (x === null || x === undefined || !Number.isFinite(x) ? '—' : x < 0.001 ? '<0,001' : nf(x, 3));
+  const mas = (x, d = 2) => (Number.isFinite(x) ? `${x > 0 ? '+' : x < 0 ? '−' : ''}${nf(Math.abs(x), d)}` : '—');
+  return html`<div class="table-wrap"><table class="evo-tabla">
+    <thead><tr>
+      <th scope="col">Variable</th><th scope="col" class="num">N</th>
+      ${modo === 'pu' ? html`<th scope="col" class="num">Inicial</th><th scope="col" class="num">Final</th>` : null}
+      <th scope="col" class="num">${modo === 'pu' ? 'Cambio medio [IC 95 %]' : 'Pendiente anual media [IC 95 %]'}</th>
+      <th scope="col" class="num">p</th><th scope="col" class="num" title=${NOTA_FDR}>q (FDR)</th>
+      <th scope="col" class="num">${modo === 'pu' ? 'Suben' : 'Positivas'}</th>
+    </tr></thead>
+    <tbody>${res.filas.map((f) => { const r = modo === 'pu' ? f.pu : f.pe; const ok = modo === 'pu' ? f.suficientePu : f.suficientePe; return html`<tr key=${f.clave} class=${sig(r.q)}>
+      <th scope="row">${f.etiqueta}${f.unidad ? html`<small class="muted">${f.unidad}</small>` : null}</th>
+      <td class="num">${r.n}</td>
+      ${modo === 'pu' ? html`<td class="num">${nf(f.pu.inicial, 2)}</td><td class="num">${nf(f.pu.final, 2)}</td>` : null}
+      <td class="num">${!ok || r.cambio === null ? html`<span class="muted">—</span>` : html`<strong>${mas(r.cambio)}</strong>${r.ic ? html`<small>[${mas(r.ic[0])}; ${mas(r.ic[1])}]</small>` : null}`}</td>
+      <td class="num">${ok ? np(r.p) : html`<span class="muted">—</span>`}</td>
+      <td class="num">${ok ? html`<strong>${np(r.q)}</strong>` : html`<span class="muted">—</span>`}</td>
+      <td class="num">${ok ? `${modo === 'pu' ? r.suben : r.positivas}/${r.n}` : html`<span class="muted">—</span>`}</td>
+    </tr>`; })}</tbody>
+  </table></div>`;
+}
+
 export function Relaciones({ query = {} }) {
   const { db, version } = useApp();
   const { data } = useLoad(async () => {
@@ -213,6 +243,12 @@ export function Relaciones({ query = {} }) {
   const colRank = optsRank.find((o) => o.key === query.rk) ?? null;
   const resRank = colRank ? rankingVariable({ ...comun, col: colRank }) : null;
   const testA = query.ma ?? '', testB = query.mb ?? '';
+  // Evolución del grupo (3/12/2026): series completas por jugador, sin aplicar la base, y los dos contrastes del informe.
+  const testEvo = query.te ?? '';
+  const colsEvo = testEvo ? columnasDeTest(data.catalog, data.sessions, testEvo) : [];
+  const resEvo = colsEvo.length
+    ? evolucionGrupo(seriesPorColumna({ sessions: data.sessions, players: playersById, histories, cols: colsEvo, posQ, includeSynthetic: syn, from: query.from || null, to: query.to || null }))
+    : null;
   const colsA = testA ? columnasDeTest(data.catalog, data.sessions, testA) : [];
   const colsB = testB ? columnasDeTest(data.catalog, data.sessions, testB) : [];
   const resMatriz = colsA.length && colsB.length ? matrizCorrelaciones({ ...comun, filas: colsA, columnas: colsB }) : null;
@@ -332,6 +368,45 @@ export function Relaciones({ query = {} }) {
               : 'En una asimetría ya calculada por el fichero se promedia la MAGNITUD (Personal Average) o se coge la menor (Personal Best, porque en una asimetría menos es mejor), y la pierna es la de la última medición. El valor con signo no se promedia: un 10 % a la derecha un día y un 10 % a la izquierda el siguiente darían 0, y ese jugador no es simétrico, es inconsistente.'}</li>
             <li>${NOTA_BANDA_COHEN}</li>
             <li>Quedan fuera del desplegable las asimetrías que se miden en <strong>diferencia absoluta</strong> (grados del Jurdan, centímetros de Ely's y del tobillo, puntos de la escala de cadera): ahí un porcentaje no significa nada, y tienen su propio bloque en Déficits.</li>
+          </ul>
+        <//>`}
+    <//>
+
+    ${/* 3/12/2026, pedido del usuario a partir de un informe de un compañero suyo: cómo ha cambiado el grupo entre su primera y su última medición. */ ''}
+    <${Card} titulo="Evolución del grupo" id="evolucion-grupo">
+      <p class="muted">Cómo ha cambiado la plantilla entre su <strong>primer</strong> y su <strong>último</strong> registro de un test, y si hay una
+        tendencia sostenida con todas las fechas. Cada jugador es su propio control, así que las diferencias de nivel entre jugadores no estorban.
+        Comparte población, periodo y jugadores sintéticos con el resto de la página; la base (Latest, Personal Average…) no se aplica aquí, porque
+        este cuadro necesita todas las fechas de cada jugador y no un valor por jugador.</p>
+      <div class="filters"><label>Test ${selTest('te', query.te)}</label></div>
+      ${!resEvo ? html`<p class="muted">Elige un test. Se analizan de golpe todas sus variables, y la corrección por comparaciones múltiples se aplica entre ellas.</p>` : html`
+        <p><strong>${resEvo.jugadores}</strong> jugadores · <strong>${resEvo.sesiones}</strong> sesiones · <strong>${resEvo.filas.length}</strong> variables analizadas.
+          ${resEvo.seguimiento.mediana !== null ? html` Seguimiento: mediana de <strong>${nf(resEvo.seguimiento.mediana, 0)}</strong> días, de ${nf(resEvo.seguimiento.min, 0)} a ${nf(resEvo.seguimiento.max, 0)}.` : null}</p>
+        ${resEvo.jugadores < resEvo.minJugadores ? html`<p class="status warn">Con ${resEvo.jugadores} jugadores no se puede contrastar nada: el mínimo es ${resEvo.minJugadores}.</p>` : null}
+
+        <h3 class="sec-titulo">Primer registro contra último</h3>
+        <p class="muted">Solo entran los jugadores con al menos dos fechas. El contraste es apareado y el intervalo de confianza es del 95 %.</p>
+        <${TablaEvolucion} res=${resEvo} modo="pu" />
+
+        <h3 class="sec-titulo">Tendencia con todas las fechas</h3>
+        <p class="muted">Una recta por jugador sobre todas sus fechas, con el tiempo en años. Solo entran los jugadores con ${resEvo.minFechas} o más
+          fechas y ${resEvo.minDias} días de seguimiento: con menos, una «pendiente» es la recta que une dos puntos, no una tendencia.</p>
+        <${TablaEvolucion} res=${resEvo} modo="pe" />
+
+        <p class="status warn"><strong>Lo que esto no dice.</strong> ${NOTA_SIN_CONTROL}</p>
+
+        <${Desplegable} titulo="Cómo leer cada variable">
+          <ul class="deficit-criterios">${resEvo.filas.map((f) => html`<li key=${f.clave}><strong>${f.etiqueta}:</strong> ${lecturaFila(f)}</li>`)}</ul>
+        <//>
+        <${Desplegable} titulo="Criterios de este cuadro">
+          <ul class="deficit-criterios">
+            <li><strong>Contraste apareado:</strong> se compara cada jugador consigo mismo, así que un jugador que entra o sale de la plantilla no desplaza el resultado. Quien tenga una sola medición queda fuera y se cuenta en la N.</li>
+            <li><strong>${NOTA_FDR}</strong> Se aplica por separado a los cambios y a las pendientes: son dos preguntas distintas, no el doble de contrastes de lo mismo.</li>
+            <li><strong>Las dos preguntas no son la misma.</strong> Un grupo puede acabar mejor de lo que empezó sin ninguna tendencia: dos fotos no distinguen una mejora sostenida de una buena mañana. Por eso están las dos tablas.</li>
+            <li><strong>Mínimos:</strong> ${resEvo.minJugadores} jugadores para contrastar, y ${resEvo.minFechas} fechas con ${resEvo.minDias} días de seguimiento para calcular una pendiente.</li>
+            <li><strong>Desviación típica con n − 1</strong> y la t de Student, como en el resto del dashboard. La aritmética está comprobada contra SciPy.</li>
+            <li><strong>No se ajusta por el momento de temporada, por MD-1 ni por la carga de entrenamiento.</strong> Esos ajustes necesitan modelos mixtos, que no se improvisan aquí; si hacen falta, lo honesto es exportar los datos y correrlos en R o Python.</li>
+            <li>La columna de cambio <strong>no dice «mejora»</strong>: dice si sube o si baja. Si subir es bueno o malo depende de la variable, y eso está en el Catálogo.</li>
           </ul>
         <//>`}
     <//>`;

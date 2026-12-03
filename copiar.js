@@ -3,7 +3,14 @@
 import { html, useState, useRef, useEffect } from './libs.js';
 import { downloadBlob } from './io.js';
 
-const PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'font-size', 'font-weight', 'font-family', 'text-anchor', 'opacity', 'fill-opacity', 'stroke-opacity', 'dominant-baseline'];
+// Las propiedades de presentación SVG que hay que copiar al clon antes de convertirlo en imagen. El clon se dibuja AISLADO, como una imagen
+// `data:`, donde el CSS de la página no existe: lo que no esté en esta lista se pierde y el navegador usa su valor por defecto.
+// 3/12/2026 — entran `paint-order` y `stroke-linejoin`, y no es un detalle estético: los alias del gráfico de dispersión se dibujan con relleno
+// claro y un borde grueso del color del fondo, para que se lean por encima de la rejilla. Ese truco solo funciona con `paint-order: stroke`, que
+// pinta el borde ANTES del relleno. Sin él vuelve el orden por defecto —relleno y luego borde—, así que un borde negro de 2,5 px tapaba por
+// completo unas letras de 9 px: los nombres salían negros sobre negro y no se veían. Hay una prueba que comprueba que esta lista cubre todas las
+// propiedades SVG que el CSS usa, para que no vuelva a perderse ninguna.
+export const PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'paint-order', 'font-size', 'font-weight', 'font-family', 'font-style', 'letter-spacing', 'text-anchor', 'opacity', 'fill-opacity', 'stroke-opacity', 'dominant-baseline'];
 
 // Fondo de la imagen: negro puro en tema oscuro y blanco en claro. Se toma el tono de la página solo para saber si es oscura o clara; así, al pegar la
 // imagen en una diapositiva negra, no se ve el recuadro del dashboard (12/11/2026).

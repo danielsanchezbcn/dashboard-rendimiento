@@ -86,11 +86,13 @@ export function bandaDe(magnitud, bandas) {
 //   · La FASE CONCÉNTRICA está partida en P1 y P2, y el impulso concéntrico de 100 ms cae en P1.
 // Dos definiciones más de esa guía, que conviene no perder: el TIEMPO DE CONTRACCIÓN va del inicio del movimiento al despegue (excéntrica +
 // concéntrica), y el IMPULSO = frenado + deceleración + concéntrica (P1 + P2).
+// 3/12/2026: los NOMBRES de las fases van en inglés, como en los documentos de VALD y en los ficheros que importa el usuario; la explicación de cada
+// una sigue en español. Por eso tampoco se pasan a minúscula al meterlos en una frase: son nombres propios.
 export const FASES_SALTO = [
-  { clave: 'deceleracion', titulo: 'Excéntrica · deceleración', orden: 1, descripcion: 'El último tramo de la fase excéntrica: desde que la fuerza vuelve a igualar al peso corporal hasta el pico que marca el inicio de la concéntrica. Aquí se decide cuánta fuerza se acumula para frenar y a qué velocidad se produce.' },
-  { clave: 'concentrico-temprano', titulo: 'Concéntrica · primeros 100 ms (P1)', orden: 2, descripcion: 'El arranque del empuje, ya con velocidad positiva. Es la ventana que más se parece a la de un gesto deportivo real: producción de fuerza limitada por el tiempo.' },
-  { clave: 'concentrico', titulo: 'Concéntrica completa (P1 + P2)', orden: 3, descripcion: 'Todo el empuje hasta el despegue. Es la fase que determina la altura del salto.' },
-  { clave: 'aterrizaje', titulo: 'Aterrizaje', orden: 4, descripcion: 'La recepción. Una asimetría aquí es una diferencia en la carga que absorbe cada pierna, no en la que produce.' },
+  { clave: 'deceleracion', titulo: 'Eccentric · Deceleration', orden: 1, descripcion: 'El último tramo de la fase excéntrica: desde que la fuerza vuelve a igualar al peso corporal hasta el pico que marca el inicio de la concéntrica. Aquí se decide cuánta fuerza se acumula para frenar y a qué velocidad se produce.' },
+  { clave: 'concentrico-temprano', titulo: 'Concentric · First 100 ms (P1)', orden: 2, descripcion: 'El arranque del empuje, ya con velocidad positiva. Es la ventana que más se parece a la de un gesto deportivo real: producción de fuerza limitada por el tiempo.' },
+  { clave: 'concentrico', titulo: 'Concentric · Full (P1 + P2)', orden: 3, descripcion: 'Todo el empuje hasta el despegue. Es la fase que determina la altura del salto.' },
+  { clave: 'aterrizaje', titulo: 'Landing', orden: 4, descripcion: 'La recepción. Una asimetría aquí es una diferencia en la carga que absorbe cada pierna, no en la que produce.' },
 ];
 export const defFase = (clave) => FASES_SALTO.find((f) => f.clave === clave) ?? null;
 
@@ -142,12 +144,26 @@ export function discrepancias(filas) {
   const apreciables = con.filter((f) => f.banda !== 'normal' && f.lado);
   const lados = [...new Set(apreciables.map((f) => f.lado))];
   const motivos = [];
-  if (altas.length) motivos.push({ clave: 'alta', texto: `${altas.length === 1 ? 'Una asimetría' : `${altas.length} asimetrías`} por encima de media + 1 SD de la plantilla: ${altas.map((f) => f.def.titulo.toLowerCase()).join(', ')}.` });
-  if (lados.length > 1) motivos.push({ clave: 'lado', texto: `Las fases no apuntan a la misma pierna: ${apreciables.map((f) => `${f.def.titulo.toLowerCase()} hacia la ${f.lado === 'L' ? 'izquierda' : 'derecha'}`).join('; ')}.` });
+  if (altas.length) motivos.push({ clave: 'alta', texto: `${altas.length === 1 ? 'Una asimetría' : `${altas.length} asimetrías`} por encima de media + 1 SD de la plantilla: ${altas.map((f) => f.def.titulo).join(', ')}.` });
+  if (lados.length > 1) motivos.push({ clave: 'lado', texto: `Las fases no apuntan a la misma pierna: ${apreciables.map((f) => `${f.def.titulo} hacia la ${f.lado === 'L' ? 'izquierda' : 'derecha'}`).join('; ')}.` });
   // Se nombran las MEDIDAS y no las fases: el frenado tiene dos medidas, así que si una sale alta y la otra normal, nombrar la fase haría que
   // «frenado excéntrico» apareciera en las dos listas de la misma frase y pareciera una contradicción.
-  if (altas.length && normales.length) motivos.push({ clave: 'fase', texto: `La asimetría no es general: está alta en ${altas.map((f) => f.def.titulo.toLowerCase()).join(', ')} y normal en ${normales.map((f) => f.def.titulo.toLowerCase()).join(', ')}.` });
+  if (altas.length && normales.length) motivos.push({ clave: 'fase', texto: `La asimetría no es general: está alta en ${altas.map((f) => f.def.titulo).join(', ')} y normal en ${normales.map((f) => f.def.titulo).join(', ')}.` });
   return { marcado: altas.length > 0 || lados.length > 1, motivos, altas: altas.length, normales: normales.length, clasificadas: con.length, medidas: (filas ?? []).filter((f) => f.magnitud !== null).length };
+}
+
+// Qué decir cuando el criterio NO marca al jugador. 3/12/2026: antes era una frase fija, «ninguna por encima de +1 SD y todas las apreciables
+// apuntan a la misma pierna», y con una sola asimetría apreciable esa segunda mitad es verdad por vacío: suena a hallazgo y no dice nada. Ahora se
+// cuentan los hechos y la frase solo afirma lo que de verdad ha comprobado.
+export function resumenSinMarca(perfil) {
+  const con = (perfil?.filas ?? []).filter((f) => f.banda !== null);
+  const apreciables = con.filter((f) => f.banda !== 'normal');
+  const lados = [...new Set(apreciables.map((f) => f.lado).filter(Boolean))];
+  const partes = [`Ninguna de las ${con.length} asimetrías con banda supera la media + 1 SD de la plantilla`];
+  if (!apreciables.length) partes.push('y todas se quedan por debajo de + 0,5 SD');
+  else if (apreciables.length === 1) partes.push(`y solo una (${apreciables[0].def.titulo}) pasa de + 0,5 SD`);
+  else partes.push(`${lados.length === 1 ? `y las ${apreciables.length} que pasan de + 0,5 SD apuntan a la misma pierna` : `y las ${apreciables.length} que pasan de + 0,5 SD no apuntan todas a la misma pierna, aunque ninguna llega a HIGH`}`);
+  return `${partes.join(' ')}: el criterio de Cohen no marca a este jugador.`;
 }
 
 // La recomendación que Cohen escribe en todos sus informes cuando marca a un jugador. Es la única conclusión suya que se automatiza tal cual, porque

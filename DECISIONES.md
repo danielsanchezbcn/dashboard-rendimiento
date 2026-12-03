@@ -1070,3 +1070,30 @@ Esto obliga a cambiar la **orientación del entrenamiento**, y es el cambio de f
 **4. Y decir lo que de verdad va a pasar.** El recuento del pie solo contaba las sesiones que se CREAN, así que con los 475 conflictos puestos en «completar» la pantalla decía «0 sesiones se guardarán» mientras 475 sesiones estaban a punto de cambiar: literalmente cierto y justo lo contrario de lo que iba a ocurrir, con el botón de guardar debajo. Ahora cada acción se cuenta por separado, se avisa de que cambiar sesiones guardadas NO se puede deshacer, y «reemplazar» añade que borra lo que el fichero no trae. El cálculo vive en una función aparte () con 17 comprobaciones propias: el fallo entró por un texto sin pruebas.
 
 **Comprobado sobre los ficheros reales del usuario** (el CMJ nuevo importado encima del antiguo): 469 sesiones completadas, 13 nuevas, 0 duplicadas, **469 de 469 conservando `ECC PEAK VELOCITY`** y las 482 con el impulso por pierna. Más 6 comprobaciones unitarias nuevas, incluida la que demuestra la diferencia con «reemplazar».
+
+## 174. Copia de imágenes, nombres de fase en inglés, Cohen en un solo bloque y evolución del grupo (10i-0.37.0)
+
+**1. Los alias del gráfico de dispersión salían NEGROS al copiar la imagen.** Se dibujan con relleno claro y un borde grueso del color del fondo —un halo para que se lean sobre la rejilla— y eso depende de `paint-order: stroke`, que pinta el borde ANTES del relleno. Al exportar, el SVG se clona y se dibuja aislado, y solo se le copian las propiedades de una lista en la que `paint-order` no estaba: volvía el orden por defecto y un borde de 2,5 px tapaba por completo unas letras de 9 px. **Medido en un navegador: 0 píxeles visibles antes, 540 después.** Entran `paint-order`, `stroke-linejoin`, `stroke-linecap`, `stroke-miterlimit`, `font-style` y `letter-spacing`, y una prueba nueva comprueba que la lista cubre TODAS las propiedades SVG que usa la hoja de estilos, para que el fallo no vuelva por otra distinta.
+
+**2. Los nombres de las fases, en inglés** (pedido del usuario: así es como vienen en los documentos de VALD y en los ficheros que importa). `Eccentric · Deceleration`, `Concentric · First 100 ms (P1)`, `Concentric · Full (P1 + P2)`, `Landing`; y en el dibujo `Rest`, `Unloading`, `Braking`, `Deceleration`, `P1 (100 ms)`, `P2`, `Flight`, `Landing`, con `ECCENTRIC PHASE` / `CONCENTRIC PHASE`, `Peak takeoff force (velocity 0)` y `1 BW` / `3 BW`. La explicación de cada fase sigue en español, y los nombres ya no se pasan a minúscula al meterlos en una frase: son nombres propios.
+
+**3. El cuadro de asimetrías y el mapa de fases pasan a ser UN bloque.** El usuario señaló que la tabla no aportaba gran cosa más allá de las columnas de SD. Ahora manda la curva —cada marca lleva encima su valor y su pierna, a dos alturas alternas para que las marcas cercanas no se pisen— y debajo queda una tabla compacta solo con lo que el dibujo no puede dar: media de la plantilla, +0,5 SD, +1 SD y N. Las explicaciones de fase van al desplegable.
+
+**4. La frase de «no marcado» ya no afirma algo cierto por vacío.** Decía «todas las apreciables apuntan a la misma pierna» incluso cuando solo había UNA asimetría apreciable, lo que suena a hallazgo y no dice nada. Ahora cuenta los hechos y solo afirma lo que ha comprobado.
+
+**5. Sobre el código de colores de las bandas (pregunta del usuario).** Se mantiene verde → amarillo → rojo. Las bandas miden la MAGNITUD de la asimetría, no al jugador: NORMAL es poca y HIGH es mucha, y más asimetría nunca es mejor. Invertir la escala haría que el rojo marcara al jugador más simétrico. Lo que sí se ha hecho es dejarlo explícito: la columna se llama «Magnitud de la asimetría» y el desplegable abre con «HIGH no significa alto en el sentido de bueno».
+
+**6. Bloque nuevo «Evolución del grupo» en Team-Wide Analysis**, a partir de un informe que trajo el usuario. Dos tablas: primer registro contra último (cambio medio con IC 95 %, p, q) y tendencia con todas las fechas (pendiente anual media). Especificación completa en `claude/especificacion_evolucion_grupo_v0.1.md`. Toda la aritmética está **comprobada contra SciPy** y vive en `contrastes.js`; los modelos mixtos quedan fuera a propósito.
+
+**Dos fallos propios de esta tanda, anotados porque dicen dónde está la red.** Se creó un módulo llamado `estadistica.js` **sobre uno que ya existía** (el de las correlaciones), y se recuperó íntegro del zip de la 0.36.0; el módulo nuevo se llama `contrastes.js`. Y se usaron dos funciones de otros módulos sin importarlas, que no da error hasta ejecutarse: lo cazó la prueba «ningún módulo usa funciones exportadas de otro sin importarlas». La primera la cazó la batería de navegador, más tarde y de forma más ruidosa.
+
+
+## 175. «CMJ asymmetries by jump phase»: nombre, sitio y vocabulario (10i-0.38.0)
+
+**1. El bloque se llama «CMJ asymmetries by jump phase»**, en inglés, igual que los nombres de las fases y los documentos de VALD del usuario.
+
+**2. Sube a JUSTO DESPUÉS de «Interlimb Asymmetry Over Time»** (pedido del usuario del 3/12/2026). Antes estaba al final del CMJ, detrás de la Timeline. **Esto empuja «Benchmark-Contextualized Positioning» una posición hacia abajo**: el 26/11 el usuario pidió que ese fuera el que siguiera a las asimetrías, y la petición nueva es posterior. El orden queda: Interlimb Asymmetry Over Time → CMJ asymmetries by jump phase → Benchmark-Contextualized Positioning → Timeline.
+
+**3. La columna se llama «Magnitud de la asimetría»**, no «Banda de Cohen»: nombra lo que la escala mide y quita la ambigüedad de leer «HIGH» como «alto en el sentido de bueno».
+
+**Pruebas nuevas**: que el título esté, que el término viejo no vuelva, y que el bloque esté EXACTAMENTE entre esas dos secciones. El orden de una página se rompe en silencio al mover cualquier cosa y hasta ahora no había nada que lo vigilara.
