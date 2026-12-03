@@ -919,3 +919,8 @@ table.fatiga-tabla th, table.fatiga-tabla td { overflow-wrap: anywhere; white-sp
 table.fatiga-tabla th.fatiga-fecha { width: 8.5rem; }
 table.fatiga-tabla thead th:nth-child(2) { width: 6.5rem; }
 abbr.fatiga-orient { cursor: help; text-decoration: none; opacity: .65; font-weight: 700; }
+/* Decisión en bloque para los conflictos de importación (3/12/2026): con cientos de conflictos del mismo tipo, elegir uno a uno no es una opción. */
+td.conflictos-todos { background: var(--surface); border-top: 2px solid var(--line); padding: .6rem .5rem; }
+td.conflictos-todos label { display: inline-flex; flex-wrap: wrap; gap: .4rem; align-items: center; font-weight: 600; }
+td.conflictos-todos select { max-width: 32rem; }
+td.conflictos-todos p { margin: .4rem 0 0; font-size: .82rem; }
