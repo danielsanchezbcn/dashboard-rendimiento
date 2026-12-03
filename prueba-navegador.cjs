@@ -264,7 +264,9 @@ const server = http.createServer((req, res) => {
   check('Déficits: por defecto viene marcado Latest y compara con la sesión anterior', (await cabComp()) === '% change vs previous session', await cabComp());
   check('Déficits: las bases se llaman Latest, Personal Average y Personal Best', (await page.evaluate(() => [...document.querySelectorAll('fieldset.modes label.check')].map((l) => l.textContent.trim()).join('|'))).startsWith('Latest|Personal Average|Personal Best'), await page.evaluate(() => [...document.querySelectorAll('fieldset.modes label.check')].map((l) => l.textContent.trim()).join('|')));
   const compPA = await compDef();
-  check('Déficits: la columna trae porcentajes con signo (o «—» si no hay con qué comparar)', compPA.length > 0 && compPA.every((x) => /^[+−]?\d+(,\d)? (%|p\.p\.)$|^—$/.test(x)) && compPA.some((x) => x !== '—'), JSON.stringify(compPA.slice(0, 6)));
+  check('Déficits: la columna trae porcentajes con signo (o «—» si no hay con qué comparar), y debajo el cambio en SD del grupo',
+    compPA.every((x) => /^[+−]?\d+(,\d+)? %(\n[+−]\d+(,\d+)? SD)?$|^[+−]?\d+(,\d+)? p\.p\.$|^—$/.test(x.trim())), JSON.stringify(compPA.slice(0, 6)));
+  check('Déficits: al menos una fila lleva el cambio en desviaciones típicas del grupo', compPA.some((x) => /SD$/.test(x.trim())), JSON.stringify(compPA.slice(0, 6)));
   await page.locator('input[name="def-base"]').nth(1).check(); await page.waitForTimeout(400);
   check('Déficits: con Personal Average el título compara con el Personal Average', (await cabComp()) === '% latest session vs personal average', await cabComp());
   await page.locator('input[name="def-base"]').nth(2).check(); await page.waitForTimeout(400);
@@ -2046,25 +2048,31 @@ const server = http.createServer((req, res) => {
     await go(`#jugador-${P}?t=${t.sj}&b=fuerza`, '.evo');
     check('Cohen: los bloques solo salen en el CMJ, no en los demás tests', (await page.locator('#cohen-asimetrias').count()) === 0 && (await page.locator('#cohen-fases').count()) === 0);
 
-    // ---- Orientación del perfil de salto: pestaña propia de la ficha, porque cruza CMJ, Drop Jump y Hop Test.
+    // ---- Conclusión de Cohen DENTRO del Composite (3/12/2026). Estuvo dos días en una pestaña propia, «Perfil de salto», hasta que el usuario vio
+    // que duplicaba su Composite: sus cualidades reactiva y propulsiva son esas mismas variables y además ponderadas. Ahora la conclusión se calcula
+    // sobre SUS puntuaciones y vive bajo su tabla de cualidades.
     const pest = await texts('div[role=tablist] button');
-    check('perfil de salto: la pestaña nueva es la ÚLTIMA, para que ninguna cambie de sitio', /PERFIL DE SALTO/.test(pest[pest.length - 1] ?? ''), pest.join('|'));
-    await go(`#jugador-${P}?b=salto`, '.cohen-veredicto');
-    const ver = await page.evaluate(() => { const d = document.querySelector('.cohen-veredicto'); return { clase: d.className, titulo: d.querySelector('.cohen-veredicto-t')?.innerText.trim() ?? '', txt: d.innerText.replace(/\s+/g, ' ') }; });
-    check('perfil de salto: con reactividad alta y producción baja sale el perfil de Yan Couto', /v-reactivo-con-deficit-de-fuerza/.test(ver.clase) && /producción de fuerza por detrás/i.test(ver.titulo), JSON.stringify(ver).slice(0, 220));
-    check('perfil de salto: el texto cita el resumen de Yan Couto y enseña los percentiles de cada métrica', /Yan Couto/.test(ver.txt) && /RSI MOD 100/.test(ver.txt) && /Reactividad 100/.test(ver.txt), ver.txt.slice(0, 240));
-    check('perfil de salto: se escribe la diferencia entre las dos medias y la separación mínima', /Diferencia entre las dos medias: 100 puntos/.test(ver.txt) && /separación mínima para hablar de un perfil es 15/.test(ver.txt), ver.txt.slice(-200));
-    const secs = await texts('h4.sec-titulo');
-    const secsMin = secs.map((x) => x.toLowerCase());
-    check('perfil de salto: están las dos cualidades y la comprobación en los tests reactivos', ['reactividad', 'producción de fuerza', 'comprobación en los tests reactivos'].every((x) => secsMin.includes(x)), secs.join('|'));
-    const filasSalto = await page.evaluate(() => [...document.querySelectorAll('.table-wrap.cohen table tbody tr')].map((tr) => ({ v: tr.querySelector('th')?.innerText.split('\n')[0].trim() ?? '', p: tr.querySelectorAll('td')[1]?.innerText.trim() ?? '', cuenta: tr.querySelectorAll('td')[2]?.innerText.trim() ?? '' })));
-    check('perfil de salto: RSI MOD y COM STIFFNESS en el percentil 100 y las tres de fuerza en el 0', filasSalto.filter((f) => /^(RSI MOD|COM STIFFNESS)$/.test(f.v)).every((f) => /100/.test(f.p)) && filasSalto.filter((f) => /^(JH|CON PEAK POWER|ECC PEAK POWER)/.test(f.v)).every((f) => /\b0\b/.test(f.p)), JSON.stringify(filasSalto.slice(0, 6)));
-    check('perfil de salto: cada métrica dice si cuenta para la media o no', filasSalto.length >= 5 && filasSalto.every((f) => /cuenta/.test(f.cuenta)), JSON.stringify(filasSalto.map((f) => f.cuenta)));
-    const critSalto = await page.evaluate(() => { const d = [...document.querySelectorAll('details')].find((x) => /Criterios de este bloque/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
-    check('perfil de salto: el desplegable avisa de que los 15 puntos NO son de Cohen y de que no se prescriben ejercicios', /Este número no es de Cohen/.test(critSalto ?? '') && /No prescribe ejercicios/.test(critSalto ?? ''), (critSalto ?? '').slice(0, 180));
-    check('perfil de salto: se explica que un percentil bajo de tiempo de contacto es un contacto largo', /percentil bajo es un contacto largo/i.test((critSalto ?? '').replace(/\s+/g, ' ')), (critSalto ?? '').slice(-200));
-    await shot('cohen-perfil-salto');
-    if (CAP) await page.locator('section.card', { hasText: 'Orientación del perfil de salto' }).first().screenshot({ path: path.join(CAP, 'cohen-perfil-salto.png') });
+    check('la pestaña «Perfil de salto» ya no existe: su contenido vive en el Composite', !pest.some((x) => /PERFIL DE SALTO/i.test(x)) && pest.some((x) => /COMPOSITE/i.test(x)), pest.join('|'));
+    await go(`#jugador-${P}?b=composite`, '.cohen-conclusion');
+    const con = await page.evaluate(() => {
+      const sec = document.querySelector('.cohen-conclusion'), v = sec.querySelector('.cohen-veredicto');
+      const fila = (n) => { const r = [...document.querySelectorAll('table.composite tbody tr')].find((x) => new RegExp(n, 'i').test(x.querySelector('th')?.innerText ?? '')); return r ? r.querySelectorAll('td')[0].innerText.trim() : null; };
+      return { titulo: sec.querySelector('h4')?.innerText.trim() ?? '', clase: v.className, veredicto: v.querySelector('.cohen-veredicto-t')?.innerText.trim() ?? '',
+        txt: v.innerText.replace(/\s+/g, ' '), dj: v.querySelector('.cohen-dj')?.innerText.replace(/\s+/g, ' ') ?? null,
+        reactiva: fila('Energy Storage'), propulsiva: fila('Propulsive') };
+    });
+    check('Composite: la conclusión de Cohen está bajo la tabla de cualidades', /Conclusión del perfil de salto/i.test(con.titulo) && /cohen-veredicto/.test(con.clase), JSON.stringify(con.titulo));
+    // El invariante que importa: la conclusión tiene que salir de las MISMAS puntuaciones que enseña la tabla, no de un cálculo paralelo.
+    check('Composite: la conclusión usa las puntuaciones que enseña la tabla, no otras',
+      con.reactiva && con.propulsiva && con.txt.includes(`Reactivity: ${con.reactiva}`) && con.txt.includes(`Dynamic Strength: ${con.propulsiva}`),
+      `tabla: ${con.reactiva} / ${con.propulsiva} · texto: ${con.txt.slice(-140)}`);
+    check('Composite: el veredicto nombra la cualidad que va por detrás', /por detrás|equilibrado|por debajo de la mediana|Sin prioridad|No se puede orientar/i.test(con.veredicto), con.veredicto);
+    check('Composite: la comprobación del Drop Jump va aparte y no decide la conclusión', !!con.dj && /Drop Jump/.test(con.dj), (con.dj ?? '').slice(0, 120));
+    const critCon = await page.evaluate(() => { const d = [...document.querySelectorAll('.cohen-conclusion details')].find((x) => /Criterios de esta conclusión/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
+    check('Composite: los criterios dicen que se usan TUS pesos y que los 15 puntos no son de Cohen', /con tus pesos/i.test(critCon ?? '') && /Este número no es de Cohen/.test(critCon ?? ''), (critCon ?? '').slice(0, 200));
+    check('Composite: y que no se prescriben ejercicios', /No prescribe ejercicios/.test(critCon ?? ''));
+    await shot('cohen-conclusion');
+    if (CAP) await page.locator('.cohen-conclusion').screenshot({ path: path.join(CAP, 'cohen-conclusion.png') });
 
     // ---- Team-Wide Analysis: asimetrías de toda la plantilla, con las bandas de Cohen a los dos lados.
     // Con «Latest» y la plantilla entera las bandas son las MISMAS que en la ficha del jugador: es la coherencia que se promete en pantalla.
@@ -2096,6 +2104,61 @@ const server = http.createServer((req, res) => {
     check('Team-Wide: y que las asimetrías en diferencia absoluta quedan fuera de este cuadro', /diferencia absoluta/.test(critTw ?? '') && /su propio bloque en Déficits/.test(critTw ?? ''));
     await shot('cohen-plantilla');
     if (CAP) await page.locator('#cohen-plantilla').screenshot({ path: path.join(CAP, 'cohen-plantilla.png') });
+
+    // ---- Barras gemelas y discordantes (3/12/2026). La siembra de arriba dejó al jugador de la prueba con la reactividad arriba del todo de la
+    // plantilla y la producción de fuerza abajo del todo: es exactamente el discordante que busca Cohen, así que tiene que salir marcado en los dos.
+    const vJH = nom('JH (imp-mom)'), vRSI = nom('RSI MOD');
+    await go(`#relaciones?ga=${t.cmj}.${vJH}.S&gb=${t.cmj}.${vRSI}.S`, '#cohen-gemelas svg');
+    const gem = await page.evaluate(() => {
+      const c = document.querySelector('#cohen-gemelas'), s = c.querySelector('svg');
+      return { resumen: ([...c.querySelectorAll('p')].find((p) => /Jugadores:/.test(p.textContent))?.innerText ?? '').replace(/\s+/g, ' '),
+        recuadros: s.querySelectorAll('rect[fill="none"]').length, barras: [...s.querySelectorAll('rect')].filter((r) => r.getAttribute('fill') !== 'none').length - 1,
+        titulos: [...s.querySelectorAll('rect title')].map((x) => x.textContent),
+        medianas: [...s.querySelectorAll('text')].filter((x) => x.textContent === 'mediana').length,
+        alt: s.getAttribute('aria-label') ?? '', pie: [...s.querySelectorAll('text')].map((x) => x.textContent).join(' ') };
+    });
+    check('Team-Wide: las barras gemelas dibujan los dos paneles de la plantilla', gem.barras === 24 && gem.medianas === 2, JSON.stringify({ b: gem.barras, m: gem.medianas }));
+    // El número de recuadros tiene que coincidir con el que declara el texto: si alguna vez se separan, uno de los dos miente.
+    const nDisc = Number((gem.resumen.match(/Discordantes: (\d+)/) ?? [])[1]);
+    check('Team-Wide: hay recuadros, y tantos como discordantes declara el texto', nDisc >= 1 && gem.recuadros === nDisc, `${gem.recuadros} recuadro(s) · ${gem.resumen}`);
+    // Y el jugador de la prueba, al que se le sembró reactividad arriba y fuerza abajo, tiene que ser uno de ellos: una barra por encima de la mediana
+    // y otra por debajo es la definición misma de discordante.
+    const suyas = gem.titulos.filter((x) => /^J6 /.test(x));
+    check('Team-Wide: el jugador sembrado sale discordante (una métrica por encima de la mediana y la otra por debajo)',
+      suyas.length === 2 && suyas.some((x) => /por encima de la mediana/.test(x)) && suyas.some((x) => /por debajo de la mediana/.test(x)), JSON.stringify(suyas));
+    check('Team-Wide: el pie explica qué significa el recuadro y el color de la barra', /por encima de la mediana en una métrica y por debajo en la otra/.test(gem.pie) && /Barra verde/.test(gem.pie));
+    check('Team-Wide: el texto alternativo dice por cuál se ordena y cuántos discordantes hay', /ordenados por/.test(gem.alt) && gem.alt.includes(`: ${nDisc}.`), gem.alt.slice(0, 180));
+    const critGem = await page.evaluate(() => { const d = [...document.querySelectorAll('#cohen-gemelas details')].find((x) => /Criterios de este cuadro/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
+    check('Team-Wide: se avisa de que cada panel lleva su escala y de que lo comparable es la mediana', /su propia escala/.test(critGem ?? '') && /posición respecto a la mediana/.test(critGem ?? ''), (critGem ?? '').slice(0, 160));
+    check('Team-Wide: elegir dos veces la misma variable se rechaza', await (async () => { await go(`#relaciones?ga=${t.cmj}.${vJH}.S&gb=${t.cmj}.${vJH}.S`, '#cohen-gemelas'); return (await texts('#cohen-gemelas .status.warn')).some((x) => /dos variables distintas/.test(x)); })());
+    await shot('cohen-gemelas');
+    if (CAP) { await go(`#relaciones?ga=${t.cmj}.${vJH}.S&gb=${t.cmj}.${vRSI}.S`, '#cohen-gemelas svg'); await page.locator('#cohen-gemelas').screenshot({ path: path.join(CAP, 'cohen-gemelas.png') }); }
+
+    // ---- Mapa de calor: el recorrido de quintiles y la marca de discordante, que es lo único del mapa de Cohen que este cuadro no daba.
+    await go(`#relaciones?tc=${t.cmj}`, 'table.calor');
+    const calor = await page.evaluate(() => {
+      const t2 = document.querySelector('table.calor');
+      return { cab: [...t2.querySelectorAll('thead th')].map((x) => x.innerText.trim()).slice(-2),
+        disc: [...t2.querySelectorAll('tbody tr')].filter((r) => r.classList.contains('fila-discordante')).map((r) => r.querySelector('th').innerText.trim()),
+        quintiles: [...t2.querySelectorAll('tbody tr')].map((r) => r.lastElementChild.innerText.trim()),
+        filas: [...t2.querySelectorAll('tbody tr')].map((r) => ({ j: r.querySelector('th').innerText.trim(), q: r.lastElementChild.innerText.trim(), marcado: r.classList.contains('fila-discordante') })) };
+    });
+    check('Team-Wide: el mapa de calor tiene la columna del recorrido de quintiles', calor.cab.join('|').toLowerCase() === 'percentil medio|quintiles', calor.cab.join('|'));
+    check('Team-Wide: marca como discordante al jugador sembrado, que está en Q1 en unas variables y en Q5 en otras', calor.disc.includes('J6'), JSON.stringify(calor.disc));
+    // El invariante que de verdad hay que sostener: la marca y el recorrido escrito no pueden contradecirse. Marcado ⇔ separación de 3 quintiles o más.
+    const rango = (q) => { const m2 = q.match(/^Q(\d)(?:–Q(\d))?$/); return m2 ? Number(m2[2] ?? m2[1]) - Number(m2[1]) : null; };
+    check('Team-Wide: está marcado exactamente quien recorre 3 quintiles o más', calor.filas.every((f) => { const r = rango(f.q); return r === null || f.marcado === (r >= 3); }), JSON.stringify(calor.filas.slice(0, 6)));
+    check('Team-Wide: y el recorrido se escribe en todas las filas con datos', calor.quintiles.filter((q) => /^Q\d/.test(q)).length >= 10, JSON.stringify(calor.quintiles.slice(0, 6)));
+    if (CAP) await page.locator('table.calor').screenshot({ path: path.join(CAP, 'cohen-calor.png') });
+
+    // ---- Cambio longitudinal en desviaciones típicas del grupo, junto al porcentaje de siempre.
+    await go(`#jugador-${P}?t=${t.cmj}&b=fuerza`, 'table.pano');
+    const sd = await page.evaluate(() => {
+      const r = [...document.querySelectorAll('table.pano tbody tr')].find((x) => /^Value/.test(x.querySelector('th')?.innerText ?? ''));
+      return r ? { celdas: [...r.querySelectorAll('td')].map((td) => td.innerText.replace(/\s+/g, ' ').trim()), sds: r.querySelectorAll('small.var-sd').length } : null;
+    });
+    check('CMJ: el cambio se expresa también en desviaciones típicas del grupo', !!sd && sd.sds > 0 && sd.celdas.some((x) => /[+−]\d+(,\d)? SD/.test(x)), JSON.stringify(sd?.celdas.slice(0, 3)));
+    check('CMJ: y el porcentaje de siempre sigue estando', (sd?.celdas ?? []).some((x) => /\(\s*[+−]?\d/.test(x)), JSON.stringify(sd?.celdas.slice(0, 3)));
   }
 
   // ---- Reglas por propiedad: la tarjeta del catálogo y que renombrar un test no rompa nada

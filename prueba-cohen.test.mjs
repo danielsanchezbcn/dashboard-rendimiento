@@ -5,8 +5,8 @@
 //   · que el marcado sea el de Cohen (≥1 HIGH o fases que apuntan a piernas distintas) y que diga por qué;
 //   · que la orientación del perfil solo se pronuncie con percentiles orientados a rendimiento, y nunca con los de una variable sin dirección.
 import { mediaSd, bandasDe, bandaDe, BANDAS_COHEN, defBanda, ASIMETRIAS_CMJ, FASES_SALTO, defAsimetriaCmj, esAsimetriaCmjDeCohen, ordenarPorFase,
-  perfilAsimetriasCmj, discrepancias, orientacionSalto, corroboracionDropJump, UMBRAL_MEDIA, SEPARACION_MINIMA, METRICAS_REACTIVO, METRICAS_PRODUCCION,
-  RECOMENDACION_COHEN, NOTA_BANDA_COHEN } from './cohen.js';
+  perfilAsimetriasCmj, discrepancias, orientacionCualidades, corroboracionDropJump, UMBRAL_MEDIA, SEPARACION_MINIMA,
+  RECOMENDACION_COHEN, NOTA_BANDA_COHEN, QUINTILES, quintilDe, discordanciaQuintiles, SEPARACION_QUINTILES, TEXTO_DISCORDANCIA, cambioEnSd, textoSd } from './cohen.js';
 import { BANDA_HEX } from './colores.js';
 import { asimetriaCalculada, entradasAsimetriaCalculada } from './percentiles.js';
 import { readFileSync } from 'node:fs';
@@ -124,39 +124,31 @@ check('se cuenta cuántas están clasificadas y cuántas medidas', dUnaAlta.clas
 check('la recomendación de Cohen distingue déficit de capacidad de estrategia compensatoria', /CAPACIDAD/.test(RECOMENDACION_COHEN) && /COMPENSATORIA/.test(RECOMENDACION_COHEN) && /unilateral/.test(RECOMENDACION_COHEN));
 check('la nota de la banda avisa de que el jugador entra en su propia media', /SÍ entra/.test(NOTA_BANDA_COHEN) && /plantilla/.test(NOTA_BANDA_COHEN));
 
-// ---- Orientación del perfil de salto. El umbral es la mediana y el 50 exacto cuenta como «por encima».
-const m = (titulo, percentil, direccionDefinida = true) => ({ clave: titulo, titulo, percentil, direccionDefinida });
+// ---- Orientación del perfil de salto. 3/12/2026: se calcula sobre las PUNTUACIONES de las cualidades del Composite del usuario, no sobre una media
+// plana de percentiles. El usuario se dio cuenta de que la versión anterior duplicaba su Composite, y tenía razón.
+const cual = (nombre, score) => ({ nombre, score });
 check('el umbral de «en la media o por encima» es el percentil 50', UMBRAL_MEDIA === 50);
 check('la separación mínima está con nombre y es modificable', SEPARACION_MINIMA === 15);
-check('las métricas reactivas son RSI MOD y COM STIFFNESS', METRICAS_REACTIVO.map((x) => x.titulo).join() === 'RSI MOD,COM STIFFNESS');
-check('y se dice que el RSI sustituye al FT:CT de Cohen', METRICAS_REACTIVO.some((x) => /FT:CT/.test(x.nota)));
-check('las métricas de producción son la altura y las dos potencias', METRICAS_PRODUCCION.length === 3 && METRICAS_PRODUCCION.some((x) => /JH/.test(x.titulo)));
 
-const couto = orientacionSalto({ reactivo: [m('RSI MOD', 62), m('COM STIFFNESS', 70)], produccion: [m('JH', 30), m('CON PEAK POWER/BM', 25), m('ECC PEAK POWER/BM', 35)] });
-check('reactivo alto y producción baja → el perfil de Yan Couto', couto.clave === 'reactivo-con-deficit-de-fuerza', couto.clave);
+const couto = orientacionCualidades({ reactiva: cual('Energy Storage / Reactivity', 66), propulsiva: cual('Propulsive / Dynamic Strength', 30) });
+check('reactiva alta y propulsiva baja → el perfil de Yan Couto', couto.clave === 'reactivo-con-deficit-de-fuerza', couto.clave);
 check('y el texto cita el resumen de Yan Couto', /Yan Couto/.test(couto.texto));
-check('con las dos medias escritas', casi(couto.mediaReactivo, 66) && casi(couto.mediaProduccion, 30));
-check('y los percentiles de cada métrica a la vista', /RSI MOD 62/.test(couto.texto) && /CON PEAK POWER\/BM 25/.test(couto.texto), couto.texto);
+check('con las dos puntuaciones escritas y su nombre', /Energy Storage \/ Reactivity: 66/.test(couto.texto) && /Propulsive \/ Dynamic Strength: 30/.test(couto.texto), couto.texto.slice(-120));
+check('y la diferencia disponible para la pantalla', couto.dif === 36);
 
-const inverso = orientacionSalto({ reactivo: [m('RSI MOD', 25)], produccion: [m('JH', 70), m('CON PEAK POWER/BM', 80)] });
-check('producción alta y reactividad baja → el perfil inverso', inverso.clave === 'fuerza-con-deficit-reactivo', inverso.clave);
-check('equilibrado si la diferencia no llega a la separación mínima', orientacionSalto({ reactivo: [m('RSI MOD', 52)], produccion: [m('JH', 45)] }).clave === 'equilibrado');
-check('la diferencia EXACTA de 15 puntos ya es un perfil, no equilibrio', orientacionSalto({ reactivo: [m('RSI MOD', 60)], produccion: [m('JH', 45)] }).clave === 'reactivo-con-deficit-de-fuerza');
-check('14 puntos de diferencia siguen siendo equilibrio', orientacionSalto({ reactivo: [m('RSI MOD', 59)], produccion: [m('JH', 45)] }).clave === 'equilibrado');
-check('las dos por encima de la mediana: no hay prioridad, aunque la diferencia sea grande', orientacionSalto({ reactivo: [m('RSI MOD', 95)], produccion: [m('JH', 55)] }).clave === 'ambas-altas');
-check('las dos por debajo: se dice que la lectura no orienta', orientacionSalto({ reactivo: [m('RSI MOD', 40)], produccion: [m('JH', 10)] }).clave === 'ambas-bajas');
-check('y en ese caso el texto lo dice con esas palabras', /no orienta/.test(orientacionSalto({ reactivo: [m('RSI MOD', 40)], produccion: [m('JH', 10)] }).texto));
-check('el percentil 50 EXACTO cuenta como «en la media o por encima»', orientacionSalto({ reactivo: [m('RSI MOD', 50)], produccion: [m('JH', 50)] }).clave === 'ambas-altas');
-check('la separación se puede cambiar desde fuera', orientacionSalto({ reactivo: [m('RSI MOD', 60)], produccion: [m('JH', 45)], separacion: 20 }).clave === 'equilibrado');
-
-// Lo que NO decide: una variable sin dirección en el catálogo no entra en la cuenta.
-const sinDir = orientacionSalto({ reactivo: [m('RSI MOD', 62), m('COM STIFFNESS', 95, false)], produccion: [m('JH', 30)] });
-check('una métrica sin dirección no entra en la media', casi(sinDir.mediaReactivo, 62), String(sinDir.mediaReactivo));
-check('pero se conserva aparte para enseñarla', sinDir.descartadas.length === 1 && sinDir.descartadas[0].titulo === 'COM STIFFNESS');
-check('si todas las de un grupo están sin dirección, no se orienta nada', orientacionSalto({ reactivo: [m('RSI MOD', 62, false)], produccion: [m('JH', 30)] }).clave === 'sin-datos');
-check('y se explica cuántas quedaron utilizables', /0 de reactividad/.test(orientacionSalto({ reactivo: [m('RSI MOD', 62, false)], produccion: [m('JH', 30)] }).texto));
-check('sin ninguna métrica tampoco se inventa nada', orientacionSalto({}).clave === 'sin-datos');
-check('un percentil no numérico se descarta', orientacionSalto({ reactivo: [m('RSI MOD', null)], produccion: [m('JH', 30)] }).clave === 'sin-datos');
+const inverso = orientacionCualidades({ reactiva: cual('R', 25), propulsiva: cual('P', 75) });
+check('propulsiva alta y reactiva baja → el perfil inverso', inverso.clave === 'fuerza-con-deficit-reactivo', inverso.clave);
+check('equilibrado si la diferencia no llega a la separación mínima', orientacionCualidades({ reactiva: cual('R', 52), propulsiva: cual('P', 45) }).clave === 'equilibrado');
+check('la diferencia EXACTA de 15 puntos ya es un perfil, no equilibrio', orientacionCualidades({ reactiva: cual('R', 60), propulsiva: cual('P', 45) }).clave === 'reactivo-con-deficit-de-fuerza');
+check('14 puntos de diferencia siguen siendo equilibrio', orientacionCualidades({ reactiva: cual('R', 59), propulsiva: cual('P', 45) }).clave === 'equilibrado');
+check('las dos por encima de la mediana: no hay prioridad, aunque la diferencia sea grande', orientacionCualidades({ reactiva: cual('R', 95), propulsiva: cual('P', 55) }).clave === 'ambas-altas');
+check('las dos por debajo: se dice que la lectura no orienta', orientacionCualidades({ reactiva: cual('R', 40), propulsiva: cual('P', 10) }).clave === 'ambas-bajas');
+check('y en ese caso el texto lo dice con esas palabras', /no orienta/.test(orientacionCualidades({ reactiva: cual('R', 40), propulsiva: cual('P', 10) }).texto));
+check('el percentil 50 EXACTO cuenta como «en la media o por encima»', orientacionCualidades({ reactiva: cual('R', 50), propulsiva: cual('P', 50) }).clave === 'ambas-altas');
+check('la separación se puede cambiar desde fuera', orientacionCualidades({ reactiva: cual('R', 60), propulsiva: cual('P', 45), separacion: 20 }).clave === 'equilibrado');
+check('sin una de las dos cualidades no se inventa nada, y se dice cuál falta', orientacionCualidades({ reactiva: cual('Energy Storage', null), propulsiva: cual('P', 50) }).clave === 'sin-datos'
+  && /Energy Storage/.test(orientacionCualidades({ reactiva: cual('Energy Storage', null), propulsiva: cual('P', 50) }).texto));
+check('sin ninguna de las dos tampoco', orientacionCualidades({}).clave === 'sin-datos' && /las dos/.test(orientacionCualidades({}).texto));
 
 // ---- Corroboración con el Drop Jump: contacto largo con buena altura apunta en el mismo sentido.
 const dj = (c, a, dir = true) => corroboracionDropJump({ contacto: { percentil: c, direccionDefinida: dir }, altura: { percentil: a, direccionDefinida: dir } });
@@ -205,6 +197,35 @@ check('las tres bandas de Cohen tienen su hex', BANDAS_COHEN.every((b) => /^#[0-
 const revueltas = [{ def: { orden: 4 } }, { def: { orden: 1 } }, {}, { def: { orden: 2 } }];
 check('ordenarPorFase ordena y deja al final las filas sin orden', ordenarPorFase(revueltas).map((f) => f.def?.orden ?? 'x').join() === '1,2,4,x');
 check('ordenarPorFase no modifica el array original', revueltas[0].def.orden === 4);
+
+// ---- Quintiles de equipo y discordancia de ranking (3/12/2026). Lo que importa: que el borde exacto caiga en el quintil de abajo, como en todas las
+// demás bandas del dashboard, y que la discordancia no se dispare con un solo dato ni con diferencias pequeñas.
+check('hay cinco quintiles con los rangos que escribe Cohen', QUINTILES.length === 5 && QUINTILES.map((q) => q.rango).join('|') === '0–20|21–40|41–60|61–80|81–100');
+check('percentil 0 → Q1 y percentil 100 → Q5', quintilDe(0) === 1 && quintilDe(100) === 5);
+check('el borde EXACTO cae en el quintil de abajo', quintilDe(20) === 1 && quintilDe(40) === 2 && quintilDe(60) === 3 && quintilDe(80) === 4, [20, 40, 60, 80].map(quintilDe).join());
+check('y justo por encima del borde, en el siguiente', quintilDe(20.1) === 2 && quintilDe(80.1) === 5);
+check('sin percentil no hay quintil', quintilDe(null) === null && quintilDe(NaN) === null);
+check('la separación mínima para hablar de discordancia es de 3 quintiles', SEPARACION_QUINTILES === 3);
+check('Q1 con Q4 es discordante', discordanciaQuintiles([1, 3, 4]).discordante === true);
+check('Q1 con Q5 también, y se guarda el rango', discordanciaQuintiles([1, 5]).discordante === true && discordanciaQuintiles([1, 5]).rango === 4);
+check('Q2 con Q5 también', discordanciaQuintiles([2, 5]).discordante === true);
+check('Q2 con Q4 NO es discordante: dos quintiles de separación es la plantilla normal', discordanciaQuintiles([2, 3, 4]).discordante === false, JSON.stringify(discordanciaQuintiles([2, 3, 4])));
+check('un jugador plano no es discordante', discordanciaQuintiles([3, 3, 3]).discordante === false);
+check('con una sola variable no hay discordancia que medir', discordanciaQuintiles([1]).discordante === false && discordanciaQuintiles([1]).n === 1);
+check('sin variables tampoco', discordanciaQuintiles([]).discordante === false && discordanciaQuintiles(null).discordante === false);
+check('los huecos no cuentan como quintil', discordanciaQuintiles([1, null, undefined, 5]).n === 2 && discordanciaQuintiles([1, null, 5]).discordante === true);
+check('se explica por qué el percentil medio esconde la discordancia', /percentil medio/.test(TEXTO_DISCORDANCIA) && /promedia/.test(TEXTO_DISCORDANCIA));
+
+// ---- Cambio longitudinal en desviaciones típicas del grupo.
+const grupo = [10, 12, 14, 16, 18];                      // media 14, SD con n−1 = √10 ≈ 3,162
+check('un cambio de +3,162 es +1 SD del grupo', casi(cambioEnSd({ actual: 17.162, referencia: 14, valoresGrupo: grupo }), 1, 1e-3), String(cambioEnSd({ actual: 17.162, referencia: 14, valoresGrupo: grupo })));
+check('y el signo se respeta', cambioEnSd({ actual: 10, referencia: 14, valoresGrupo: grupo }) < 0);
+check('sin cambio, 0 SD', cambioEnSd({ actual: 14, referencia: 14, valoresGrupo: grupo }) === 0);
+check('sin dispersión en el grupo no se puede expresar en SD', cambioEnSd({ actual: 5, referencia: 4, valoresGrupo: [7, 7, 7] }) === null);
+check('con un solo jugador en el grupo tampoco', cambioEnSd({ actual: 5, referencia: 4, valoresGrupo: [7] }) === null);
+check('sin los dos valores del jugador tampoco', cambioEnSd({ actual: null, referencia: 4, valoresGrupo: grupo }) === null && cambioEnSd({ actual: 5, referencia: null, valoresGrupo: grupo }) === null);
+check('el texto lleva siempre el signo escrito', textoSd(1.23) === '+1,2 SD' && textoSd(-1.23) === '−1,2 SD' && textoSd(0) === '+0 SD', `${textoSd(1.23)} · ${textoSd(-1.23)}`);
+check('sin valor no hay texto', textoSd(null) === null && textoSd(NaN) === null);
 
 console.log(failed ? `\n${failed} comprobaciones FALLIDAS` : '\nTodo correcto');
 process.exit(failed ? 1 : 0);

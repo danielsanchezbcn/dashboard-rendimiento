@@ -10,6 +10,7 @@ import { isAsymVariable, asimetriaLR, asymText, asymSideLetter, esDiferenciaAbso
 import { valorBase, valorPrevio, variacionPct, personalBestFor, fmtVar, rotuloComp, TIP_COMP } from './evolucion.js';
 import { refContext, Banda } from './pages-percentiles.js';
 import { evaluate, asimetriaCohen } from './percentiles.js';
+import { cambioEnSd, textoSd } from './cohen.js';
 import { placeAgainstPremier, PREMIER_SEASON } from './premier.js';
 import { findNatera, classifyNatera, NATERA_SOURCE } from './natera.js';
 import { fmtDay } from './fechas.js';
@@ -87,8 +88,13 @@ export function columnasNormativas({ player, test, catalog, sessions, refData, v
       const prev = valorPrevio(sessions, v, sd, f);
       // «Latest» se compara con la sesión previa; con Personal Average / Personal Best, el resultado de la última sesión se compara con ese valor.
       const vari = act ? variacionPct(act.value, base === 'last' ? prev?.value : x?.value) : null;
+      // 3/12/2026 (método de Cohen): el MISMO cambio, además, en desviaciones típicas del grupo. Un 5 % de altura de salto y un 5 % de RFD no son
+      // comparables —cada variable tiene su dispersión—, y en SD sí lo son: es como Cohen expresa el progreso en sus resúmenes longitudinales. El
+      // porcentaje no se toca; esto va al lado, en pequeño. La dispersión es la de la plantilla por Personal Average, con el jugador fuera (D28a).
+      const refVari = base === 'last' ? prev?.value : x?.value;
+      const variSd = act ? cambioEnSd({ actual: act.value, referencia: refVari, valoresGrupo: ctx.entries('pa', null).filter((e) => e.playerId !== player.id).map((e) => e.value) }) : null;
       const pbReason = base === 'pb' && !x && act ? personalBestFor(sessions, v, sd, f).reason ?? null : null;
-      lado[sd] = { x, act, prev, vari, pbReason, ev: x ? ctx.evalValor(x.value, base, positionId) : null, pl: x && ctx.plRef ? placeAgainstPremier(ctx.plRef, x.value) : null, nat: nat && x ? classifyNatera(nat, x.value) : null };
+      lado[sd] = { x, act, prev, vari, variSd, pbReason, ev: x ? ctx.evalValor(x.value, base, positionId) : null, pl: x && ctx.plRef ? placeAgainstPremier(ctx.plRef, x.value) : null, nat: nat && x ? classifyNatera(nat, x.value) : null };
     }
     const L = lado.L?.x, R = lado.R?.x;
     const asim = L && R ? asimetriaLR(v, L.value, R.value) : null;
@@ -152,7 +158,7 @@ export function NormativeBenchmarking({ player, test, catalog, sessions, refData
     <thead><tr><td class="pano-lab"></td>${blk.map((c) => html`<th key=${c.v.id} colSpan=${c.span} scope="colgroup" class=${c.v.id === selectedId ? 'sel' : ''}><button type="button" class="pano-th" aria-pressed=${c.v.id === selectedId} title="Show the longitudinal chart and the rest of the analysis for this variable" onClick=${() => pick(c.v.id)}><span class="pano-nm">${dn(c.v.name)}</span>${c.v.unit ? html`<small>${c.v.unit}</small>` : null}</button></th>`)}</tr>
       ${blk.some((c) => c.sides.length === 2) ? html`<tr class="lados"><td class="pano-lab"></td>${blk.flatMap((c) => (c.sides.length === 2 ? [html`<th key=${c.v.id + 'L'} scope="col" class="l"><abbr title="Left">L</abbr></th>`, html`<th key=${c.v.id + 'R'} scope="col" class="r"><abbr title="Right">R</abbr></th>`] : [html`<th key=${c.v.id + 'S'} scope="col" class="sr">Value</th>`]))}</tr>` : null}</thead>
     <tbody>
-      <tr><th scope="row" class="pano-lab" title=${tipVar}>${rotuloVar}</th>${blk.flatMap((c) => celdasLado(c, (l, sd) => (l.x ? html`<span class=${'val ' + (sd === 'L' ? 'l' : sd === 'R' ? 'r' : '') + (c.asy ? ' ' + asimClase(l.x.value) : '')} title=${tipVal(c, sd)}><strong>${valorTxt(c, l)}</strong>${fmtVar(l.vari) ? html` <small class="var">(${fmtVar(l.vari)})</small>` : null}</span>` : html`<span class="muted" title=${l.pbReason ?? ''}>—</span>`), 'num'))}</tr>
+      <tr><th scope="row" class="pano-lab" title=${tipVar}>${rotuloVar}</th>${blk.flatMap((c) => celdasLado(c, (l, sd) => (l.x ? html`<span class=${'val ' + (sd === 'L' ? 'l' : sd === 'R' ? 'r' : '') + (c.asy ? ' ' + asimClase(l.x.value) : '')} title=${tipVal(c, sd)}><strong>${valorTxt(c, l)}</strong>${fmtVar(l.vari) ? html` <small class="var">(${fmtVar(l.vari)})</small>` : null}${textoSd(l.variSd) ? html`<small class="var-sd" title="El mismo cambio, en desviaciones típicas de la plantilla en esta variable. Sirve para comparar progresos entre variables distintas: un 5 % de altura y un 5 % de RFD no son lo mismo, pero 1 SD y 1 SD sí.">${textoSd(l.variSd)}</small>` : null}</span>` : html`<span class="muted" title=${l.pbReason ?? ''}>—</span>`), 'num'))}</tr>
       <tr><th scope="row" class="pano-lab" title="Percentile of each leg against the La Liga reference (both legs of every player pooled), for the selected basis">La Liga percentile</th>${blk.flatMap((c) => celdasLado(c, (l) => celdaPercentil(l.ev)))}</tr>
       <tr><th scope="row" class="pano-lab" title=${colsPos ? `Percentil dentro de la posición principal del jugador (${nombrePos}), con el mismo cálculo y la muestra reducida a esa posición` : 'El jugador no tiene posición principal asignada: asígnasela en su ficha'}>La Liga ${nombrePos ?? '(position)'} percentile</th>${colsPos
         ? blk.flatMap((c) => { const cp = colsPos.find((x) => x.v.id === c.v.id); return celdasLado(c, (l, sd) => (cp?.lado[sd] ? celdaPercentil(cp.lado[sd].ev) : html`<span class="muted">—</span>`)); })
