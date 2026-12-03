@@ -22,6 +22,10 @@ export const MERGE_MAX_MIN = 24 * 60; // sin tope: todo lo del mismo jugador, te
 
 // Especificaciones de columnas: h = encabezado del fichero (sin espacios finales), v = variable del catálogo, u = unidad esperada.
 const s = (h, v, u) => ({ h, v, u });
+// 3/12/2026 (Load Monitoring): una columna que llega POR PIERNA aunque el test sea de valor único. ForceDecks da, en la MISMA fila, el valor
+// bilateral y los de cada pierna; hasta ahora el importador decidía el lado por test entero, así que en el CMJ solo se podía leer el bilateral.
+// Con esto el lado lo declara la columna, no el test, y se buscan los encabezados «… (L)» y «… (R)» igual que en los tests por pierna.
+const sLR = (h, v, u) => ({ h, v, u, sides: 'LR' });
 const ISO = [s('Peak Vertical Force [N]', 'Peak Force', 'N'), s('Force at 100ms [N]', 'Force at 100 ms', 'N'), s('RFD - 100ms [N/s]', 'RFD at 100 ms', 'N/s')];
 const CMJ_COLS = [
   s('Eccentric Deceleration Phase Duration [s]', 'ECC DECEL PHASE DURATION', 's'), s('Concentric Duration [ms]', 'CONCENTRIC DURATION', 'ms'),
@@ -30,12 +34,19 @@ const CMJ_COLS = [
   s('Concentric Impulse-100ms [N s]', 'CON IMPULSE 100ms', 'N s'), s('Peak Power / BM [W/kg]', 'CON PEAK POWER/BM', 'W/kg'),
   s('Force at Zero Velocity / BM [N/kg]', 'FORCE AT 0 VELOCITY', 'N/kg'), s('Eccentric Peak Power / BM [W/kg]', 'ECC PEAK POWER/BM', 'W/kg'),
   s('Eccentric Peak Velocity [m/s]', 'ECC PEAK VELOCITY', 'm/s'), s('Jump Height (Imp-Mom) [cm]', 'JH (imp-mom)', 'cm'),
+  // 3/12/2026: estas dos pasan a ser COMUNES a los dos tests. Estaban solo en el CMJ y la exportación nueva del SL CMJ también las trae, por
+  // pierna («Concentric Impulse [N s] (L)», «Eccentric Deceleration Impulse [N s] (L)»…). En el CMJ se siguen leyendo como columna única.
+  s('Concentric Impulse [N s]', 'CON IMPULSE', 'N s'), s('Eccentric Deceleration Impulse [N s]', 'ECC DECELERATION IMPULSE', 'N s'),
 ];
-const CMJ_ONLY = [s('Concentric Impulse [N s]', 'CON IMPULSE', 'N s'), s('Eccentric Deceleration Impulse [N s]', 'ECC DECELERATION IMPULSE', 'N s'),
+const CMJ_ONLY = [
   // Asimetrías del CMJ (VALD: «12 R» / «5.9 L»; parseAsym las guarda con signo, derecha positiva). Estaban en el catálogo pero no en el importador.
   s('Eccentric Deceleration RFD % (Asym) (%)', 'ECC DECEL RFD ASYM', '%'), s('Concentric Impulse-100ms % (Asym) (%)', 'CON IMPULSE 100ms ASYM', '%'),
   s('Concentric Impulse % (Asym) (%)', 'CON IMPULSE ASYM', '%'), s('Eccentric Deceleration Impulse % (Asym) (%)', 'ECC DECEL IMPULSE ASYM', '%'),
-  s('Peak Landing Force % (Asym) (%)', 'PEAK LANDING FORCE ASYM', '%')];
+  s('Peak Landing Force % (Asym) (%)', 'PEAK LANDING FORCE ASYM', '%'),
+  // 3/12/2026: el impulso concéntrico de 100 ms POR PIERNA, que la plantilla nueva del usuario sí exporta. La asimetría de esta variable ya no
+  // viene hecha en el fichero: la calcula el dashboard a partir de estas dos columnas (ver `asym` en el perfil del CMJ, más abajo). El spec de la
+  // columna antigua «Concentric Impulse-100ms % (Asym) (%)» se queda arriba a propósito, para que los ficheros ya importados sigan leyéndose igual.
+  sLR('Concentric Impulse-100ms [N s]', 'CON IMPULSE 100ms PER LIMB', 'N s')];
 const SL_ONLY = [s('Concentric Peak Force / BM [N/kg]', 'CONCENTRIC PEAK FORCE / BM', 'N/kg'), s('Takeoff Peak Force / BM [N/kg]', 'TAKEOFF PEAK FORCE / BM', 'N/kg'), s('Peak Landing Force / BM [N/kg]', 'PEAK LANDING FORCE / BM', 'N/kg')];
 const HOP = [
   s('Mean RSI (Flight/Contact Time)', 'MEAN RSI (FLIGHT TIME / CONTACT TIME)', ''), s('Mean Jump Height (Flight Time) [cm]', 'MEAN JUMP HEIGHT (Flight Time) (cm)', 'cm'),
@@ -83,7 +94,11 @@ export const VALD_PROFILES = {
   // «Start Time to 80% Net Peak Force», que el usuario deja fuera por ahora (valores de −0,02 s a 5,3 s, con saltos grandes entre piernas).
   'Standing Isometric 90°/20° Hamstring Test': { mode: 'LR', cols: ISO },
   'Seated Calf Raise Iso-Push': { mode: 'LR', cols: ISO },
-  'CMJ': { mode: 'S', cols: [...CMJ_COLS, ...CMJ_ONLY] },
+  // 3/12/2026: la asimetría del impulso concéntrico de 100 ms ya no viene hecha en el fichero. Se calcula a partir de las dos piernas con la misma
+  // regla D25 que el Nordic —(derecha − izquierda) ÷ la mayor × 100—, que es EXACTAMENTE la que usa VALD: comprobado fila a fila contra las
+  // columnas de asimetría de sus ficheros anteriores (481 sesiones, mediana de diferencia 0,06 puntos, máximo 0,65; dividir por la media NO cuadra).
+  // Se guarda en la MISMA variable de siempre, «CON IMPULSE 100ms ASYM», para que la serie histórica continúe sin cortes.
+  'CMJ': { mode: 'S', cols: [...CMJ_COLS, ...CMJ_ONLY], asym: 'CON IMPULSE 100ms ASYM', asymFrom: 'CON IMPULSE 100ms PER LIMB' },
   'SL CMJ': { mode: 'LR', cols: [...CMJ_COLS, ...SL_ONLY] },
   'Squat Jump': { mode: 'S', cols: SJ },
   'Double-Leg Hop Test': { mode: 'S', cols: HOP },
@@ -138,7 +153,10 @@ export function looksLikeVald(grid) {
   return formatOf((grid[0] ?? []).map(norm)) !== null;
 }
 
-const repsOf = (row, side) => (side === 'S' ? row.reps.total : row.reps[side]);
+// 3/12/2026: en un test de valor único con columnas por pierna (ver `sLR`) el fichero trae UNA sola columna «Reps» para los dos lados, así que
+// cuando no hay repeticiones de ese lado se usan las del total. En los tests que SÍ son por pierna, «Reps (L)» y «Reps (R)» existen y el total es
+// nulo, de modo que esta holgura no se activa nunca ahí y nada cambia para ellos.
+const repsOf = (row, side) => (side === 'S' ? row.reps.total : (row.reps[side] ?? row.reps.total));
 
 // Fusiona un grupo de filas válidas (ordenadas por hora) en una sola.
 function mergeRows(group, vars, sides) {
@@ -149,7 +167,8 @@ function mergeRows(group, vars, sides) {
     if (side === 'S') out.reps.total = n; else out.reps[side] = n;
   }
   for (const v of vars) {
-    for (const side of sides) {
+    // El lado de cada variable, no el del test: en el CMJ conviven las bilaterales con las dos series por pierna (3/12/2026).
+    for (const side of v.sides === 'LR' ? ['L', 'R'] : sides) {
       const parts = group.filter((g) => g.values[v.id]?.[side] !== undefined);
       if (!parts.length) continue;
       if (parts.length === 1) { (out.values[v.id] ??= {})[side] = parts[0].values[v.id][side]; continue; }
@@ -216,19 +235,28 @@ export function parseValdGrid(grid, catalog) {
     const spec = [], absent = [];
     let bad = null;
     for (const sp of prof.cols) {
-      const cols = sp.names ? { L: col(sp.names.L), R: col(sp.names.R) } : prof.mode === 'LR' ? { L: col(`${sp.h} (L)`), R: col(`${sp.h} (R)`) } : { S: col(sp.h) };
+      // El lado puede venir del perfil (test entero por pierna) o de la propia columna (`sLR`, 3/12/2026), para los tests de valor único que
+      // además traen columnas por pierna en la misma fila.
+      const porLado = !!sp.names || sp.sides === 'LR' || prof.mode === 'LR';
+      const cols = sp.names ? { L: col(sp.names.L), R: col(sp.names.R) } : porLado ? { L: col(`${sp.h} (L)`), R: col(`${sp.h} (R)`) } : { S: col(sp.h) };
       if (Object.values(cols).some((c) => c < 0)) { absent.push(sp.v); continue; }
       const v = vars.find((x) => lc(x.name) === lc(sp.v));
       if (!v) { bad = `${testName}: falta la variable «${sp.v}» en el catálogo (actualiza la base: se añade sola al abrir la aplicación nueva).`; break; }
       if (nu(v.unit) !== nu(sp.u)) { bad = `${testName}: la unidad de «${v.name}» en el catálogo (${v.unit || 'sin unidad'}) no coincide con la del fichero (${sp.u || 'sin unidad'}). Corrígela en el catálogo.`; break; }
-      if ((prof.mode === 'LR' ? 'LR' : 'single') !== v.sides) { bad = `${testName}: «${v.name}» debería ser ${prof.mode === 'LR' ? 'un valor por lado (LR)' : 'un único valor (single)'} y en el catálogo es «${v.sides || 'sin definir'}».`; break; }
-      spec.push({ v, cols, asym: sp.u === '%' });
+      if ((porLado ? 'LR' : 'single') !== v.sides) { bad = `${testName}: «${v.name}» debería ser ${porLado ? 'un valor por lado (LR)' : 'un único valor (single)'} y en el catálogo es «${v.sides || 'sin definir'}».`; break; }
+      spec.push({ v, cols, asym: sp.u === '%', lados: porLado ? ['L', 'R'] : ['S'] });
       Object.values(cols).forEach((c) => usedHeaders.add(header[c]));
     }
     if (bad) { problems.push(bad); continue; }
     if (!spec.length) { problems.push(`${testName}: el fichero no trae ninguna de las columnas esperadas.`); continue; }
+    // 3/12/2026: si el fichero NO trae las columnas por pierna de las que sale la asimetría, no se calcula y no se protesta —es lo que pasa al
+    // reimportar un fichero antiguo, que ya traía la asimetría hecha en su propia columna— y el resto del test se importa igual.
+    const fuenteAsim = prof.asym ? vars.find((x) => lc(x.name) === lc(prof.asymFrom)) : null;
+    const calcularAsim = !!prof.asym && !!fuenteAsim && spec.some((x) => x.v.id === fuenteAsim.id);
     const gNotes = [];
-    if (absent.length) gNotes.push({ rows: [], level: 'info', text: `${testName}: el fichero no trae ${absent.length} variable(s) que el catálogo sí define (${absent.join(', ')}); quedarán sin dato.` });
+    // La variable de asimetría que se va a CALCULAR no es una variable «sin dato», aunque su columna no venga en el fichero: no se avisa de ella.
+    const faltan = calcularAsim ? absent.filter((n) => lc(n) !== lc(prof.asym)) : absent;
+    if (faltan.length) gNotes.push({ rows: [], level: 'info', text: `${testName}: el fichero no trae ${faltan.length} variable(s) que el catálogo sí define (${faltan.join(', ')}); quedarán sin dato.` });
 
     // 2) interpretar las filas del test
     const rows = items.map(({ r, n }) => {
@@ -244,8 +272,8 @@ export function parseValdGrid(grid, catalog) {
         if (p.error) err(`Repeticiones${side === 'S' ? '' : ` (${side})`}: ${p.error}.`);
         else if (p.value) { if (side === 'S') row.reps.total = p.value; else row.reps[side] = p.value; }
       }
-      for (const { v, cols, asym } of spec) {
-        for (const side of sides) {
+      for (const { cols, asym, lados, v } of spec) {
+        for (const side of lados) {
           const p = asym ? parseAsym(r[cols[side]]) : parseNumber(r[cols[side]]);
           if (p.empty) continue;
           if (p.error) { err(`${header[cols[side]]}: ${p.error}.`); continue; }
@@ -293,9 +321,9 @@ export function parseValdGrid(grid, catalog) {
     }
     const finalRows = [];
     for (const row of rows) { if (replace.has(row)) finalRows.push(replace.get(row)); else if (!drop.has(row)) finalRows.push(row); }
-    if (prof.asym) {
-      const av = vars.find((x) => lc(x.name) === lc(prof.asym)), fv = vars.find((x) => lc(x.name) === lc(prof.asymFrom));
-      if (!av || av.sides !== 'single' || !fv) { problems.push(`${testName}: falta la variable «${prof.asym}» (valor único) o «${prof.asymFrom}» en el catálogo.`); continue; }
+    if (calcularAsim) {
+      const av = vars.find((x) => lc(x.name) === lc(prof.asym)), fv = fuenteAsim;
+      if (!av || av.sides !== 'single') { problems.push(`${testName}: falta la variable «${prof.asym}» (valor único) o «${prof.asymFrom}» en el catálogo.`); continue; }
       for (const row of finalRows) {
         const f = row.values[fv.id];
         if (row.ok && Number.isFinite(f?.L) && Number.isFinite(f?.R) && Math.max(f.L, f.R) > 0) row.values[av.id] = { S: r2(((f.R - f.L) / Math.max(f.L, f.R)) * 100) };

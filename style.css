@@ -882,3 +882,40 @@ tr.fila-discordante > th[scope="row"] { border-left: 3px solid var(--b2); }
 .cohen-conclusion .sec-titulo { margin-bottom: .35rem; }
 .cohen-dj { margin-top: .4rem !important; font-size: .82rem !important; color: var(--muted); }
 .cohen-dj.si { color: var(--text, #f1f1f1); }
+
+/* ---- LOAD MONITORING (3/12/2026): método de fatiga del CMJ. Cinco bandas con el nombre SIEMPRE escrito (el color no es el único canal), tabla de
+   sesiones × series y panel de normalidad. Las bandas reutilizan las variables --b1 … --b6 de los percentiles: ni un color nuevo. */
+.fatiga-estado { display: flex; flex-wrap: wrap; gap: 1rem; align-items: stretch; margin: .75rem 0; }
+.fatiga-estado-banda { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: .2rem; min-width: 11rem; padding: .7rem 1.1rem; border-radius: .5rem; }
+.fatiga-estado-banda strong { font-size: 1.35rem; letter-spacing: .04em; line-height: 1.1; }
+.fatiga-estado-banda span { font-size: .8rem; font-weight: 600; opacity: .85; }
+.fatiga-estado-texto { flex: 1 1 18rem; min-width: 0; }
+.fatiga-estado-texto p { margin: 0 0 .35rem; }
+ul.fatiga-bloques { margin: .4rem 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; }
+ul.fatiga-bloques li { display: flex; align-items: center; gap: .35rem; font-size: .85rem; }
+.fatiga-bloque-nombre { color: var(--muted); }
+
+table.fatiga-tabla { width: 100%; border-collapse: collapse; font-size: .82rem; }
+table.fatiga-tabla th, table.fatiga-tabla td { padding: .3rem .4rem; border-bottom: 1px solid var(--line); vertical-align: middle; text-align: center; }
+table.fatiga-tabla thead th { text-transform: none; letter-spacing: normal; line-height: 1.15; font-size: .78rem; }
+table.fatiga-tabla thead th small { display: block; font-weight: 500; color: var(--muted); font-size: .7rem; }
+table.fatiga-tabla tr.fatiga-bloquefila th { font-size: .68rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; padding-top: 0; border-bottom: 2px solid var(--line); }
+table.fatiga-tabla th.fatiga-fecha { text-align: left; white-space: nowrap; border-right: 1px solid var(--line); }
+table.fatiga-tabla td small { display: block; margin-top: .12rem; font-size: .68rem; font-weight: 600; }
+table.fatiga-tabla td abbr { cursor: help; text-decoration: none; }
+/* Tinte suave de la celda según su banda, para poder barrer la tabla de un vistazo. Tiene que ganar al resaltado de la fila bajo el ratón. */
+table.fatiga-tabla td.fatiga-alert, table.fatiga-tabla tr:hover td.fatiga-alert { background: color-mix(in srgb, var(--b1) 20%, transparent); }
+table.fatiga-tabla td.fatiga-low, table.fatiga-tabla tr:hover td.fatiga-low { background: color-mix(in srgb, var(--b2) 20%, transparent); }
+table.fatiga-tabla td.fatiga-slight, table.fatiga-tabla tr:hover td.fatiga-slight { background: color-mix(in srgb, var(--b4) 18%, transparent); }
+table.fatiga-tabla td.fatiga-normal, table.fatiga-tabla tr:hover td.fatiga-normal { background: color-mix(in srgb, var(--b5) 14%, transparent); }
+table.fatiga-tabla td.fatiga-above, table.fatiga-tabla tr:hover td.fatiga-above { background: color-mix(in srgb, var(--b6) 12%, transparent); }
+table.fatiga-base th { text-align: left; }
+table.fatiga-base td.num, table.fatiga-base th.num { text-align: right; white-space: nowrap; }
+p.fatiga-minnota { flex: 1 1 100%; margin: .2rem 0 0; font-size: .8rem; }
+/* La tabla de Load Monitoring lleva 9 columnas: ancho fijo y cabeceras que parten de línea, para que quepa sin desplazamiento horizontal a 1280 px.
+   Los nombres largos de cada serie siguen estando en el título de la celda y enteros en el panel de normalidad. */
+table.fatiga-tabla { table-layout: fixed; }
+table.fatiga-tabla th, table.fatiga-tabla td { overflow-wrap: anywhere; white-space: normal; }
+table.fatiga-tabla th.fatiga-fecha { width: 8.5rem; }
+table.fatiga-tabla thead th:nth-child(2) { width: 6.5rem; }
+abbr.fatiga-orient { cursor: help; text-decoration: none; opacity: .65; font-weight: 700; }
