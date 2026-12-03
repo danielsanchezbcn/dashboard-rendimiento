@@ -376,6 +376,29 @@ export const OPCIONES_CONFLICTO = [
   ['reemplazar', 'Reemplazar los valores guardados (misma medición corregida)'],
 ];
 export const NOTA_COMPLETAR = 'Las dos opciones de «completar» conservan SIEMPRE las variables que el fichero ya no trae: son para la misma sesión exportada con otro juego de columnas. «Reemplazar» no: sustituye los valores enteros y borra lo que el fichero no traiga, así que es solo para una medición corregida.';
+export const ACCIONES_COMPLETAR = ['completar', 'completar-faltan'];
+
+// Qué va a pasar exactamente al pulsar «Guardar importación». 3/12/2026: antes solo se contaban las sesiones que se CREAN, así que con 475
+// conflictos puestos en «completar» la pantalla decía «0 sesiones se guardarán» —literalmente cierto y justo lo contrario de lo que iba a pasar,
+// porque 475 sesiones estaban a punto de cambiar—. Es lógica pura y aparte para poder probarla: el fallo entró por un texto sin pruebas.
+export function resumenAcciones({ counts = {}, conflicts = [], choices = {}, repes = [], repeChoices = {} } = {}) {
+  const elige = (s, mapa) => mapa[s.key] ?? 'omitir';
+  const creates = (counts.nuevas ?? 0)
+    + conflicts.filter((s) => elige(s, choices) === 'nueva').length
+    + repes.filter((s) => elige(s, repeChoices) === 'nueva').length;
+  const completa = conflicts.filter((s) => ACCIONES_COMPLETAR.includes(elige(s, choices))).length;
+  const reemplaza = conflicts.filter((s) => elige(s, choices) === 'reemplazar').length;
+  const ampliadas = counts.ampliadas ?? 0;
+  const cambios = completa + reemplaza + ampliadas;
+  const frase = (n, una, varias) => `${n} ${n === 1 ? una : varias}`;
+  const acciones = [
+    creates || !cambios ? frase(creates, 'sesión nueva se guardará', 'sesiones nuevas se guardarán') : null,
+    completa ? frase(completa, 'sesión ya guardada se completará', 'sesiones ya guardadas se completarán') : null,
+    ampliadas ? frase(ampliadas, 'sesión se completará con las variables que le faltaban', 'sesiones se completarán con las variables que les faltaban') : null,
+    reemplaza ? frase(reemplaza, 'sesión se reemplazará por completo', 'sesiones se reemplazarán por completo') : null,
+  ].filter(Boolean);
+  return { creates, completa, reemplaza, ampliadas, cambios, acciones };
+}
 
 function PasoResumen({ plan, choices, setChoices, repeChoices = {}, setRepeChoices = () => {}, missing = [], delIds = {}, setDelIds, cat, variables = [], back, save, busy, msg }) {
   const nVar = (id) => dn(cat?.variables?.find((v) => v.id === id)?.name ?? variables.find((v) => v.id === id)?.name ?? `variable ${id}`);
@@ -390,7 +413,7 @@ function PasoResumen({ plan, choices, setChoices, repeChoices = {}, setRepeChoic
   const inFile = plan.sessions.filter((s) => s.status === 'conflicto-fichero');
   const repes = plan.sessions.filter((s) => s.status === 'repetida');
   const newPlayers = new Set(plan.sessions.filter((s) => s.status !== 'duplicada' && s.resolution.action === 'new').map((s) => s.ref)).size;
-  const creates = c.nuevas + conflicts.filter((s) => choices[s.key] === 'nueva').length + repes.filter((s) => repeChoices[s.key] === 'nueva').length;
+  const { creates, completa, reemplaza, cambios, acciones } = resumenAcciones({ counts: c, conflicts, choices, repes, repeChoices });
   return html`<${Card} titulo="5. Resumen antes de guardar">
     <ul>
       <li><strong>${c.nuevas}</strong> sesiones nuevas.</li>
@@ -428,7 +451,11 @@ function PasoResumen({ plan, choices, setChoices, repeChoices = {}, setRepeChoic
       <p class="muted">Son sesiones importadas antes con el mismo origen y test, dentro del rango de fechas de este fichero, que hoy no vienen en él. No se elimina nada salvo lo que marques; lo marcado se borra de forma permanente al guardar (el lote conserva una copia y el informe lo indica). ${(plan.counts.pendientes || plan.counts.filasConError) ? 'Ojo: hay filas sin resolver o con error; si la sesión que buscas estaba en ellas, no la marques.' : ''}</p>
       <div class="actions"><button type="button" class="secondary" onClick=${() => setDelIds(Object.fromEntries(missing.map((m) => [m.id, true])))}>Marcar todas</button><button type="button" class="secondary" onClick=${() => setDelIds({})}>Desmarcar todas</button></div></div>` : null}
     ${inFile.length ? html`<p class="status warn">Filas contradictorias en el fichero (filas ${inFile.map((s) => s.rowNumbers.join('+')).join('; ')}): si son sesiones distintas del mismo día, añade una columna de hora.</p>` : null}
-    <p>${creates} ${creates === 1 ? 'sesión se guardará' : 'sesiones se guardarán'}. Los valores originales no se modifican y las derivadas se calcularán después.</p>
+    <p class=${cambios ? 'aviso-cambios' : null}>
+      ${acciones.join(' · ')}.
+      ${reemplaza ? html` <strong>«Reemplazar» borra de esas sesiones las variables que el fichero no trae.</strong>` : null}
+      ${cambios ? html` Esto <strong>cambia sesiones que ya tienes guardadas</strong> y no se puede deshacer: asegúrate de tener una copia de seguridad reciente.` : ' Los valores originales no se modifican y las derivadas se calcularán después.'}
+    </p>
     <div class="actions"><button type="button" class="secondary" onClick=${back}>Atrás</button><button type="button" disabled=${busy} onClick=${save}>Guardar importación</button></div>
     <${Msg} msg=${msg} />
   <//>`;
