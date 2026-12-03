@@ -246,14 +246,17 @@ const RESUMEN = {
 };
 const RESUMEN_NIVEL = { 'bajo-bajo': 'fuerza y perímetro bajos', 'bajo-alto': 'fuerza baja con perímetro alto', 'alto-bajo': 'fuerza alta con perímetro bajo' };
 
+// Cómo se nombra cada grado dentro de una frase. Los nombres de Cohen van en inglés en las tablas, pero aquí la conclusión se lee como prosa.
+export const GRADO_TEXTO = { normal: 'NORMAL para la plantilla', 'mod-alta': 'MOD HIGH: por encima de media + 0,5 SD de la plantilla', alta: 'HIGH: por encima de media + 1 SD de la plantilla' };
+
 export function conclusionPerimetro({ fuerza, perimetro }) {
   const lineas = [];
   const lf = ladoMenor(fuerza), lp = ladoMenor(perimetro);
-  // 1) Concordancia de lado + 2) tamaño de cada asimetría con su percentil.
+  // 1) Concordancia de lado + 2) tamaño de cada asimetría con su grado de Cohen (3/12/2026: sustituye al percentil de asimetría).
   const tam = (m) => {
     if (!Number.isFinite(m?.asim)) return null;
-    const pc = Number.isFinite(m?.asimPct) ? ` (${p0(m.asimPct)} de asimetría en la plantilla${m.asimPct <= PCT_NIVEL_MIN ? ', de las grandes' : m.asimPct >= PCT_NIVEL_ALTO ? ', de las pequeñas' : ''})` : ' (sin percentil de asimetría: muestra insuficiente)';
-    return `${n1(Math.abs(m.asim))} %${pc}`;
+    const g = GRADO_TEXTO[m?.asimBanda] ?? null;
+    return `${n1(Math.abs(m.asim))} %${g ? ` (${g})` : ' (sin grado: muestra insuficiente)'}`;
   };
   const tf = tam(fuerza), tp = tam(perimetro);
   if (lf === undefined || lp === undefined) {

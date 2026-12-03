@@ -12,8 +12,11 @@ import { MIN_N_DEFAULT, BANDS } from './percentiles.js';
 import { expandRelative } from './relativos.js';
 import { withReferenceWeights } from './relaciones.js';
 import { variableOptions, crossSectional, withinPlayer, BASES_TW } from './asociaciones.js';
-import { columnasDeTest, tablaPlantilla, rankingVariable, matrizCorrelaciones } from './teamwide.js';
+import { columnasDeTest, tablaPlantilla, rankingVariable, matrizCorrelaciones, columnasAsimetria, asimetriasPlantilla } from './teamwide.js';
 import { dn } from './nombres.js';
+import { BANDA_HEX, PAL } from './colores.js';
+import { asymText } from './catalogo.js';
+import { defBanda, BANDAS_COHEN, NOTA_BANDA_COHEN } from './cohen.js';
 
 const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
 const BANDAS = BANDS.map((b) => b.key); // las claves de color salen de percentiles.js: una sola definición
@@ -85,6 +88,41 @@ function Ranking({ res, etiqueta }) {
   </svg><//>`;
 }
 
+// ---- Asimetrías de toda la plantilla con las bandas de Cohen (1/12/2026): una fila por jugador, barra hacia su pierna, color de su banda, y las
+// líneas verticales de media + 0,5 SD y media + 1 SD a los DOS lados. Es la vista con la que Cohen decide a quién mirar de cerca.
+// El color va en hex explícito y no con var(--b1): el SVG se rasteriza fuera del documento al copiarlo al portapapeles.
+function AsimetriasPlantilla({ res, etiqueta }) {
+  if (!res.filas.length) return html`<p class="muted">Ningún jugador de esta población tiene esta asimetría medida.</p>`;
+  const { bandas } = res;
+  const tope = Math.max(...res.filas.map((f) => f.magnitud), bandas.suficiente ? bandas.limite1 : 0, 1) * 1.18;
+  const W = 680, filaH = 22, T = 34, B = 34, L = 92, R = 16;
+  const H = T + res.filas.length * filaH + B;
+  const X = (v) => L + ((v + tope) / (2 * tope)) * (W - L - R);
+  const cero = X(0);
+  const lineas = bandas.suficiente
+    ? [['05', bandas.limite05, '0,5 SD'], ['1', bandas.limite1, '1 SD']].flatMap(([k, v, t]) => [[k + 'r', v, t], [k + 'l', -v, t]])
+    : [];
+  return html`<${Copiable} nombre="asimetrias-plantilla"><div class="doc-panel">
+    <svg viewBox=${`0 0 ${W} ${H}`} width="100%" role="img" style="display:block"
+      aria-label=${`Asimetría de ${etiqueta} en ${res.n} jugadores, de la mayor a la menor: ${res.filas.map((f) => `${f.alias} ${nf(f.magnitud, 1)} % ${f.lado}`).join('; ')}`}>
+      <rect width=${W} height=${H} fill=${PAL.fondo} />
+      ${lineas.map(([k, v, t]) => html`<g key=${k}>
+        <line x1=${X(v)} x2=${X(v)} y1=${T - 2} y2=${H - B + 2} stroke=${k.startsWith('1') ? BANDA_HEX.rojo : BANDA_HEX.amarillo} stroke-width="1.6" stroke-dasharray=${k.startsWith('1') ? '6 3' : '3 3'} />
+        <text x=${X(v)} y=${T - 8} text-anchor="middle" font-size="10" font-weight="700" fill=${k.startsWith('1') ? BANDA_HEX.rojo : BANDA_HEX.amarillo}>${t}</text></g>`)}
+      <line x1=${cero} x2=${cero} y1=${T - 2} y2=${H - B + 2} stroke=${PAL.texto} stroke-opacity="0.8" stroke-width="1.5" />
+      ${res.filas.map((f, i) => { const y = T + i * filaH; const x1 = X(f.pintar); const izq = x1 < cero; return html`<g key=${f.id}>
+        <text x=${L - 8} y=${y + 14} text-anchor="end" font-size="11" fill=${PAL.texto}>${f.alias}</text>
+        <rect x=${Math.min(cero, x1)} y=${y + 4} width=${Math.max(1.5, Math.abs(x1 - cero))} height=${filaH - 9} fill=${f.banda ? BANDA_HEX[defBanda(f.banda).banda] : PAL.gris3} stroke=${PAL.texto} stroke-opacity="0.35" stroke-width="0.6">
+          <title>${f.name}: ${asymText(f.pct, 1)}${f.banda ? ` · ${defBanda(f.banda).titulo}` : ''}${f.fecha ? ` · ${fmtDay(f.fecha)}` : ''}${f.synthetic ? ' (sintético)' : ''}</title></rect>
+        ${/* Halo del color del fondo detrás del número: la línea de 0,5 SD cruza justo por donde cae la etiqueta de los jugadores con poca asimetría. */ ''}
+        <text x=${x1 + (izq ? -5 : 5)} y=${y + 14} text-anchor=${izq ? 'end' : 'start'} font-size="10.5" font-weight="700" paint-order="stroke" stroke=${PAL.fondo} stroke-width="3.5" stroke-linejoin="round" fill=${f.lado === 'L' ? PAL.izq : f.lado === 'R' ? PAL.der : PAL.texto}>${nf(f.magnitud, 1)} % ${f.lado}</text></g>`; })}
+      <text x=${L} y=${H - 10} font-size="10" fill=${PAL.texto} fill-opacity="0.75">◄ izquierda</text>
+      <text x=${W - R} y=${H - 10} text-anchor="end" font-size="10" fill=${PAL.texto} fill-opacity="0.75">derecha ►</text>
+      <text x=${cero} y=${H - 10} text-anchor="middle" font-size="10" fill=${PAL.texto} fill-opacity="0.75">0 %</text>
+    </svg>
+  </div><//>`;
+}
+
 // ---- Matriz de correlaciones: Spearman entre cada variable de A y cada una de B, con una observación por jugador.
 function Matriz({ res }) {
   const col = (r) => (r === null ? '' : Math.abs(r) >= 0.7 ? ' m-alta' : Math.abs(r) >= 0.4 ? ' m-media' : ' m-baja');
@@ -138,6 +176,10 @@ export function Relaciones({ query = {} }) {
   const colsA = testA ? columnasDeTest(data.catalog, data.sessions, testA) : [];
   const colsB = testB ? columnasDeTest(data.catalog, data.sessions, testB) : [];
   const resMatriz = colsA.length && colsB.length ? matrizCorrelaciones({ ...comun, filas: colsA, columnas: colsB }) : null;
+  // Asimetrías de toda la plantilla (1/12/2026): una asimetría cada vez, elegida de entre las de VALD y las que calcula el dashboard en porcentaje.
+  const optsAsim = columnasAsimetria(data.catalog, data.sessions).map((c) => ({ ...c, label: `${dn(c.test.name)} · ${dn(c.variable.name)}${c.calculada ? ' (calculada)' : ''}` }));
+  const colAsim = optsAsim.find((o) => o.key === query.as) ?? null;
+  const resAsim = colAsim ? asimetriasPlantilla({ ...comun, col: colAsim }) : null;
   const select = (name, val) => html`<select value=${val ?? ''} onChange=${(e) => set({ [name]: e.target.value })}><option value="">— Elige una variable —</option>${opts.map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}</select>`;
   return html`<h2 class="page-title">Team-Wide Analysis</h2>
     <${Card} titulo="Selección">
@@ -194,5 +236,35 @@ export function Relaciones({ query = {} }) {
       <p class="muted">Spearman ρ entre cada variable del primer test y cada una del segundo, con una observación por jugador (el valor elegido arriba). Si eliges el mismo test en los dos, sale la matriz del test consigo mismo. Las celdas con menos jugadores que la muestra mínima no se calculan.</p>
       <div class="filters"><label>Test (filas) ${selTest('ma', testA)}</label><label>Test (columnas) ${selTest('mb', testB)}</label></div>
       ${!colsA.length || !colsB.length ? html`<p class="muted">Elige dos tests con datos.</p>` : html`<${Matriz} res=${resMatriz} />`}
+    <//>
+
+    ${/* 1/12/2026: primera vista grupal del método de Cohen, elegida por el usuario. Se añade AL FINAL para que ninguno de los cuadros anteriores
+         cambie de sitio. */ ''}
+    <${Card} titulo="Asimetrías de toda la plantilla" id="cohen-plantilla">
+      <p class="muted">Una fila por jugador en una sola asimetría, con la barra hacia la pierna dominante y el color de su banda de Cohen. Las líneas
+        verticales son la <strong>media + 0,5 SD</strong> y la <strong>media + 1 SD</strong> de la población que se está viendo, a los dos lados. Es la
+        vista con la que Cohen decide a quién mirar de cerca: lo que importa es quién se sale de su propia plantilla, no el valor absoluto.</p>
+      <div class="filters"><label>Asimetría ${html`<select value=${query.as ?? ''} onChange=${(e) => set({ as: e.target.value })}><option value="">— Elige una asimetría —</option>${optsAsim.map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}</select>`}</label></div>
+      ${!colAsim ? html`<p class="muted">Elige una asimetría. Están las que VALD ya trae calculadas y las de cualquier variable medida por lados, siempre que la asimetría se exprese en porcentaje.</p>` : html`
+        <p><strong>Jugadores:</strong> ${resAsim.n}. <strong>HIGH:</strong> ${resAsim.altas}. <strong>MOD HIGH:</strong> ${resAsim.modAltas}.${resAsim.bandas.suficiente
+          ? html` <strong>Media de la plantilla:</strong> ${nf(resAsim.bandas.media)} %; 0,5 SD = ${nf(resAsim.bandas.limite05)} %; 1 SD = ${nf(resAsim.bandas.limite1)} %.` : ''}</p>
+        ${!resAsim.bandas.suficiente && resAsim.n ? html`<p class="status warn">${resAsim.bandas.razon} Sin bandas, las barras se dibujan sin color de banda.</p>` : null}
+        <${AsimetriasPlantilla} res=${resAsim} etiqueta=${colAsim.label} />
+        ${resAsim.invertida ? html`<p class="status warn">En esta variable el número más alto es el lado PEOR, así que la barra apunta a la pierna con mejor resultado, igual que en el resto del dashboard.</p>` : null}
+        ${colAsim.calculada ? html`<p class="muted">Asimetría calculada por el dashboard a partir de las dos piernas: |R − L| ÷ el mayor de los dos × 100.</p>`
+          : html`<p class="muted">Asimetría tal como la trae el fichero de VALD, sin recalcular.</p>`}
+        <${Desplegable} titulo="Criterios de este cuadro">
+          <ul class="deficit-criterios">
+            ${BANDAS_COHEN.map((b) => html`<li key=${b.clave}><strong>${b.titulo}:</strong> ${b.rango}. El valor que cae exactamente en un límite se queda en la banda mejor.</li>`)}
+            <li>Las bandas se calculan sobre <strong>la misma población que se dibuja</strong>. Con la plantilla entera y el Personal Average —que es lo que sale por defecto— son exactamente las mismas que en el bloque del CMJ de cada jugador. Si se filtra por posición o se cambia la base, se recalculan sobre eso: una línea que significara una cosa aquí y otra en la ficha sería peor que no tenerla.</li>
+            <li>En la ficha de cada jugador el valor comparado es el de su <strong>última medición</strong>; aquí es el que esté elegido arriba (${BASES_TW.find(([k]) => k === basis)[1]}). Con «Latest» las dos pantallas enseñan el mismo número.</li>
+            <li>Desviación típica con n − 1, y muestra mínima la misma que los percentiles (${data.minN}).</li>
+            <li>${colAsim.calculada
+              ? 'Esta asimetría se calcula entre las dos piernas, así que con Personal Average se promedia cada pierna y la asimetría sale de esas dos medias.'
+              : 'En una asimetría ya calculada por el fichero se promedia la MAGNITUD (Personal Average) o se coge la menor (Personal Best, porque en una asimetría menos es mejor), y la pierna es la de la última medición. El valor con signo no se promedia: un 10 % a la derecha un día y un 10 % a la izquierda el siguiente darían 0, y ese jugador no es simétrico, es inconsistente.'}</li>
+            <li>${NOTA_BANDA_COHEN}</li>
+            <li>Quedan fuera del desplegable las asimetrías que se miden en <strong>diferencia absoluta</strong> (grados del Jurdan, centímetros de Ely's y del tobillo, puntos de la escala de cadera): ahí un porcentaje no significa nada, y tienen su propio bloque en Déficits.</li>
+          </ul>
+        <//>`}
     <//>`;
 }

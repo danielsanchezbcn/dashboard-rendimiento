@@ -12,7 +12,7 @@ import { getSetting } from './db.js';
 import { expandRelative, orderVars, isViewable, hasData, isRelative } from './relativos.js';
 import { withReferenceWeights } from './relaciones.js';
 import { pairContext, esTestDeCarga, esPorcentajeBW } from './isohold.js';
-import { isAsymVariable, variableExcluidaDeDeficits, asimetriaLR } from './catalogo.js';
+import { isAsymVariable, variableExcluidaDeDeficits, asimetriaLR, esDiferenciaAbsoluta, unidadAsimetria } from './catalogo.js';
 import { fmtVar, fmtPuntos, rotuloComp, TIP_COMP, valorBase } from './evolucion.js';
 import { AsimTexto, asimClase } from './asim-ui.js';
 import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominancia.js';
@@ -26,7 +26,11 @@ import { dn, mismoTest } from './nombres.js';
 import { deficitsHip, ultimaValoracion, valoracionPrevia, UMBRAL_ROM, GRADOS_ROM, bandaDeGrado } from './hip.js';
 import { testHip, PERFIL_TOBILLO } from './hip-excel.js';
 import { deficitsTobillo, textoTramos, redondea as redondeaCm, UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
-import { deficitsAsimetriaNme, textoDiferencia, textoMayor, textoValorLado, TESTS_ASIMETRIA } from './nme-asimetrias.js';
+import { deficitsAsimetriaNme, textoDiferencia, textoMayor, textoValorLado, TESTS_ASIMETRIA, defDeTest } from './nme-asimetrias.js';
+import { defBanda, BANDAS_COHEN } from './cohen.js';
+// Qué grados de Cohen entran en Déficits. Decisión del usuario (3/12/2026), sabiendo el número: con ~20 asimetrías y 22 jugadores, solo HIGH marca al
+// 17 % en cada variable y HIGH + MOD HIGH al 28 %; el criterio anterior (percentil ≤ 35) marcaba al 36 %.
+const BANDAS_DEFICIT = ['alta', 'mod-alta'];
 import { ratioIso, esHallazgoRatio, tramoDeRatio, ladoDelTramo, textoTramosRatio, concordanciaSegmento, textoConcordancia, variableRelativa, perimetrosDe, KNEE_ISO, ANKLE_ISO, RATIO_VERDE } from './iso-perimetros.js';
 
 const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']]; // «Latest» primero y por defecto en todas las pantallas (16/11/2026)
@@ -67,11 +71,14 @@ export function deficitsDeTest({ player, test, catalog, refData, base, umbral })
       // La misma comparación que muestra Normative Benchmarking para esa base: viene ya calculada en `columnasNormativas`, no se recalcula aquí.
       out.push({ tipo: 'valor', test, variable: c.v, side: sd, value: l.x.value, date: l.x.date, from: l.x.from ?? l.x.date, unit: c.v.unit ?? '', ev, vari: l.vari ?? null, variPuntos: null });
     }
-    if (c.evAsim && c.evAsim.sufficient && c.evAsim.band !== null && c.evAsim.percentilePerf <= umbral) {
+    // 3/12/2026 (decisión del usuario): la asimetría entra en Déficits por el GRADO DE COHEN —HIGH y MOD HIGH—, no por el percentil de asimetría,
+    // que desaparece de todo el dashboard. Los tests de NME con criterio propio en diferencia absoluta (grados, centímetros, puntos) quedan fuera de
+    // aquí: ya tienen su bloque propio más abajo, y entrar por los dos sitios sería el mismo hallazgo contado dos veces.
+    if (c.evAsim && c.evAsim.suficiente && BANDAS_DEFICIT.includes(c.evAsim.banda) && !defDeTest(test)) {
       const act = asimDe(c, 'act'), ref = base === 'last' ? asimDe(c, 'prev') : c.asim;
       const variPuntos = Number.isFinite(act) && Number.isFinite(ref) ? Math.abs(act) - Math.abs(ref) : null;
       out.push({ tipo: 'asimetria', test, variable: c.v, side: null, value: Math.abs(c.asim), asimSigno: c.asim, L: c.lado.L?.x?.value ?? null, R: c.lado.R?.x?.value ?? null,
-        date: c.lado.L?.x?.date ?? null, unit: '%', ev: c.evAsim, vari: null, variPuntos });
+        date: c.lado.L?.x?.date ?? null, unit: esDiferenciaAbsoluta(c.v) ? unidadAsimetria(c.v) : '%', ev: c.evAsim, vari: null, variPuntos });
     }
   }
   return { filas: out, sinMuestra };
@@ -86,10 +93,10 @@ export function deficitsDeTest({ player, test, catalog, refData, base, umbral })
 //   · Lado: «Izquierda», «Derecha», «Bilateral» o «Asimetría», y en las filas de asimetría va con el color del lado MEJOR (decisión del usuario).
 //   · Valor: la medida o el grado clínico («2 · Limitación moderada articular», «Impingement positivo», «8,5 cm»).
 //   · Asimetría: la diferencia entre piernas, en su propia fila (no repetida en las filas de cada pierna: decisión del usuario del 30/11/2026).
-const Circulo = ({ ev = null, banda = null, titulo = null }) => (ev
+const Circulo = ({ ev = null, banda = null, titulo = null, texto = null }) => (ev
   ? html`<${Banda} ev=${ev} />`
   : banda
-    ? html`<span class=${'band band-' + banda + ' band-solo'} title=${titulo ?? ''} role="img" aria-label=${titulo ?? 'hallazgo'}>${' '}</span>`
+    ? html`<span class=${'band band-' + banda + (texto ? '' : ' band-solo')} title=${titulo ?? ''} role="img" aria-label=${titulo ?? 'hallazgo'}>${texto ?? '\u00a0'}</span>`
     : html`<span class="muted" title=${titulo ?? 'Sin percentil: este hallazgo va por criterio, no por comparación con La Liga.'}>—</span>`);
 
 // Cada FILA lleva la clase de su criterio (fila-crit-percentil, -hip, -tobillo, -asim, -ratio). Antes la llevaba la tabla, pero desde el 30/11/2026
@@ -97,9 +104,9 @@ const Circulo = ({ ev = null, banda = null, titulo = null }) => (ev
 // en una sola tabla, vengan del criterio que vengan. El criterio de cada fila se lee en su círculo y en el desplegable del final.
 function TablaDeficits({ filas, base }) {
   return html`<div class="table-wrap asim-test"><table class="deficits">
-    <thead><tr><th scope="col">Percentil La Liga</th><th scope="col">Variable</th><th scope="col">Lado</th><th scope="col">Valor</th><th scope="col">Asimetría</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">Fecha</th></tr></thead>
+    <thead><tr><th scope="col" title="Percentil de La Liga en las filas de valor; grado de asimetría de Cohen en las filas de asimetría.">Percentil / Grado</th><th scope="col">Variable</th><th scope="col">Lado</th><th scope="col">Valor</th><th scope="col">Asimetría</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">Fecha</th></tr></thead>
     <tbody>${filas.map((f) => html`<tr key=${f.key} class=${`fila-crit-${f.crit ?? 'percentil'}${f.grupoIni ? ' grupo-ini' : ''}`}>
-      <td><${Circulo} ev=${f.ev ?? null} banda=${f.banda ?? null} titulo=${f.tituloBanda ?? null} /></td>
+      <td><${Circulo} ev=${f.ev ?? null} banda=${f.banda ?? null} titulo=${f.tituloBanda ?? null} texto=${f.textoBanda ?? null} /></td>
       <td>${f.variable ?? null}</td>
       <td class=${f.ladoClase ?? ''}>${f.lado ?? '—'}</td>
       <td class=${f.valorClase ?? ''} title=${f.tituloValor ?? undefined}>${f.valor ?? '—'}</td>
@@ -118,7 +125,14 @@ function filasPercentil(grupos) {
     const asim = f.tipo === 'asimetria';
     const dom = asim ? pctDominancia(f.variable, f.asimSigno) : null;
     return {
-      key: `${f.test.id}-${f.variable.id}-${f.tipo}-${f.side ?? ''}`, grupoIni: i === 0, ev: f.ev,
+      key: `${f.test.id}-${f.variable.id}-${f.tipo}-${f.side ?? ''}`, grupoIni: i === 0,
+      // En las filas de asimetría la primera columna lleva el GRADO DE COHEN, con su nombre escrito; en las de valor sigue el percentil de La Liga.
+      ev: asim ? null : f.ev,
+      banda: asim ? defBanda(f.ev?.banda)?.banda ?? null : null,
+      textoBanda: asim ? defBanda(f.ev?.banda)?.titulo ?? null : null,
+      tituloBanda: asim && f.ev?.suficiente
+        ? `${defBanda(f.ev.banda).titulo}: ${defBanda(f.ev.banda).rango}. En esta plantilla (N = ${f.ev.n}) la media de esta asimetría es ${nf(f.ev.bandas.media, 1)} y los límites están en ${nf(f.ev.bandas.limite05, 1)} y ${nf(f.ev.bandas.limite1, 1)}. Esta asimetría está a ${nf(f.ev.sd, 1)} SD de la media.`
+        : undefined,
       variable: i === 0 ? dn(f.variable.name) : null,
       crit: 'percentil',
       lado: asim ? 'Asimetría' : (LADO[f.side] || '—'),
@@ -132,7 +146,7 @@ function filasPercentil(grupos) {
       asimetria: asim ? html`<${AsimTexto} pct=${dom} />` : null,
       tituloAsim: asim ? (dominanciaInvertida(f.variable) ? NOTA_DOMINANCIA : 'La letra y el color son los del lado dominante.') : undefined,
       vari: asim ? fmtPuntos(f.variPuntos) : fmtVar(f.vari),
-      tituloVari: asim ? 'La asimetría ya es un porcentaje: su cambio se da en puntos porcentuales.' : undefined,
+      tituloVari: asim ? 'El cambio de una asimetría se da en puntos de su propia unidad, no en porcentaje de variación.' : undefined,
       fecha: fechaTexto(f),
     };
   }));
@@ -386,7 +400,8 @@ export function Deficits({ player }) {
       ${/* 30/11/2026, pedido del usuario: los criterios, todos juntos aquí y no repetidos encima de cada tabla. */ ''}
       <p class="muted"><strong>Criterios que se aplican:</strong></p>
       <ul class="deficit-criterios">
-        <li>Por <strong>percentil de La Liga</strong> igual o inferior a ${u} (el valor del recuadro de arriba): vale para todas las variables con dirección «mejor/peor», y también para las asimetrías, donde un percentil bajo significa una asimetría grande.</li>
+        <li>Por <strong>percentil de La Liga</strong> igual o inferior a ${u} (el valor del recuadro de arriba), en todas las variables con dirección «mejor/peor».</li>
+        <li>Por <strong>grado de asimetría de Daniel Cohen</strong>: entran las asimetrías <strong>HIGH</strong> (por encima de la media + 1 SD de la plantilla en esa misma variable) y <strong>MOD HIGH</strong> (entre media + 0,5 SD y media + 1 SD). Sustituye al percentil de asimetría, que ya no se calcula en ninguna pantalla: medido sobre plantillas simuladas, las dos reglas daban el mismo veredicto en el 96 % de los jugadores, y la banda de Cohen pone el corte donde interesa (marca al 28 % de la plantilla en cada variable, frente al 36 % del percentil ≤ 35). El jugador evaluado entra en esa media, igual que en los informes de Cohen.</li>
         ${asimNme?.filter((b) => b.fecha).map((b) => html`<li key=${b.test.id}>Por <strong>diferencia entre piernas</strong> en ${dn(b.test.name)} · valoración del ${fmtDay(b.fecha)}: ${b.def.umbral} ${b.def.unidad} o más, en diferencia absoluta y no en porcentaje.</li>`)}
         ${hip && hipSesion ? html`<li>Por <strong>criterio clínico</strong> · valoración del ${fmtDay(hipDef.fecha)}: impingement positivo y rango articular de ${UMBRAL_ROM} o más.${hipDef.filas.length ? '' : ` Esta vez no hubo ninguno: ${hipDef.explorado} medida(s) exploradas, todas por debajo del criterio.`}</li>` : null}
         ${tob && tobSesion ? html`<li><strong>Dorsiflexión de tobillo en carga</strong> · valoración del ${fmtDay(tobDef.fecha)}: por debajo de ${UMBRAL_TOBILLO} cm.${tobDef.filas.length ? '' : ` Esta vez no hubo ninguna: las dos piernas en ${UMBRAL_TOBILLO} cm o más.`}</li>` : null}
@@ -396,9 +411,9 @@ export function Deficits({ player }) {
       ${tob && tobSesion && !tobDef.filas.length && tobDef.nota ? html`<p class="hip-nota"><strong>Anotación de la valoración de tobillo:</strong> ${tobDef.nota}</p>` : null}
       ${sinMuestra.length ? html`<p class="muted">${sinMuestra.length} variable(s) no se han podido evaluar por muestra insuficiente y no entran en la lista: ${sinMuestra.map((x) => `${dn(x.test.name)} · ${dn(x.variable.name)}${x.side === 'S' ? '' : ` (${LADO[x.side]})`} (N = ${x.n}, mínimo ${x.minN})`).join(' · ')}.</p>` : null}
       <p class="muted">Se recorre cada test con datos del jugador y cada una de sus variables visibles, con el valor de la base elegida (Latest, Personal Average o Personal Best) y el mismo percentil de La Liga que muestra el cuadro «Normative Benchmarking» de ese test: es la misma función de cálculo, no una copia.</p>
-      <p class="muted">La columna «${rotuloComp(base)}» es la misma comparación que muestra el cuadro «Normative Benchmarking»: el valor de la última sesión frente a la base elegida y, con «Latest», frente a la sesión válida anterior. En las filas de asimetría el cambio va en puntos porcentuales (p.p.), porque la asimetría ya es un porcentaje.</p>
-      <p class="muted">La lista se organiza por <strong>bloques</strong>, igual que «Asimetrías»: bloque → subcategoría → test, y dentro de cada test las variables van en el orden del catálogo, con la izquierda, la derecha y la asimetría seguidas. Así se ve de un vistazo dónde se concentran los déficits, en lugar de mezclar tobillo con cadera por orden de percentil. Se listan las variables por lado (cada pierna por separado) y, además, las asimetrías: en ellas un percentil bajo significa una asimetría grande comparada con la de los demás jugadores.</p>
-      <p class="muted"><strong>Todas las tablas tienen las mismas siete columnas</strong> (30/11/2026): percentil, variable, lado, valor, asimetría, ${rotuloComp(base)} y fecha. Lo que cambia entre criterios es qué columnas tienen contenido, no dónde está cada cosa. En el <strong>percentil</strong> el círculo lleva su número; en los hallazgos por <strong>criterio clínico</strong> (cadera y dorsiflexión de tobillo) no hay percentil que poner, así que el círculo va solo con el color del criterio y el grado o la medida se leen en «Valor»; en los hallazgos por <strong>diferencia entre piernas</strong> no hay ni percentil ni color, y la columna queda con una raya. La <strong>asimetría va en su propia fila</strong>, con la palabra «Asimetría» en la columna del lado y con el color del lado <strong>mejor</strong>: en fuerza, el más fuerte; en movilidad, el de mejor movilidad, que es el del número más bajo.</p>
+      <p class="muted">La columna «${rotuloComp(base)}» es la misma comparación que muestra el cuadro «Normative Benchmarking»: el valor de la última sesión frente a la base elegida y, con «Latest», frente a la sesión válida anterior. En las filas de asimetría el cambio va en puntos de la unidad de esa asimetría, no en porcentaje de variación.</p>
+      <p class="muted">La lista se organiza por <strong>bloques</strong>, igual que «Asimetrías»: bloque → subcategoría → test, y dentro de cada test las variables van en el orden del catálogo, con la izquierda, la derecha y la asimetría seguidas. Así se ve de un vistazo dónde se concentran los déficits, en lugar de mezclar tobillo con cadera por orden de percentil. Se listan las variables por lado (cada pierna por separado) y, además, las asimetrías: en ellas el grado de Cohen dice cuánto se sale esa diferencia entre piernas de lo que es normal en tu plantilla.</p>
+      <p class="muted"><strong>Todas las tablas tienen las mismas siete columnas</strong> (30/11/2026): percentil, variable, lado, valor, asimetría, ${rotuloComp(base)} y fecha. Lo que cambia entre criterios es qué columnas tienen contenido, no dónde está cada cosa. En el <strong>percentil</strong> el círculo lleva su número; en las <strong>asimetrías</strong> lleva el grado escrito (MOD HIGH o HIGH) y, en el título emergente, a cuántas desviaciones típicas de la media de la plantilla está; en los hallazgos por <strong>criterio clínico</strong> (cadera y dorsiflexión de tobillo) no hay percentil que poner, así que el círculo va solo con el color del criterio y el grado o la medida se leen en «Valor»; en los hallazgos por <strong>diferencia entre piernas</strong> no hay ni percentil ni color, y la columna queda con una raya. La <strong>asimetría va en su propia fila</strong>, con la palabra «Asimetría» en la columna del lado y con el color del lado <strong>mejor</strong>: en fuerza, el más fuerte; en movilidad, el de mejor movilidad, que es el del número más bajo.</p>
       <p class="muted"><strong>NME va en un solo bloque</strong>, con sus dos grupos (Flexibility y Range of Motion) y <strong>cada test una sola vez</strong>. Un mismo test puede dar hallazgo por más de un criterio a la vez —el Jurdan, por ejemplo, por percentil bajo y por diferencia entre piernas—, y desde el 30/11/2026 todos van <strong>seguidos en una sola tabla</strong>, no en una tabla por criterio. Lo que distingue a cada fila es su círculo: con número cuando hay percentil de La Liga, solo de color cuando el hallazgo va por criterio clínico o por el ratio, y con una raya cuando va por diferencia entre piernas.</p>
       <p class="muted">Lo que se exploró y <strong>no</strong> dio hallazgo no se lista: esto es una lista de déficits. Si una valoración de cadera o de tobillo salió limpia, se dice arriba, en los criterios, y no ocupa sitio en la tabla.</p>
       <p class="muted">En los tests cuya medida es una <strong>carga externa</strong> —los iso-hold y todos los de RM— solo se lista el <strong>%BW</strong>: los kilos no se pueden comparar entre jugadores de distinto tamaño, y el MVIC iso-push, el %PIMA y el 1RM estimado se calculan a partir de esa misma carga, así que serían el mismo déficit contado varias veces. La asimetría del test sigue apareciendo: sale del %BW y es la misma que la de los kilos.</p>

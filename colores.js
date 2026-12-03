@@ -14,6 +14,12 @@ export const PAL = {
 };
 export const colorLado = (side) => (side === 'L' ? PAL.izq : side === 'R' ? PAL.der : PAL.jugador);
 
+// Hex de las seis bandas de color, los MISMOS que las variables --b1 … --b6 de style.css (1/12/2026). Hacen falta aquí porque los gráficos SVG que se
+// pueden copiar al portapapeles se rasterizan fuera del documento: un `var(--b1)` escrito dentro del SVG puede llegar sin resolver al PNG. Las claves
+// son las de `BANDS` (percentiles.js) y las de las bandas clínicas, para que un mismo nombre de banda dé el mismo color en la tabla y en el dibujo.
+// `prueba-cohen.test.mjs` lee style.css y comprueba que los dos sitios no se separen.
+export const BANDA_HEX = { rojo: '#c53030', naranja: '#ed8936', 'amarillo-suave': '#faf089', amarillo: '#ecc94b', 'verde-suave': '#9ae6b4', verde: '#2f855a' };
+
 // Versión «tono suave» de un color de la paleta: el mismo color, translúcido. 29/11/2026, pedido del usuario: en el gráfico longitudinal se rellena
 // el hueco entre las dos piernas con el color de la que va por encima, en suave. Tiene que ser translúcido y no un color sólido más claro, porque la
 // rejilla y la línea de la otra pierna se ven a través: con un relleno opaco el gráfico se convierte en un mosaico y las líneas dejan de leerse.

@@ -3,14 +3,18 @@
 // Variables por lado (L y R): asimetría D25 = (R − L) ÷ máx × 100; en grados (ángulos) = R − L en °, con su propia escala. Variables «ASYM» de VALD (un valor con signo, %): se usan tal cual.
 // Valores de la base elegida (Latest, Personal Average o Personal Best), calculados con las mismas funciones que el resto del perfil. Las variables relativas (BW/SW) no se repiten.
 import { html } from './libs.js';
-import { orderVars, isViewable, hasData, isRelative } from './relativos.js';
+import { orderVars, isViewable, hasData, isRelative, expandRelative } from './relativos.js';
 import { isAsymVariable, asymText, esDiferenciaAbsoluta, unidadAsimetria, asimetriaLR, testExcluidoDeAsimetrias, variableExcluidaDeAsimetrias } from './catalogo.js';
 import { valorBase, valorPrevio, variacionBase, fmtVar, fmtPuntos, rotuloComp, TIP_COMP } from './evolucion.js';
-import { AsimTexto } from './asim-ui.js';
+import { AsimTexto, GradoCohen } from './asim-ui.js';
 import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominancia.js';
 import { fmtDay } from './fechas.js';
 import { dn } from './nombres.js';
-import { Desplegable, Plegable, BarraFija } from './componentes.js';
+import { Desplegable, Plegable, BarraFija, useLoad } from './componentes.js';
+import { useApp } from './context.js';
+import { getSetting } from './db.js';
+import { withReferenceWeights } from './relaciones.js';
+import { asimetriaCohen, MIN_N_DEFAULT } from './percentiles.js';
 import { esTestDeCarga, esPorcentajeBW } from './isohold.js';
 import { grupoNme, ordenNme, ORDEN_GRUPOS_NME } from './catalogo-inicial.js';
 
@@ -88,6 +92,24 @@ function Barra({ pct, lim }) {
 
 export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador }) {
   const base = BASES.some(([k]) => k === q.am) ? q.am : 'last';
+  // 3/12/2026: para graduar cada asimetría con el método de Cohen hace falta la plantilla entera, no solo este jugador. Se carga aquí, igual que hace
+  // Déficits, en vez de pedírsela a quien dibuja la ficha: así el panel sigue siendo autónomo.
+  const { db, version } = useApp();
+  const { data: plantilla } = useLoad(async () => {
+    const [raw, anthropometry, players, records, mn] = await Promise.all([db.sessions.toArray(), db.anthropometry.toArray(), db.players.toArray(), db.playerPositions.toArray(), getSetting(db, 'percentileMinN')]);
+    const anth = withReferenceWeights(anthropometry, players);
+    const porTest = new Map();
+    for (const t of catalog.tests) {
+      const suyas = raw.filter((x) => x.testId === t.id);
+      if (suyas.length) porTest.set(t.id, expandRelative(catalog.variables, t.id, suyas, anth, { tests: catalog.tests, allSessions: raw }).sessions);
+    }
+    const histories = {}; for (const r of records) (histories[r.playerId] ??= []).push(r);
+    return { porTest, players: Object.fromEntries(players.map((pl) => [pl.id, pl])), histories, minN: Number.isInteger(mn) && mn >= 1 ? mn : MIN_N_DEFAULT };
+  }, [db, version, catalog]);
+  // Grado de Cohen de una asimetría. Sin la plantilla cargada todavía, devuelve null y la columna enseña una raya en lugar de un número inventado.
+  const gradoDe = (t, r) => (plantilla && plantilla.porTest.has(t.id)
+    ? asimetriaCohen({ sessions: plantilla.porTest.get(t.id), variable: r.v, players: plantilla.players, histories: plantilla.histories, basis: base, minN: plantilla.minN, magnitud: r.pct })
+    : null);
   const mName = (t) => catalog.manifestations.find((m) => m.id === t.manifestationId)?.name ?? null;
   const zName = (t) => catalog.zones.find((z) => z.id === t.zoneId)?.name ?? null;
   const rank = (t) => { const z = (zName(t) ?? '').toLowerCase(); return z.startsWith('ankle') ? 0 : z.startsWith('knee') ? 1 : z.startsWith('hip') ? 2 : z.startsWith('groin') ? 3 : 4; };
@@ -112,13 +134,14 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador }) {
         ${b.grupos.map((g) => html`<${Plegable} key=${g.g ?? '-'} nivel="sub" clase="asim-h-sub" titulo=${g.g ?? 'Sin manifestación'}>
           ${g.tests.map(({ t, rows, falta }) => html`<${Plegable} key=${t.id} nivel="test" clase="asim-h-test" titulo=${html`<strong>${dn(t.name)}</strong>${zName(t) ? html` <span class="muted">· ${zName(t)}</span>` : null}`}>
             <div class="table-wrap asim-test"><table class="asim">
-            <thead><tr><th scope="col">Variable</th><th scope="col" class="asim-th-barra"><span class="asim-l">◄ Left</span> <span class="asim-r">Right ►</span></th><th scope="col">Asimetría</th><th scope="col">Valores</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">${base === 'last' ? 'Fecha' : base === 'pa' ? 'Periodo' : 'Sesión'}</th></tr></thead>
+            <thead><tr><th scope="col">Variable</th><th scope="col" class="asim-th-barra"><span class="asim-l">◄ Left</span> <span class="asim-r">Right ►</span></th><th scope="col">Asimetría</th><th scope="col">Valores</th><th scope="col" title="Grado de Daniel Cohen: NORMAL hasta la media + 0,5 SD de la plantilla en esta misma variable, MOD HIGH hasta media + 1 SD, HIGH por encima. Debajo, a cuántas desviaciones típicas de esa media está: es la magnitud de la asimetría RELATIVA a tu plantilla.">Grado</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">${base === 'last' ? 'Fecha' : base === 'pa' ? 'Periodo' : 'Sesión'}</th></tr></thead>
             <tbody>${rows.map((r) => html`<tr key=${r.v.id} title=${fmtDay(r.date)}>
               <th scope="row">${dn(r.v.name)}</th>
               <td class="asim-barra"><${Barra} pct=${r.dom} lim=${limDe(r)} /></td>
               ${/* 30/11/2026: la barra y la letra van con el lado DOMINANTE, que en las medidas de movilidad es el del número más bajo. */ ''}
               <td class="num" title=${r.invertida ? NOTA_DOMINANCIA : undefined}>${r.deg ? html`<${AsimTexto} pct=${r.dom} texto=${Math.abs(r.dom) < 0.05 ? `0 ${r.uni}` : `${nf(Math.abs(r.dom))} ${r.uni} ${r.dom > 0 ? 'R' : 'L'}`} />` : html`<${AsimTexto} pct=${r.dom} />`}</td>
               <td class="num muted">${r.vald ? 'VALD' : html`<span class="asim-l">L ${nf(r.L, 2)}</span> · <span class="asim-r">R ${nf(r.R, 2)}</span>${r.v.unit ? ' ' + r.v.unit : ''}`}</td>
+              <td class="num asim-grado"><${GradoCohen} ev=${gradoDe(t, r)} /></td>
               <td class="num muted asim-comp" title=${r.vald ? 'La variable de asimetría de VALD ya es un porcentaje: su cambio se da en puntos porcentuales.' : TIP_COMP[base]}>${r.vald
                 ? fmtPuntos(r.variPuntos) ?? '—'
                 : fmtVar(r.variL) || fmtVar(r.variR)
