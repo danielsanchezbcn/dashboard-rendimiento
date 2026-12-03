@@ -483,7 +483,7 @@ export async function commitImport(db, { file, sheetName, mappingName = '', test
     const report = { rowIssues: plan.rowErrors, pendingNames: [...new Set(plan.pending.map((p) => p.name))].map((name) => ({ name, rows: plan.pending.filter((p) => p.name === name).map((p) => p.row) })), sessionNotes: [...(parsed.notes ?? [])] };
     const batchId = await db.importBatches.add({ createdAt: now, source, fileName: file.name, fileHash: file.hash, fileSize: file.size, sheet: sheetName, testId, protocolId, mappingName, rowsRead: parsed.stats.read, rowsEmpty: parsed.stats.empty, status: 'en curso' });
     const playerIds = new Map(); // ref → id
-    const counts = { sesionesCreadas: 0, sesionesAmpliadas: 0, duplicadasOmitidas: 0, conflictosOmitidos: 0, conflictosGuardadosComoNuevas: 0, conflictosReemplazados: 0, repetidasOmitidas: 0, repetidasGuardadas: 0, conflictosFichero: 0, jugadoresNuevos: 0, aliasGuardados: 0, aliasFijados: 0, filasNoImportadasFichero: parsed.stats?.skipped ?? 0, filasSinResolver: plan.counts.pendientes, filasConError: plan.counts.filasConError, pesosGuardados: 0, pesosCambiados: 0, alturasGuardadas: 0, alturasOmitidas: 0, piernasGuardadas: 0, piernasOmitidas: 0 };
+    const counts = { sesionesCreadas: 0, sesionesAmpliadas: 0, duplicadasOmitidas: 0, conflictosOmitidos: 0, conflictosGuardadosComoNuevas: 0, conflictosReemplazados: 0, conflictosCompletados: 0, repetidasOmitidas: 0, repetidasGuardadas: 0, conflictosFichero: 0, jugadoresNuevos: 0, aliasGuardados: 0, aliasFijados: 0, filasNoImportadasFichero: parsed.stats?.skipped ?? 0, filasSinResolver: plan.counts.pendientes, filasConError: plan.counts.filasConError, pesosGuardados: 0, pesosCambiados: 0, alturasGuardadas: 0, alturasOmitidas: 0, piernasGuardadas: 0, piernasOmitidas: 0 };
     const ensurePlayer = async (s) => {
       if (playerIds.has(s.ref)) return playerIds.get(s.ref);
       let id;
@@ -533,6 +533,27 @@ export async function commitImport(db, { file, sheetName, mappingName = '', test
       }
       if (s.status === 'conflicto') {
         const choice = conflictChoices[s.key] ?? 'omitir';
+        // 3/12/2026 — «Completar». El caso que lo pide: el usuario cambia su plantilla de exportación de ForceDecks, y el fichero nuevo trae
+        // variables que antes no estaban (el impulso de 100 ms por pierna) y deja de traer otras que sí están guardadas (ECC PEAK VELOCITY).
+        // Eso no es una medición corregida ni una sesión distinta: es la MISMA sesión vista con otro juego de columnas. «Reemplazar» borraría las
+        // variables que el fichero ya no trae, y «omitir» dejaría fuera las nuevas; ninguna de las dos sirve. Completar fusiona:
+        //   · 'completar'       → lo que el fichero trae manda, y lo que no trae se queda como está;
+        //   · 'completar-faltan' → solo se añaden las variables que faltaban; ni un valor ya guardado se toca.
+        // En los dos casos se conserva TODO lo que el fichero no trae, que es la diferencia con «reemplazar».
+        if (choice === 'completar' || choice === 'completar-faltan') {
+          const ex = await db.sessions.get(s.existingId);
+          if (!ex) { counts.conflictosOmitidos++; continue; }
+          const previos = ex.values ?? {};
+          const values = choice === 'completar' ? { ...previos, ...s.values } : { ...s.values, ...previos };
+          const añadidas = Object.keys(s.values ?? {}).filter((k) => !(k in previos)).length;
+          const actualizadas = choice === 'completar' ? Object.keys(s.values ?? {}).filter((k) => k in previos).length : 0;
+          const conservadas = Object.keys(previos).filter((k) => !(k in (s.values ?? {}))).length;
+          const reps = ex.reps && typeof ex.reps === 'object' ? { ...(s.reps && typeof s.reps === 'object' ? s.reps : {}), ...ex.reps } : ex.reps;
+          await db.sessions.update(ex.id, { values, ...(reps !== undefined ? { reps } : {}) });
+          counts.conflictosCompletados = (counts.conflictosCompletados ?? 0) + 1;
+          report.sessionNotes.push({ rows: s.rowNumbers, text: `Sesión ya guardada completada: ${añadidas} variable(s) añadida(s), ${actualizadas} actualizada(s) con el valor del fichero y ${conservadas} conservada(s) porque el fichero no las trae.` });
+          continue;
+        }
         // «Reemplazar»: la misma medición corregida en el Excel. Sustituye los valores de la sesión ya guardada en vez de crear otra; no cambia su fecha ni su estado.
         if (choice === 'reemplazar') {
           const ex = await db.sessions.get(s.existingId);
@@ -642,7 +663,7 @@ export function reportCsv(batch) {
   const lines = [['Apartado', 'Fila(s)', 'Detalle'].map(q).join(',')];
   const add = (a, r, d) => lines.push([a, r, d].map(q).join(','));
   add('Fichero', '', `${batch.fileName} · hoja ${batch.sheet} · importación del ${batch.createdAt}`);
-  add('Resumen', '', `Filas leídas ${batch.rowsRead}; vacías ${batch.rowsEmpty}; sesiones creadas ${batch.sesionesCreadas}; duplicadas omitidas ${batch.duplicadasOmitidas}; sesiones completadas ${batch.sesionesAmpliadas ?? 0}; conflictos omitidos ${batch.conflictosOmitidos}; conflictos guardados como nuevas ${batch.conflictosGuardadosComoNuevas}; conflictos dentro del fichero ${batch.conflictosFichero}; jugadores nuevos ${batch.jugadoresNuevos}; alias guardados ${batch.aliasGuardados}; filas sin resolver ${batch.filasSinResolver}; filas con error ${batch.filasConError}${batch.pesosGuardados || batch.alturasGuardadas ? `; pesos de referencia guardados ${batch.pesosGuardados ?? 0} (cambiados ${batch.pesosCambiados ?? 0}); alturas guardadas ${batch.alturasGuardadas ?? 0}` : ''}${batch.source === 'VALD' ? `; filas del fichero no importadas por test sin perfil ${batch.filasNoImportadasFichero ?? 0}` : ''}`);
+  add('Resumen', '', `Filas leídas ${batch.rowsRead}; vacías ${batch.rowsEmpty}; sesiones creadas ${batch.sesionesCreadas}; duplicadas omitidas ${batch.duplicadasOmitidas}; sesiones completadas ${batch.sesionesAmpliadas ?? 0}; conflictos omitidos ${batch.conflictosOmitidos}; conflictos guardados como nuevas ${batch.conflictosGuardadosComoNuevas}; conflictos completados ${batch.conflictosCompletados ?? 0}; conflictos dentro del fichero ${batch.conflictosFichero}; jugadores nuevos ${batch.jugadoresNuevos}; alias guardados ${batch.aliasGuardados}; filas sin resolver ${batch.filasSinResolver}; filas con error ${batch.filasConError}${batch.pesosGuardados || batch.alturasGuardadas ? `; pesos de referencia guardados ${batch.pesosGuardados ?? 0} (cambiados ${batch.pesosCambiados ?? 0}); alturas guardadas ${batch.alturasGuardadas ?? 0}` : ''}${batch.source === 'VALD' ? `; filas del fichero no importadas por test sin perfil ${batch.filasNoImportadasFichero ?? 0}` : ''}`);
   for (const i of batch.report?.rowIssues ?? []) add('Error de fila', i.row, i.text);
   for (const p of batch.report?.pendingNames ?? []) add('Jugador sin resolver', p.rows.join(' '), p.name);
   for (const n of batch.report?.sessionNotes ?? []) add('Aviso', (n.rows ?? []).join(' '), n.text);

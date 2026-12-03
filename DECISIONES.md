@@ -1058,3 +1058,13 @@ Esto obliga a cambiar la **orientación del entrenamiento**, y es el cambio de f
 **10. El importador admite una variable por pierna dentro de un test de valor único.** ForceDecks da en la misma fila el bilateral y las dos piernas; hasta ahora el lado se decidía por test entero. El SL CMJ gana `CON IMPULSE` y `ECC DECELERATION IMPULSE`. Las variables que dejan de exportarse (`ECC PEAK VELOCITY` en el CMJ, `TAKEOFF PEAK FORCE / BM` en el SL CMJ) **se quedan** en el catálogo, al final, por sus datos históricos. El orden de las variables de los dos tests es el de sus ficheros, renumerado también en las bases ya existentes sin mover ninguna variable de otro test.
 
 **Pruebas**: 74 unitarias nuevas (`prueba-fatiga.test.mjs`) y un bloque propio de navegador, con las ocho sesiones de historial sembradas a propósito y la Z esperada recalculada en la prueba a partir de los valores sembrados. Más una verificación de los dos ficheros reales del usuario de punta a punta: 497 filas de CMJ y 141 de SL CMJ, **cero filas con error**.
+
+## 173. «Completar» una sesión ya guardada al importar, y decidir en bloque (10i-0.35.0)
+
+**1. El caso.** Al cambiar la plantilla de exportación de ForceDecks, el fichero nuevo trae variables que antes no existían (el impulso de 100 ms por pierna) y deja de traer otras que sí están guardadas (`ECC PEAK VELOCITY` en el CMJ, `TAKEOFF PEAK FORCE / BM` en el SL CMJ). Eso no es una medición corregida ni una sesión distinta: es **la misma sesión exportada con otro juego de columnas**, y el importador lo marcaba como conflicto. Ninguna de las tres opciones servía: «omitir» deja fuera lo nuevo, «guardar como nueva» duplica cientos de sesiones en las mismas fechas, y «reemplazar» **borra** las variables que el fichero ya no trae.
+
+**2. La cuarta opción, en dos variantes.** *Completar: añadir lo que falta y actualizar lo que el fichero trae* y *Completar sin tocar nada: solo añadir las variables que faltan*. **Las dos conservan siempre lo que el fichero no trae**, que es la diferencia con «reemplazar». La primera deja toda la serie histórica de asimetría calculada con el mismo criterio en lugar de mezclar los redondeos antiguos de VALD con los nuevos.
+
+**3. Decidir en bloque.** Con 475 conflictos del mismo tipo, elegir uno a uno no es una opción. Un selector al pie de la tabla aplica la misma decisión a todos; si luego se cambia alguno a mano, el selector deja de mostrar un valor único.
+
+**Comprobado sobre los ficheros reales del usuario** (el CMJ nuevo importado encima del antiguo): 469 sesiones completadas, 13 nuevas, 0 duplicadas, **469 de 469 conservando `ECC PEAK VELOCITY`** y las 482 con el impulso por pierna. Más 6 comprobaciones unitarias nuevas, incluida la que demuestra la diferencia con «reemplazar».
