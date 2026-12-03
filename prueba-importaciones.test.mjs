@@ -16,4 +16,25 @@ for (const f of files) {
   }
 }
 console.log((problems.length ? 'FAIL ' : 'OK   ') + 'ningún módulo usa funciones exportadas de otro sin importarlas' + (problems.length ? ': ' + problems.join(' ; ') : ''));
-process.exit(problems.length ? 1 : 0);
+
+// 3/12/2026 — espacios que se traga el salto de línea. En las plantillas `html` de htm, cortar la línea JUSTO detrás de una etiqueta de cierre en
+// línea (</strong>, </em>, </a>…) y seguir con una palabra en la siguiente deja el texto PEGADO: se vio en una captura, «su magnitudcon las
+// bandas». No lo detecta ninguna comprobación de sintaxis, porque el código es válido; solo se ve leyendo la pantalla. La regla es simple: si una
+// línea acaba en una de esas etiquetas y la siguiente empieza por una palabra, falta un espacio.
+// Solo en los ficheros que usan htm (`html` de libs.js). En una cadena de HTML normal, un salto de línea SÍ cuenta como espacio al renderizar,
+// así que ahí no hay nada que arreglar: el fichero de los ángulos, por ejemplo, construye HTML a mano y está bien como está.
+const EN_LINEA = /<\/(strong|em|b|i|a|abbr|small|span|code|tspan)>\s*$/;
+const pegados = [];
+for (const f of files) {
+  const crudo = fs.readFileSync(f, 'utf8');
+  if (!/import\s*\{[^}]*\bhtml\b[^}]*\}\s*from\s*'\.\/libs\.js'/.test(crudo)) continue;
+  const lineas = crudo.split('\n');
+  for (let i = 0; i < lineas.length - 1; i++) {
+    if (!EN_LINEA.test(lineas[i])) continue;
+    const siguiente = lineas[i + 1].trim();
+    if (/^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ(«¡¿0-9]/.test(siguiente)) pegados.push(`${f}:${i + 1} «…${lineas[i].trim().slice(-28)}» + «${siguiente.slice(0, 28)}…»`);
+  }
+}
+console.log((pegados.length ? 'FAIL ' : 'OK   ') + 'ningún texto se queda pegado por cortar la línea detrás de una etiqueta en línea' + (pegados.length ? ': ' + pegados.join(' ; ') : ''));
+
+process.exit(problems.length || pegados.length ? 1 : 0);

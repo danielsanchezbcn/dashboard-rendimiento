@@ -364,7 +364,11 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
         : html`<p class="muted">${esDiferenciaAbsoluta(asimVar) ? `Esta variable se mide en diferencia absoluta: right − left, en ${unidadAsimetria(asimVar)}; positivo = valor mayor en el lado right. ` : null}|D − I| ÷ máx × 100 (en variables que no son grados) y la letra del lado con el valor más alto (L left, R right). Como en VALD: barra azul hacia la izquierda del eje si el lado left es mayor, naranja hacia la derecha si lo es el right.</p>`}
       </details>
       <${Grafico} key=${'asim' + asimVar.id} deps=${[key, 'asim', asimVar.id, asym.map((a) => a.date + a.pct).join()]} nombre=${`asimetria-${asimVar.name}`} alto=${`${Math.max(9, 3.2 + asym.length * 2.2)}rem`} label=${`Asimetría de ${dn(asimVar.name)}: ${asym.length} sesiones`} build=${(c) => asymConfig(c, asym, asimVar, esDiferenciaAbsoluta(asimVar))} /></section>` : null}
-    ${/* 26/11/2026: «Benchmark-Contextualized Positioning» va justo después de «Interlimb Asymmetry Over Time» (pedido del usuario). */ ''}
+    ${/* 3/12/2026 (pedido del usuario): «CMJ asymmetries by jump phase» va JUSTO DESPUÉS de «Interlimb Asymmetry Over Time». Antes estaba al final
+         del CMJ, detrás de la Timeline. Esto empuja «Benchmark-Contextualized Positioning» una posición hacia abajo: el 26/11 el usuario pidió que
+         ese fuera el que siguiera a las asimetrías, y la petición nueva es posterior. En el resto de los tests no se dibuja nada. */ ''}
+    ${cmj ? html`<${BloquesCohenCmj} key=${'cohen' + test.id + player.id} player=${player} test=${test} catalog=${catalog} sessions=${sessions} refData=${refData} />` : null}
+    ${/* 26/11/2026: «Benchmark-Contextualized Positioning» va justo después de las asimetrías (pedido del usuario). */ ''}
     ${esCadera ? null : html`<${PercentilesPanel} key=${variable.id} player=${player} test=${test} variable=${variable} vars=${varOpts} mine=${sessions} q=${q} setQ=${setQ} filters=${f} refData=${refData} abs=${abs} stats=${stats} current=${Object.fromEntries(sides.map((sd) => [sd, currentResult(series[sd].valid)]))} parte="escala" posJugador=${positionId} />`}
     ${/* 29/11/2026 (pedido del usuario): en Knee y Ankle Iso-Push, el percentil de cada pierna junto al de los perímetros de su segmento. Va entre
          «Benchmark-Contextualized Positioning» y «Timeline». En el resto de los tests no se dibuja nada. */ ''}
@@ -378,9 +382,6 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
     <details class="notas"><summary>Notas sobre los datos del gráfico y la tabla</summary>
     <p class="muted">Cada punto es el Average de una sesión (media de sus repeticiones). Las sesiones excluidas no cuentan en el Personal Best, el Personal Average ni en ningún análisis. La Máxima repetición no está disponible: los datos importados traen una media por sesión.</p>
     </details>
-    ${/* 1/12/2026 (decisión del usuario: «al final del CMJ»): los dos bloques del método de Cohen —bandas de asimetría por fase y mapa de fases del
-         salto— se AÑADEN aquí, al final del CMJ y después de la Timeline. No tocan nada de lo anterior: en el resto de los tests no se dibuja nada. */ ''}
-    ${cmj ? html`<${BloquesCohenCmj} key=${'cohen' + test.id + player.id} player=${player} test=${test} catalog=${catalog} sessions=${sessions} refData=${refData} />` : null}
   </div>`;
 }
 

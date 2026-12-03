@@ -6,7 +6,7 @@
 //   · que la orientación del perfil solo se pronuncie con percentiles orientados a rendimiento, y nunca con los de una variable sin dirección.
 import { mediaSd, bandasDe, bandaDe, BANDAS_COHEN, defBanda, ASIMETRIAS_CMJ, FASES_SALTO, defAsimetriaCmj, esAsimetriaCmjDeCohen, ordenarPorFase,
   perfilAsimetriasCmj, discrepancias, orientacionCualidades, corroboracionDropJump, UMBRAL_MEDIA, SEPARACION_MINIMA,
-  RECOMENDACION_COHEN, NOTA_BANDA_COHEN, QUINTILES, quintilDe, discordanciaQuintiles, SEPARACION_QUINTILES, TEXTO_DISCORDANCIA, cambioEnSd, textoSd } from './cohen.js';
+  RECOMENDACION_COHEN, NOTA_BANDA_COHEN, QUINTILES, quintilDe, discordanciaQuintiles, SEPARACION_QUINTILES, TEXTO_DISCORDANCIA, cambioEnSd, textoSd, resumenSinMarca } from './cohen.js';
 import { BANDA_HEX } from './colores.js';
 import { asimetriaCalculada, entradasAsimetriaCalculada } from './percentiles.js';
 import { readFileSync } from 'node:fs';
@@ -80,7 +80,10 @@ check('da igual la caja y los espacios de sobra', esAsimetriaCmjDeCohen({ name: 
 check('una variable que no es de estas no se reconoce', !esAsimetriaCmjDeCohen({ name: 'CON IMPULSE' }) && !esAsimetriaCmjDeCohen({ name: 'JH (imp-mom)' }) && !esAsimetriaCmjDeCohen({ name: 'MEAN PEAK FORCE ASYMMETRY' }));
 check('sin nombre no se reconoce', !esAsimetriaCmjDeCohen({}) && !esAsimetriaCmjDeCohen(null) && !esAsimetriaCmjDeCohen({ name: null }));
 check('las dos medidas ECC DECEL están en la DECELERACIÓN, el último tramo de la excéntrica (guía de VALD, 3/12/2026)', ASIMETRIAS_CMJ.filter((d) => d.fase === 'deceleracion').length === 2 && !ASIMETRIAS_CMJ.some((d) => d.fase === 'frenado'), JSON.stringify(ASIMETRIAS_CMJ.map((d) => d.fase)));
-check('la fase excéntrica no se llama «frenado»: el frenado es solo uno de sus tramos', !FASES_SALTO.some((f) => /^frenado$/i.test(f.titulo)) && /Excéntrica/.test(FASES_SALTO[0].titulo), FASES_SALTO.map((f) => f.titulo).join(' | '));
+// 3/12/2026: los nombres de las fases van en INGLÉS, como en los documentos de VALD y los ficheros que importa el usuario.
+check('la fase excéntrica no se llama «braking»: el frenado es solo uno de sus tramos', !FASES_SALTO.some((f) => /^braking$/i.test(f.titulo)) && /^Eccentric\b/.test(FASES_SALTO[0].titulo), FASES_SALTO.map((f) => f.titulo).join(' | '));
+check('los nombres de las fases están en inglés y sin acentos', FASES_SALTO.every((f) => !/[áéíóúñ]/i.test(f.titulo)), FASES_SALTO.map((f) => f.titulo).join(' | '));
+check('la explicación de cada fase sigue en español', FASES_SALTO.every((f) => /\b(la|el|de|que|una|hasta|desde)\b/i.test(f.descripcion)), FASES_SALTO.map((f) => f.descripcion.slice(0, 30)).join(' | '));
 check('la concéntrica va partida en P1 y P1 + P2', /P1/.test(FASES_SALTO[1].titulo) && /P1 \+ P2/.test(FASES_SALTO[2].titulo));
 check('se explica dónde empieza y dónde acaba la deceleración', /vuelve a igualar al peso corporal/.test(FASES_SALTO[0].descripcion) && /pico que marca el inicio de la concéntrica/.test(FASES_SALTO[0].descripcion), FASES_SALTO[0].descripcion);
 check('la fuerza de aterrizaje está en la fase de aterrizaje', defAsimetriaCmj({ name: 'PEAK LANDING FORCE ASYM' }).fase === 'aterrizaje');
@@ -226,6 +229,21 @@ check('con un solo jugador en el grupo tampoco', cambioEnSd({ actual: 5, referen
 check('sin los dos valores del jugador tampoco', cambioEnSd({ actual: null, referencia: 4, valoresGrupo: grupo }) === null && cambioEnSd({ actual: 5, referencia: null, valoresGrupo: grupo }) === null);
 check('el texto lleva siempre el signo escrito', textoSd(1.23) === '+1,2 SD' && textoSd(-1.23) === '−1,2 SD' && textoSd(0) === '+0 SD', `${textoSd(1.23)} · ${textoSd(-1.23)}`);
 check('sin valor no hay texto', textoSd(null) === null && textoSd(NaN) === null);
+
+// ---------- El texto cuando el criterio NO marca (3/12/2026): tiene que contar los hechos, no afirmar algo cierto por vacío
+{
+  const fila = (clave, banda, lado) => ({ def: { clave, titulo: clave }, banda, lado });
+  const r1 = resumenSinMarca({ filas: [fila('a', 'normal', 'L'), fila('b', 'normal', 'R'), fila('c', 'normal', 'L')] });
+  check('sin marca: si todas son NORMAL, lo dice y no habla de piernas', /las 3 asimetrías/.test(r1) && /por debajo de \+ 0,5 SD/.test(r1) && !/pierna/.test(r1), r1);
+  const r2 = resumenSinMarca({ filas: [fila('a', 'normal', 'L'), fila('b', 'mod-alta', 'R')] });
+  check('sin marca con UNA sola apreciable: no afirma que «todas apuntan a la misma pierna»', /solo una \(b\) pasa de \+ 0,5 SD/.test(r2) && !/misma pierna/.test(r2), r2);
+  const r3 = resumenSinMarca({ filas: [fila('a', 'mod-alta', 'R'), fila('b', 'mod-alta', 'R'), fila('c', 'normal', 'L')] });
+  check('sin marca con dos apreciables del mismo lado: ahí sí lo dice, porque lo ha comprobado', /las 2 que pasan de \+ 0,5 SD apuntan a la misma pierna/.test(r3), r3);
+  const r4 = resumenSinMarca({ filas: [fila('a', 'mod-alta', 'R'), fila('b', 'mod-alta', 'L')] });
+  check('sin marca con dos apreciables de lados distintos: lo dice en lugar de callarlo', /no apuntan todas a la misma pierna/.test(r4), r4);
+  check('sin marca: siempre termina diciendo que el criterio no marca', [r1, r2, r3, r4].every((x) => /el criterio de Cohen no marca a este jugador\.$/.test(x)));
+  check('sin marca: las filas sin banda no se cuentan', /las 1 asimetrías|la 1 asimetría|las 1 /.test(resumenSinMarca({ filas: [fila('a', 'normal', 'L'), fila('b', null, null)] })) || /de las 1/.test(resumenSinMarca({ filas: [fila('a', 'normal', 'L'), fila('b', null, null)] })), resumenSinMarca({ filas: [fila('a', 'normal', 'L'), fila('b', null, null)] }));
+}
 
 console.log(failed ? `\n${failed} comprobaciones FALLIDAS` : '\nTodo correcto');
 process.exit(failed ? 1 : 0);

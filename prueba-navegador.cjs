@@ -2013,13 +2013,24 @@ const server = http.createServer((req, res) => {
       JSON.stringify(Object.values(esperado).map((e) => e.banda)));
 
     await go(`#jugador-${P}?t=${t.cmj}&b=fuerza`, '#cohen-asimetrias table.cohen-bandas');
+    // 3/12/2026 (pedido del usuario): el bloque va JUSTO DESPUÉS de «Interlimb Asymmetry Over Time», no al final del test. Se comprueba el orden
+    // real en el documento, que es lo que se rompe sin avisar al mover una sección.
+    const orden = await page.evaluate(() => {
+      const titulos = [...document.querySelectorAll('h3.sec-titulo, h4.sec-titulo')].map((h) => h.textContent.replace(/\s+/g, ' ').trim());
+      const i = (re) => titulos.findIndex((t) => re.test(t));
+      return { titulos, asim: i(/Interlimb Asymmetry Over Time/i), cohen: i(/CMJ asymmetries by jump phase/i), bench: i(/Benchmark-Contextualized Positioning/i) };
+    });
+    check('Cohen: el bloque se llama «CMJ asymmetries by jump phase»', orden.cohen >= 0, JSON.stringify(orden.titulos.slice(0, 8)));
+    check('Cohen: va justo después de «Interlimb Asymmetry Over Time», antes del Benchmark', orden.asim >= 0 && orden.cohen === orden.asim + 1 && (orden.bench < 0 || orden.bench > orden.cohen), JSON.stringify({ asim: orden.asim, cohen: orden.cohen, bench: orden.bench, titulos: orden.titulos }));
     const tabla = await page.evaluate(() => [...document.querySelectorAll('#cohen-asimetrias table.cohen-bandas tbody tr')].map((tr) => {
       const tds = [...tr.querySelectorAll('td')], g = (n) => tds[tds.length - n];
-      return { nombre: (g(7).querySelector('small')?.textContent ?? '').trim(), asim: g(6).innerText.trim(), banda: g(5).innerText.trim(),
+      return { nombre: (tr.querySelector('th small')?.textContent ?? '').trim(), asim: g(6).innerText.trim(), banda: g(5).innerText.trim(),
         media: g(4).innerText.trim(), l05: g(3).innerText.trim(), l1: g(2).innerText.trim(), n: g(1).innerText.trim(),
-        fase: tr.querySelector('th.cohen-fase')?.innerText.split('\n')[0].trim() ?? null, clase: tr.className };
+        orden: (tr.querySelector('th .cohen-fase-n')?.textContent ?? '').trim(), clase: tr.className };
     }));
-    check('Cohen: el bloque sale al final del CMJ con una fila por asimetría', tabla.length === 5, JSON.stringify(tabla.map((x) => x.nombre)));
+    check('Cohen: hay una fila por asimetría', tabla.length === 5, JSON.stringify(tabla.map((x) => x.nombre)));
+    const cabTabla = await page.evaluate(() => [...document.querySelectorAll('#cohen-asimetrias table.cohen-bandas thead th')].map((x) => x.textContent.trim()));
+    check('Cohen: la columna de la banda se llama «Magnitud de la asimetría», no «Banda de Cohen»', cabTabla.some((x) => /Magnitud de la asimetr/i.test(x)) && !cabTabla.some((x) => /Banda de Cohen/i.test(x)), JSON.stringify(cabTabla));
     const porNombre = Object.fromEntries(tabla.map((x) => [x.nombre.toLowerCase(), x]));
     let bandasOk = true, detalleBandas = [];
     for (const [vid, e] of Object.entries(esperado)) {
@@ -2036,7 +2047,8 @@ const server = http.createServer((req, res) => {
     check('Cohen: la media y los dos límites de la plantilla coinciden con el cálculo', Math.abs(dec(porNombre['ecc decel rfd asym'].media) - esp(0).media) < 0.1 && Math.abs(dec(porNombre['ecc decel rfd asym'].l05) - esp(0).l05) < 0.1 && Math.abs(dec(porNombre['ecc decel rfd asym'].l1) - esp(0).l1) < 0.1,
       `pantalla ${porNombre['ecc decel rfd asym'].media}/${porNombre['ecc decel rfd asym'].l05}/${porNombre['ecc decel rfd asym'].l1} vs ${esp(0).media.toFixed(2)}/${esp(0).l05.toFixed(2)}/${esp(0).l1.toFixed(2)}`);
     check('Cohen: la N de cada fila es la plantilla entera, los doce', tabla.every((x) => x.n === '12'), JSON.stringify(tabla.map((x) => x.n)));
-    check('Cohen: las fases agrupan sus variables y la deceleración lleva las dos primeras', tabla.filter((x) => x.fase).length === 4 && /deceleración/i.test(tabla[0].fase ?? '') && !tabla[1].fase, JSON.stringify(tabla.map((x) => x.fase)));
+    // 3/12/2026: la tabla ya no repite la fase (eso lo dice el dibujo); cada fila lleva el número de orden que la enlaza con su marca en la curva.
+    check('Cohen: cada fila lleva el número que la enlaza con su marca en la curva, en orden de salto', tabla.map((x) => x.orden).join('') === '12345', JSON.stringify(tabla.map((x) => x.orden)));
     check('Cohen: las filas HIGH llevan su clase para el tinte de color', tabla.filter((x) => /fila-alta/.test(x.clase)).length === 2, JSON.stringify(tabla.map((x) => x.clase)));
     const marca = await page.evaluate(() => { const d = document.querySelector('#cohen-asimetrias .cohen-marca'); return d ? { txt: d.innerText.replace(/\s+/g, ' '), motivos: d.querySelectorAll('li').length, enlaces: [...d.querySelectorAll('a')].map((a) => a.textContent.trim()) } : null; });
     check('Cohen: el jugador queda marcado por el criterio de Cohen', !!marca && /marcado por el criterio de Cohen/i.test(marca.txt), JSON.stringify(marca).slice(0, 200));
@@ -2049,18 +2061,19 @@ const server = http.createServer((req, res) => {
     const criterios = await page.evaluate(() => { const d = [...document.querySelectorAll('#cohen-asimetrias details')].find((x) => /Criterios y límites/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
     check('Cohen: los criterios van en el desplegable, con el borde exacto en la banda mejor y la SD con n − 1', !!criterios && /se queda en la banda mejor/.test(criterios) && /n − 1/.test(criterios) && /no sustituye/.test(criterios), (criterios ?? '').slice(0, 160));
     // Mapa de fases: el dibujo con los cinco puntos numerados sobre la curva esquemática.
-    const mapa = await page.evaluate(() => { const s = document.querySelector('#cohen-fases svg'); return s ? { circulos: s.querySelectorAll('circle').length, texto: s.textContent.replace(/\s+/g, ' '), alt: s.getAttribute('aria-label') ?? '' } : null; });
+    const mapa = await page.evaluate(() => { const s = document.querySelector('#cohen-asimetrias svg'); return s ? { circulos: s.querySelectorAll('circle').length, texto: s.textContent.replace(/\s+/g, ' '), alt: s.getAttribute('aria-label') ?? '' } : null; });
     check('Cohen: el mapa de fases dibuja los cinco puntos, uno por asimetría (y su leyenda)', !!mapa && mapa.circulos === 10, JSON.stringify(mapa?.circulos));
-    check('Cohen: el mapa rotula los tramos del ciclo y dice que la curva es un esquema', !!mapa && ['Reposo', 'Descarga', 'Frenado', 'Deceleración', 'P1 (100 ms)', 'P2', 'Vuelo', 'Aterrizaje'].every((x) => mapa.texto.includes(x)) && /esquemática, no la de este salto/.test(mapa.texto), (mapa?.texto ?? '').slice(0, 260));
-    check('Cohen: el mapa separa la fase excéntrica de la concéntrica y marca el pico de fuerza de despegue', /FASE EXCÉNTRICA/.test(mapa?.texto ?? '') && /FASE CONCÉNTRICA/.test(mapa?.texto ?? '') && /Pico de fuerza de despegue \(velocidad 0\)/.test(mapa?.texto ?? ''), (mapa?.texto ?? '').slice(0, 200));
+    check('Cohen: la curva lleva el valor de cada asimetría encima de su marca, para que la imagen se entienda sola', (() => { const t = mapa?.texto ?? ''; return ['20', '18'].every((v) => t.includes(v)) && /%/.test(t); })(), (mapa?.texto ?? '').slice(0, 200));
+    check('Cohen: el mapa rotula los tramos del ciclo y dice que la curva es un esquema', !!mapa && ['Rest', 'Unloading', 'Braking', 'Deceleration', 'P1 (100 ms)', 'P2', 'Flight', 'Landing'].every((x) => mapa.texto.includes(x)) && /esquemática, no la de este salto/.test(mapa.texto), (mapa?.texto ?? '').slice(0, 260));
+    check('Cohen: el mapa separa la fase excéntrica de la concéntrica y marca el pico de fuerza de despegue', /ECCENTRIC PHASE/i.test(mapa?.texto ?? '') && /CONCENTRIC PHASE/i.test(mapa?.texto ?? '') && /Peak takeoff force \(velocity 0\)/i.test(mapa?.texto ?? ''), (mapa?.texto ?? '').slice(0, 200));
     check('Cohen: el mapa cita a Cohen y Kennedy (NSCA, 2021)', /Cohen y Kennedy/.test(mapa?.texto ?? '') && /NSCA, 2021/.test(mapa?.texto ?? ''));
     check('Cohen: el dibujo tiene texto alternativo con las cinco asimetrías', /asimetrías situadas en su fase/.test(mapa?.alt ?? '') && (mapa?.alt.match(/%/g) ?? []).length >= 5, (mapa?.alt ?? '').slice(0, 160));
     await shot('cohen-cmj');
     if (CAP) await page.locator('#cohen-asimetrias').screenshot({ path: path.join(CAP, 'cohen-asimetrias.png') });
-    if (CAP) await page.locator('#cohen-fases').screenshot({ path: path.join(CAP, 'cohen-fases.png') });
+    
     // Y que no aparezca donde no toca: el Squat Jump no es el CMJ.
     await go(`#jugador-${P}?t=${t.sj}&b=fuerza`, '.evo');
-    check('Cohen: los bloques solo salen en el CMJ, no en los demás tests', (await page.locator('#cohen-asimetrias').count()) === 0 && (await page.locator('#cohen-fases').count()) === 0);
+    check('Cohen: el bloque solo sale en el CMJ, no en los demás tests', (await page.locator('#cohen-asimetrias').count()) === 0 && (await page.locator('#cohen-fases').count()) === 0);
 
     // ---- Conclusión de Cohen DENTRO del Composite (3/12/2026). Estuvo dos días en una pestaña propia, «Perfil de salto», hasta que el usuario vio
     // que duplicaba su Composite: sus cualidades reactiva y propulsiva son esas mismas variables y además ponderadas. Ahora la conclusión se calcula
@@ -2311,6 +2324,82 @@ const server = http.createServer((req, res) => {
 
   // ---- Política de seguridad: no se puede salir a internet y no hubo errores
   const externo = await page.evaluate(() => fetch('https://example.com/').then(() => 'salió', () => 'bloqueado'));
+  // ---- EVOLUCIÓN DEL GRUPO (3/12/2026). Recrea los dos apartados del informe que trajo el usuario. Va al final porque BORRA las sesiones de CMJ
+  // para sembrar un historial controlado: solo así se puede comparar lo que sale en pantalla con una cuenta exacta hecha aquí mismo. Todo lo que
+  // usa el CMJ ya se ha comprobado antes.
+  {
+    const cat = await page.evaluate(async () => {
+      const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); });
+      const leer = (st) => new Promise((ok) => { const rq = db.transaction(st).objectStore(st).getAll(); rq.onsuccess = () => ok(rq.result); });
+      const [tests, vars, players] = await Promise.all([leer('tests'), leer('variables'), leer('players')]);
+      const cmj = tests.find((t) => t.name.trim().toUpperCase() === 'CMJ');
+      const v = (n) => vars.find((x) => x.testId === cmj.id && x.name.trim().toUpperCase() === n)?.id ?? null;
+      return { cmj: cmj.id, rsi: v('RSI MOD'), jh: v('JH (IMP-MOM)'), ci: v('CON IMPULSE 100MS'), players: players.filter((p) => !p.synthetic).map((p) => p.id).slice(0, 8) };
+    });
+    check('Evolución: se localizan el CMJ, sus variables y ocho jugadores para sembrar', !!cat.cmj && !!cat.rsi && !!cat.jh && !!cat.ci && cat.players.length === 8, JSON.stringify({ rsi: cat.rsi, jh: cat.jh, ci: cat.ci, n: cat.players.length }));
+    // Cuatro fechas separadas 100 días exactos. El RSI sube 0,05 por paso en todos; la altura no cambia; el impulso sube en la mitad y baja en la otra.
+    const FECHAS = ['2025-01-06', '2025-04-16', '2025-07-25', '2025-11-02'];
+    const K_RSI = 0.05;
+    const sembrado = await page.evaluate(async ({ cat, FECHAS, K_RSI }) => {
+      const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); });
+      const todas = await new Promise((ok) => { const rq = db.transaction('sessions').objectStore('sessions').getAll(); rq.onsuccess = () => ok(rq.result); });
+      const viejas = todas.filter((s) => s.testId === cat.cmj).map((s) => s.id);
+      const ahora = new Date().toISOString();
+      const filas = [];
+      cat.players.forEach((pid, i) => FECHAS.forEach((d, k) => filas.push({
+        playerId: pid, testId: cat.cmj, date: d, time: '10:00', protocolId: null, status: 'valid', excludedReason: '', source: 'prueba',
+        reps: { total: 3, S: 3 }, createdAt: ahora, updatedAt: ahora,
+        values: { [cat.rsi]: { S: Number((0.5 + i * 0.01 + k * K_RSI).toFixed(4)) }, [cat.jh]: { S: 40 + i * 0.5 }, [cat.ci]: { S: 100 + i + (i % 2 ? k * 3 : -k * 3) } },
+      })));
+      await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); const st = tx.objectStore('sessions'); for (const id of viejas) st.delete(id); for (const f of filas) st.add(f); tx.oncomplete = ok; });
+      return { metidas: filas.length, borradas: viejas.length };
+    }, { cat, FECHAS, K_RSI });
+    check('Evolución: se siembran 32 sesiones de CMJ controladas', sembrado.metidas === 32, JSON.stringify(sembrado));
+
+    // La cuenta esperada, hecha aquí a partir de lo sembrado: tres pasos de K_RSI entre la primera y la última, y 300 días = 0,8213 años.
+    const cambioRsi = 3 * K_RSI;
+    const anios = 300 / 365.25;
+    const pendienteRsi = cambioRsi / anios;
+    await go('#relaciones', '#evolucion-grupo');
+    await page.selectOption('#evolucion-grupo select', String(cat.cmj));
+    await page.waitForTimeout(900);
+    const evo = await page.evaluate(() => {
+      const c = document.querySelector('#evolucion-grupo');
+      const tabla = (i) => [...c.querySelectorAll('table.evo-tabla')][i];
+      const filas = (t) => [...(t?.querySelectorAll('tbody tr') ?? [])].map((tr) => ({
+        nombre: tr.querySelector('th')?.innerText.split('\n')[0].trim() ?? '',
+        celdas: [...tr.querySelectorAll('td')].map((td) => td.innerText.replace(/\s+/g, ' ').trim()), clase: tr.className,
+      }));
+      return { cabecera: c.innerText.split('\n').find((l) => /jugadores · /.test(l)) ?? '', pu: filas(tabla(0)), pe: filas(tabla(1)),
+        tablas: c.querySelectorAll('table.evo-tabla').length, aviso: /grupo de control/i.test(c.innerText) };
+    });
+    check('Evolución: salen las dos tablas, cambios y pendientes', evo.tablas === 2 && evo.pu.length >= 3 && evo.pe.length >= 3, JSON.stringify({ tablas: evo.tablas, pu: evo.pu.length, pe: evo.pe.length }));
+    check('Evolución: la cabecera dice cuántos jugadores, cuántas sesiones y el seguimiento', /8 jugadores/.test(evo.cabecera) && /32 sesiones/.test(evo.cabecera) && /300/.test(evo.cabecera), evo.cabecera);
+    const num = (x) => { const m = String(x).replace(/−/g, '-').match(/-?\d+(?:,\d+)?/); return m ? Number(m[0].replace(',', '.')) : NaN; };
+    // Columnas de la tabla de cambios: [N, inicial, final, cambio [IC], p, q, suben]. Las de pendientes: [N, pendiente [IC], p, q, positivas].
+    const C = { n: 0, ini: 1, fin: 2, cambio: 3, p: 4, q: 5, suben: 6 }, CP = { n: 0, pend: 1, p: 2, q: 3, pos: 4 };
+    const fila = (lista, re) => lista.find((f) => re.test(f.nombre));
+    const fRsi = fila(evo.pu, /rsi/i), fJh = fila(evo.pu, /jh|altura/i), fCi = fila(evo.pu, /impulse 100|impulso 100/i);
+    check('Evolución: el cambio del RSI es el sembrado (+0,15) y lo suben los ocho', !!fRsi && Math.abs(num(fRsi.celdas[C.cambio]) - cambioRsi) < 0.005 && /8\/8/.test(fRsi.celdas[C.suben]), JSON.stringify(fRsi?.celdas));
+    check('Evolución: el inicial y el final del RSI son los sembrados', !!fRsi && Math.abs(num(fRsi.celdas[C.ini]) - 0.535) < 0.01 && Math.abs(num(fRsi.celdas[C.fin]) - 0.685) < 0.01, JSON.stringify(fRsi?.celdas.slice(0, 3)));
+    check('Evolución: el RSI sale significativo y su q aguanta la corrección', !!fRsi && /<0,001|0,00/.test(fRsi.celdas[C.q]), fRsi?.celdas[C.q]);
+    // La altura es idéntica en las cuatro fechas de todos: el cambio es exactamente 0 y NO hay variabilidad con la que contrastar. Lo correcto es
+    // que no salga ningún p, no que salga p = 1: es la guarda de contrastes.js, y aquí se comprueba de punta a punta.
+    check('Evolución: la altura, que no cambia en nadie, sale con cambio 0 y SIN p inventado', !!fJh && Math.abs(num(fJh.celdas[C.cambio])) < 1e-6 && fJh.celdas[C.p] === '—' && fJh.celdas[C.q] === '—', JSON.stringify(fJh?.celdas));
+    check('Evolución: el impulso, que sube en la mitad y baja en la otra, NO sale significativo', !!fCi && !/evo-si/.test(fCi.clase), JSON.stringify({ clase: fCi?.clase, celdas: fCi?.celdas }));
+    check('Evolución: la fila del RSI queda resaltada por aguantar la corrección FDR', !!fRsi && /evo-si/.test(fRsi.clase), fRsi?.clase);
+    const pRsi = fila(evo.pe, /rsi/i);
+    check('Evolución: la pendiente anual del RSI es la que sale de 300 días de seguimiento', !!pRsi && Math.abs(num(pRsi.celdas[CP.pend]) - pendienteRsi) < 0.006, `pantalla ${pRsi?.celdas[CP.pend]} vs calculado ${pendienteRsi.toFixed(3)}`);
+    check('Evolución: las ocho pendientes del RSI son positivas', !!pRsi && /8\/8/.test(pRsi.celdas[CP.pos]), JSON.stringify(pRsi?.celdas));
+    check('Evolución: el aviso de que sin grupo control no hay causalidad está a la vista', evo.aviso === true);
+    const lect = await page.evaluate(() => { const d = [...document.querySelectorAll('#evolucion-grupo details')].find((x) => /Cómo leer cada variable/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
+    check('Evolución: hay una lectura en prosa por variable y nunca dice «mejora»', !!lect && /sube/.test(lect) && !/mejora/i.test(lect), (lect ?? '').slice(0, 180));
+    const anchoEvo = await sinDesborde('#evolucion-grupo table.evo-tabla');
+    check('Evolución: las tablas caben a lo ancho a 1840, 1440 y 1280 px', anchoEvo.length === 0, anchoEvo.join(' · '));
+    await shot('evolucion-grupo');
+    if (CAP) await page.locator('#evolucion-grupo').screenshot({ path: path.join(CAP, 'evolucion-grupo.png') });
+  }
+
   check('política de seguridad: una petición a internet queda bloqueada', externo === 'bloqueado', externo);
   const propios = logs.filter((l) => !/example\.com/.test(l));
   check('sin errores de consola durante toda la prueba', propios.length === 0, JSON.stringify(propios.slice(0, 3)));
