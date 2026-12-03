@@ -567,7 +567,8 @@ table.pano.norm .badge { white-space: normal; font-size: .68rem; padding: .05rem
 
 /* Asimetrías: 6 columnas (14/11/2026 se añade la comparación con la base); asimetría, valores, comparación y fecha centrados bajo su título.
    Anchos en % y `table-layout: fixed`: la tabla cabe siempre en el ancho disponible, sin desplazamiento horizontal. */
-table.asim thead th:nth-child(1) { width: 19%; } table.asim thead th:nth-child(2) { width: 24%; } table.asim thead th:nth-child(3) { width: 11%; } table.asim thead th:nth-child(4) { width: 17%; } table.asim thead th:nth-child(5) { width: 16%; } table.asim thead th:nth-child(6) { width: 13%; }
+/* 3/12/2026: séptima columna, el grado de asimetría de Cohen, que sustituye al percentil de asimetría en todo el dashboard. */
+table.asim thead th:nth-child(1) { width: 17%; } table.asim thead th:nth-child(2) { width: 19%; } table.asim thead th:nth-child(3) { width: 10%; } table.asim thead th:nth-child(4) { width: 15%; } table.asim thead th:nth-child(5) { width: 14%; } table.asim thead th:nth-child(6) { width: 13%; } table.asim thead th:nth-child(7) { width: 12%; }
 table.asim thead th:nth-child(n+3), table.asim td.num { text-align: center; }
 table.asim th, table.asim td { overflow-wrap: anywhere; }
 table.asim td.asim-fecha, table.asim thead th { white-space: normal; }
@@ -832,3 +833,39 @@ tbody tr:hover > td.band-amarillo-suave { background: var(--b3); color: var(--b3
 tbody tr:hover > td.band-amarillo { background: var(--b4); color: var(--b4t); }
 tbody tr:hover > td.band-verde-suave { background: var(--b5); color: var(--b5t); }
 tbody tr:hover > td.band-verde { background: var(--b6); color: var(--b6t); }
+
+/* ---- Método de Cohen (1/12/2026): bandas de asimetría del CMJ por fase, mapa de fases y orientación del perfil de salto. Todo son bloques
+   AÑADIDOS: ninguna regla de aquí toca las tablas, los gráficos ni las pestañas que ya existían. */
+table.cohen-bandas { width: 100%; table-layout: fixed; }
+table.cohen-bandas th, table.cohen-bandas td { overflow-wrap: anywhere; white-space: normal; padding: .35rem .4rem; font-size: .82rem; vertical-align: middle; }
+table.cohen-bandas thead th { text-transform: none; letter-spacing: normal; line-height: 1.15; }
+table.cohen-bandas th:nth-child(1) { width: 20%; } table.cohen-bandas th:nth-child(2) { width: 21%; } table.cohen-bandas th:nth-child(3) { width: 12%; }
+table.cohen-bandas th:nth-child(4) { width: 13%; } table.cohen-bandas th:nth-child(5) { width: 11%; } table.cohen-bandas th:nth-child(6) { width: 8%; }
+table.cohen-bandas th:nth-child(7) { width: 8%; } table.cohen-bandas th:nth-child(8) { width: 7%; }
+table.cohen-bandas td small { display: block; font-size: .7rem; font-weight: 500; line-height: 1.25; }
+/* La fase agrupa sus variables con una celda que abarca varias filas: se ve de un golpe que el frenado tiene dos medidas y el aterrizaje una. */
+table.cohen-bandas th.cohen-fase { text-align: left; vertical-align: top; border-right: 1px solid var(--line); line-height: 1.3; }
+table.cohen-bandas th.cohen-fase small { display: block; margin-top: .2rem; font-size: .7rem; font-weight: 500; color: var(--muted); }
+.cohen-fase-n { display: inline-block; min-width: 1.15rem; margin-right: .2rem; text-align: center; border-radius: 999px; background: var(--line); font-size: .72rem; }
+/* Tinte suave de la fila según su banda: ayuda a barrer la tabla, y el nombre de la banda sigue escrito en su columna (el color no es el único canal). */
+table.cohen-bandas tr.fila-alta > td { background: color-mix(in srgb, var(--b1) 16%, transparent); }
+table.cohen-bandas tr.fila-mod-alta > td { background: color-mix(in srgb, var(--b4) 16%, transparent); }
+/* Aviso de jugador marcado por el criterio de Cohen y recomendación de ir al unilateral. */
+.cohen-marca { margin: .7rem 0 .2rem; padding: .6rem .75rem; border-left: 4px solid var(--b2); border-radius: 6px; background: color-mix(in srgb, var(--b2) 12%, transparent); }
+.cohen-marca p { margin: .25rem 0; font-size: .86rem; line-height: 1.45; }
+.cohen-marca .deficit-criterios { margin-bottom: .35rem; }
+/* Veredicto de la orientación del perfil: el titular grande y el razonamiento debajo, con los números a la vista. */
+.cohen-veredicto { margin: .6rem 0; padding: .65rem .8rem; border-left: 4px solid var(--muted); border-radius: 6px; background: rgba(127, 127, 127, .09); }
+.cohen-veredicto p { margin: .25rem 0; font-size: .86rem; line-height: 1.45; }
+.cohen-veredicto-t { font-size: 1rem !important; font-weight: 750; }
+.cohen-veredicto.v-reactivo-con-deficit-de-fuerza, .cohen-veredicto.v-fuerza-con-deficit-reactivo { border-left-color: var(--b4); background: color-mix(in srgb, var(--b4) 12%, transparent); }
+.cohen-veredicto.v-ambas-bajas { border-left-color: var(--b2); background: color-mix(in srgb, var(--b2) 12%, transparent); }
+.cohen-veredicto.v-ambas-altas { border-left-color: var(--b6); background: color-mix(in srgb, var(--b6) 14%, transparent); }
+.cohen-aviso { color: var(--b2); font-weight: 650; font-size: .78rem; }
+.table-wrap.cohen table th[scope="row"] small { display: block; font-size: .7rem; font-weight: 500; line-height: 1.25; }
+
+/* Grado de asimetría de Cohen: el nombre de la banda y, debajo, la distancia en desviaciones típicas a la media de la plantilla. El nombre siempre
+   escrito —el color no es el único canal— y la distancia en pequeño, que es información de segundo plano. */
+.grado-cohen { display: inline-flex; flex-direction: column; align-items: center; gap: .1rem; line-height: 1.15; }
+.grado-cohen small { font-size: .7rem; color: var(--muted); }
+td.asim-grado { text-align: center; }

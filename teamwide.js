@@ -10,10 +10,14 @@
 import { referenciaPlantilla, evaluate, MIN_N_DEFAULT } from './percentiles.js';
 import { spearmanResult } from './estadistica.js';
 import { isViewable, hasData, orderVars } from './relativos.js';
-import { isAsymVariable } from './catalogo.js';
+import { isAsymVariable, asymmetryPct, esDiferenciaAbsoluta, esGrados } from './catalogo.js';
 import { positionOnDate } from './posiciones.js';
 import { playerLabel, aliasOf } from './jugadores.js';
 import { valorDeJugador, SIDE_LABEL } from './asociaciones.js';
+import { valorBase } from './evolucion.js';
+import { asimetriaCalculada } from './percentiles.js';
+import { signoDominancia } from './dominancia.js';
+import { bandasDe, bandaDe } from './cohen.js';
 
 export const colKey = (v, side) => `${v.testId}.${v.id}.${side}`;
 
@@ -92,4 +96,57 @@ export function matrizCorrelaciones({ sessions, players, histories, filas: colsA
     return { a: a.key, b: b.key, misma: false, n, r: r.defined ? r.r : null, ci: r.defined ? r.ci : null, sufficient: true, razon: r.defined ? null : r.reason };
   }));
   return { filas: colsA, columnas: colsB, celdas, n: gente.length, minN };
+}
+
+// ---- Asimetrías de toda la plantilla (1/12/2026, método de Cohen; lo eligió el usuario como primera vista grupal) ----
+// Una fila por jugador en UNA asimetría, con las bandas de Cohen (media + 0,5 SD y media + 1 SD) calculadas sobre la MISMA población que se dibuja.
+// Con la plantilla entera y el Personal Average —que es lo que sale por defecto— las bandas coinciden exactamente con las del bloque del CMJ de cada
+// jugador. Si se filtra por posición o se cambia la base, las bandas se recalculan sobre eso, y la pantalla lo dice: una línea que significara una
+// cosa aquí y otra en la ficha sería peor que no tenerla.
+
+// Columnas de asimetría disponibles: las que VALD ya trae calculadas (un valor con signo) y las variables por lado cuya asimetría calcula el
+// dashboard en PORCENTAJE. Quedan fuera las asimetrías en diferencia absoluta (grados del Jurdan, centímetros de Ely's y del tobillo, puntos de la
+// escala de cadera): ahí un porcentaje no significa nada —lo dice nme-asimetrias.js— y tienen su propio bloque.
+export function columnasAsimetria(catalog, sessions) {
+  const out = [];
+  for (const t of catalog.tests) {
+    if (t.archived) continue;
+    const ss = sessions.filter((s) => s.testId === t.id);
+    if (!ss.length) continue;
+    const vars = orderVars(catalog.variables.filter((v) => v.testId === t.id && isViewable(v) && hasData(v, ss)
+      && (isAsymVariable(v) || v.sides === 'LR') && !esDiferenciaAbsoluta(v) && !esGrados(v)));
+    for (const v of vars) out.push({ key: `${t.id}.${v.id}.A`, test: t, variable: v, calculada: !isAsymVariable(v), unit: '%' });
+  }
+  return out;
+}
+
+export function asimetriasPlantilla({ sessions, players, histories, col, basis = 'pa', posQ = 'all', includeSynthetic = false, minN = MIN_N_DEFAULT, from = null, to = null }) {
+  const gente = poblacion({ players, histories, posQ, includeSynthetic });
+  const v = col.variable;
+  const f = { from, to };
+  // Hacia qué lado se dibuja la barra. En las asimetrías ya calculadas por VALD el signo ES la pierna y no se toca; en las variables por lado manda la
+  // dominancia, igual que en el resto del dashboard desde el 30/11/2026 («quiero todos alineados»).
+  const sg = isAsymVariable(v) ? 1 : signoDominancia(v);
+  const filas = [];
+  for (const p of gente) {
+    const mias = sessions.filter((s) => s.playerId === p.id && s.testId === col.test.id);
+    let pct = null, fecha = null;
+    if (isAsymVariable(v)) {
+      // Asimetría ya calculada: la magnitud según la base y el lado del último dato. NO se promedia el valor con signo (percentiles.js lo explica).
+      const x = asimetriaCalculada(mias, v, basis, f);
+      if (x) { pct = x.value; fecha = x.date; }
+    } else {
+      const l = valorBase(mias, v, 'L', basis, f), r = valorBase(mias, v, 'R', basis, f);
+      if (l && r) { pct = asymmetryPct(l.value, r.value); fecha = r.date ?? l.date; }
+    }
+    if (!Number.isFinite(pct)) continue;
+    filas.push({ id: p.id, name: playerLabel(p), alias: aliasOf(p) || playerLabel(p), synthetic: !!p.synthetic, pct, magnitud: Math.abs(pct), fecha,
+      pintar: pct * sg, lado: Math.abs(pct) < 0.05 ? '' : pct * sg > 0 ? 'R' : 'L' });
+  }
+  const bandas = bandasDe({ valores: filas.map((x) => x.magnitud), minN });
+  for (const x of filas) x.banda = bandaDe(x.magnitud, bandas);
+  // Los más asimétricos arriba: es una pantalla de cribado, como el mapa de calor.
+  filas.sort((a, b) => b.magnitud - a.magnitud || a.alias.localeCompare(b.alias, 'es'));
+  return { col, filas, bandas, n: filas.length, invertida: sg === -1, calculada: !!col.calculada, basis,
+    altas: filas.filter((x) => x.banda === 'alta').length, modAltas: filas.filter((x) => x.banda === 'mod-alta').length };
 }
