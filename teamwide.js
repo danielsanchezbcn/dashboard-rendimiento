@@ -14,7 +14,8 @@ import { isAsymVariable, asymmetryPct, esDiferenciaAbsoluta, esGrados } from './
 import { positionOnDate } from './posiciones.js';
 import { playerLabel, aliasOf } from './jugadores.js';
 import { valorDeJugador, SIDE_LABEL } from './asociaciones.js';
-import { valorBase } from './evolucion.js';
+import { valorBase, buildSeries } from './evolucion.js';
+import { dn } from './nombres.js';
 import { asimetriaCalculada } from './percentiles.js';
 import { signoDominancia } from './dominancia.js';
 import { bandasDe, bandaDe, quintilDe, discordanciaQuintiles } from './cohen.js';
@@ -186,4 +187,26 @@ export function barrasGemelas({ sessions, players, histories, colA, colB, basis 
   const sinDireccion = [colA, colB].filter((c) => c.variable.direction !== 'higher' && c.variable.direction !== 'lower').map((c) => c.variable);
   return { colA, colB, filas, n: filas.length, medianaA: mediana(filas.map((f) => f.a)), medianaB: mediana(filas.map((f) => f.b)),
     discordantes: filas.filter((f) => f.discordante).length, sinDireccion };
+}
+
+// ---------- Series completas por jugador, para «Evolución del grupo» (3/12/2026) ----------
+
+// Devuelve, por cada columna del test, la serie temporal de cada jugador de la población. No resume nada: el resumen lo hace grupo.js. La base
+// (Latest / Personal Average / Personal Best) NO se aplica aquí a propósito: este cuadro mira cómo cambia un jugador con el tiempo, así que
+// necesita todas sus fechas, no un valor por jugador. Es la misma excepción que ya hace «dentro del jugador» en la dispersión.
+export function seriesPorColumna({ sessions, players, histories, cols, posQ = 'all', includeSynthetic = false, from = null, to = null }) {
+  const gente = poblacion({ players, histories, posQ, includeSynthetic });
+  return (cols ?? []).map((c) => ({
+    clave: c.key,
+    etiqueta: `${dn(c.variable.name)}${c.side !== 'S' ? ` · ${c.side === 'L' ? 'izq.' : 'der.'}` : ''}`,
+    unidad: c.unit ?? c.variable.unit ?? '',
+    direccion: c.variable.direction ?? null,
+    variable: c.variable,
+    side: c.side,
+    jugadores: gente.map((p) => ({
+      playerId: p.id,
+      alias: p.jerseyName ?? p.fullName ?? String(p.id),
+      puntos: buildSeries(sessions.filter((s) => s.playerId === p.id), c.variable.id, c.side, { from, to }).valid.map((x) => ({ fecha: x.date, valor: x.value })),
+    })),
+  }));
 }

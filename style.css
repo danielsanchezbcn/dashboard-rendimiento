@@ -926,3 +926,14 @@ td.conflictos-todos select { max-width: 32rem; }
 td.conflictos-todos p { margin: .4rem 0 0; font-size: .82rem; }
 /* Aviso cuando la importación va a CAMBIAR sesiones ya guardadas (completar o reemplazar), que no se puede deshacer (3/12/2026). */
 p.aviso-cambios { border-left: 3px solid var(--b2); background: color-mix(in srgb, var(--b2) 10%, transparent); padding: .5rem .7rem; border-radius: .3rem; }
+
+/* Evolución del grupo (3/12/2026): las dos tablas del informe. Las filas que aguantan la corrección por comparaciones múltiples van resaltadas,
+   con el nombre de la columna «q (FDR)» en la cabecera: el color no es el único canal. */
+table.evo-tabla { width: 100%; border-collapse: collapse; font-size: .86rem; }
+table.evo-tabla th, table.evo-tabla td { padding: .35rem .5rem; border-bottom: 1px solid var(--line); }
+table.evo-tabla thead th { text-align: left; font-size: .78rem; }
+table.evo-tabla th[scope="row"] { text-align: left; font-weight: 600; }
+table.evo-tabla th[scope="row"] small { display: block; font-weight: 500; color: var(--muted); font-size: .72rem; }
+table.evo-tabla td.num, table.evo-tabla th.num { text-align: right; white-space: nowrap; }
+table.evo-tabla td.num small { display: block; font-weight: 500; color: var(--muted); font-size: .72rem; }
+table.evo-tabla tr.evo-si { background: color-mix(in srgb, var(--b6) 12%, transparent); }
