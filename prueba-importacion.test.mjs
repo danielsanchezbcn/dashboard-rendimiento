@@ -154,6 +154,45 @@ check('informe CSV: neutraliza fórmulas en nombres y ficheros (=, +, -, @)', !/
     check('«reemplazar» deja constancia en el informe del lote', JSON.stringify((await db.importBatches.toArray()).at(-1).report).includes('sustituido'));
   }
 
+  // «Completar» (3/12/2026): el caso de la misma sesión exportada con OTRO juego de columnas. El fichero trae una variable que no estaba guardada
+  // y deja de traer otra que sí lo está. Ni «omitir» (perdería la nueva) ni «reemplazar» (borraría la que el fichero ya no trae) sirven.
+  {
+    const ses = (await db.sessions.where('playerId').equals(A).toArray()).sort((x, y) => x.id - y.id)[0];
+    const vOtra = vars.find((v) => v.testId === test.id && v.id !== vPF.id);
+    // Se prepara la sesión guardada: tiene «vOtra» (que el fichero NO va a traer) y NO tiene todavía el valor nuevo del fichero.
+    await db.sessions.update(ses.id, { values: { [vPF.id]: { L: 410, R: 398.5 }, [vOtra.id]: { L: 77, R: 88 } } });
+    // El fichero trae solo vPF, con la izquierda cambiada: aporta un valor distinto y no trae vOtra.
+    const alt3 = rows0.map((r) => r.slice()); alt3[3][3] = 555;
+    const p5 = M.buildRows(alt3, mapping, vars);
+    const planC = await M.planImport(db, { rows: p5.rows, testId: test.id, resolutions: { 'jug. sintetico A': { action: 'link', playerId: A } } });
+    const conf = planC.sessions.find((x) => x.status === 'conflicto');
+    check('completar: el caso se detecta como conflicto y el fichero no trae una variable que sí está guardada', !!conf && conf.dif.some((d) => d.variableId === vOtra.id && d.fichero === null), JSON.stringify(conf?.dif));
+    const antesN = await db.sessions.count();
+    const rC = await M.commitImport(db, { file, sheetName: 'x', testId: test.id, mapping, parsed: p5, plan: planC, conflictChoices: { [conf.key]: 'completar' } });
+    const dC = await db.sessions.get(ses.id);
+    check('«completar»: actualiza lo que el fichero trae, CONSERVA lo que no trae y no crea ninguna sesión',
+      rC.counts.conflictosCompletados === 1 && rC.counts.sesionesCreadas === 0 && (await db.sessions.count()) === antesN
+      && dC.values[vPF.id].L === 555 && dC.values[vOtra.id].L === 77 && dC.values[vOtra.id].R === 88 && dC.id === ses.id && dC.date === ses.date,
+      JSON.stringify({ pf: dC.values[vPF.id], otra: dC.values[vOtra.id], counts: rC.counts.conflictosCompletados }));
+    check('«completar» deja constancia en el informe del lote', JSON.stringify((await db.importBatches.toArray()).at(-1).report).includes('conservada'));
+    // La otra variante: solo añadir lo que falta, sin tocar ni un valor ya guardado.
+    await db.sessions.update(ses.id, { values: { [vPF.id]: { L: 410, R: 398.5 }, [vOtra.id]: { L: 77, R: 88 } } });
+    const planC2 = await M.planImport(db, { rows: p5.rows, testId: test.id, resolutions: { 'jug. sintetico A': { action: 'link', playerId: A } } });
+    const conf2 = planC2.sessions.find((x) => x.status === 'conflicto');
+    const rC2 = await M.commitImport(db, { file, sheetName: 'x', testId: test.id, mapping, parsed: p5, plan: planC2, conflictChoices: { [conf2.key]: 'completar-faltan' } });
+    const dC2 = await db.sessions.get(ses.id);
+    check('«completar sin tocar nada»: no cambia ningún valor ya guardado y conserva los que el fichero no trae',
+      rC2.counts.conflictosCompletados === 1 && dC2.values[vPF.id].L === 410 && dC2.values[vOtra.id].L === 77,
+      JSON.stringify({ pf: dC2.values[vPF.id], otra: dC2.values[vOtra.id] }));
+    // Y la diferencia con «reemplazar», que es justo lo que había que evitar: borraría la variable que el fichero no trae.
+    const planR2 = await M.planImport(db, { rows: p5.rows, testId: test.id, resolutions: { 'jug. sintetico A': { action: 'link', playerId: A } } });
+    const confR = planR2.sessions.find((x) => x.status === 'conflicto');
+    await M.commitImport(db, { file, sheetName: 'x', testId: test.id, mapping, parsed: p5, plan: planR2, conflictChoices: { [confR.key]: 'reemplazar' } });
+    const dR = await db.sessions.get(ses.id);
+    check('y la diferencia con «reemplazar»: ese SÍ borra la variable que el fichero no trae', dR.values[vOtra.id] === undefined && dR.values[vPF.id].L === 555, JSON.stringify(dR.values));
+    await db.sessions.update(ses.id, { values: { [vPF.id]: { L: 410, R: 398.5 } } }); // se deja como estaba para lo que viene después
+  }
+
   // Misma medición subida con otra fecha: valores idénticos a una sesión ya guardada → no se importa salvo que se fuerce
   {
     const hoy = rows0.map((r) => r.slice());
