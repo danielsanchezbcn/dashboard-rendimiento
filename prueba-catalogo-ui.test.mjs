@@ -108,15 +108,15 @@ check('con motivo: factor 0.3 y dos versiones conservadas', /factor 0.3\b/i.test
 // ---- Añadir y eliminar una variable en CMJ; las 19 variables del usuario
 await go('catalogo');
 await go(testRow('CMJ').querySelector('a').getAttribute('href').slice(1));
-check('CMJ: 20 variables con unidad y dirección por defecto', rowTexts(card('Variables')).length === 20 && rowTexts(card('Variables')).some((r) => /Más alto es mejor/i.test(r)) && /ECC PEAK VELOCITY\s*m\/s/i.test(card('Variables').textContent.replace(/\s+/g, ' ')));
+check('CMJ: 21 variables con unidad y dirección por defecto', rowTexts(card('Variables')).length === 21 && rowTexts(card('Variables')).some((r) => /Más alto es mejor/i.test(r)) && /ECC PEAK VELOCITY\s*m\/s/i.test(card('Variables').textContent.replace(/\s+/g, ' ')));
 const addForm = $$('section.card > form.fields').pop();
 await setVal(field(addForm, 'Nombre'), 'VARIABLE DE PRUEBA');
 await click(btn(addForm, 'Añadir variable'), 400);
-check('variable nueva añadida', rowTexts(card('Variables')).length === 21 && !!varRow('VARIABLE DE PRUEBA'));
+check('variable nueva añadida', rowTexts(card('Variables')).length === 22 && !!varRow('VARIABLE DE PRUEBA'));
 await click(btn(varRow('VARIABLE DE PRUEBA'), 'Eliminar'), 400);
-check('variable eliminada con confirmación', rowTexts(card('Variables')).length === 20 && /Eliminar la variable «VARIABLE DE PRUEBA»/i.test(confirms.at(-1)));
+check('variable eliminada con confirmación', rowTexts(card('Variables')).length === 21 && /Eliminar la variable «VARIABLE DE PRUEBA»/i.test(confirms.at(-1)));
 await click(btn(varRow('RSI MOD'), 'Archivar'), 300);
-check('archivar una variable no la borra', rowTexts(card('Variables')).length === 20 && /ARCHIVADO/i.test(varRow('RSI MOD').textContent));
+check('archivar una variable no la borra', rowTexts(card('Variables')).length === 21 && /ARCHIVADO/i.test(varRow('RSI MOD').textContent));
 
 // ---- Archivar un test
 await go('catalogo');

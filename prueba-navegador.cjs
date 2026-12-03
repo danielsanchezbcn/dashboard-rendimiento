@@ -1287,8 +1287,22 @@ const server = http.createServer((req, res) => {
   }, P);
   const ordenAntes = await page.evaluate(() => [...document.querySelectorAll('table.dsieur tbody tr th')].map((x) => x.textContent.trim()));
   await page.selectOption('.card .filters select', 'dsi'); await page.waitForTimeout(600);
-  const ordenDespues = await page.evaluate(() => [...document.querySelectorAll('table.dsieur tbody tr th')].map((x) => x.textContent.trim()));
-  check('DSI y EUR · todos los jugadores: se puede ordenar por DSI y cambia el orden sin perder filas', ordenAntes.length === ordenDespues.length && ordenAntes.join() !== ordenDespues.join(), `${ordenAntes.slice(0, 3)} → ${ordenDespues.slice(0, 3)}`);
+  // 3/12/2026: antes esto comprobaba que el orden CAMBIARA respecto al alfabético. Era frágil: los valores sintéticos de esta prueba se generan con
+  // `v.id % 7`, así que al añadir una variable al catálogo se desplazan los identificadores y el orden por DSI puede coincidir por casualidad con el
+  // alfabético, sin que nada esté roto. Ahora se comprueba lo que de verdad importa: que las filas queden ordenadas por DSI de mayor a menor, con las
+  // que no tienen dato al final, y que no se pierda ninguna fila.
+  const trasDsi = await page.evaluate(() => [...document.querySelectorAll('table.dsieur tbody tr')].map((tr) => {
+    const nombre = tr.querySelector('th')?.textContent.trim() ?? '';
+    const vals = [...tr.querySelectorAll('td')].slice(0, 2).map((td) => { const t = (td.querySelector('.dsieur-val')?.textContent ?? '').trim().replace(',', '.'); return /^[\d.]+$/.test(t) ? Number(t) : null; });
+    const def = vals.filter((v) => v !== null);
+    return { nombre, dsi: def.length ? def.reduce((a, b) => a + b, 0) / def.length : null };
+  }));
+  const conDato = trasDsi.filter((f) => f.dsi !== null), sinDato = trasDsi.filter((f) => f.dsi === null);
+  const decreciente = conDato.every((f, i) => i === 0 || conDato[i - 1].dsi >= f.dsi - 1e-9);
+  const sinDatoAlFinal = trasDsi.findIndex((f) => f.dsi === null) === -1 || trasDsi.slice(trasDsi.findIndex((f) => f.dsi === null)).every((f) => f.dsi === null);
+  check('DSI y EUR · todos los jugadores: ordenar por DSI deja las filas de mayor a menor, las sin dato al final, y no pierde ninguna',
+    ordenAntes.length === trasDsi.length && decreciente && sinDatoAlFinal,
+    `${trasDsi.length} filas (${conDato.length} con dato, ${sinDato.length} sin) · decreciente ${decreciente} · sin dato al final ${sinDatoAlFinal} · ${JSON.stringify(trasDsi.slice(0, 4))}`);
   // El percentil de un jugador aquí tiene que ser el MISMO que el de su ficha (misma referencia, él excluido).
   await go(`#jugador-${P}?t=${t.kpush}&b=fuerza`, '.evo');
   await esperaDsi();
@@ -2159,6 +2173,121 @@ const server = http.createServer((req, res) => {
     });
     check('CMJ: el cambio se expresa también en desviaciones típicas del grupo', !!sd && sd.sds > 0 && sd.celdas.some((x) => /[+−]\d+(,\d)? SD/.test(x)), JSON.stringify(sd?.celdas.slice(0, 3)));
     check('CMJ: y el porcentaje de siempre sigue estando', (sd?.celdas ?? []).some((x) => /\(\s*[+−]?\d/.test(x)), JSON.stringify(sd?.celdas.slice(0, 3)));
+
+    // ---- LOAD MONITORING (3/12/2026). Hace falta sembrar HISTORIAL: el método necesita al menos cinco sesiones anteriores por jugador y la demo
+    // sintética solo trae tres sesiones de CMJ. Se añaden ocho sesiones al jugador de la prueba con valores elegidos para que la última se salga
+    // claramente por el bloque de impulso y se quede dentro en altura. La Z esperada se recalcula AQUÍ, a partir de los valores sembrados, igual
+    // que en el bloque de Cohen: si la pantalla y esta cuenta no coinciden, el fallo es del código y no de una etiqueta copiada a mano.
+    const vLm = { rsi: nom('RSI MOD'), ci: nom('CON IMPULSE 100ms'), cip: nom('CON IMPULSE 100ms PER LIMB'), ecc: nom('ECC DECEL PHASE DURATION'), jh: nom('JH (imp-mom)'), plf: nom('PEAK LANDING FORCE ASYM') };
+    check('Load Monitoring: el CMJ tiene las seis variables del método, incluida la del impulso por pierna', Object.values(vLm).every((x) => x !== null), JSON.stringify(vLm));
+    // Ocho sesiones: siete «normales» con variación pequeña y la última con el impulso y el RSI hundidos y la duración excéntrica alargada.
+    const hist = [
+      { d: '2026-11-01', rsi: 0.50, ci: 100, l: 50, r: 51, ecc: 0.20, jh: 40, plf: 4 },
+      { d: '2026-11-08', rsi: 0.52, ci: 104, l: 52, r: 52, ecc: 0.19, jh: 41, plf: 5 },
+      { d: '2026-11-15', rsi: 0.49, ci: 98, l: 49, r: 50, ecc: 0.21, jh: 39, plf: 3 },
+      { d: '2026-11-22', rsi: 0.51, ci: 102, l: 51, r: 51, ecc: 0.20, jh: 40, plf: 4 },
+      { d: '2026-11-29', rsi: 0.53, ci: 106, l: 53, r: 53, ecc: 0.19, jh: 42, plf: 5 },
+      { d: '2026-12-06', rsi: 0.48, ci: 96, l: 48, r: 49, ecc: 0.22, jh: 39, plf: 4 },
+      { d: '2026-12-13', rsi: 0.51, ci: 101, l: 50, r: 52, ecc: 0.20, jh: 40, plf: 4 },
+      { d: '2026-12-20', rsi: 0.38, ci: 78, l: 38, r: 40, ecc: 0.28, jh: 40, plf: 4 },
+    ];
+    // Se BORRAN antes las sesiones de CMJ que este jugador ya tenía de la siembra general. Si no, su normalidad mezclaría esos valores —que además
+    // el bloque de Cohen ha tocado a propósito— con los de aquí, y la Z de la pantalla no se podría comparar con una cuenta exacta. Es seguro
+    // hacerlo en este punto: todas las comprobaciones que usan el CMJ de este jugador han pasado ya, y lo que viene después usa el Hop Test.
+    const metidas = await page.evaluate(async ({ cmj, pid, vLm, hist }) => {
+      const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); });
+      const todas = await new Promise((ok) => { const rq = db.transaction('sessions').objectStore('sessions').getAll(); rq.onsuccess = () => ok(rq.result); });
+      const viejas = todas.filter((s) => s.testId === cmj && s.playerId === pid).map((s) => s.id);
+      const ahora = new Date().toISOString();
+      const filas = hist.map((h) => ({
+        playerId: pid, testId: cmj, date: h.d, time: '10:00', protocolId: null, status: 'valid', excludedReason: '', source: 'prueba',
+        reps: { L: 3, R: 3, S: 3, total: 3 }, createdAt: ahora, updatedAt: ahora,
+        values: { [vLm.rsi]: { S: h.rsi }, [vLm.ci]: { S: h.ci }, [vLm.cip]: { L: h.l, R: h.r }, [vLm.ecc]: { S: h.ecc }, [vLm.jh]: { S: h.jh }, [vLm.plf]: { S: h.plf } },
+      }));
+      await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); const st = tx.objectStore('sessions'); for (const id of viejas) st.delete(id); for (const f of filas) st.add(f); tx.oncomplete = ok; });
+      return { metidas: filas.length, borradas: viejas.length };
+    }, { cmj: t.cmj, pid: P, vLm, hist });
+    check('Load Monitoring: se siembran las ocho sesiones de historial y se quitan las anteriores', metidas.metidas === 8 && metidas.borradas >= 3, JSON.stringify(metidas));
+
+    // La Z esperada de la última sesión, serie a serie, con la misma regla: línea base = las sesiones ANTERIORES, desviación con n − 1, y el signo
+    // puesto de modo que negativo signifique peor (la duración excéntrica va invertida porque en el catálogo es «más bajo es mejor»).
+    const zEsp = (clave, dir) => {
+      const prev = hist.slice(0, 7).map((h) => h[clave]);
+      const m = prev.reduce((a, b) => a + b, 0) / prev.length;
+      const s = Math.sqrt(prev.reduce((a, x) => a + (x - m) ** 2, 0) / (prev.length - 1));
+      const z = (hist[7][clave] - m) / s;
+      return dir === 'lower' ? -z : z;
+    };
+    const esperadas = { rsi: zEsp('rsi', 'higher'), ci: zEsp('ci', 'higher'), 'ci-l': zEsp('l', 'higher'), 'ci-r': zEsp('r', 'higher'), ecc: zEsp('ecc', 'lower'), jh: zEsp('jh', 'higher') };
+    const bandaDe = (z) => (z <= -1 + 1e-9 ? 'ALERT' : z <= -0.5 + 1e-9 ? 'LOW' : z <= -0.25 + 1e-9 ? 'SLIGHT' : z < 0.25 - 1e-9 ? 'NORMAL' : 'ABOVE');
+    check('Load Monitoring: la siembra deja el impulso en ALERT y la altura en NORMAL, que es lo que se quiere probar',
+      ['rsi', 'ci', 'ci-l', 'ci-r', 'ecc'].every((k) => bandaDe(esperadas[k]) === 'ALERT') && bandaDe(esperadas.jh) === 'NORMAL',
+      JSON.stringify(Object.fromEntries(Object.entries(esperadas).map(([k, v]) => [k, `${v.toFixed(2)} ${bandaDe(v)}`]))));
+
+    await go(`#jugador-${P}?b=carga`, '#load-monitoring table.fatiga-tabla');
+    const lm = await page.evaluate(() => {
+      const c = document.querySelector('#load-monitoring');
+      const cab = [...c.querySelectorAll('table.fatiga-tabla thead tr:first-child th')].map((x) => x.innerText.replace(/\s+/g, ' ').trim());
+      const bloques = [...c.querySelectorAll('table.fatiga-tabla tr.fatiga-bloquefila th')].map((x) => x.innerText.trim());
+      const filas = [...c.querySelectorAll('table.fatiga-tabla tbody tr')].map((tr) => ({
+        fecha: tr.querySelector('th')?.innerText.trim() ?? '',
+        celdas: [...tr.querySelectorAll('td')].map((td) => ({ txt: td.innerText.replace(/\s+/g, ' ').trim(), clase: td.className, titulo: td.getAttribute('title') ?? '' })),
+      }));
+      const estado = c.querySelector('.fatiga-estado-banda')?.innerText.replace(/\s+/g, ' ').trim() ?? '';
+      const bloqueLista = [...c.querySelectorAll('ul.fatiga-bloques li')].map((x) => x.innerText.replace(/\s+/g, ' ').trim());
+      const base = [...c.querySelectorAll('table.fatiga-base tbody tr')].map((tr) => tr.innerText.replace(/\s+/g, ' ').trim());
+      return { cab, bloques, filas, estado, bloqueLista, base };
+    });
+    check('Load Monitoring: la tabla trae una columna de síntesis y las siete series', lm.cab.length === 9 && /Sesión/.test(lm.cab[0]) && /Síntesis/.test(lm.cab[1]), JSON.stringify(lm.cab));
+    check('Load Monitoring: la segunda fila de cabecera agrupa las series en sus tres informaciones', lm.bloques.filter((x) => /impulso y tiempos/i.test(x)).length === 5 && lm.bloques.filter((x) => /altura/i.test(x)).length === 1 && lm.bloques.filter((x) => /aterrizaje/i.test(x)).length === 1, JSON.stringify(lm.bloques));
+    check('Load Monitoring: la sesión más reciente va arriba', lm.filas[0].fecha === '20/12/2026', lm.filas[0].fecha);
+    check('Load Monitoring: hay una fila por sesión sembrada', lm.filas.length === 8, String(lm.filas.length));
+    // Las cinco series de impulso de la última sesión, en el orden en que están declaradas: RSI, impulso, izquierda, derecha, duración excéntrica.
+    const ult = lm.filas[0].celdas.slice(1); // la primera es la síntesis
+    const decSd = (x) => { const m = String(x).match(/([+−-]?\d+(?:,\d+)?)\s*SD/); return m ? Number(m[1].replace('−', '-').replace(',', '.')) : null; };
+    const clavesOrden = ['rsi', 'ci', 'ci-l', 'ci-r', 'ecc', 'jh'];
+    let zOk = true, detalle = [];
+    clavesOrden.forEach((k, i) => {
+      const pantalla = decSd(ult[i].txt);
+      if (pantalla === null || Math.abs(pantalla - esperadas[k]) > 0.02) { zOk = false; detalle.push(`${k}: pantalla ${ult[i].txt} vs calculado ${esperadas[k].toFixed(2)}`); }
+    });
+    check('Load Monitoring: la Z de cada serie es la que sale de sus sesiones anteriores con n − 1', zOk, detalle.join(' · '));
+    check('Load Monitoring: las cinco series de impulso salen en ALERT y llevan su clase de color', ult.slice(0, 5).every((c) => /ALERT/.test(c.txt) && /fatiga-alert/.test(c.clase)), JSON.stringify(ult.slice(0, 5).map((c) => c.txt)));
+    check('Load Monitoring: la duración de la fase excéntrica se ALARGA y eso sale como ALERT (dirección invertida)', /ALERT/.test(ult[4].txt) && decSd(ult[4].txt) < 0, ult[4].txt);
+    check('Load Monitoring: la altura de salto, que no cambia, se queda en NORMAL', /NORMAL/.test(ult[5].txt), ult[5].txt);
+    check('Load Monitoring: el nombre de la banda va SIEMPRE escrito, el color no es el único canal', ult.every((c) => /ALERT|LOW|SLIGHT|NORMAL|ABOVE|sin base/.test(c.txt)), JSON.stringify(ult.map((c) => c.txt)));
+    // La síntesis promedia por bloques: impulso (ALERT) + altura (NORMAL) + aterrizaje. NO es la media de las siete series.
+    const zBloqueImpulso = ['rsi', 'ci', 'ci-l', 'ci-r', 'ecc'].reduce((a, k) => a + esperadas[k], 0) / 5;
+    const mediaPlana = clavesOrden.reduce((a, k) => a + esperadas[k], 0) / clavesOrden.length;
+    const sintPantalla = decSd(lm.filas[0].celdas[0].txt);
+    check('Load Monitoring: la síntesis NO es la media plana de las series (el impulso no se lleva cinco votos)', sintPantalla !== null && Math.abs(sintPantalla - mediaPlana) > 0.05, `pantalla ${sintPantalla} vs media plana ${mediaPlana.toFixed(2)}`);
+    check('Load Monitoring: la síntesis está entre el bloque peor y el mejor, como corresponde a una media de bloques', sintPantalla > zBloqueImpulso && sintPantalla < Math.max(esperadas.jh, 0) + 0.01, `${sintPantalla} entre ${zBloqueImpulso.toFixed(2)} y ${esperadas.jh.toFixed(2)}`);
+    check('Load Monitoring: el estado de la última sesión se muestra arriba con su banda y su distancia', /ALERT|LOW|SLIGHT|NORMAL|ABOVE/.test(lm.estado) && /SD/.test(lm.estado), lm.estado);
+    check('Load Monitoring: el estado desglosa las tres informaciones', lm.bloqueLista.length === 3 && /impulso y tiempos/i.test(lm.bloqueLista[0]) && /altura/i.test(lm.bloqueLista[1]) && /aterrizaje/i.test(lm.bloqueLista[2]), JSON.stringify(lm.bloqueLista));
+    // Cada celda lleva en su título la línea base con la que se juzgó, para poder comprobar el número a mano.
+    check('Load Monitoring: el título de cada celda dice con qué media y desviación se calculó', /Línea base de sus otras 7 sesiones/.test(ult[0].titulo) && /Z = \(/.test(ult[0].titulo), ult[0].titulo.slice(0, 140));
+    check('Load Monitoring: con 7 sesiones de referencia la lectura se marca como orientativa', /orientativa/.test(ult[0].titulo), ult[0].titulo.slice(-80));
+    // Las primeras sesiones no tienen cinco anteriores: no se inventa banda.
+    const primeras = lm.filas.slice(-3).map((f) => f.celdas[1].txt);
+    check('Load Monitoring: las primeras sesiones, sin cinco anteriores, salen «sin base» y no con una banda inventada', primeras.every((x) => /sin base/.test(x)), JSON.stringify(primeras));
+    check('Load Monitoring: el panel de normalidad trae una fila por serie con media, desviación, CV y SWC', lm.base.length === 7 && lm.base.some((x) => /%/.test(x)), JSON.stringify(lm.base.slice(0, 2)));
+    const expl = await page.evaluate(() => { const d = [...document.querySelectorAll('#load-monitoring details')].find((x) => /Cómo se lee esto/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
+    check('Load Monitoring: la explicación dice cuánto vale una bandera suelta y qué NO dice el método', !!expl && /18 %/.test(expl) && /no distingue fatiga de un mal día/i.test(expl) && /tres informaciones/i.test(expl), (expl ?? '').slice(0, 200));
+    check('Load Monitoring: la explicación lista las cinco bandas con sus cortes', !!expl && ['ALERT', 'LOW', 'SLIGHT', 'NORMAL', 'ABOVE'].every((b) => expl.includes(b)) && /Z ≤ −1/.test(expl));
+    // El otro modo de línea base: con «todas sus demás sesiones» la última sesión NO cambia (no tiene posteriores), pero las intermedias sí.
+    await go(`#jugador-${P}?b=carga&lmb=todas`, '#load-monitoring table.fatiga-tabla');
+    const todas2 = await page.evaluate(() => [...document.querySelectorAll('#load-monitoring table.fatiga-tabla tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.innerText.replace(/\s+/g, ' ').trim())));
+    check('Load Monitoring: con la referencia «todas sus demás sesiones», la última sesión no cambia', Math.abs(decSd(todas2[0][1]) - esperadas.rsi) < 0.02, `${todas2[0][1]} vs ${esperadas.rsi.toFixed(2)}`);
+    check('Load Monitoring: y con ese modo las sesiones antiguas sí reciben banda', todas2.slice(-3).every((f) => /ALERT|LOW|SLIGHT|NORMAL|ABOVE/.test(f[1])), JSON.stringify(todas2.slice(-3).map((f) => f[1])));
+    const anchoLm = await sinDesborde('#load-monitoring table.fatiga-tabla');
+    check('Load Monitoring: la tabla cabe a lo ancho a 1840, 1440 y 1280 px', anchoLm.length === 0, anchoLm.join(' · '));
+    await go(`#jugador-${P}?b=carga`, '#load-monitoring table.fatiga-tabla');
+    await shot('load-monitoring');
+    if (CAP) await page.locator('#load-monitoring').screenshot({ path: path.join(CAP, 'load-monitoring.png') });
+    // Un jugador sin historial no puede tener este cuadro, y tiene que decirlo en lugar de quedarse en blanco.
+    await go(`#jugador-${ids.players[1]}?b=carga`, '#load-monitoring');
+    const vacio = await page.evaluate(() => document.querySelector('#load-monitoring, section.card')?.innerText.replace(/\s+/g, ' ') ?? '');
+    check('Load Monitoring: un jugador con pocas sesiones ve la tabla pero sin bandas inventadas', /sin base/.test(vacio) || /todavía no tiene sesiones/.test(vacio), vacio.slice(0, 160));
   }
 
   // ---- Reglas por propiedad: la tarjeta del catálogo y que renombrar un test no rompa nada
