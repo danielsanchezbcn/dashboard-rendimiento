@@ -23,16 +23,27 @@ console.log((problems.length ? 'FAIL ' : 'OK   ') + 'ningún módulo usa funcion
 // línea acaba en una de esas etiquetas y la siguiente empieza por una palabra, falta un espacio.
 // Solo en los ficheros que usan htm (`html` de libs.js). En una cadena de HTML normal, un salto de línea SÍ cuenta como espacio al renderizar,
 // así que ahí no hay nada que arreglar: el fichero de los ángulos, por ejemplo, construye HTML a mano y está bien como está.
-const EN_LINEA = /<\/(strong|em|b|i|a|abbr|small|span|code|tspan)>\s*$/;
+// 4/12/2026: la regla miraba UN SOLO SENTIDO del corte —etiqueta al final de la línea, palabra al principio de la siguiente— y por eso dejó pasar
+// «de la plantilla,<strong>MOD HIGH</strong>», que es el corte CONTRARIO: palabra al final y etiqueta al principio. Lo vio una captura de pantalla,
+// no la prueba. htm se come el espacio en los dos sentidos, así que ahora se comprueban los dos.
+const CIERRA_EN_LINEA = /<\/(strong|em|b|i|a|abbr|small|span|code|tspan)>\s*$/;
+const ABRE_EN_LINEA = /^<(strong|em|b|i|a|abbr|small|span|code|tspan)[\s>]/;
+const PALABRA = /[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9,.;:)»!?]$/;
+const EMPIEZA_PALABRA = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ(«¡¿0-9]/;
 const pegados = [];
 for (const f of files) {
   const crudo = fs.readFileSync(f, 'utf8');
   if (!/import\s*\{[^}]*\bhtml\b[^}]*\}\s*from\s*'\.\/libs\.js'/.test(crudo)) continue;
   const lineas = crudo.split('\n');
   for (let i = 0; i < lineas.length - 1; i++) {
-    if (!EN_LINEA.test(lineas[i])) continue;
-    const siguiente = lineas[i + 1].trim();
-    if (/^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ(«¡¿0-9]/.test(siguiente)) pegados.push(`${f}:${i + 1} «…${lineas[i].trim().slice(-28)}» + «${siguiente.slice(0, 28)}…»`);
+    const a = lineas[i], b = lineas[i + 1].trim();
+    const corta = (
+      // …</strong>\n  palabra
+      (CIERRA_EN_LINEA.test(a) && EMPIEZA_PALABRA.test(b))
+      // …palabra\n  <strong>…   ← el que faltaba
+      || (PALABRA.test(a.trimEnd()) && ABRE_EN_LINEA.test(b))
+    );
+    if (corta) pegados.push(`${f}:${i + 1} «…${a.trim().slice(-30)}» + «${b.slice(0, 30)}…»`);
   }
 }
 console.log((pegados.length ? 'FAIL ' : 'OK   ') + 'ningún texto se queda pegado por cortar la línea detrás de una etiqueta en línea' + (pegados.length ? ': ' + pegados.join(' ; ') : ''));

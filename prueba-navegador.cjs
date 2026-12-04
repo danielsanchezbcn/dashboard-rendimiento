@@ -2012,7 +2012,38 @@ const server = http.createServer((req, res) => {
       Object.values(esperado).filter((e) => e.banda === 'HIGH').length === 2 && Object.values(esperado).filter((e) => e.banda === 'NORMAL').length === 3,
       JSON.stringify(Object.values(esperado).map((e) => e.banda)));
 
-    await go(`#jugador-${P}?t=${t.cmj}&b=fuerza`, '#cohen-asimetrias table.cohen-bandas');
+    // 4/12/2026 — siembra del SL CMJ para el cuadro «Compensation or capacity?». Se busca que salgan CINCO veredictos distintos en pantalla, uno por
+    // fila, porque es la única forma de comprobar que cada rama se dibuja y no solo que la función devuelve la clave correcta (eso ya lo cubren las
+    // pruebas de comparacion-saltos.test.mjs). Las piernas van sobre una base de 100 para los once compañeros y valores a propósito para el jugador:
+    //   1 ECC DECEL RFD         · CMJ HIGH (20 % R) y SL simétrico              → Posible compensación
+    //   2 ECC DECELERATION IMP. · CMJ NORMAL y SL muy asimétrico, pierna baja hundida → Posible déficit de capacidad
+    //   3 CON IMPULSE 100ms     · CMJ HIGH (−18 % L) y SL asimétrico al MISMO lado    → Asimetría consistente
+    //   4 CON IMPULSE           · CMJ NORMAL y SL asimétrico con las DOS piernas altas → Dominancia, sin déficit
+    //   5 PEAK LANDING FORCE/BM · CMJ NORMAL y SL simétrico                     → Sin asimetría apreciable
+    const slPares = await page.evaluate(async ({ sl, players, iP }) => {
+      const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); });
+      const leer = (st) => new Promise((ok) => { const q = db.transaction(st).objectStore(st).getAll(); q.onsuccess = () => ok(q.result); });
+      const [todas, vars] = await Promise.all([leer('sessions'), leer('variables')]);
+      const vid = (n) => vars.find((v) => v.testId === sl && v.name.trim().toLowerCase() === n.toLowerCase())?.id ?? null;
+      const orden = ['ECC DECEL RFD', 'ECC DECELERATION IMPULSE', 'CON IMPULSE 100ms', 'CON IMPULSE', 'PEAK LANDING FORCE / BM'].map(vid);
+      if (orden.some((x) => x === null)) return { ok: false, orden };
+      const mio = [[100, 100], [60, 100], [100, 60], [160, 240], [100, 100]];
+      const ss = todas.filter((s) => s.testId === sl && players.includes(s.playerId));
+      for (const s of ss) {
+        const i = players.indexOf(s.playerId);
+        orden.forEach((v, j) => {
+          const k = 2 + ((i < iP ? i : i - 1) % 5);              // compañeros: asimetrías pequeñas, de 2 a 6
+          s.values[v] = i === iP ? { L: mio[j][0], R: mio[j][1] } : { L: 100, R: 100 + k * (j % 2 ? 1 : -1) };
+        });
+        s.updatedAt = new Date().toISOString();
+      }
+      await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); const st = tx.objectStore('sessions'); for (const x of ss) st.put(x); tx.oncomplete = ok; });
+      return { ok: true, orden, sesiones: ss.length };
+    }, { sl: t.sl, players: ids.players, iP });
+    check('Cohen: el SL CMJ tiene las cinco medidas que hacen pareja con las asimetrías del CMJ', slPares.ok, JSON.stringify(slPares.orden));
+    check('Cohen: la siembra del SL CMJ alcanza a los doce jugadores', slPares.sesiones === 12, String(slPares.sesiones));
+
+    await go(`#jugador-${P}?t=${t.cmj}&b=fuerza`, '#cohen-asimetrias table.cohen-comparacion');
     // 3/12/2026 (pedido del usuario): el bloque va JUSTO DESPUÉS de «Interlimb Asymmetry Over Time», no al final del test. Se comprueba el orden
     // real en el documento, que es lo que se rompe sin avisar al mover una sección.
     const orden = await page.evaluate(() => {
@@ -2022,15 +2053,48 @@ const server = http.createServer((req, res) => {
     });
     check('Cohen: el bloque se llama «CMJ asymmetries by jump phase»', orden.cohen >= 0, JSON.stringify(orden.titulos.slice(0, 8)));
     check('Cohen: va justo después de «Interlimb Asymmetry Over Time», antes del Benchmark', orden.asim >= 0 && orden.cohen === orden.asim + 1 && (orden.bench < 0 || orden.bench > orden.cohen), JSON.stringify({ asim: orden.asim, cohen: orden.cohen, bench: orden.bench, titulos: orden.titulos }));
-    const tabla = await page.evaluate(() => [...document.querySelectorAll('#cohen-asimetrias table.cohen-bandas tbody tr')].map((tr) => {
-      const tds = [...tr.querySelectorAll('td')], g = (n) => tds[tds.length - n];
-      return { nombre: (tr.querySelector('th small')?.textContent ?? '').trim(), asim: g(6).innerText.trim(), banda: g(5).innerText.trim(),
-        media: g(4).innerText.trim(), l05: g(3).innerText.trim(), l1: g(2).innerText.trim(), n: g(1).innerText.trim(),
-        orden: (tr.querySelector('th .cohen-fase-n')?.textContent ?? '').trim(), clase: tr.className };
+    // 4/12/2026 — la tabla de bandas se ha sustituido por el cuadro «Compensation or capacity?». Las medias y los dos límites de la plantilla ya no
+    // ocupan columnas: viven en el TÍTULO de cada etiqueta de banda, que es de donde se leen aquí.
+    const tabla = await page.evaluate(() => [...document.querySelectorAll('#cohen-asimetrias table.cohen-comparacion tbody tr')].map((tr) => {
+      const tds = [...tr.querySelectorAll('td')];
+      const th = tr.querySelector('th');
+      const lim = (td) => (td?.querySelector('.band')?.getAttribute('title') ?? '');
+      return {
+        nombre: [...th.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim(),
+        descripcion: (th.querySelector('small')?.textContent ?? '').trim(),
+        orden: (th.querySelector('.cohen-fase-n')?.textContent ?? '').trim(),
+        asim: (tds[0].querySelector('strong')?.textContent ?? '').trim(), banda: (tds[0].querySelector('.band')?.textContent ?? '').trim(),
+        limites: lim(tds[0]),
+        asimSl: (tds[1].querySelector('strong')?.textContent ?? '').trim(), bandaSl: (tds[1].querySelector('.band')?.textContent ?? '').trim(),
+        nivel: (tds[2].querySelector('.band')?.textContent ?? tds[2].textContent).trim(), nivelTitulo: lim(tds[2]),
+        veredicto: (tds[3].querySelector('.band')?.textContent ?? '').trim(), lectura: (tds[3].querySelector('small')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+        clase: tr.className,
+      };
     }));
+    const dec2 = (x) => Number(String(x).replace(/[^\d,.-]/g, '').replace(',', '.'));
+    for (const f of tabla) { f.l05 = dec2((f.limites.match(/0,5 SD = ([\d.,]+)/) ?? [])[1] ?? ''); f.l1 = dec2((f.limites.match(/1 SD = ([\d.,]+)/) ?? [])[1] ?? ''); }
     check('Cohen: hay una fila por asimetría', tabla.length === 5, JSON.stringify(tabla.map((x) => x.nombre)));
-    const cabTabla = await page.evaluate(() => [...document.querySelectorAll('#cohen-asimetrias table.cohen-bandas thead th')].map((x) => x.textContent.trim()));
-    check('Cohen: la columna de la banda se llama «Magnitud de la asimetría», no «Banda de Cohen»', cabTabla.some((x) => /Magnitud de la asimetr/i.test(x)) && !cabTabla.some((x) => /Banda de Cohen/i.test(x)), JSON.stringify(cabTabla));
+    check('Cohen: la tabla de bandas que había antes ya no existe', (await page.locator('#cohen-asimetrias table.cohen-bandas').count()) === 0);
+    const cabTabla = await page.evaluate(() => [...document.querySelectorAll('#cohen-asimetrias table.cohen-comparacion thead th')].map((x) => x.textContent.trim()));
+    check('Cohen: las columnas comparan las dos pruebas y dan la lectura', cabTabla.join('|') === 'Medida|CMJ (bilateral)|SL CMJ (unilateral)|Pierna baja vs plantilla|Lectura', JSON.stringify(cabTabla));
+    // 4/12/2026 (pedido del usuario): la fila se nombra con la VARIABLE de VALD, como en su catálogo, y la descripción en castellano va debajo.
+    check('Cohen: cada fila se nombra con la variable de VALD, con la descripción en castellano debajo', tabla.map((x) => x.nombre).join(',') === 'ecc decel rfd asym,ecc decel impulse asym,con impulse 100ms asym,con impulse asym,peak landing force asym' && /Ritmo de producción/.test(tabla[0].descripcion), JSON.stringify(tabla.map((x) => x.nombre)));
+    // Los cinco veredictos sembrados a propósito, uno por fila: es lo que comprueba que cada rama se DIBUJA.
+    check('Cohen: la fila 1 sale como «Posible compensación» (destaca en el CMJ y no en el SL CMJ)', tabla[0].veredicto === 'Posible compensación' && tabla[0].banda === 'HIGH' && tabla[0].bandaSl === 'NORMAL', JSON.stringify({ v: tabla[0].veredicto, c: tabla[0].banda, s: tabla[0].bandaSl }));
+    check('Cohen: la fila 2 sale como «Posible déficit de capacidad» (solo en el SL CMJ y con la pierna baja hundida)', tabla[1].veredicto === 'Posible déficit de capacidad' && tabla[1].nivel === 'Por debajo', JSON.stringify({ v: tabla[1].veredicto, n: tabla[1].nivel }));
+    check('Cohen: la fila 3 sale como «Asimetría consistente» (las dos pruebas y la misma pierna)', tabla[2].veredicto === 'Asimetría consistente' && /\bL\b/.test(tabla[2].asim) && /\bL\b/.test(tabla[2].asimSl), JSON.stringify({ v: tabla[2].veredicto, c: tabla[2].asim, s: tabla[2].asimSl }));
+    check('Cohen: la fila 4 sale como «Dominancia, sin déficit» (asimétrico pero con la pierna baja por encima)', tabla[3].veredicto === 'Dominancia, sin déficit' && tabla[3].nivel === 'Por encima', JSON.stringify({ v: tabla[3].veredicto, n: tabla[3].nivel }));
+    check('Cohen: la fila 5 sale como «Sin asimetría apreciable»', tabla[4].veredicto === 'Sin asimetría apreciable', tabla[4].veredicto);
+    check('Cohen: capacidad y dominancia se distinguen SOLO por dónde cae la pierna baja', tabla[1].nivel === 'Por debajo' && tabla[3].nivel === 'Por encima' && tabla[1].veredicto !== tabla[3].veredicto);
+    check('Cohen: cada lectura explica el veredicto en condicional, sin afirmar el mecanismo', /Compatible con/.test(tabla[0].lectura) && /Compatible con/.test(tabla[1].lectura) && !/\bdemuestra\b/.test(tabla[1].lectura), tabla[1].lectura.slice(0, 150));
+    check('Cohen: el título de la pierna baja dice qué dirección del catálogo se ha usado', /más alto es mejor/.test(tabla[1].nivelTitulo) && /piernas/.test(tabla[1].nivelTitulo), tabla[1].nivelTitulo.slice(0, 140));
+    const compResumen = await page.evaluate(() => document.querySelector('#cohen-asimetrias .comparacion p.status')?.textContent.replace(/\s+/g, ' ').trim() ?? null);
+    check('Cohen: el cuadro se resume contando cada patrón', /1 compatible con un déficit de capacidad/.test(compResumen ?? '') && /1 compatible con una compensación/.test(compResumen ?? ''), compResumen);
+    const compFechas = await page.evaluate(() => document.querySelector('#cohen-asimetrias .comparacion > p.muted')?.textContent.replace(/\s+/g, ' ').trim() ?? null);
+    check('Cohen: se dice qué dos sesiones se comparan y cuántos días hay entre ellas', /CMJ del .* frente al SL CMJ del /.test(compFechas ?? '') && /el mismo día|día/.test(compFechas ?? ''), compFechas);
+    const compCrit = await page.evaluate(() => { const d = [...document.querySelectorAll('#cohen-asimetrias details')].find((x) => /Cómo se decide cada lectura/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
+    check('Cohen: el desplegable explica las cinco lecturas, el umbral y que esto no es un diagnóstico', /Posible compensación/.test(compCrit ?? '') && /Dominancia, sin déficit/.test(compCrit ?? '') && /no es un diagnóstico/.test(compCrit ?? '') && /0,5 SD/.test(compCrit ?? ''), (compCrit ?? '').slice(0, 180));
+    check('Cohen: se citan las cuatro fuentes con su DOI enlazado', (compCrit ?? '').match(/doi:10\./g)?.length === 4 && /Cabarkapa/.test(compCrit ?? '') && /Orishimo/.test(compCrit ?? ''), JSON.stringify((compCrit ?? '').match(/doi:10\.[\d.]+\/[^\s]+/g)));
     const porNombre = Object.fromEntries(tabla.map((x) => [x.nombre.toLowerCase(), x]));
     let bandasOk = true, detalleBandas = [];
     for (const [vid, e] of Object.entries(esperado)) {
@@ -2044,30 +2108,40 @@ const server = http.createServer((req, res) => {
     check('Cohen: la fila del RFD de deceleración es HIGH y apunta a la derecha', porNombre['ecc decel rfd asym']?.banda === 'HIGH' && /\bR\b/.test(porNombre['ecc decel rfd asym']?.asim ?? ''), JSON.stringify(porNombre['ecc decel rfd asym']));
     check('Cohen: la del impulso de 100 ms es HIGH y apunta a la izquierda', porNombre['con impulse 100ms asym']?.banda === 'HIGH' && /\bL\b/.test(porNombre['con impulse 100ms asym']?.asim ?? ''), JSON.stringify(porNombre['con impulse 100ms asym']));
     check('Cohen: la magnitud escrita es la sembrada, sin signo', dec(porNombre['ecc decel rfd asym']?.asim) === 20 && dec(porNombre['con impulse 100ms asym']?.asim) === 18, `${porNombre['ecc decel rfd asym']?.asim} · ${porNombre['con impulse 100ms asym']?.asim}`);
-    check('Cohen: la media y los dos límites de la plantilla coinciden con el cálculo', Math.abs(dec(porNombre['ecc decel rfd asym'].media) - esp(0).media) < 0.1 && Math.abs(dec(porNombre['ecc decel rfd asym'].l05) - esp(0).l05) < 0.1 && Math.abs(dec(porNombre['ecc decel rfd asym'].l1) - esp(0).l1) < 0.1,
-      `pantalla ${porNombre['ecc decel rfd asym'].media}/${porNombre['ecc decel rfd asym'].l05}/${porNombre['ecc decel rfd asym'].l1} vs ${esp(0).media.toFixed(2)}/${esp(0).l05.toFixed(2)}/${esp(0).l1.toFixed(2)}`);
-    check('Cohen: la N de cada fila es la plantilla entera, los doce', tabla.every((x) => x.n === '12'), JSON.stringify(tabla.map((x) => x.n)));
+    check('Cohen: los dos límites de la plantilla siguen consultables en el título de la banda, y coinciden con el cálculo',
+      Math.abs(porNombre['ecc decel rfd asym'].l05 - esp(0).l05) < 0.1 && Math.abs(porNombre['ecc decel rfd asym'].l1 - esp(0).l1) < 0.1,
+      `pantalla ${porNombre['ecc decel rfd asym'].l05}/${porNombre['ecc decel rfd asym'].l1} vs ${esp(0).l05.toFixed(2)}/${esp(0).l1.toFixed(2)}`);
     // 3/12/2026: la tabla ya no repite la fase (eso lo dice el dibujo); cada fila lleva el número de orden que la enlaza con su marca en la curva.
     check('Cohen: cada fila lleva el número que la enlaza con su marca en la curva, en orden de salto', tabla.map((x) => x.orden).join('') === '12345', JSON.stringify(tabla.map((x) => x.orden)));
-    check('Cohen: las filas HIGH llevan su clase para el tinte de color', tabla.filter((x) => /fila-alta/.test(x.clase)).length === 2, JSON.stringify(tabla.map((x) => x.clase)));
+    check('Cohen: las filas llevan la clase de su veredicto para el tinte de color', tabla.filter((x) => /fila-v-/.test(x.clase)).length === 5, JSON.stringify(tabla.map((x) => x.clase)));
     const marca = await page.evaluate(() => { const d = document.querySelector('#cohen-asimetrias .cohen-marca'); return d ? { txt: d.innerText.replace(/\s+/g, ' '), motivos: d.querySelectorAll('li').length, enlaces: [...d.querySelectorAll('a')].map((a) => a.textContent.trim()) } : null; });
     check('Cohen: el jugador queda marcado por el criterio de Cohen', !!marca && /marcado por el criterio de Cohen/i.test(marca.txt), JSON.stringify(marca).slice(0, 200));
     check('Cohen: se explican los tres motivos (hay HIGH, las fases no apuntan a la misma pierna y no es general)', marca?.motivos === 3 && /no apuntan a la misma pierna/.test(marca.txt) && /no es general/.test(marca.txt), JSON.stringify(marca?.motivos));
     check('Cohen: la recomendación distingue déficit de capacidad de estrategia compensatoria', /DÉFICIT DE CAPACIDAD/.test(marca?.txt ?? '') && /ESTRATEGIA COMPENSATORIA/.test(marca?.txt ?? ''));
     check('Cohen: se enlazan los tests unilaterales y de fuerza por pierna de este jugador', (marca?.enlaces ?? []).some((x) => /sl cmj/i.test(x)) && (marca?.enlaces ?? []).some((x) => /knee iso-push/i.test(x)), JSON.stringify(marca?.enlaces));
-    const anchoCohen = await sinDesborde('#cohen-asimetrias table.cohen-bandas');
-    check('Cohen: la tabla cabe a lo ancho a 1840, 1440 y 1280 px', anchoCohen.length === 0, anchoCohen.join(' · '));
+    const anchoCohen = await sinDesborde('#cohen-asimetrias table.cohen-comparacion');
+    check('Cohen: el cuadro cabe a lo ancho a 1840, 1440 y 1280 px', anchoCohen.length === 0, anchoCohen.join(' · '));
     // `textContent` y no `innerText`: un <details> cerrado oculta su contenido, e `innerText` solo devolvería el título.
     const criterios = await page.evaluate(() => { const d = [...document.querySelectorAll('#cohen-asimetrias details')].find((x) => /Criterios y límites/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
     check('Cohen: los criterios van en el desplegable, con el borde exacto en la banda mejor y la SD con n − 1', !!criterios && /se queda en la banda mejor/.test(criterios) && /n − 1/.test(criterios) && /no sustituye/.test(criterios), (criterios ?? '').slice(0, 160));
     // Mapa de fases: el dibujo con los cinco puntos numerados sobre la curva esquemática.
-    const mapa = await page.evaluate(() => { const s = document.querySelector('#cohen-asimetrias svg'); return s ? { circulos: s.querySelectorAll('circle').length, texto: s.textContent.replace(/\s+/g, ' '), alt: s.getAttribute('aria-label') ?? '' } : null; });
+    const mapa = await page.evaluate(() => { const s = document.querySelector('#cohen-asimetrias svg'); return s ? { circulos: s.querySelectorAll('circle').length, texto: s.textContent.replace(/\s+/g, ' '),
+      // Los rótulos VISIBLES, aparte: el textContent del SVG incluye también los <title>, que a propósito sí llevan la descripción en castellano.
+      rotulos: [...s.querySelectorAll('text')].map((x) => x.textContent.replace(/\s+/g, ' ')).join(' | '), alt: s.getAttribute('aria-label') ?? '' } : null; });
     check('Cohen: el mapa de fases dibuja los cinco puntos, uno por asimetría (y su leyenda)', !!mapa && mapa.circulos === 10, JSON.stringify(mapa?.circulos));
     check('Cohen: la curva lleva el valor de cada asimetría encima de su marca, para que la imagen se entienda sola', (() => { const t = mapa?.texto ?? ''; return ['20', '18'].every((v) => t.includes(v)) && /%/.test(t); })(), (mapa?.texto ?? '').slice(0, 200));
     check('Cohen: el mapa rotula los tramos del ciclo y dice que la curva es un esquema', !!mapa && ['Rest', 'Unloading', 'Braking', 'Deceleration', 'P1 (100 ms)', 'P2', 'Flight', 'Landing'].every((x) => mapa.texto.includes(x)) && /esquemática, no la de este salto/.test(mapa.texto), (mapa?.texto ?? '').slice(0, 260));
     check('Cohen: el mapa separa la fase excéntrica de la concéntrica y marca el pico de fuerza de despegue', /ECCENTRIC PHASE/i.test(mapa?.texto ?? '') && /CONCENTRIC PHASE/i.test(mapa?.texto ?? '') && /Peak takeoff force \(velocity 0\)/i.test(mapa?.texto ?? ''), (mapa?.texto ?? '').slice(0, 200));
     check('Cohen: el mapa cita a Cohen y Kennedy (NSCA, 2021)', /Cohen y Kennedy/.test(mapa?.texto ?? '') && /NSCA, 2021/.test(mapa?.texto ?? ''));
     check('Cohen: el dibujo tiene texto alternativo con las cinco asimetrías', /asimetrías situadas en su fase/.test(mapa?.alt ?? '') && (mapa?.alt.match(/%/g) ?? []).length >= 5, (mapa?.alt ?? '').slice(0, 160));
+    // 4/12/2026 (pedido del usuario): la leyenda del dibujo nombra cada medida con la VARIABLE de VALD, no con la descripción en castellano, porque
+    // el dibujo se copia a informes en inglés y el resto del dibujo ya lo está.
+    check('Cohen: la leyenda del dibujo usa los nombres de VALD y no la descripción en castellano',
+      ['ecc decel rfd asym', 'ecc decel impulse asym', 'con impulse 100ms asym', 'con impulse asym', 'peak landing force asym'].every((n) => (mapa?.rotulos ?? '').includes(n))
+      && !/Ritmo de producción de fuerza/.test(mapa?.rotulos ?? '') && !/Impulso concéntrico total/.test(mapa?.rotulos ?? ''), (mapa?.rotulos ?? '').slice(-260));
+    // Pero la descripción en castellano NO se pierde: sigue en el tooltip de cada marca, que es donde se consulta.
+    check('Cohen: la descripción en castellano sigue disponible en el tooltip de cada marca', /Ritmo de producción de fuerza/.test(mapa?.texto ?? ''), '');
+    check('Cohen: el texto alternativo también usa los nombres de VALD', /ecc decel rfd asym/.test(mapa?.alt ?? ''), (mapa?.alt ?? '').slice(0, 120));
     await shot('cohen-cmj');
     if (CAP) await page.locator('#cohen-asimetrias').screenshot({ path: path.join(CAP, 'cohen-asimetrias.png') });
     
@@ -2122,7 +2196,7 @@ const server = http.createServer((req, res) => {
       `${plantilla.resumen.slice(0, 220)} || esperado media ${esp(0).media.toFixed(2)} y 0,5 SD ${esp(0).l05.toFixed(2)}`);
     const l1Plantilla = dec((plantilla.resumen.match(/1 SD = ([\d.,]+)/) ?? [])[1] ?? '');
     check('Team-Wide: los límites son los MISMOS que en el bloque del CMJ de la ficha, que es lo que la pantalla promete',
-      Math.abs(l1Plantilla - dec(porNombre['ecc decel rfd asym'].l1)) < 0.1, `ficha ${porNombre['ecc decel rfd asym'].l1} · plantilla ${l1Plantilla}`);
+      Math.abs(l1Plantilla - porNombre['ecc decel rfd asym'].l1) < 0.1, `ficha ${porNombre['ecc decel rfd asym'].l1} · plantilla ${l1Plantilla}`);
     check('Team-Wide: el más asimétrico va primero, con su magnitud y su pierna', /^J6 20 % R/.test(plantilla.alt.replace(/^.*?: /, '')), plantilla.alt.slice(0, 160));
     check('Team-Wide: el selector ofrece las asimetrías de VALD y las que calcula el dashboard', plantilla.opciones.filter((o) => /\(calculada\)/.test(o)).length >= 1 && plantilla.opciones.some((o) => /asym/i.test(o)), JSON.stringify(plantilla.opciones.slice(0, 4)));
     check('Team-Wide: se dice que el 0 queda en el centro y cada lado es una pierna', plantilla.etiquetas.includes('◄ izquierda') && plantilla.etiquetas.includes('derecha ►') && plantilla.etiquetas.includes('0 %'));
