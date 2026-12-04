@@ -14,7 +14,7 @@ import { columnasNormativas } from './pages-normativo.js';
 import { Banda } from './pages-percentiles.js';
 import { MIN_N_DEFAULT, perfQuantile, bandFor, BANDS } from './percentiles.js';
 import { fitLoadVelocity, classText } from './fuerzavelocidad.js';
-import { CUALIDADES, UMBRALES_DEFAULT, T, claveDesc, calcular, referenciaPosicional, pesosDe, expandirImpulsos, alturaDropJump, orientacionDe, tendencia, DESC_IMP100, DESC_CPP, DESC_DJ_CT, DESC_DJ_JH, CUALIDAD_REACTIVA, CUALIDAD_PROPULSIVA } from './composite.js';
+import { CUALIDADES, UMBRALES_DEFAULT, T, claveDesc, calcular, referenciaPosicional, pesosDe, expandirImpulsos, alturaDropJump, orientacionDe, tendencia, DESC_IMP100, DESC_CPP, DESC_DJ_CT, DESC_DJ_JH, DESC_DEPTH, DESC_CT, CUALIDAD_REACTIVA, CUALIDAD_PROPULSIVA } from './composite.js';
 import { orientacionCualidades, corroboracionDropJump, UMBRAL_MEDIA, SEPARACION_MINIMA } from './cohen.js';
 import { BotonesImagen, Copiable, chartToBlob } from './copiar.js';
 import { FUENTE_GRAFICOS } from './fuentes.js';
@@ -24,6 +24,8 @@ import { fmtDay } from './fechas.js';
 import { mismoTest } from './nombres.js';
 import { buildHash } from './rutas.js';
 import { playerLabel } from './jugadores.js';
+import { porCualidad, NOTA_METAFORAS } from './metaforas.js';
+import { Metaforas, porQue } from './metaforas-ui.js';
 
 const FONT = FUENTE_GRAFICOS;
 const lc = (s) => String(s ?? '').trim().toLowerCase();
@@ -252,6 +254,23 @@ export function CompositeProfile({ player, positionId = null }) {
   const umbrales = { ...UMBRALES_DEFAULT, ...(cfg.umbrales ?? {}) };
   const pesos = cfg.pesos ?? {};
 
+  // ---- Metáforas visuales (4/12/2026, pedido del usuario). NO calculan nada: leen las puntuaciones y los percentiles que esta misma pantalla ya
+  // ha calculado, igual que hace la conclusión de Cohen. Si una cualidad no puntúa, su metáfora simplemente no sale.
+  const datosMetaforas = (qsBase, porIdBase, medidaBase) => {
+    const pct = (d) => { const m = medidaBase(d); return m && m.ev && m.ev.sufficient ? m.ev.percentilePerf : null; };
+    const pDsi = (sd) => ({
+      knee: (sd === 'L' ? rel.kneeL : rel.kneeR)?.sufficient ? (sd === 'L' ? rel.kneeL : rel.kneeR).percentilePerf : null,
+      sl: (sd === 'L' ? rel.slForceL : rel.slForceR)?.sufficient ? (sd === 'L' ? rel.slForceL : rel.slForceR).percentilePerf : null,
+    });
+    return {
+      scores: Object.fromEntries(qsBase.map((q) => [q.id, q.estado === 'ok' ? q.score : null])),
+      dsi: { L: pDsi('L'), R: pDsi('R') },
+      eur: rel.eur?.sufficient ? rel.eur.percentilePerf : null,
+      fv: fv && fv.ok ? fv.class : null,
+      depth: pct(DESC_DEPTH), ct: pct(DESC_CT),
+    };
+  };
+
   // ---- ORZ (3.4): la altura del Drop Jump con mayor RSI de Personal Average; con una sola altura, esa; con empate exacto, la media de las dos.
   const hayDj = (n) => !!tests[n] && tests[n].refData.sessions.some((s) => s.playerId === player.id);
   const dj = alturaDropJump({ orz: mias.orz, hay30: hayDj(T.dj30), hay45: hayDj(T.dj45) });
@@ -301,6 +320,8 @@ export function CompositeProfile({ player, positionId = null }) {
   const perfil = (b) => { if (!perfiles.has(b)) perfiles.set(b, perfilDe(b)); return perfiles.get(b); };
   // La tabla de cualidades y el desglose siguen una sola base: la de «Valor».
   const { colDe, medida, qs, porId } = perfil(base);
+  // Metáforas visuales de este jugador con esta base, agrupadas por la cualidad junto a la que se dibuja cada una.
+  const metaforas = porCualidad(datosMetaforas(qs, porId, medida));
 
   // ---- Referencias del radar: P50 y P75 de La Liga son polígonos regulares; las posicionales se combinan con los mismos pesos (3.9).
   const pctPosicional = (d, p) => {
@@ -405,6 +426,8 @@ export function CompositeProfile({ player, positionId = null }) {
       ${q.estado !== 'sin-datos' && q.usadas < q.total ? html`<p class="muted">Calculado con ${q.usadas} de ${q.total} variables de puntuación: el peso se reparte entre las que hay.</p>` : null}
       ${q.faltaCritica ? html`<p class="muted">Falta la variable principal de esta cualidad, así que no se puntúa (${SIN_DATOS}).</p>` : null}
       ${q.id === 'shortgct' ? html`<p class="muted">${orzNota}.</p>` : null}
+      ${/* Por qué está ahí cada imagen. En la tabla la condición se lee pasando el ratón; aquí se escribe, que es donde se viene a entender el número. */ ''}
+      ${(metaforas[q.id] ?? []).length ? html`<p class="muted metafora-pie"><strong>Visual metaphor:</strong> ${(metaforas[q.id] ?? []).map((mm, i) => html`${i ? ' · ' : ''}<span key=${mm.clave}>«${mm.titulo}» — ${porQue(mm)}</span>`)}. ${NOTA_METAFORAS}</p>` : null}
       <div class="table-wrap"><table class="composite-det">
         <thead><tr><th scope="col">Variable</th><th scope="col">Percentil La Liga</th><th scope="col">Valor</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">Orientation</th><th scope="col">Fecha</th><th scope="col">Peso / etiqueta</th></tr></thead>
         <tbody>
@@ -439,6 +462,7 @@ export function CompositeProfile({ player, positionId = null }) {
       <fieldset class="modes"><legend>Referencia posicional de La Liga (radar)</legend>${REFS.map((k) => { const off = posActual == null; return html`<label class="check" key=${k} title=${off ? 'El jugador no tiene posición principal.' : ''}><input type="checkbox" disabled=${off} checked=${!off && refs.includes(k)} onChange=${() => toggleRef(k)} /> ${etiquetaRefPos(k, posNombre(positions, posActual))}</label>`; })}
         ${posActual == null ? html`<p class="muted" data-ancla="sin-posicion">Sin posición principal no hay referencia: asígnasela en su ficha.</p>` : null}</fieldset>
     </div>
+    ${/* Las metáforas se calculan con la MISMA base que muestra la tabla, para que la imagen y el número que tiene al lado hablen de lo mismo. */ ''}
     <${BotonesImagen} rotulo="Tabla" obtener=${() => refTabla.current} nombre=${`composite-${player.id}`} titulo=${`COMPOSITE PROFILE SCORE · ${playerLabel(player)}`} />
     <p class="muted">Clic en el nombre de una cualidad para desplegar su desglose.</p>
     <div ref=${refTabla}><div class="table-wrap"><table class="composite">
@@ -447,7 +471,7 @@ export function CompositeProfile({ player, positionId = null }) {
         const abierta = abiertas.includes(q.id);
         return [
           html`<tr key=${q.id} class=${abierta ? 'abierta' : ''}>
-            <th scope="row"><button type="button" class="fila-abre" aria-expanded=${abierta} aria-controls=${`det-${q.id}`} onClick=${() => alternar(q.id)}><span class="caret" aria-hidden="true"></span>${q.nombre}</button></th>
+            <th scope="row"><button type="button" class="fila-abre" aria-expanded=${abierta} aria-controls=${`det-${q.id}`} onClick=${() => alternar(q.id)}><span class="caret" aria-hidden="true"></span>${q.nombre}</button><${Metaforas} metaforas=${metaforas[q.id]} /></th>
             <td><${Puntuacion} q=${q} /></td>
             ${referencias.map((r) => html`<td key=${r.clave} class="ref">${celdaRef(r.vals[i], q)}</td>`)}</tr>`,
           abierta ? html`<tr key=${`${q.id}-det`} class="fila-det"><td id=${`det-${q.id}`} colSpan=${2 + referencias.length}>${desglose(q)}</td></tr>` : null,

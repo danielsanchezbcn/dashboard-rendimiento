@@ -48,4 +48,12 @@ for (const f of files) {
 }
 console.log((pegados.length ? 'FAIL ' : 'OK   ') + 'ningún texto se queda pegado por cortar la línea detrás de una etiqueta en línea' + (pegados.length ? ': ' + pegados.join(' ; ') : ''));
 
-process.exit(problems.length || pegados.length ? 1 : 0);
+// 4/12/2026 — Una variable CSS que no existe NO da error: `var(--fondo)` simplemente no pinta nada, y el cuadro se queda sin fondo ni borde. Pasó al
+// escribir el visor de las metáforas visuales, con `--linea`, `--texto` y `--fondo` en vez de `--line`, `--text` y `--surface`, y lo vio una captura
+// de pantalla, no la red de pruebas. Esto lo caza sin mirar: toda variable que se usa tiene que estar definida en la propia hoja.
+const css = fs.readFileSync('style.css', 'utf8');
+const definidas = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
+const huerfanas = [...new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]))].filter((v) => !definidas.has(v));
+console.log((huerfanas.length ? 'FAIL ' : 'OK   ') + 'toda variable CSS que se usa está definida en la hoja' + (huerfanas.length ? ': ' + huerfanas.join(' ') : ''));
+
+process.exit(problems.length || pegados.length || huerfanas.length ? 1 : 0);

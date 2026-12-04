@@ -19,6 +19,28 @@ const check = (name, cond, extra = '') => { console.log(`${cond ? 'OK  ' : 'FAIL
 // Registro de lo que cada módulo del núcleo exportaba cuando se escribió esta prueba. AÑADIR exportaciones es libre; QUITARLAS falla aquí. Si una
 // desaparece a propósito, se quita de esta lista en el mismo cambio, y entonces es una decisión consciente y no un accidente.
 const REGISTRO = {
+  "metaforas-ui.js": [
+    "Metaforas",
+    "MiniMetafora",
+    "VisorMetafora",
+    "blobDeImagen",
+    "etiquetaLados",
+    "porQue"
+  ],
+  "metaforas.js": [
+    "ARCHIVOS",
+    "GRUPOS",
+    "IMAGENES",
+    "NOTA_METAFORAS",
+    "SEPARACION_PERFIL",
+    "UMBRAL_ALTO",
+    "UMBRAL_BAJO",
+    "UMBRAL_EUR_ALTO",
+    "UMBRAL_PROFUNDIDAD",
+    "imagenDe",
+    "metaforasDe",
+    "porCualidad"
+  ],
   "comparacion-saltos.js": [
     "DIAS_AVISO",
     "FUENTES_COMPARACION",
