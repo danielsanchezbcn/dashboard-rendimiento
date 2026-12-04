@@ -1164,3 +1164,43 @@ Esto obliga a cambiar la **orientación del entrenamiento**, y es el cambio de f
 **Pendiente, sin tocar.** `metafora-eur-muelle.png` lleva una marca de agua «pngtree» visible y repetida: es una vista previa de banco de imágenes, no una imagen licenciada. Se entrega tal cual porque es la que venía en su PowerPoint, pero conviene sustituirla. Basta con que envíe un reemplazo.
 
 **Ficheros nuevos:** `metaforas.js`, `metaforas-ui.js`, `prueba-metaforas.test.mjs` (63 comprobaciones) y las 16 imágenes.
+
+## 179. Tres fallos de las metáforas visuales, tamaños en centímetros y repetición en el desglose (10i-0.42.0)
+
+**Lo que vio el usuario (4/12/2026), todo con capturas de pantalla.**
+
+**1. El tractor no salía con un «Slight FORCE profile».** El perfil carga-velocidad NO llega como `'force'`: llega con la ETIQUETA completa que usa el resto del dashboard (`Slight FORCE profile`, `Moderate VELOCITY profile`, `BALANCED profile`…). La condición comparaba con `'force'` y no casaba NUNCA. Se añade `familiaFv(etiqueta)`, que agrupa las cinco etiquetas en tres familias, y una prueba que la comprueba **contra `FV_CLASSES`**: si allí se añade o renombra un perfil, falla y dice cuál se queda sin imagen.
+
+**2. Los dos muelles no salían nunca.** El percentil de una medida normal está en `m.pct`; el cableado lo leía de `m.ev`, que sencillamente no existe en ese objeto. Devolvía `null` siempre, así que DEPTH y CONTACT TIME nunca tenían valor y ninguna de las dos condiciones podía cumplirse.
+
+**Por qué no lo cazó la red, que es lo importante.** Las 63 pruebas de `metaforas.js` comprueban la función pura con datos escritos a mano: dale un percentil y devuelve la imagen correcta. El fallo no estaba ahí, estaba en el CABLEADO que saca esos datos de la pantalla. Y la prueba de navegador que había solo miraba `shortgct` y `explosive`, que leen `q.score` —la forma correcta por casualidad—, así que pasaba. **Se añaden comprobaciones de coherencia contra lo que la PROPIA FICHA escribe en pantalla**: la imagen del perfil tiene que casar con la etiqueta de su fila, y el muelle con los percentiles de DEPTH y CONTRACTION TIME de las suyas. Es la única forma de cazar que el cableado lee de donde no es.
+
+Para que esa comprobación no pasara EN VACÍO hubo que sembrar RSI MOD, COM STIFFNESS, DEPTH y CONTRACTION TIME, y bajar `percentileMinN` a 3 en ese tramo: la demo tiene 12 jugadores y con el mínimo de 10 por defecto ninguna variable del CMJ sacaba percentil, así que la comprobación se quedaba vacía. Y la primera siembra estaba mal —un `+ (i % 5)` fijo daba a los compañeros 4,3 de RSI MOD y dejaba al jugador abajo—, lo que destapó la propia comprobación de no-vacuidad.
+
+**3. El DSI de ese jugador no tiene fallo.** Se comprobó el percentil nuevo del SL CMJ con datos sintéticos: da 100 al más fuerte y 0 al más flojo. Con Knee Iso-Push en p72 (izquierda) y p80 (derecha), la izquierda NO cae en ningún cuadrante —hacen falta >75 o <35— y la derecha depende de que su percentil de SL CMJ salga fuera de 35–75. Dicho aparte: el percentil del Knee que usan las metáforas es el de **Personal Average** (el mismo que ya usa la regla del DSI), que puede no coincidir con el que muestra la fila si la base elegida es otra.
+
+**Tamaños, en las unidades que pidió.** La ampliada no pasa de **4 cm × 4 cm** y la miniatura es de **0,9 cm**. OJO, y está escrito en el código: eso es el tamaño EN PANTALLA. «Copy image» y «Download PNG» siguen entregando la **resolución original**, porque el lienzo se hace con `naturalWidth`/`naturalHeight`.
+
+**Dos fallos más, corregidos de camino.**
+- **Especificidad CSS:** `button:not(...)×7` vale (0,7,1) y GANA a `button.metafora-mini` (0,1,1) aunque vaya antes en la hoja, así que la miniatura se quedaba con el fondo y el borde claros de los botones normales. Se excluye `.metafora-mini`, como ya estaban `.secondary`, `.tab` y `.fila-abre`.
+- **El tamaño ya no depende SOLO del CSS.** El `<img>` lleva `width`/`height` como ATRIBUTOS HTML. Si la hoja de estilos no llega o está cacheada —justo lo que le pasó al usuario—, un muelle de 1200 × 1814 px ya no tapa el COMPOSITE entero.
+
+**Lo que pidió además:** que cada imagen aparezca también junto a la fila que la motiva al desplegar. La del DSI al lado de «DSI izquierda» y «DSI derecha» (una por pierna), la del EUR al lado de «EUR» y la del perfil al lado de «Back Squat load–velocity profile». Hecho con `porGrupo` y `enPierna`.
+
+**Marca de agua: NO se quita.** El usuario preguntó si se podía quitar la marca de agua «pngtree» del muelle del EUR. Es la vista previa de un banco de imágenes y la marca está para impedir que se use sin licencia: no se hace. Alternativas que se le dieron: comprarla, coger un muelle de licencia libre (Unsplash, Pexels, Pixabay) o enviar otra imagen para sustituirla.
+
+## 180. Fuera el tope de días para comparar CMJ y SL CMJ (10i-0.43.0)
+
+**Lo que dijo el usuario (4/12/2026).** «No siempre voy a tener los datos ideales pero no por ello quiero dejar de tener esa referencia. Así que no quiero establecer para ningún tests límites de este tipo; sí que veo bien que me salga un aviso recordando que se superan X días o que entre tests hay X días de diferencia.»
+
+**Tiene razón, y el argumento es mejor que el que yo había puesto.** El tope de 90 días escondía la comparación justo cuando el dato es escaso, que es cuando más falta hace, y dejaba al usuario sin saber siquiera que existía un SL CMJ con el que comparar. Un dato imperfecto con su aviso al lado es más útil que ningún dato: quien mira la pantalla sabe lo que pasó entre las dos fechas y el programa no.
+
+**Qué cambia.** Se elimina `MAX_DIAS_EMPAREJAR`. Ahora SIEMPRE se compara con el SL CMJ más próximo, por lejos que quede. Lo ÚNICO que impide comparar es que no haya ninguna sesión de SL CMJ, o que falte la fecha del CMJ.
+
+**El aviso.** A partir de `DIAS_AVISO` (30) aparece, con la distancia escrita en la unidad que se entiende: días por debajo de 60, meses entre 60 y 365, años por encima. Y dice expresamente que **la comparación se muestra igualmente y que el tiempo que hay en medio lo valora el usuario**, en lugar de insinuar que no vale. Comprobado con sus datos reales: el jugador que estaba a 209 días, y que antes quedaba fuera, ahora muestra las cinco filas con el aviso «209 días (7 meses)».
+
+**La guarda de contratos hizo su trabajo.** Quitar `MAX_DIAS_EMPAREJAR` hizo fallar `prueba-contratos.test.mjs` («comparacion-saltos.js: ya no exporta MAX_DIAS_EMPAREJAR»). Se actualizó el registro en el MISMO cambio, que es exactamente el flujo para el que se diseñó: quitar una exportación tiene que ser una decisión consciente y no un accidente.
+
+**Una comprobación de navegador para que el tope no pueda volver en silencio:** se aleja la sesión de SL CMJ dos años y se comprueba que las cinco filas siguen saliendo, que ninguna dice «Sin SL CMJ» y que el aviso aparece en años. Hubo que salir y volver a la ruta: `go` a la MISMA ruta no dispara navegación, así que el componente no se remonta y seguía con los datos de antes.
+
+**Lo que NO se ha tocado, y por qué.** `grupo.js` tiene `MIN_DIAS_PENDIENTE = 90` en «Evolución del grupo», pero es otra cosa: no es un tope que esconda una referencia, es el mínimo para que una recta ajustada a tres fechas sea una tendencia y no el ruido de dos fotos. Sin él, el cuadro daría pendientes anuales calculadas sobre tres semanas, que es un número inventado. Además la pantalla ya dice, jugador por jugador, por qué queda fuera. Queda a decisión del usuario.

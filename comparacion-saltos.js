@@ -36,9 +36,11 @@ import { bandaDe } from './cohen.js';
 // nombre, que es exactamente el fallo que costó caro en el bloque Déficits. Una sola definición en todo el dashboard (4/12/2026).
 import { asymmetryPct } from './catalogo.js';
 
-// Días máximos entre el CMJ y el SL CMJ que se comparan. Más allá no son el mismo estado físico y comparar deja de tener sentido.
-export const MAX_DIAS_EMPAREJAR = 90;
-// A partir de aquí se compara, pero se avisa en pantalla de cuántos días hay en medio.
+// 4/12/2026 — SE QUITA el tope de 90 días que había aquí. Decisión del usuario, y es la correcta: «no siempre voy a tener los datos ideales pero
+// no por ello quiero dejar de tener esa referencia». Un tope esconde la comparación justo cuando el dato es escaso, que es cuando más falta hace, y
+// deja al usuario sin saber siquiera que existe un SL CMJ. Ahora SIEMPRE se compara con el SL CMJ más próximo y SIEMPRE se escribe cuántos días hay
+// en medio; a partir de `DIAS_AVISO` se añade un aviso. La decisión de si esos días invalidan la lectura la toma quien mira la pantalla, que es
+// quien sabe lo que pasó entre las dos fechas.
 export const DIAS_AVISO = 30;
 // Cuántas SD de la plantilla hacen falta para decir que la pierna baja está «por debajo» o «por encima». Medio SD es la misma granularidad que usan
 // las bandas de Cohen en el resto del bloque: no se introduce un umbral nuevo que el usuario no conozca.
@@ -172,12 +174,20 @@ const dias = (a, b) => Math.abs(Date.parse(b) - Date.parse(a)) / 86400000;
 
 // La sesión de SL CMJ que se compara con una fecha de CMJ dada: la MÁS PRÓXIMA en el tiempo, no la última. Si la última de SL CMJ es de hace un año y
 // hay otra de la misma semana que el CMJ, la buena es la de la misma semana.
-export function emparejarConCmj({ fechaCmj, sesionesSl = [], maxDias = MAX_DIAS_EMPAREJAR } = {}) {
+// No hay tope: lo único que impide comparar es que no haya ninguna sesión de SL CMJ, o que falte la fecha del CMJ. Lo demás se compara y se avisa.
+export function emparejarConCmj({ fechaCmj, sesionesSl = [], diasAviso = DIAS_AVISO } = {}) {
   const cand = (sesionesSl ?? []).filter((s) => s?.date).map((s) => ({ sesion: s, dias: dias(fechaCmj, s.date) })).filter((x) => Number.isFinite(x.dias));
-  if (!fechaCmj || !cand.length) return { sesion: null, dias: null, dentro: false, razon: cand.length ? 'No hay fecha del CMJ.' : 'Este jugador no tiene sesiones de SL CMJ.' };
+  if (!fechaCmj || !cand.length) return { sesion: null, dias: null, dentro: false, lejos: false, razon: !fechaCmj ? 'No hay fecha del CMJ.' : 'Este jugador no tiene sesiones de SL CMJ.' };
   const mejor = cand.sort((a, b) => a.dias - b.dias || String(a.sesion.date).localeCompare(String(b.sesion.date)))[0];
-  if (mejor.dias > maxDias) return { sesion: null, dias: Math.round(mejor.dias), dentro: false, razon: `El SL CMJ más próximo está a ${Math.round(mejor.dias)} días del CMJ (el máximo para comparar es ${maxDias}).` };
-  return { sesion: mejor.sesion, dias: Math.round(mejor.dias), dentro: true, lejos: mejor.dias > DIAS_AVISO, razon: null };
+  const d = Math.round(mejor.dias);
+  return { sesion: mejor.sesion, dias: d, dentro: true, lejos: d > diasAviso, aviso: d > diasAviso ? avisoDistancia(d) : null, razon: null };
+}
+
+// El aviso, escrito para que valga igual a los 45 días que a los 400: dice la distancia en las unidades que se entienden y qué significa.
+export function avisoDistancia(d) {
+  if (!Number.isFinite(d)) return null;
+  const cuanto = d >= 365 ? `${(d / 365.25).toFixed(1).replace('.', ',')} años` : d >= 60 ? `${Math.round(d / 30.4)} meses` : `${d} días`;
+  return `Entre el CMJ y el SL CMJ hay ${d} días (${cuanto}). No tienen por qué reflejar el mismo estado del jugador: la comparación se muestra igualmente, pero el tiempo que hay en medio lo valoras tú.`;
 }
 
 // ---------- Qué variable del SL CMJ corresponde a cada asimetría del CMJ ----------

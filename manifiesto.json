@@ -1,5 +1,5 @@
 {
-"version": "10i-0.41.0",
+"version": "10i-0.43.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5703,
@@ -118,8 +118,8 @@
 "sha": "a8549708fe585689"
 },
 "comparacion-saltos.js": {
-"bytes": 20770,
-"sha": "dc1a2a0b4367467f"
+"bytes": 21719,
+"sha": "8e3b9e43e8c5ae4e"
 },
 "comparativa.js": {
 "bytes": 6119,
@@ -151,7 +151,7 @@
 },
 "db.js": {
 "bytes": 7523,
-"sha": "9269d1d1904caac0"
+"sha": "e262b8afa597d1c5"
 },
 "dominancia.js": {
 "bytes": 4075,
@@ -258,12 +258,12 @@
 "sha": "ac26c6e3396a7aa2"
 },
 "metaforas-ui.js": {
-"bytes": 5019,
-"sha": "e617640103fbf4d9"
+"bytes": 6727,
+"sha": "aa3c01df33abd5b9"
 },
 "metaforas.js": {
-"bytes": 11441,
-"sha": "64b24d4d3a356943"
+"bytes": 12983,
+"sha": "849e69c7161b09b6"
 },
 "natera.js": {
 "bytes": 2172,
@@ -322,12 +322,12 @@
 "sha": "7d49ff711e7cfd2f"
 },
 "pages-cohen.js": {
-"bytes": 31394,
-"sha": "0cd01624b4eb21c7"
+"bytes": 31481,
+"sha": "a8366e8b54524eaa"
 },
 "pages-composite.js": {
-"bytes": 44927,
-"sha": "76e0486716f22f64"
+"bytes": 45654,
+"sha": "45f4a1e36290eca1"
 },
 "pages-cualidad.js": {
 "bytes": 12544,
@@ -442,8 +442,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 94574,
-"sha": "714e9553a51949cf"
+"bytes": 95241,
+"sha": "4e0774104d52d6a1"
 },
 "teamwide.js": {
 "bytes": 15946,
