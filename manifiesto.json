@@ -1,5 +1,5 @@
 {
-"version": "10i-0.40.0",
+"version": "10i-0.41.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5703,
@@ -130,8 +130,8 @@
 "sha": "4a2a9cc6d0013151"
 },
 "composite.js": {
-"bytes": 14836,
-"sha": "13fc1145d435ba47"
+"bytes": 15199,
+"sha": "ddf81102b7dd4897"
 },
 "comprobar.html": {
 "bytes": 13363,
@@ -151,7 +151,7 @@
 },
 "db.js": {
 "bytes": 7523,
-"sha": "a26de777a92f834a"
+"sha": "9269d1d1904caac0"
 },
 "dominancia.js": {
 "bytes": 4075,
@@ -257,6 +257,14 @@
 "bytes": 1719,
 "sha": "ac26c6e3396a7aa2"
 },
+"metaforas-ui.js": {
+"bytes": 5019,
+"sha": "e617640103fbf4d9"
+},
+"metaforas.js": {
+"bytes": 11441,
+"sha": "64b24d4d3a356943"
+},
 "natera.js": {
 "bytes": 2172,
 "sha": "f9fa1f8a6f5e0854"
@@ -318,8 +326,8 @@
 "sha": "0cd01624b4eb21c7"
 },
 "pages-composite.js": {
-"bytes": 42906,
-"sha": "c0068f544a63c469"
+"bytes": 44927,
+"sha": "76e0486716f22f64"
 },
 "pages-cualidad.js": {
 "bytes": 12544,
@@ -418,8 +426,8 @@
 "sha": "76a5c0716a854b54"
 },
 "relaciones.js": {
-"bytes": 18563,
-"sha": "be59fe5f5ed7aadb"
+"bytes": 19588,
+"sha": "47c7f4c15d3c158c"
 },
 "relativos.js": {
 "bytes": 6056,
@@ -434,8 +442,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 90537,
-"sha": "18d71ab12076ab6b"
+"bytes": 94574,
+"sha": "714e9553a51949cf"
 },
 "teamwide.js": {
 "bytes": 15946,
@@ -474,6 +482,22 @@
 {"a":"pose_landmarker_full.task","bytes":null,"para":"la detección automática de puntos en las fotos (Jurdan y AKET)"},
 {"a":"vision_wasm_internal.wasm","bytes":9423986,"para":"la detección automática de puntos"},
 {"a":"vision_wasm_nosimd_internal.wasm","bytes":9294247,"para":"la detección automática en navegadores sin SIMD"},
-{"a":"eng.traineddata.gz","bytes":2952873,"para":"el OCR de las fotos de antropometría"}
+{"a":"eng.traineddata.gz","bytes":2952873,"para":"el OCR de las fotos de antropometría"},
+{"a":"metafora-dsi-arco-compuesto.png","bytes":242529,"para":"la metáfora visual «Arco compuesto» de DSI"},
+{"a":"metafora-dsi-tirachinas.png","bytes":204148,"para":"la metáfora visual «Tirachinas» de DSI"},
+{"a":"metafora-dsi-catapulta.png","bytes":201106,"para":"la metáfora visual «Catapulta» de DSI"},
+{"a":"metafora-dsi-arco-juguete.png","bytes":402388,"para":"la metáfora visual «Arco de juguete» de DSI"},
+{"a":"metafora-fv-tractor.png","bytes":486304,"para":"la metáfora visual «Tractor» de Back Squat load–velocity profile"},
+{"a":"metafora-fv-deportivo.png","bytes":361856,"para":"la metáfora visual «Deportivo» de Back Squat load–velocity profile"},
+{"a":"metafora-fv-moto.png","bytes":438214,"para":"la metáfora visual «Moto de competición» de Back Squat load–velocity profile"},
+{"a":"metafora-decel-cabra.png","bytes":934817,"para":"la metáfora visual «Cabra montesa» de Eccentric Deceleration vs Propulsive / Dynamic Strength"},
+{"a":"metafora-prop-galgo.png","bytes":929017,"para":"la metáfora visual «Galgo» de Eccentric Deceleration vs Propulsive / Dynamic Strength"},
+{"a":"metafora-gct-canguros.jpg","bytes":177617,"para":"la metáfora visual «Canguros» de Short GCT Reactive Strength"},
+{"a":"metafora-gct-rinoceronte.png","bytes":486662,"para":"la metáfora visual «Rinoceronte» de Short GCT Reactive Strength"},
+{"a":"metafora-explosive-serpiente.jpg","bytes":294875,"para":"la metáfora visual «Serpiente de cascabel» de Explosive / Snappy"},
+{"a":"metafora-react-muelle-extendido.png","bytes":184077,"para":"la metáfora visual «Muelle largo» de Energy Storage / Reactivity"},
+{"a":"metafora-react-muelle-comprimido.png","bytes":214477,"para":"la metáfora visual «Muelle corto» de Energy Storage / Reactivity"},
+{"a":"metafora-eur-muelle.png","bytes":781668,"para":"la metáfora visual «Muelle» de EUR"},
+{"a":"metafora-eur-gato.png","bytes":812400,"para":"la metáfora visual «Gato hidráulico» de EUR"}
 ]
 }

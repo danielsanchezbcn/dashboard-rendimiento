@@ -1141,3 +1141,26 @@ Esto obliga a cambiar la **orientación del entrenamiento**, y es el cambio de f
 **Pendiente, y no se ha tocado.** `PEAK LANDING FORCE / BM` figura en el catálogo como «más alto es mejor», lo que probablemente sea un error (más fuerza de aterrizaje es más impacto, no más mérito). Afecta justo a la columna de la pierna baja en esa fila. No se cambia: la dirección sale del catálogo, es la única fuente, y cambiarla movería también sus percentiles. Lo decide el usuario.
 
 **Ficheros nuevos:** `comparacion-saltos.js` y `prueba-comparacion-saltos.test.mjs` (84 comprobaciones). Se exporta `VARIABLES_BY_TEST` de `catalogo-inicial.js` para que la correspondencia CMJ↔SL CMJ se compruebe contra el catálogo DE VERDAD y no contra una lista copiada a mano, que no sería una guarda.
+
+## 178. Metáforas visuales en COMPOSITE (10i-0.41.0)
+
+**Lo que pidió el usuario (4/12/2026).** Añadir al COMPOSITE las «visual metaphors» de un PowerPoint suyo —una diapositiva por cualidad, con las imágenes candidatas y la condición de cada una— para ayudar a explicarle al jugador sus características. De forma discreta, al lado de la categoría, pero que se pueda clicar, ampliar y ver «en la misma calidad que está en el documento» para pegarla en PowerPoint.
+
+**Siete láminas, dieciséis imágenes.** Los títulos de sus diapositivas coinciden uno a uno con los nombres de las cualidades del dashboard (`Propulsive / Dynamic Strength`, `Eccentric Deceleration`, `Energy Storage / Reactivity`, `Explosive / Snappy`, `Short GCT Reactive Strength`), y DSI, EUR y el perfil carga-velocidad son las tres interpretativas que ya existen. El encaje fue directo. Los umbrales son ESTRICTOS, como están escritos: «MÁS DE 75» no incluye el 75.
+
+**Dos decisiones suyas, preguntadas antes de construir.**
+1. **EUR invertido respecto de su PowerPoint.** En su lámina el muelle estaba en «EUR MENOR DE 35» y el gato hidráulico en «EUR MAYOR DE 65». Descriptivamente va al revés: EUR alto = aprovecha el ciclo estiramiento-acortamiento = muelle. Había una lectura en la que su lámina era correcta —la de «qué entrenar», que es como su propia especificación etiqueta el EUR (0–40 «SSC training orientation», 60–100 «Strength training orientation without SSC»)—, así que se le preguntó cuál quería. Confirmó que era un error: la imagen describe AL JUGADOR. Queda invertido, y volver atrás es cambiar dos condiciones en `metaforas.js`.
+2. **DSI, una imagen POR PIERNA.** El DSI se calcula por pierna y sus cuatro condiciones también. Si cada pierna cae en un cuadrante distinto se muestran LAS DOS, etiquetadas L y R; si coinciden, una sola.
+
+**Lo que hubo que añadir por debajo.** Las condiciones del DSI miran el percentil del Knee Iso-Push y el del SL CMJ CONCENTRIC PEAK FORCE / BM POR SEPARADO, no el ratio. El del Knee ya existía; el del SL CMJ no, solo vivía dentro del ratio. Se añade a `relationsFor` y `ratioReferences` (`slForceL`/`slForceR`) con la misma receta que el Knee. La variable ya viene relativa al peso, así que no se relativiza otra vez.
+
+**Los archivos.** Se publican TAL CUAL venían, sin recomprimir: es lo que hace posible el requisito de pegarlas con la calidad original. Son 6,8 MB, y por eso van a la lista de «grandes» del manifiesto (tamaño, sin huella): calcular la huella obligaría a `comprobar.html` a descargar 6,8 MB cada vez, y lo que hay que detectar —que un archivo no se haya subido— ya lo dice el tamaño. La lista sale de `metaforas.js`, única fuente: añadir una imagen allí la mete sola en el manifiesto y en las pruebas. El visor copia a través de un lienzo del TAMAÑO NATURAL, no del de la pantalla, que daría la resolución del visor.
+
+**Tres fallos que destapó MIRAR UNA CAPTURA, y no las 2.376 comprobaciones.**
+1. Las miniaturas caían a una segunda línea, porque el botón del nombre de la cualidad es `display:flex; width:100%`. Se hace flexible la celda entera.
+2. El visor salía SIN FONDO NI BORDE: usaba `var(--fondo)`, `var(--linea)` y `var(--texto)`, que no existen en la hoja (son `--surface`, `--line`, `--text`). Una variable CSS inexistente NO da error: simplemente no pinta. **Se añade un lint** que comprueba que toda variable usada esté definida; es el mismo género de fallo silencioso que persigue la auditoría del 3/12.
+3. La nota del visor se salía de la caja en una sola línea. El visor se dibuja dentro del `<th>` de la tabla del COMPOSITE, que lleva `white-space: nowrap`, y `position: fixed` lo saca del flujo pero NO DEL ÁRBOL, así que lo heredaba. Un banco de pruebas aislado no lo reproducía: lo cazó una comprobación de desbordamiento añadida a la batería de navegador, escrita justo antes.
+
+**Pendiente, sin tocar.** `metafora-eur-muelle.png` lleva una marca de agua «pngtree» visible y repetida: es una vista previa de banco de imágenes, no una imagen licenciada. Se entrega tal cual porque es la que venía en su PowerPoint, pero conviene sustituirla. Basta con que envíe un reemplazo.
+
+**Ficheros nuevos:** `metaforas.js`, `metaforas-ui.js`, `prueba-metaforas.test.mjs` (63 comprobaciones) y las 16 imágenes.

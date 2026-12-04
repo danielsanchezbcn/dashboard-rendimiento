@@ -127,6 +127,10 @@ export const CUALIDADES = [
 ];
 
 // Descriptores de la comparación propulsivo / explosivo: se decide con PERCENTILES, nunca con valores.
+// Profundidad y tiempo de contracción del CMJ, para las metáforas visuales (4/12/2026): sus dos condiciones del bloque reactivo miran estos dos
+// percentiles. Se exportan ya montados, como DESC_IMP100, para que la pantalla no vuelva a declarar la misma medida por su cuenta.
+export const DESC_DEPTH = m(T.cmj, V.depth);
+export const DESC_CT = m(T.cmj, V.ct);
 export const DESC_IMP100 = relCmj(V.conImp100);
 export const DESC_CPP = m(T.cmj, V.cpp);
 // Descriptores del Drop Jump que necesita la conclusión de Cohen (3/12/2026): su comprobación es «contacto largo con buena altura». Ya los recoge

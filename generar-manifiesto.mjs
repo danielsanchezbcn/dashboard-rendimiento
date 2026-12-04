@@ -9,6 +9,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { APP_VERSION } from './db.js';
+import { IMAGENES } from './metaforas.js';
 
 const version = process.argv[2] || APP_VERSION;
 
@@ -22,6 +23,11 @@ const GRANDES = [
 // No se publican: se generan al construir `libs.js`, o solo sirven para desarrollar.
 const noSePublica = (f) => ['libs-fuente.js', 'fflate-sync.js', 'package.json', 'package-lock.json', 'manifiesto.json', 'generar-manifiesto.mjs'].includes(f)
   || /^prueba-|\.(md|cjs)$/.test(f) || /^(dump-stores|probe-)/.test(f);
+
+// Las metáforas visuales del COMPOSITE (4/12/2026) van a «grandes»: son ~6,8 MB de imágenes, así que comprobar su huella obligaría a descargarlas
+// enteras cada vez que se abre `comprobar.html`. Con el tamaño basta para detectar lo que de verdad pasa, que es que un archivo no se haya subido.
+// La lista sale de `metaforas.js`, que es la única fuente: añadir una imagen allí la mete aquí sola.
+for (const im of IMAGENES) GRANDES.push({ a: im.archivo, para: `la metáfora visual «${im.titulo}» de ${im.grupoTitulo}` });
 
 const grandesSet = new Set(GRANDES.map((g) => g.a));
 const nombres = readdirSync('.')
