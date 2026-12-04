@@ -964,3 +964,38 @@ table.evo-tabla tr.evo-si { background: color-mix(in srgb, var(--b6) 12%, transp
 .red-seguridad .actions { margin: .8rem 0 .4rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .red-seguridad a.boton-sec { display: inline-block; padding: .35rem .7rem; border: 1px solid var(--line); border-radius: .3rem; text-decoration: none; }
 pre.red-seguridad-detalle { white-space: pre-wrap; word-break: break-word; font-size: .78rem; color: var(--muted); margin: .4rem 0 0; }
+
+/* ---- Metáforas visuales del COMPOSITE (4/12/2026). Miniatura discreta al lado del nombre de la cualidad y visor a tamaño completo al pulsarla.
+   Las imágenes vienen del PowerPoint del usuario y van sobre fondo negro, así que la miniatura no lleva marco de color: solo un borde tenue que la
+   separa de la tabla. El tamaño es deliberadamente pequeño (26 px): la tabla sigue siendo la tabla, y la imagen se mira al ampliarla. */
+/* El botón del nombre de la cualidad es `display:flex; width:100%`, así que las miniaturas caerían a una segunda línea y engordarían la fila. La
+   celda entera pasa a ser una fila flexible: el nombre ocupa lo que necesita y las imágenes quedan a su lado, que es como las pidió el usuario. */
+table.composite > tbody > tr > th { display: flex; align-items: center; gap: .1rem; }
+table.composite > tbody > tr > th > button.fila-abre { width: auto; flex: 0 1 auto; }
+.metaforas { display: inline-flex; gap: .3rem; margin-left: .45rem; vertical-align: middle; flex: 0 0 auto; }
+/* `contain` y no `cover`: son objetos centrados sobre fondo negro y recortarlos les corta justo lo que los hace reconocibles (las puntas del arco,
+   la pala de la catapulta). A 34 px el objeto se adivina; para verlo de verdad está el visor. */
+button.metafora-mini { position: relative; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: #000; width: 34px; height: 34px; cursor: pointer; flex: 0 0 auto; line-height: 0; }
+button.metafora-mini:hover, button.metafora-mini:focus-visible { border-color: var(--text); outline: none; }
+button.metafora-mini img { width: 100%; height: 100%; object-fit: contain; border-radius: 3px; }
+/* La etiqueta de la pierna va DENTRO del botón: fuera la recortaba la celda de la tabla y no se veía ninguna. */
+.metafora-lado { position: absolute; right: 1px; bottom: 1px; font-size: .55rem; font-weight: 700; line-height: 1; padding: .05rem .16rem; border-radius: 2px; background: var(--surface); border: 1px solid var(--line); color: var(--text); }
+.metafora-pie { margin-top: .35rem; }
+
+/* `white-space: normal` NO es decorativo: el visor se dibuja dentro del <th> de la tabla del COMPOSITE, que lleva `white-space: nowrap`, y
+   `position: fixed` lo saca del flujo pero NO del árbol, así que hereda el nowrap y el texto se salía de la caja en una sola línea. */
+.metafora-visor { white-space: normal; position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .82); display: flex; align-items: center; justify-content: center; padding: 1.2rem; }
+/* Sin `width: max-content`: con él la caja se ajustaba al ancho de la IMAGEN y la nota de abajo quedaba cortada en vez de partirse en varias
+   líneas. Dejándola en auto, la caja la decide el contenido más ancho y el texto se ajusta solo. */
+.metafora-caja { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .8rem; max-width: min(96vw, 1180px); max-height: 94vh; overflow: auto; display: flex; flex-direction: column; gap: .55rem; }
+/* `min-width: 0` es imprescindible: por defecto un hijo de flex vale `min-width: auto` y NO se encoge por debajo de su contenido, así que la nota
+   se salía de la caja en vez de partirse en varias líneas. */
+.metafora-caja > * { min-width: 0; }
+.metafora-caja > p.muted { max-width: 100%; margin: 0; overflow-wrap: anywhere; }
+.metafora-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.metafora-cab small { display: block; font-weight: 500; margin-top: .15rem; }
+/* `max-width: 100%` y `height: auto` dejan que la imagen se vea a su tamaño natural mientras quepa, y solo la encogen si no cabe: nunca se amplía
+   por encima de su resolución, que sería enseñar calidad que no existe. */
+.metafora-caja img { max-width: 100%; max-height: 74vh; height: auto; align-self: center; border-radius: 4px; }
+.metafora-caja .img-botones { margin: 0; }
+@media (max-width: 640px) { .metafora-caja { padding: .6rem; max-width: 100%; } .metafora-caja img { max-height: 60vh; } }

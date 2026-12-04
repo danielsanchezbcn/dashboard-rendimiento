@@ -2474,6 +2474,112 @@ const server = http.createServer((req, res) => {
     if (CAP) await page.locator('#evolucion-grupo').screenshot({ path: path.join(CAP, 'evolucion-grupo.png') });
   }
 
+  // ---- Metáforas visuales del COMPOSITE (4/12/2026, pedido del usuario). Va al FINAL a propósito: siembra el Knee Iso-Push y el SL CMJ para
+  // colocar al jugador en un cuadrante del DSI conocido, y esos dos valores los usan la puntuación de Isometric Strength, la orientación del DSI y
+  // el cuadro de Relaciones, que ya se han comprobado antes con los datos de siempre.
+  {
+    const sembrado = await page.evaluate(async ({ players, iP, knee, sl }) => {
+      const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); });
+      const leer = (st) => new Promise((ok) => { const q = db.transaction(st).objectStore(st).getAll(); q.onsuccess = () => ok(q.result); });
+      const [ses, vars] = await Promise.all([leer('sessions'), leer('variables')]);
+      // Los ids se toman de los que la propia batería montó al principio: buscar por nombre aquí fallaría, porque pruebas anteriores renombran tests.
+      const vid = (t, n) => vars.find((v) => v.testId === t && v.name.trim().toLowerCase() === n.toLowerCase())?.id ?? null;
+      const vKnee = vid(knee, 'Peak Force'), vSl = vid(sl, 'CONCENTRIC PEAK FORCE / BM');
+      if (!vKnee || !vSl) return { ok: false, vKnee, vSl, vistas: vars.filter((v) => v.testId === knee).map((v) => v.name) };
+      // El jugador de la prueba: pierna IZQUIERDA arriba en las dos cosas (arco compuesto) y DERECHA abajo en las dos (arco de juguete). Así se
+      // comprueba de una vez el percentil nuevo del SL CMJ, las cuatro condiciones y, sobre todo, el caso de «una imagen por pierna».
+      const tocar = (lista, tst, v, mio, otro) => { for (const x of lista) { if (x.testId !== tst) continue; const i = players.indexOf(x.playerId); if (i < 0) continue;
+        x.values[v] = i === iP ? { L: mio[0], R: mio[1] } : { L: otro, R: otro }; x.updatedAt = new Date().toISOString(); } };
+      tocar(ses, knee, vKnee, [4000, 400], 1500);
+      tocar(ses, sl, vSl, [60, 6], 22);
+      const cambiadas = ses.filter((x) => (x.testId === knee || x.testId === sl) && players.includes(x.playerId));
+      await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); const st = tx.objectStore('sessions'); for (const x of cambiadas) st.put(x); tx.oncomplete = ok; });
+      return { ok: true, n: cambiadas.length };
+    }, { players: ids.players, iP, knee: t.kpush, sl: t.sl });
+    check('Metáforas: se ha podido sembrar el Knee Iso-Push y el SL CMJ para fijar el cuadrante del DSI', sembrado.ok, JSON.stringify(sembrado));
+
+    await go(`#jugador-${P}?b=composite`, 'table.composite', 4000);
+    await page.waitForTimeout(900);
+    const met = await page.evaluate(() => [...document.querySelectorAll('table.composite > tbody > tr')].filter((tr) => tr.querySelector('th')).map((tr) => ({
+      cual: tr.querySelector('.fila-abre')?.textContent.trim() ?? '',
+      imgs: [...tr.querySelectorAll('.metafora-mini')].map((b) => ({
+        src: b.querySelector('img')?.getAttribute('src') ?? '', titulo: b.getAttribute('title') ?? '', aria: b.getAttribute('aria-label') ?? '',
+        lado: b.querySelector('.metafora-lado')?.textContent ?? '', cargada: (b.querySelector('img')?.naturalWidth ?? 0) > 0, perezosa: b.querySelector('img')?.getAttribute('loading') ?? '',
+      })),
+    })));
+    const todas = met.flatMap((f) => f.imgs);
+    const iso = met.find((f) => /Isometric Strength/.test(f.cual));
+    check('Metáforas: el DSI pone UNA IMAGEN POR PIERNA junto a Isometric Strength', iso?.imgs.length === 2, JSON.stringify(iso?.imgs.map((i) => [i.src, i.lado])));
+    check('Metáforas: la pierna fuerte y rápida sale como arco compuesto, y la floja como arco de juguete',
+      iso?.imgs.some((i) => /arco-compuesto/.test(i.src) && i.lado === 'L') && iso?.imgs.some((i) => /arco-juguete/.test(i.src) && i.lado === 'R'), JSON.stringify(iso?.imgs.map((i) => [i.src, i.lado])));
+    check('Metáforas: cada miniatura dice en su título POR QUÉ está ahí, con la condición entera', todas.length > 0 && todas.every((i) => /DSI|Short GCT|EUR|PROFILE|REACTIVITY|SNAPPY|PUNTOS|MAYOR|MENOR/i.test(i.titulo)), JSON.stringify(todas.map((i) => i.titulo.slice(0, 50))));
+    check('Metáforas: la miniatura es accesible (aria-label propio) y el alt del <img> va vacío para no repetirlo', todas.every((i) => /Ver la metáfora/.test(i.aria)));
+    check('Metáforas: todas las imágenes de la tabla cargan de verdad', todas.every((i) => i.cargada), JSON.stringify(todas.filter((i) => !i.cargada).map((i) => i.src)));
+    check('Metáforas: las miniaturas se cargan en diferido', todas.every((i) => i.perezosa === 'lazy'));
+    // La consistencia de punta a punta: lo que se ve tiene que cuadrar con la puntuación que la propia tabla enseña al lado.
+    const coherencia = await page.evaluate(() => [...document.querySelectorAll('table.composite > tbody > tr')].filter((tr) => tr.querySelector('th')).map((tr) => ({
+      cual: tr.querySelector('.fila-abre')?.textContent.trim() ?? '', punt: tr.querySelector('td .band')?.textContent.trim() ?? '—',
+      srcs: [...tr.querySelectorAll('.metafora-mini img')].map((i) => i.getAttribute('src')).join(' '),
+    })));
+    const fGct = coherencia.find((f) => /Short GCT/.test(f.cual)), fExp = coherencia.find((f) => /Explosive/.test(f.cual));
+    const num2 = (x) => (/^\d+$/.test(x) ? Number(x) : null);
+    check('Metáforas: los canguros salen si y solo si Short GCT pasa de 75, y el rinoceronte si y solo si baja de 35',
+      /canguros/.test(fGct?.srcs ?? '') === (num2(fGct?.punt) > 75) && /rinoceronte/.test(fGct?.srcs ?? '') === (num2(fGct?.punt) !== null && num2(fGct.punt) < 35), JSON.stringify(fGct));
+    check('Metáforas: la serpiente sale si y solo si Explosive / Snappy pasa de 75',
+      /serpiente/.test(fExp?.srcs ?? '') === (num2(fExp?.punt) > 75), JSON.stringify(fExp));
+
+    // El visor: es el requisito que pidió el usuario, «ampliarla y verla en la misma calidad» para pegarla en PowerPoint.
+    await page.locator('.metafora-mini').first().click();
+    await page.waitForSelector('.metafora-visor img', { timeout: 8000 });
+    await page.waitForTimeout(600);
+    const visor = await page.evaluate(() => {
+      const i = document.querySelector('.metafora-visor img'), d = document.querySelector('.metafora-visor');
+      return { nat: [i.naturalWidth, i.naturalHeight], vista: [i.clientWidth, i.clientHeight], alt: i.getAttribute('alt') ?? '',
+        botones: [...d.querySelectorAll('button')].map((b) => b.textContent.trim()), rol: d.getAttribute('role'), modal: d.getAttribute('aria-modal'),
+        aria: d.getAttribute('aria-label') ?? '', nota: /no puntúan/.test(d.textContent) };
+    });
+    check('Metáforas: el visor abre la imagen y no la amplía por encima de su resolución', visor.nat[0] > 500 && visor.vista[0] <= visor.nat[0], JSON.stringify(visor));
+    check('Metáforas: el visor ofrece copiar y descargar, que es para lo que lo pidió el usuario', visor.botones.includes('Copy image') && visor.botones.includes('Download PNG'), JSON.stringify(visor.botones));
+    check('Metáforas: el visor es un diálogo con nombre y el <img> lleva su alt', visor.rol === 'dialog' && visor.modal === 'true' && visor.aria.length > 15 && visor.alt.length > 3, JSON.stringify({ rol: visor.rol, aria: visor.aria.slice(0, 60), alt: visor.alt }));
+    check('Metáforas: el visor recuerda que las imágenes no puntúan', visor.nota);
+    // 4/12/2026: la nota se salía de la caja por el `min-width: auto` que traen los hijos de un flex. Que no vuelva a pasar sin avisar.
+    const desbordeVisor = await page.evaluate(() => {
+      const c = document.querySelector('.metafora-visor .metafora-caja');
+      const fuera = [...c.children].filter((e) => e.scrollWidth > c.clientWidth + 1).map((e) => e.tagName + ':' + e.scrollWidth + '>' + c.clientWidth);
+      return { fuera, cajaCabe: c.scrollWidth <= window.innerWidth + 1 };
+    });
+    check('Metáforas: nada se sale de la caja del visor a lo ancho', desbordeVisor.fuera.length === 0 && desbordeVisor.cajaCabe, JSON.stringify(desbordeVisor));
+    // La copia pasa por un lienzo del TAMAÑO NATURAL: copiar lo que se ve daría la resolución del visor y no la del archivo.
+    const copia = await page.evaluate(async () => {
+      const { blobDeImagen } = await import('./metaforas-ui.js');
+      const b = await blobDeImagen(document.querySelector('.metafora-visor img'));
+      const bmp = await createImageBitmap(b);
+      return { tipo: b.type, bytes: b.size, w: bmp.width, h: bmp.height };
+    });
+    const nat = visor.nat;
+    check('Metáforas: «Copy image» entrega la imagen a su TAMAÑO NATURAL, no al de la pantalla', copia.w === nat[0] && copia.h === nat[1] && copia.tipo === 'image/png' && copia.bytes > 10000, JSON.stringify({ copia, nat }));
+    await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+    check('Metáforas: el visor se cierra con Escape', (await page.locator('.metafora-visor').count()) === 0);
+    await page.locator('.metafora-mini').first().click(); await page.waitForSelector('.metafora-visor', { timeout: 8000 });
+    await page.locator('.metafora-visor').click({ position: { x: 6, y: 6 } }); await page.waitForTimeout(400);
+    check('Metáforas: el visor se cierra pinchando fuera de la imagen', (await page.locator('.metafora-visor').count()) === 0);
+    // El desglose escribe la condición, que en la tabla solo se lee pasando el ratón.
+    await cualClic(0, true);
+    const pie = await page.evaluate(() => document.querySelector('.metafora-pie')?.textContent.replace(/\s+/g, ' ') ?? null);
+    check('Metáforas: el desglose explica por escrito por qué está esa imagen', /Visual metaphor:/.test(pie ?? '') && /Knee Iso-Push/.test(pie ?? '') && /no puntúan/.test(pie ?? ''), (pie ?? '').slice(0, 170));
+    await cualClic(0, false);
+    const anchoMet = await sinDesborde('table.composite');
+    check('Metáforas: la tabla del COMPOSITE sigue cabiendo a lo ancho con las miniaturas', anchoMet.length === 0, anchoMet.join(' · '));
+    await cualTodas(false);
+    if (CAP) {
+      await page.waitForTimeout(400);
+      await page.locator('table.composite').screenshot({ path: path.join(CAP, 'composite-metaforas.png') });
+      await page.locator('.metafora-mini').first().click(); await page.waitForSelector('.metafora-visor img', { timeout: 8000 }); await page.waitForTimeout(700);
+      await page.screenshot({ path: path.join(CAP, 'composite-metafora-visor.png') });
+      await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    }
+  }
+
   check('política de seguridad: una petición a internet queda bloqueada', externo === 'bloqueado', externo);
   const propios = logs.filter((l) => !/example\.com/.test(l));
   check('sin errores de consola durante toda la prueba', propios.length === 0, JSON.stringify(propios.slice(0, 3)));

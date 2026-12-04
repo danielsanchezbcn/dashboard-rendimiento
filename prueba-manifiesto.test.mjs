@@ -47,7 +47,16 @@ const refsSinCubrir = refsReales.filter((f) => !cubiertos.has(f));
 check('todo archivo que el código referencia está cubierto (' + refsReales.length + ' referencias reales)', refsSinCubrir.length === 0, refsSinCubrir.join(' '));
 
 // 4) Los archivos grandes: declarados con su tamaño (salvo el modelo, que sube el usuario), referenciados y con el aviso de qué se pierde.
-check('los cuatro archivos grandes están declarados', grandes.length === 4 && grandes.includes('eng.traineddata.gz') && grandes.includes('pose_landmarker_full.task'), grandes.join(' '));
+// 4/12/2026: a los cuatro binarios de siempre se suman las imágenes de las metáforas visuales del COMPOSITE. Van en «grandes» y no en la lista con
+// huella porque son ~6,8 MB: comprobar su huella obligaría a descargarlas enteras cada vez que se abre `comprobar.html`, y lo que hay que detectar
+// es que un archivo no se haya subido, cosa que el tamaño ya dice. La lista sale de `metaforas.js`, así que esta prueba la comprueba CONTRA esa
+// lista y no contra una copia: si allí se añade una imagen y aquí no llega, falla.
+const { ARCHIVOS: IMGS_METAFORA } = await import('./metaforas.js');
+const BINARIOS = ['eng.traineddata.gz', 'pose_landmarker_full.task', 'vision_wasm_internal.wasm', 'vision_wasm_nosimd_internal.wasm'];
+check('los cuatro binarios de siempre siguen declarados', BINARIOS.every((b) => grandes.includes(b)), grandes.join(' '));
+check('las ' + IMGS_METAFORA.length + ' imágenes de las metáforas están declaradas como archivos grandes', IMGS_METAFORA.every((a2) => grandes.includes(a2)), IMGS_METAFORA.filter((a2) => !grandes.includes(a2)).join(' '));
+check('no se cuela en «grandes» nada que no sea un binario o una metáfora', grandes.every((g2) => BINARIOS.includes(g2) || IMGS_METAFORA.includes(g2)), grandes.filter((g2) => !BINARIOS.includes(g2) && !IMGS_METAFORA.includes(g2)).join(' '));
+check('las imágenes de las metáforas tienen tamaño de referencia (están en el proyecto)', (man.grandes ?? []).filter((g2) => IMGS_METAFORA.includes(g2.a)).every((g2) => Number.isInteger(g2.bytes) && g2.bytes > 100000), '');
 for (const g of man.grandes ?? []) {
   const enDiscoG = existsSync('./' + g.a);
   check(`«${g.a}»: dice qué función se pierde si falta`, typeof g.para === 'string' && g.para.length > 10, g.para);

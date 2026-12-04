@@ -158,11 +158,19 @@ export function relationsFor({ loc, sessions, anthropometry, playerId }) {
     const rel = kp.length ? relativeBWPoints(kp, an) : { points: [] };
     knee[side] = rel.points.length ? { defined: true, value: personalAverage(rel.points).value } : { defined: false };
   }
+  // SL CMJ CONCENTRIC PEAK FORCE / BM, Personal Average por lado. Es el otro componente del DSI, y hasta el 4/12/2026 solo existía dentro del
+  // ratio: lo pidieron las metáforas visuales del COMPOSITE, cuyas cuatro condiciones del DSI son sobre el percentil de ESTA variable y el del Knee
+  // Iso-Push por separado, no sobre el ratio. La variable ya viene relativa al peso («/ BM»), así que no se relativiza otra vez.
+  const slForce = {};
+  for (const side of ['L', 'R']) {
+    const sp = pts(loc.slForce, sessions, playerId, side);
+    slForce[side] = sp.length ? { defined: true, value: personalAverage(sp).value } : { defined: false };
+  }
   const ankle = {};
   for (const side of ['L', 'R']) ankle[side] = ratioPB(pts(loc.ankInv, sessions, playerId, side), pts(loc.ankEv, sessions, playerId, side));
   const ankleAsym = ankle.L.defined && ankle.R.defined ? asymmetryPct(ankle.L.value, ankle.R.value) : null;
   return {
-    dsi, knee, ankle, ankleAsym, hip: ratioPB(pts(loc.hipAdd, sessions, playerId, 'S'), pts(loc.hipAbd, sessions, playerId, 'S')),
+    dsi, knee, slForce, ankle, ankleAsym, hip: ratioPB(pts(loc.hipAdd, sessions, playerId, 'S'), pts(loc.hipAbd, sessions, playerId, 'S')),
     eur: eur({ cmjPoints: pts(loc.cmjJh, sessions, playerId, 'S'), sjPoints: pts(loc.sjJh, sessions, playerId, 'S') }),
     orz: orz({ rsi30: pts(loc.rsi30, sessions, playerId, 'S'), rsi45: pts(loc.rsi45, sessions, playerId, 'S') }),
   };
@@ -171,13 +179,14 @@ export function relationsFor({ loc, sessions, anthropometry, playerId }) {
 // Percentil estadístico frente a «La Liga» (sin sintéticos, sin el propio jugador, mínimo N). El color solo indica la posición en la distribución, no «mejor/peor».
 export function ratioReferences({ loc, sessions, anthropometry, players, playerId, minN = MIN_N_DEFAULT, includeSynthetic = false }) {
   const ids = Object.keys(players).map(Number).filter((id) => includeSynthetic || !players[id].synthetic);
-  const entries = { dsi: [], knee: [], eur: [], hip: [], ankle: [] }; // DSI y Knee: un único conjunto con ambos lados (un P50 para las dos piernas; cada pierna se compara con el total)
+  const entries = { dsi: [], knee: [], slForce: [], eur: [], hip: [], ankle: [] }; // DSI, Knee y SL CMJ: un único conjunto con ambos lados (un P50 para las dos piernas; cada pierna se compara con el total)
   for (const id of ids) {
     if (id === playerId) continue;
     const r = relationsFor({ loc, sessions, anthropometry, playerId: id });
     for (const k of ['L', 'R']) {
       if (r.dsi[k].defined) entries.dsi.push({ playerId: id, value: r.dsi[k].value });
       if (r.knee[k].defined) entries.knee.push({ playerId: id, value: r.knee[k].value });
+      if (r.slForce[k].defined) entries.slForce.push({ playerId: id, value: r.slForce[k].value });
     }
     if (r.eur.defined) entries.eur.push({ playerId: id, value: r.eur.value });
     if (r.hip.defined) entries.hip.push({ playerId: id, value: r.hip.value });
@@ -187,6 +196,8 @@ export function ratioReferences({ loc, sessions, anthropometry, players, playerI
   // direction 'higher': solo para colocar el percentil en las seis bandas de color (posición en la distribución). DSI y EUR no tienen sentido «mejor/peor».
   const ev = (e, v) => (v.defined ? evaluate(e, { playerId, value: v.value, direction: 'higher', minN }) : null);
   return { mine, dsiL: ev(entries.dsi, mine.dsi.L), dsiR: ev(entries.dsi, mine.dsi.R), eur: ev(entries.eur, mine.eur), kneeL: ev(entries.knee, mine.knee.L), kneeR: ev(entries.knee, mine.knee.R),
+    // Percentil de rendimiento del SL CMJ CONCENTRIC PEAK FORCE / BM por pierna (4/12/2026, para las metáforas del DSI): más fuerza es mejor.
+    slForceL: ev(entries.slForce, mine.slForce.L), slForceR: ev(entries.slForce, mine.slForce.R),
     // ratios de cadera y tobillo: sin dirección de rendimiento → color de posición (no «mejor/peor»); tobillo con las dos piernas juntas
     hip: mine.hip.defined ? evaluate(entries.hip, { playerId, value: mine.hip.value, direction: null, minN }) : null,
     ankleL: mine.ankle.L.defined ? evaluate(entries.ankle, { playerId, value: mine.ankle.L.value, direction: null, minN }) : null,
