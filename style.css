@@ -441,7 +441,7 @@ main { max-width: 92rem; padding: 1.5rem 1.7rem 4rem; }
 
 /* Botones y campos: principal blanco sobre negro, secundario con borde fino */
 button, .btn { box-shadow: none; }
-button:not(.secondary):not(.tab):not(.chip):not(.test-item):not(.pano-th):not(.danger):not(.fila-abre), .btn { background: #f1f1f1; color: #0a0a0a; border-color: #f1f1f1; }
+button:not(.secondary):not(.tab):not(.chip):not(.test-item):not(.pano-th):not(.danger):not(.fila-abre):not(.metafora-mini), .btn { background: #f1f1f1; color: #0a0a0a; border-color: #f1f1f1; }
 button:hover:not(:disabled), .btn:hover { filter: brightness(.9); }
 button:disabled { opacity: .45; }
 button.secondary { background: transparent; border-color: #34343a; color: var(--text); }
@@ -974,8 +974,11 @@ table.composite > tbody > tr > th { display: flex; align-items: center; gap: .1r
 table.composite > tbody > tr > th > button.fila-abre { width: auto; flex: 0 1 auto; }
 .metaforas { display: inline-flex; gap: .3rem; margin-left: .45rem; vertical-align: middle; flex: 0 0 auto; }
 /* `contain` y no `cover`: son objetos centrados sobre fondo negro y recortarlos les corta justo lo que los hace reconocibles (las puntas del arco,
-   la pala de la catapulta). A 34 px el objeto se adivina; para verlo de verdad está el visor. */
-button.metafora-mini { position: relative; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: #000; width: 34px; height: 34px; cursor: pointer; flex: 0 0 auto; line-height: 0; }
+   la pala de la catapulta). A 0,9 cm el objeto se adivina; para verlo de verdad está el visor.
+   Los tamaños van en CENTÍMETROS porque así los pidió el usuario: la miniatura «bastante menor de 4×4» y la ampliada «que no exceda 4 cm × 4 cm».
+   El <img> lleva además `width`/`height` como ATRIBUTOS HTML (ver metaforas-ui.js): si la hoja de estilos no llega o está cacheada, el navegador
+   los respeta igualmente y la imagen no se despliega a su tamaño real encima de la página. */
+button.metafora-mini { position: relative; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: #000; width: .9cm; height: .9cm; cursor: pointer; flex: 0 0 auto; line-height: 0; }
 button.metafora-mini:hover, button.metafora-mini:focus-visible { border-color: var(--text); outline: none; }
 button.metafora-mini img { width: 100%; height: 100%; object-fit: contain; border-radius: 3px; }
 /* La etiqueta de la pierna va DENTRO del botón: fuera la recortaba la celda de la tabla y no se veía ninguna. */
@@ -994,8 +997,10 @@ button.metafora-mini img { width: 100%; height: 100%; object-fit: contain; borde
 .metafora-caja > p.muted { max-width: 100%; margin: 0; overflow-wrap: anywhere; }
 .metafora-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .metafora-cab small { display: block; font-weight: 500; margin-top: .15rem; }
-/* `max-width: 100%` y `height: auto` dejan que la imagen se vea a su tamaño natural mientras quepa, y solo la encogen si no cabe: nunca se amplía
-   por encima de su resolución, que sería enseñar calidad que no existe. */
-.metafora-caja img { max-width: 100%; max-height: 74vh; height: auto; align-self: center; border-radius: 4px; }
+/* La ampliada no pasa de 4 cm × 4 cm (4/12/2026, pedido del usuario). OJO: esto es el tamaño EN PANTALLA. «Copy image» y «Download PNG» siguen
+   entregando la imagen a su RESOLUCIÓN ORIGINAL, porque el lienzo se hace con `naturalWidth`/`naturalHeight` y no con lo que mide en pantalla.
+   `height: auto` mantiene la proporción, así que una imagen apaisada ocupará 4 cm de ancho y menos de alto, y nunca se amplía por encima de su
+   resolución, que sería enseñar calidad que no existe. */
+.metafora-caja img { max-width: 4cm; max-height: 4cm; width: auto; height: auto; align-self: center; border-radius: 4px; }
 .metafora-caja .img-botones { margin: 0; }
-@media (max-width: 640px) { .metafora-caja { padding: .6rem; max-width: 100%; } .metafora-caja img { max-height: 60vh; } }
+@media (max-width: 640px) { .metafora-caja { padding: .6rem; max-width: 100%; } }

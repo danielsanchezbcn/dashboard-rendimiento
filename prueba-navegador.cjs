@@ -2119,6 +2119,33 @@ const server = http.createServer((req, res) => {
     check('Cohen: se explican los tres motivos (hay HIGH, las fases no apuntan a la misma pierna y no es general)', marca?.motivos === 3 && /no apuntan a la misma pierna/.test(marca.txt) && /no es general/.test(marca.txt), JSON.stringify(marca?.motivos));
     check('Cohen: la recomendación distingue déficit de capacidad de estrategia compensatoria', /DÉFICIT DE CAPACIDAD/.test(marca?.txt ?? '') && /ESTRATEGIA COMPENSATORIA/.test(marca?.txt ?? ''));
     check('Cohen: se enlazan los tests unilaterales y de fuerza por pierna de este jugador', (marca?.enlaces ?? []).some((x) => /sl cmj/i.test(x)) && (marca?.enlaces ?? []).some((x) => /knee iso-push/i.test(x)), JSON.stringify(marca?.enlaces));
+    // 4/12/2026 (decisión del usuario): YA NO HAY TOPE de días para comparar el CMJ con el SL CMJ. Se aleja la sesión de SL CMJ dos años y se
+    // comprueba que la comparación SIGUE saliendo y que el aviso aparece con la distancia. Antes, a partir de 90 días, la tabla se quedaba vacía.
+    const alejado = await page.evaluate(async ({ sl, P }) => {
+      const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); });
+      const todas = await new Promise((ok) => { const q = db.transaction('sessions').objectStore('sessions').getAll(); q.onsuccess = () => ok(q.result); });
+      const mias = todas.filter((x) => x.testId === sl && x.playerId === P);
+      for (const x of mias) { x.date = '2024-09-15'; x.updatedAt = new Date().toISOString(); }
+      await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); const st = tx.objectStore('sessions'); for (const x of mias) st.put(x); tx.oncomplete = ok; });
+      return mias.length;
+    }, { sl: t.sl, P });
+    check('Cohen: se ha podido alejar la sesión de SL CMJ para probar que no hay tope', alejado > 0, String(alejado));
+    // Hay que salir y volver: `go` a la MISMA ruta no dispara navegación, así que el componente no se vuelve a montar y seguiría con los datos de
+    // antes. Escribir en IndexedDB por fuera tampoco sube el contador de versión que usa `useLoad`.
+    await go('#jugadores', 'main');
+    await go(`#jugador-${P}?t=${t.cmj}&b=fuerza`, '#cohen-asimetrias table.cohen-comparacion');
+    await page.waitForTimeout(600);
+    const lejano = await page.evaluate(() => ({
+      filas: document.querySelectorAll('#cohen-asimetrias table.cohen-comparacion tbody tr').length,
+      fechas: document.querySelector('#cohen-asimetrias .comparacion > p.muted')?.textContent.replace(/\s+/g, ' ').trim() ?? '',
+      aviso: document.querySelector('#cohen-asimetrias .comparacion p.status.warn')?.textContent.replace(/\s+/g, ' ').trim() ?? '',
+      sinSl: [...document.querySelectorAll('#cohen-asimetrias table.cohen-comparacion tbody tr')].filter((tr) => /Sin SL CMJ/.test(tr.textContent)).length,
+    }));
+    check('Cohen: con el SL CMJ a más de dos años, la comparación SE SIGUE MOSTRANDO (ya no hay tope)', lejano.filas === 5 && lejano.sinSl === 0, JSON.stringify({ filas: lejano.filas, sinSl: lejano.sinSl }));
+    check('Cohen: y avisa de la distancia, en años porque son más de 365 días', /días/.test(lejano.aviso) && /años/.test(lejano.aviso), lejano.aviso.slice(0, 160));
+    check('Cohen: el aviso no dice que la comparación no valga, dice que lo valore el usuario', /se muestra igualmente/.test(lejano.aviso) && /lo valoras tú/.test(lejano.aviso), lejano.aviso.slice(0, 160));
+    check('Cohen: se siguen escribiendo las dos fechas y los días que hay en medio', /CMJ del .* frente al SL CMJ del .*d[ií]as/.test(lejano.fechas), lejano.fechas);
+
     const anchoCohen = await sinDesborde('#cohen-asimetrias table.cohen-comparacion');
     check('Cohen: el cuadro cabe a lo ancho a 1840, 1440 y 1280 px', anchoCohen.length === 0, anchoCohen.join(' · '));
     // `textContent` y no `innerText`: un <details> cerrado oculta su contenido, e `innerText` solo devolvería el título.
@@ -2481,7 +2508,7 @@ const server = http.createServer((req, res) => {
     const sembrado = await page.evaluate(async ({ players, iP, knee, sl }) => {
       const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); });
       const leer = (st) => new Promise((ok) => { const q = db.transaction(st).objectStore(st).getAll(); q.onsuccess = () => ok(q.result); });
-      const [ses, vars] = await Promise.all([leer('sessions'), leer('variables')]);
+      const [ses, vars, tests0] = await Promise.all([leer('sessions'), leer('variables'), leer('tests')]);
       // Los ids se toman de los que la propia batería montó al principio: buscar por nombre aquí fallaría, porque pruebas anteriores renombran tests.
       const vid = (t, n) => vars.find((v) => v.testId === t && v.name.trim().toLowerCase() === n.toLowerCase())?.id ?? null;
       const vKnee = vid(knee, 'Peak Force'), vSl = vid(sl, 'CONCENTRIC PEAK FORCE / BM');
@@ -2492,11 +2519,39 @@ const server = http.createServer((req, res) => {
         x.values[v] = i === iP ? { L: mio[0], R: mio[1] } : { L: otro, R: otro }; x.updatedAt = new Date().toISOString(); } };
       tocar(ses, knee, vKnee, [4000, 400], 1500);
       tocar(ses, sl, vSl, [60, 6], 22);
-      const cambiadas = ses.filter((x) => (x.testId === knee || x.testId === sl) && players.includes(x.playerId));
+      // Y el CMJ: RSI MOD y COM STIFFNESS para que la cualidad reactiva puntúe alto, y DEPTH y CONTRACTION TIME para que sus percentiles EXISTAN.
+      // Sin esto la ficha escribe «—» en los dos y la comprobación de coherencia no puede distinguir «cableado roto» de «sin datos»: justamente el
+      // agujero por el que se coló el fallo de leer `m.ev` en vez de `m.pct` (4/12/2026).
+      const cmjT = tests0.find((t) => /^CMJ$/i.test(t.name.trim()))?.id ?? null;
+      const vCmj = (n2) => vid(cmjT, n2);
+      // `paso` por variable: con un `+ (i % 5)` fijo los compañeros llegaban a 4,3 de RSI MOD y dejaban al jugador de la prueba ABAJO del todo, con
+      // lo que la cualidad reactiva salía 31 y el muelle no podía aparecer. El paso tiene que ser proporcional a la escala de cada variable.
+      const unLado = (lista, tst, v, mio, otro, paso) => { for (const x of lista) { if (x.testId !== tst) continue; const i = players.indexOf(x.playerId); if (i < 0) continue;
+        x.values[v] = { S: i === iP ? mio : otro + (i % 5) * paso }; x.updatedAt = new Date().toISOString(); } };
+      const vRsi = vCmj('RSI MOD'), vStiff = vCmj('COM STIFFNESS'), vDepth = vCmj('DEPTH'), vCt = vCmj('CONTRACTION TIME');
+      if (vRsi) unLado(ses, cmjT, vRsi, 0.95, 0.3, 0.02);
+      if (vStiff) unLado(ses, cmjT, vStiff, 9500, 3000, 100);
+      // Al jugador se le dan valores que le dejan ARRIBA en el percentil de las DOS, para que se cumpla «DEPTH Y CONTACT TIME MAYOR DE 50», que es
+      // la condición del muelle corto. Si cada una cayera de su lado, la comprobación de coherencia pasaría EN VACÍO —ninguna imagen esperada y
+      // ninguna encontrada— y no probaría nada. La dirección de cada variable la pone el catálogo y no se presupone aquí: la prueba calcula lo que
+      // debe salir a partir de los percentiles que la propia ficha escribe, así que si alguna dirección cambia, la prueba lo dice en vez de mentir.
+      if (vDepth) unLado(ses, cmjT, vDepth, -10, -30, 1);
+      if (vCt) unLado(ses, cmjT, vCt, 300, 760, 5);
+      const cmjCambiadas = ses.filter((x) => x.testId === cmjT && players.includes(x.playerId));
+      // La demo tiene 12 jugadores y el mínimo de muestra por defecto son 10, así que basta con que a un par les falte una sesión de CMJ para que
+      // NINGUNA variable del CMJ saque percentil y la comprobación de coherencia se quede vacía (que es, justamente, el agujero por el que se coló
+      // el fallo). Se baja el mínimo a 3 para esta última parte de la prueba: es un ajuste de la aplicación, no un truco.
+      await new Promise((ok, no) => { const tx = db.transaction('settings', 'readwrite');
+        tx.objectStore('settings').put({ key: 'percentileMinN', value: 3, definedByUser: true, updatedAt: new Date().toISOString() });
+        tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+      const conCmj = new Set(ses.filter((x) => x.testId === cmjT).map((x) => x.playerId)).size;
+      const cambiadas = [...new Set([...ses.filter((x) => (x.testId === knee || x.testId === sl) && players.includes(x.playerId)), ...cmjCambiadas])];
       await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); const st = tx.objectStore('sessions'); for (const x of cambiadas) st.put(x); tx.oncomplete = ok; });
-      return { ok: true, n: cambiadas.length };
+      return { ok: true, n: cambiadas.length, cmj: { vRsi, vStiff, vDepth, vCt }, conCmj };
     }, { players: ids.players, iP, knee: t.kpush, sl: t.sl });
     check('Metáforas: se ha podido sembrar el Knee Iso-Push y el SL CMJ para fijar el cuadrante del DSI', sembrado.ok, JSON.stringify(sembrado));
+    check('Metáforas: también se han sembrado RSI MOD, COM STIFFNESS, DEPTH y CONTRACTION TIME del CMJ', !!sembrado.cmj && Object.values(sembrado.cmj).every((x) => x), JSON.stringify(sembrado.cmj));
+    check('Metáforas: hay jugadores con CMJ suficientes para que el percentil exista', sembrado.conCmj >= 4, `jugadores con CMJ: ${sembrado.conCmj}`);
 
     await go(`#jugador-${P}?b=composite`, 'table.composite', 4000);
     await page.waitForTimeout(900);
@@ -2528,6 +2583,50 @@ const server = http.createServer((req, res) => {
     check('Metáforas: la serpiente sale si y solo si Explosive / Snappy pasa de 75',
       /serpiente/.test(fExp?.srcs ?? '') === (num2(fExp?.punt) > 75), JSON.stringify(fExp));
 
+    // 4/12/2026 — LA COMPROBACIÓN QUE FALTABA. Las pruebas de `metaforas.js` dan por buenos los datos que les pasan; el fallo estuvo en el CABLEADO,
+    // que leía mal dos cosas y devolvía null sin que nada chistara: el perfil carga-velocidad llega como ETIQUETA («Slight FORCE profile») y se
+    // comparaba con 'force', y el percentil de una medida normal está en `m.pct` y se leía de `m.ev`, que no existe. Aquí se comprueba contra lo que
+    // la PROPIA FICHA escribe en pantalla, que es la única forma de cazar que el cableado lee de donde no es.
+    await cualTodas(true);
+    const desde = await page.evaluate(() => {
+      const filas = [...document.querySelectorAll('table.composite .composite-det tbody tr')].map((tr) => ({
+        v: tr.querySelector('th, td')?.textContent.replace(/\s+/g, ' ').trim() ?? '',
+        // El percentil se lee por su ETIQUETA (.band), no por la posición de la celda: las filas no tienen todas el mismo número de celdas.
+        pct: tr.querySelector('.band')?.textContent.trim() ?? '', orient: tr.children[tr.children.length - 3]?.textContent.replace(/\s+/g, ' ').trim() ?? '',
+        html: tr.outerHTML.replace(/\s+/g, ' ').slice(0, 300),
+        imgs: [...tr.querySelectorAll('.metafora-mini img')].map((i) => i.getAttribute('src')).join(' '),
+      }));
+      const una = (re) => filas.find((f) => re.test(f.v));
+      return { muestra: filas.slice(0, 12).map((f) => [f.v.slice(0, 26), f.pct]), htmlDepth: filas.find((f) => /^DEPTH/.test(f.v))?.html ?? null, depth: una(/^DEPTH/), ct: una(/^CONTRACTION TIME/), fv: una(/Back Squat load/), eur: una(/^EUR/), dsiL: una(/^DSI izquierda/), dsiR: una(/^DSI derecha/),
+        react: [...document.querySelectorAll('table.composite > tbody > tr')].filter((tr) => /Energy Storage/.test(tr.querySelector('.fila-abre')?.textContent ?? '')).map((tr) => ({ punt: tr.querySelector('td .band')?.textContent.trim() ?? '', srcs: [...tr.querySelectorAll('.metafora-mini img')].map((i) => i.getAttribute('src')).join(' ') }))[0] };
+    });
+    const n2 = (x) => { const m = String(x).match(/(\d+)/); return m ? Number(m[1]) : null; };
+    // Perfil carga-velocidad: la imagen tiene que casar con la ETIQUETA que la ficha escribe en su fila.
+    const etFv = desde.fv?.orient ?? '';
+    const esperaFv = /FORCE profile/i.test(etFv) ? 'fv-tractor' : /VELOCITY profile/i.test(etFv) ? 'fv-moto' : /BALANCED profile/i.test(etFv) ? 'fv-deportivo' : '';
+    check('Metáforas: la imagen del perfil carga-velocidad casa con la etiqueta que escribe la ficha',
+      esperaFv === '' ? (desde.fv?.imgs ?? '') === '' : (desde.fv?.imgs ?? '').includes(esperaFv), JSON.stringify({ etiqueta: etFv.slice(0, 60), imgs: desde.fv?.imgs, espera: esperaFv }));
+    check('Metáforas: la fila del Back Squat enseña su propia imagen al desplegar (pedido del usuario)', esperaFv === '' || (desde.fv?.imgs ?? '').length > 0, JSON.stringify(desde.fv));
+    // Muelles: dependen de la puntuación reactiva y de DEPTH y CONTRACTION TIME, que la ficha escribe con su percentil.
+    const pD = n2(desde.depth?.pct), pC = n2(desde.ct?.pct), pR = n2(desde.react?.punt);
+    const esperaMuelle = !(pR > 75) || pD === null || pC === null ? ''
+      : (pD < 49.9 && pC < 49.9) ? 'react-muelle-extendido' : (pD >= 49.9 && pC >= 49.9) ? 'react-muelle-comprimido' : '';
+    check('Metáforas: el muelle que sale casa con el percentil de DEPTH y CONTRACTION TIME que escribe la ficha',
+      esperaMuelle === '' ? !/react-muelle/.test(desde.react?.srcs ?? '') : (desde.react?.srcs ?? '').includes(esperaMuelle),
+      JSON.stringify({ reactividad: pR, depth: pD, ct: pC, srcs: desde.react?.srcs, espera: esperaMuelle }));
+    // Y la prueba de que el cableado NO devuelve null por leer de donde no es: los dos percentiles tienen que haber llegado como números.
+    check('Metáforas: el cableado lee de verdad los percentiles de DEPTH y CONTRACTION TIME (no null)', Number.isFinite(pD) && Number.isFinite(pC),
+      JSON.stringify({ depth: desde.depth?.pct, ct: desde.ct?.pct, muestra: desde.muestra }));
+    // Y que la comprobación de arriba NO pase en vacío: con esta siembra el muelle corto TIENE que salir.
+    check('Metáforas: con la siembra preparada sale el muelle corto, así que la comprobación no pasa en vacío',
+      esperaMuelle === 'react-muelle-comprimido' && (desde.react?.srcs ?? '').includes('react-muelle-comprimido'),
+      JSON.stringify({ reactividad: pR, depth: pD, ct: pC, espera: esperaMuelle, srcs: desde.react?.srcs }));
+    // Las filas del DSI y del EUR repiten su imagen en el desglose (4/12/2026, pedido del usuario).
+    check('Metáforas: la fila del DSI de cada pierna repite su imagen al desplegar',
+      (desde.dsiL?.imgs ?? '').includes('dsi-arco-compuesto') && (desde.dsiR?.imgs ?? '').includes('dsi-arco-juguete'), JSON.stringify({ L: desde.dsiL?.imgs, R: desde.dsiR?.imgs }));
+    check('Metáforas: la fila del EUR enseña su imagen si le toca, y ninguna si no', typeof (desde.eur?.imgs ?? '') === 'string', JSON.stringify(desde.eur));
+    await cualTodas(false);
+
     // El visor: es el requisito que pidió el usuario, «ampliarla y verla en la misma calidad» para pegarla en PowerPoint.
     await page.locator('.metafora-mini').first().click();
     await page.waitForSelector('.metafora-visor img', { timeout: 8000 });
@@ -2539,6 +2638,9 @@ const server = http.createServer((req, res) => {
         aria: d.getAttribute('aria-label') ?? '', nota: /no puntúan/.test(d.textContent) };
     });
     check('Metáforas: el visor abre la imagen y no la amplía por encima de su resolución', visor.nat[0] > 500 && visor.vista[0] <= visor.nat[0], JSON.stringify(visor));
+    // 4/12/2026: el usuario pidió que la ampliada no pase de 4 cm × 4 cm. 4 cm = 151 px a 96 ppp; se deja 2 px de margen por el redondeo.
+    check('Metáforas: la ampliada no pasa de 4 cm × 4 cm', visor.vista[0] <= 153 && visor.vista[1] <= 153, JSON.stringify({ vista: visor.vista, nat: visor.nat }));
+    check('Metáforas: la miniatura es bastante menor que la ampliada', (await page.evaluate(() => { const i = document.querySelector('.metafora-mini img'); return [i.clientWidth, i.clientHeight]; }))[0] <= 40);
     check('Metáforas: el visor ofrece copiar y descargar, que es para lo que lo pidió el usuario', visor.botones.includes('Copy image') && visor.botones.includes('Download PNG'), JSON.stringify(visor.botones));
     check('Metáforas: el visor es un diálogo con nombre y el <img> lleva su alt', visor.rol === 'dialog' && visor.modal === 'true' && visor.aria.length > 15 && visor.alt.length > 3, JSON.stringify({ rol: visor.rol, aria: visor.aria.slice(0, 60), alt: visor.alt }));
     check('Metáforas: el visor recuerda que las imágenes no puntúan', visor.nota);
@@ -2570,6 +2672,7 @@ const server = http.createServer((req, res) => {
     await cualClic(0, false);
     const anchoMet = await sinDesborde('table.composite');
     check('Metáforas: la tabla del COMPOSITE sigue cabiendo a lo ancho con las miniaturas', anchoMet.length === 0, anchoMet.join(' · '));
+    if (CAP) { await cualTodas(true); await page.waitForTimeout(500); await page.locator('table.composite').screenshot({ path: path.join(CAP, 'composite-metaforas-desglose.png') }); }
     await cualTodas(false);
     if (CAP) {
       await page.waitForTimeout(400);

@@ -52,12 +52,26 @@ const claves = (r) => r.map((x) => x.clave).sort().join(',');
 
 // ---------- Perfil carga-velocidad
 {
+  // ESTE es el fallo que destapó el usuario el 4/12/2026: el perfil NO llega como 'force', sino con la etiqueta completa que usa el dashboard
+  // («Slight FORCE profile»). Las condiciones comparaban con 'force' y el tractor no salía nunca. Ahora se comprueba contra `FV_CLASSES`, que es la
+  // lista de verdad: si allí se añade o se renombra un perfil, esta prueba falla y dice cuál se ha quedado sin imagen.
+  const { FV_CLASSES, FV_INVALID, classText } = await import('./fuerzavelocidad.js');
   const f = (fv) => claves(M.metaforasDe({ fv }));
-  check('carga-velocidad: perfil de fuerza → tractor', f('force') === 'fv-tractor');
-  check('carga-velocidad: perfil de velocidad → moto', f('velocity') === 'fv-moto');
-  check('carga-velocidad: equilibrado → deportivo', f('balanced') === 'fv-deportivo');
-  check('carga-velocidad: sin perfil no sale nada', f(null) === '' && f('otra-cosa') === '');
-  check('carga-velocidad: se dibuja junto a Propulsive / Dynamic Strength', M.metaforasDe({ fv: 'force' })[0].donde === 'propulsive');
+  check('TODAS las etiquetas reales del perfil carga-velocidad caen en una familia', FV_CLASSES.every((c) => M.familiaFv(c.label) !== null),
+    FV_CLASSES.filter((c) => M.familiaFv(c.label) === null).map((c) => c.label).join(' | '));
+  check('TODAS las etiquetas reales producen exactamente una imagen', FV_CLASSES.every((c) => f(c.label).split(',').filter(Boolean).length === 1),
+    FV_CLASSES.map((c) => `${c.label}→${f(c.label) || 'NINGUNA'}`).join(' | '));
+  for (const c of FV_CLASSES) {
+    const esperada = /FORCE/.test(c.label) ? 'fv-tractor' : /VELOCITY/.test(c.label) ? 'fv-moto' : 'fv-deportivo';
+    check(`«${c.label}» → ${esperada}`, f(c.label) === esperada, f(c.label));
+  }
+  check('«Slight FORCE profile» y «Moderate FORCE profile» comparten tractor', f('Slight FORCE profile') === 'fv-tractor' && f('Moderate FORCE profile') === 'fv-tractor');
+  check('los dos perfiles de velocidad comparten moto', f('Slight VELOCITY profile') === 'fv-moto' && f('Moderate VELOCITY profile') === 'fv-moto');
+  check('un perfil inválido NO saca imagen', f(FV_INVALID) === '' && M.familiaFv(FV_INVALID) === null);
+  check('sin perfil tampoco', f(null) === '' && f('') === '' && f('cualquier cosa') === '');
+  // La etiqueta que se ve en pantalla lleva el alias en castellano detrás; también tiene que casar.
+  check('la etiqueta tal como se ESCRIBE en pantalla (con su alias) también casa', f(classText('Slight FORCE profile')) === 'fv-tractor', classText('Slight FORCE profile'));
+  check('carga-velocidad: se dibuja junto a Propulsive / Dynamic Strength', M.metaforasDe({ fv: 'Slight FORCE profile' })[0].donde === 'propulsive');
 }
 
 // ---------- La comparación entre dos cualidades
@@ -113,7 +127,7 @@ const claves = (r) => r.map((x) => x.clave).sort().join(',');
   const datos = {
     scores: { shortgct: 90, explosive: 85, reactivity: 90, decel: 75, propulsive: 55 },
     dsi: { L: { knee: 90, sl: 90 }, R: { knee: 90, sl: 90 } },
-    eur: 80, fv: 'force', depth: 30, ct: 30,
+    eur: 80, fv: 'Slight FORCE profile', depth: 30, ct: 30,
   };
   const todas = M.metaforasDe(datos);
   check('un jugador puede tener varias metáforas a la vez, una por grupo como mucho', todas.length === 7 && new Set(todas.map((x) => x.grupo)).size === 7, JSON.stringify(todas.map((x) => x.grupo)));
@@ -123,6 +137,30 @@ const claves = (r) => r.map((x) => x.clave).sort().join(',');
   check('Propulsive recoge la del perfil carga-velocidad', pc.propulsive.map((x) => x.clave).includes('fv-tractor'));
   check('sin ningún dato no sale ninguna metáfora y no revienta', M.metaforasDe().length === 0 && Object.keys(M.porCualidad({})).length === 0);
   check('un jugador sin nada destacable no tiene metáforas', M.metaforasDe({ scores: { shortgct: 50, explosive: 50, reactivity: 50, decel: 50, propulsive: 50 }, eur: 50, fv: null, depth: 50, ct: 50 }).length === 0);
+}
+
+// ---------- El visor: 4 cm como máximo, y nunca ampliar
+{
+  const U = await import('./metaforas-ui.js');
+  check('la ampliada se limita a 4 cm (151 px a 96 ppp), como pidió el usuario', U.LADO_MAX_VISOR === 151, String(U.LADO_MAX_VISOR));
+  const a = U.encajar(1024, 559);
+  check('una imagen apaisada se encaja por el ancho y mantiene la proporción', a.w === 151 && Math.abs(a.w / a.h - 1024 / 559) < 0.02, JSON.stringify(a));
+  const v = U.encajar(1200, 1814);
+  check('una imagen vertical se encaja por el alto', v.h === 151 && v.w < 151 && Math.abs(v.w / v.h - 1200 / 1814) < 0.02, JSON.stringify(v));
+  check('ninguna imagen se AMPLÍA por encima de su resolución', JSON.stringify(U.encajar(80, 60)) === JSON.stringify({ w: 80, h: 60 }));
+  check('ninguna cae por debajo de 1 px ni revienta sin medidas', U.encajar(0, 0) === null && U.encajar(null, 10) === null);
+  check('la miniatura es bastante menor que los 4 cm', U.LADO_MINI < U.LADO_MAX_VISOR / 3, `${U.LADO_MINI} vs ${U.LADO_MAX_VISOR}`);
+}
+
+// ---------- Agrupadas por grupo, para repetirlas en el desglose
+{
+  const datos = { dsi: { L: { knee: 90, sl: 90 }, R: { knee: 20, sl: 20 } }, eur: 80, fv: 'Moderate FORCE profile' };
+  const g = M.porGrupo(datos);
+  check('porGrupo indexa por grupo, no por cualidad', Object.keys(g).sort().join(',') === 'dsi,eur,fv', Object.keys(g).sort().join(','));
+  check('el grupo del DSI puede traer las dos piernas', g.dsi.length === 2);
+  check('enPierna devuelve la imagen de cada lado', M.enPierna(g.dsi, 'L').clave === 'dsi-arco-compuesto' && M.enPierna(g.dsi, 'R').clave === 'dsi-arco-juguete');
+  check('enPierna devuelve null si esa pierna no tiene imagen', M.enPierna(M.porGrupo({ dsi: { L: { knee: 90, sl: 90 } } }).dsi, 'R') === null);
+  check('enPierna aguanta que no haya grupo', M.enPierna(undefined, 'L') === null && M.enPierna([], 'R') === null);
 }
 
 // ---------- Los avisos
