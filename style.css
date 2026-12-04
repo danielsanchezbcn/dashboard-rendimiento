@@ -850,6 +850,25 @@ table.cohen-bandas th.cohen-fase small { display: block; margin-top: .2rem; font
 /* Tinte suave de la fila según su banda: ayuda a barrer la tabla, y el nombre de la banda sigue escrito en su columna (el color no es el único canal). */
 table.cohen-bandas tr.fila-alta > td { background: color-mix(in srgb, var(--b1) 16%, transparent); }
 table.cohen-bandas tr.fila-mod-alta > td { background: color-mix(in srgb, var(--b4) 16%, transparent); }
+/* «Compensation or capacity?» (4/12/2026): la misma asimetría en el CMJ y en el SL CMJ, una fila por medida. Sustituye a la tabla de bandas.
+   `table-layout: fixed` con anchos declarados: la columna de lectura lleva una frase larga y sin anchos fijos se come a las demás. */
+.sec-sub { display: block; font-size: .84rem; font-weight: 750; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin: 1.3rem 0 .4rem; }
+.comparacion { margin: .2rem 0 .4rem; }
+.comparacion > p.muted { margin: .1rem 0 .5rem; font-size: .84rem; }
+table.cohen-comparacion { width: 100%; table-layout: fixed; }
+table.cohen-comparacion th, table.cohen-comparacion td { overflow-wrap: anywhere; white-space: normal; padding: .4rem .45rem; font-size: .82rem; vertical-align: top; }
+table.cohen-comparacion thead th { text-transform: none; letter-spacing: normal; line-height: 1.15; }
+table.cohen-comparacion th:nth-child(1) { width: 21%; } table.cohen-comparacion th:nth-child(2) { width: 15%; }
+table.cohen-comparacion th:nth-child(3) { width: 15%; } table.cohen-comparacion th:nth-child(4) { width: 13%; }
+table.cohen-comparacion th:nth-child(5) { width: 36%; }
+table.cohen-comparacion small { display: block; font-size: .72rem; font-weight: 500; line-height: 1.3; margin-top: .25rem; }
+table.cohen-comparacion .band { font-size: .74rem; padding: .05rem .4rem; margin-top: .2rem; }
+/* Tinte de la fila según el veredicto: los dos patrones fuertes en rojo suave, los intermedios en ámbar. El nombre del veredicto va SIEMPRE escrito
+   en su celda, así que el color acompaña pero nunca es el único canal. */
+table.cohen-comparacion tr.fila-v-capacidad > td, table.cohen-comparacion tr.fila-v-consistente > td { background: color-mix(in srgb, var(--b1) 14%, transparent); }
+table.cohen-comparacion tr.fila-v-discrepante > td { background: color-mix(in srgb, var(--b2) 14%, transparent); }
+table.cohen-comparacion tr.fila-v-compensacion > td, table.cohen-comparacion tr.fila-v-dominancia > td, table.cohen-comparacion tr.fila-v-solo-unilateral > td { background: color-mix(in srgb, var(--b4) 12%, transparent); }
+
 /* Aviso de jugador marcado por el criterio de Cohen y recomendación de ir al unilateral. */
 .cohen-marca { margin: .7rem 0 .2rem; padding: .6rem .75rem; border-left: 4px solid var(--b2); border-radius: 6px; background: color-mix(in srgb, var(--b2) 12%, transparent); }
 .cohen-marca p { margin: .25rem 0; font-size: .86rem; line-height: 1.45; }
@@ -937,3 +956,11 @@ table.evo-tabla th[scope="row"] small { display: block; font-weight: 500; color:
 table.evo-tabla td.num, table.evo-tabla th.num { text-align: right; white-space: nowrap; }
 table.evo-tabla td.num small { display: block; font-weight: 500; color: var(--muted); font-size: .72rem; }
 table.evo-tabla tr.evo-si { background: color-mix(in srgb, var(--b6) 12%, transparent); }
+
+/* Red de seguridad: lo que se ve cuando una pantalla falla al dibujarse (3/12/2026). Tiene que leerse como «esta pantalla ha fallado», nunca como
+   «he perdido los datos», así que lo primero que se lee es que los datos están intactos. */
+.red-seguridad { border-left: 3px solid var(--b2); }
+.red-seguridad h2 { margin-top: 0; }
+.red-seguridad .actions { margin: .8rem 0 .4rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.red-seguridad a.boton-sec { display: inline-block; padding: .35rem .7rem; border: 1px solid var(--line); border-radius: .3rem; text-decoration: none; }
+pre.red-seguridad-detalle { white-space: pre-wrap; word-break: break-word; font-size: .78rem; color: var(--muted); margin: .4rem 0 0; }
