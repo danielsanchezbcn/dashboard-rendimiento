@@ -145,19 +145,32 @@ const cerca = (a, b, tol = 1e-9) => Number.isFinite(a) && Math.abs(a - b) <= tol
 
 // ---------- Emparejar las dos sesiones
 {
+  // 4/12/2026 — YA NO HAY TOPE. Lo pidió el usuario y es lo correcto: «no siempre voy a tener los datos ideales pero no por ello quiero dejar de
+  // tener esa referencia». Lo único que impide comparar es que no haya ninguna sesión de SL CMJ. Lo demás se compara y se avisa.
   const s = (date) => ({ date, id: date });
   const ses = [s('2025-01-10'), s('2026-11-02'), s('2026-11-20')];
   const e = C.emparejarConCmj({ fechaCmj: '2026-11-05', sesionesSl: ses });
   check('emparejar: coge la sesión MÁS PRÓXIMA en el tiempo, no la última', e.sesion.date === '2026-11-02' && e.dias === 3, JSON.stringify({ fecha: e.sesion?.date, dias: e.dias }));
-  check('emparejar: a 3 días no se avisa de nada', e.dentro === true && !e.lejos);
+  check('emparejar: a 3 días no se avisa de nada', e.dentro === true && !e.lejos && e.aviso === null);
   const lejos = C.emparejarConCmj({ fechaCmj: '2026-12-20', sesionesSl: [s('2026-11-02')] });
-  check('emparejar: a más de 30 días se compara pero se marca como lejano', lejos.dentro === true && lejos.lejos === true && lejos.dias === 48, JSON.stringify({ dias: lejos.dias, lejos: lejos.lejos }));
-  const demasiado = C.emparejarConCmj({ fechaCmj: '2026-12-20', sesionesSl: [s('2025-01-10')] });
-  check('emparejar: a más de 90 días NO se compara, y se dice cuántos días hay', demasiado.sesion === null && demasiado.dentro === false && /709 días/.test(demasiado.razon), demasiado.razon);
+  check('emparejar: a más de 30 días se compara y se marca como lejano', lejos.dentro === true && lejos.lejos === true && lejos.dias === 48, JSON.stringify({ dias: lejos.dias, lejos: lejos.lejos }));
+  check('emparejar: el aviso dice los días', /48 días/.test(lejos.aviso ?? ''), lejos.aviso);
+  // Lo que antes se descartaba: a 709 días AHORA SE COMPARA.
+  const lejisimos = C.emparejarConCmj({ fechaCmj: '2026-12-20', sesionesSl: [s('2025-01-10')] });
+  check('emparejar: a 709 días SE COMPARA igualmente (ya no hay tope)', lejisimos.sesion?.date === '2025-01-10' && lejisimos.dentro === true && lejisimos.dias === 709, JSON.stringify({ sesion: lejisimos.sesion?.date, dias: lejisimos.dias }));
+  check('emparejar: pero avisa, y con la distancia en años porque 709 días no se leen', /709 días/.test(lejisimos.aviso ?? '') && /años/.test(lejisimos.aviso ?? ''), lejisimos.aviso);
+  check('emparejar: el aviso NO dice que la comparación no valga, dice que lo valore el usuario', /se muestra igualmente/.test(lejisimos.aviso ?? '') && /lo valoras tú/.test(lejisimos.aviso ?? ''), lejisimos.aviso);
+  // La escala del aviso: días, meses o años según cuánto sea.
+  check('aviso: por debajo de 60 días habla en días', /\b45 días\b/.test(C.avisoDistancia(45)) && !/meses|años/.test(C.avisoDistancia(45)), C.avisoDistancia(45));
+  check('aviso: entre 60 y 365 días habla en meses', /meses/.test(C.avisoDistancia(120)) && !/años/.test(C.avisoDistancia(120)), C.avisoDistancia(120));
+  check('aviso: a partir de un año habla en años', /años/.test(C.avisoDistancia(400)), C.avisoDistancia(400));
+  check('aviso: sin días no inventa nada', C.avisoDistancia(null) === null && C.avisoDistancia(undefined) === null);
   const nada = C.emparejarConCmj({ fechaCmj: '2026-12-20', sesionesSl: [] });
-  check('emparejar: sin sesiones de SL CMJ se dice, en lugar de devolver null a secas', nada.sesion === null && /no tiene sesiones de SL CMJ/.test(nada.razon), nada.razon);
+  check('emparejar: lo ÚNICO que impide comparar es que no haya sesiones de SL CMJ', nada.sesion === null && /no tiene sesiones de SL CMJ/.test(nada.razon), nada.razon);
+  check('emparejar: sin fecha del CMJ tampoco se puede, y se dice', C.emparejarConCmj({ fechaCmj: null, sesionesSl: ses }).razon === 'No hay fecha del CMJ.');
   check('emparejar: una sesión sin fecha no se elige', C.emparejarConCmj({ fechaCmj: '2026-12-20', sesionesSl: [{ date: null }] }).sesion === null);
   check('emparejar: con dos sesiones a la misma distancia la elección es estable (la más antigua)', C.emparejarConCmj({ fechaCmj: '2026-11-10', sesionesSl: [s('2026-11-15'), s('2026-11-05')] }).sesion.date === '2026-11-05');
+  check('emparejar: el umbral del aviso se puede cambiar desde fuera', C.emparejarConCmj({ fechaCmj: '2026-11-10', sesionesSl: [s('2026-11-05')], diasAviso: 2 }).lejos === true);
 }
 
 // ---------- Cada prueba se compara con SU plantilla
@@ -207,7 +220,8 @@ const cerca = (a, b, tol = 1e-9) => Number.isFinite(a) && Math.abs(a - b) <= tol
   check('están las cuatro fuentes, cada una con su DOI', C.FUENTES_COMPARACION.length === 4 && C.FUENTES_COMPARACION.every((f) => /^10\.\d{4,}\//.test(f.doi) && f.texto.length > 40), JSON.stringify(C.FUENTES_COMPARACION.map((f) => f.doi)));
   check('entre las fuentes está la que respalda mirar las dos pruebas juntas (Cabarkapa 2025)', C.FUENTES_COMPARACION.some((f) => /Cabarkapa/.test(f.texto) && /bilateral vs\. unilateral/.test(f.texto)));
   check('y la que obliga a no leer una asimetría unilateral como déficit sin más (Orishimo 2025)', C.FUENTES_COMPARACION.some((f) => /Orishimo/.test(f.texto) && /independent of quadriceps weakness/.test(f.texto)));
-  check('los umbrales están exportados para poder enseñarlos y cambiarlos', C.MAX_DIAS_EMPAREJAR === 90 && C.DIAS_AVISO === 30 && C.UMBRAL_NIVEL_SD === 0.5);
+  check('los umbrales están exportados para poder enseñarlos y cambiarlos', C.DIAS_AVISO === 30 && C.UMBRAL_NIVEL_SD === 0.5);
+  check('ya NO existe un tope de días para comparar', C.MAX_DIAS_EMPAREJAR === undefined);
 }
 
 console.log(failed ? `\n${failed} prueba(s) fallan` : '\nTodo correcto');

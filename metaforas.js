@@ -27,6 +27,19 @@ export const SEPARACION_PERFIL = 15;    // «15 PUNTOS MÁS QUE»
 const alto = (p) => Number.isFinite(p) && p > UMBRAL_ALTO;
 const bajo = (p) => Number.isFinite(p) && p < UMBRAL_BAJO;
 
+// El perfil carga-velocidad NO llega como 'force' | 'velocity' | 'balanced', sino con la ETIQUETA COMPLETA que usa el resto del dashboard:
+// «Slight FORCE profile», «Moderate VELOCITY profile», «BALANCED profile»… Compararlo con 'force' no casaba nunca, y por eso el tractor no salía
+// aunque la ficha dijera «Slight FORCE profile» (lo vio el usuario el 4/12/2026). Se agrupan las cinco etiquetas en tres familias; «INVALID data»
+// no es ninguna. Una prueba comprueba esta función CONTRA `FV_CLASSES`, así que si allí se añade o renombra un perfil, falla aquí.
+export const familiaFv = (etiqueta) => {
+  const t = String(etiqueta ?? '');
+  if (!t || /INVALID/i.test(t)) return null;
+  if (/FORCE\s+profile/i.test(t)) return 'force';
+  if (/VELOCITY\s+profile/i.test(t)) return 'velocity';
+  if (/BALANCED\s+profile/i.test(t)) return 'balanced';
+  return null;
+};
+
 // Las imágenes, agrupadas por el bloque del COMPOSITE al que se enganchan. `donde` es el id de la cualidad junto a cuyo nombre se dibuja la
 // miniatura; `tipo` distingue las que dependen de una interpretativa (DSI, EUR, perfil carga-velocidad) de las que miran la puntuación.
 export const GRUPOS = [
@@ -51,11 +64,11 @@ export const GRUPOS = [
     clave: 'fv', donde: 'propulsive', titulo: 'Back Squat load–velocity profile',
     imagenes: [
       { clave: 'fv-tractor', archivo: 'metafora-fv-tractor.png', alt: 'Tractor agrícola', titulo: 'Tractor',
-        condicion: '«FORCE PROFILE» = déficit de fuerza ante cargas ligeras', prueba: ({ fv }) => fv === 'force' },
+        condicion: '«FORCE PROFILE» = déficit de fuerza ante cargas ligeras', prueba: ({ fv }) => familiaFv(fv) === 'force' },
       { clave: 'fv-deportivo', archivo: 'metafora-fv-deportivo.png', alt: 'Coche deportivo', titulo: 'Deportivo',
-        condicion: 'BALANCED PROFILE', prueba: ({ fv }) => fv === 'balanced' },
+        condicion: 'BALANCED PROFILE', prueba: ({ fv }) => familiaFv(fv) === 'balanced' },
       { clave: 'fv-moto', archivo: 'metafora-fv-moto.png', alt: 'Moto de competición', titulo: 'Moto de competición',
-        condicion: '«VELOCITY PROFILE» = déficit de fuerza ante cargas elevadas', prueba: ({ fv }) => fv === 'velocity' },
+        condicion: '«VELOCITY PROFILE» = déficit de fuerza ante cargas elevadas', prueba: ({ fv }) => familiaFv(fv) === 'velocity' },
     ],
   },
   {
@@ -152,5 +165,15 @@ export function porCualidad(datos) {
   for (const m of metaforasDe(datos)) (out[m.donde] ??= []).push(m);
   return out;
 }
+
+// Las metáforas indexadas por GRUPO (dsi, eur, fv, …). La tabla las dibuja junto al nombre de la cualidad, y el desglose las repite junto a la fila
+// concreta que las motiva: la del DSI al lado del DSI, la del EUR al lado del EUR y la del perfil al lado del Back Squat (4/12/2026, pedido del
+// usuario). Para el DSI, que va por pierna, `enPierna` devuelve la que toca a cada lado.
+export function porGrupo(datos) {
+  const out = {};
+  for (const m of metaforasDe(datos)) (out[m.grupo] ??= []).push(m);
+  return out;
+}
+export const enPierna = (ms, sd) => (ms ?? []).find((m) => (m.lados ?? []).includes(sd)) ?? null;
 
 export const NOTA_METAFORAS = 'Las imágenes son material para explicarle al jugador cómo es, no una medida: no puntúan, no entran en ninguna media y no cambian ningún número. Aparecen solo cuando se cumple su condición, que se lee al pasar el ratón y en el desglose.';

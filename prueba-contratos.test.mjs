@@ -20,10 +20,13 @@ const check = (name, cond, extra = '') => { console.log(`${cond ? 'OK  ' : 'FAIL
 // desaparece a propósito, se quita de esta lista en el mismo cambio, y entonces es una decisión consciente y no un accidente.
 const REGISTRO = {
   "metaforas-ui.js": [
+    "LADO_MAX_VISOR",
+    "LADO_MINI",
     "Metaforas",
     "MiniMetafora",
     "VisorMetafora",
     "blobDeImagen",
+    "encajar",
     "etiquetaLados",
     "porQue"
   ],
@@ -37,19 +40,22 @@ const REGISTRO = {
     "UMBRAL_BAJO",
     "UMBRAL_EUR_ALTO",
     "UMBRAL_PROFUNDIDAD",
+    "enPierna",
+    "familiaFv",
     "imagenDe",
     "metaforasDe",
-    "porCualidad"
+    "porCualidad",
+    "porGrupo"
   ],
   "comparacion-saltos.js": [
     "DIAS_AVISO",
     "FUENTES_COMPARACION",
-    "MAX_DIAS_EMPAREJAR",
     "NOTA_COMPARACION",
     "PAREJAS_SL",
     "UMBRAL_NIVEL_SD",
     "VEREDICTOS",
     "asymmetryPct",
+    "avisoDistancia",
     "bandaSl",
     "compararSaltos",
     "defVeredicto",

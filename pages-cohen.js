@@ -123,7 +123,7 @@ function TablaCompensacionCapacidad({ player, perfil, minN }) {
     <p class="muted">${par.sesion
       ? html`CMJ del ${fmtDay(fechaCmj)} frente al SL CMJ del ${fmtDay(par.sesion.date)}${par.dias ? html` · <strong>${par.dias} día${par.dias === 1 ? '' : 's'}</strong> entre los dos` : ' · el mismo día'}.`
       : html`<span class="status warn">${par.razon}</span>`}</p>
-    ${par.lejos ? html`<p class="status warn">Entre las dos medidas hay ${par.dias} días: más de ${DIAS_AVISO}. Pueden no reflejar el mismo estado del jugador.</p>` : null}
+    ${par.aviso ? html`<p class="status warn">${par.aviso}</p>` : null}
     <div class="table-wrap cohen"><table class="cohen-comparacion compacta">
       <thead><tr>
         <th scope="col">Medida</th><th scope="col">CMJ (bilateral)</th><th scope="col">SL CMJ (unilateral)</th>
@@ -294,7 +294,7 @@ export function BloquesCohenCmj({ player, test, catalog, sessions, refData }) {
           <li><strong>Asimetría consistente:</strong> apreciable en las dos pruebas y hacia la misma pierna. Es el patrón más fuerte de los cinco.</li>
           <li><strong>Discrepante:</strong> apreciable en las dos pero hacia piernas distintas. No se interpreta; conviene repetir las dos medidas.</li>
           <li><strong>La «pierna baja»</strong> es la peor según la dirección de la variable en el catálogo, no la del número menor, y se compara con el Personal Average de cada pierna de la plantilla. El umbral es ${nf(UMBRAL_NIVEL_SD, 1)} SD, la misma granularidad que las bandas de Cohen.</li>
-          <li><strong>Las dos sesiones</strong> se emparejan por proximidad: el SL CMJ más cercano en el tiempo al CMJ que se muestra, y se escribe cuántos días hay en medio. Más de ${DIAS_AVISO} días se avisa; más de 90 no se compara.</li>
+          <li><strong>Las dos sesiones</strong> se emparejan por proximidad: el SL CMJ más cercano en el tiempo al CMJ que se muestra, y se escribe cuántos días hay en medio. <strong>No hay tope</strong>: si hay un SL CMJ, se compara, por lejos que quede. A partir de ${DIAS_AVISO} días se añade un aviso con la distancia, y la decisión de si eso invalida la lectura la tomas tú, que sabes lo que pasó entre las dos fechas.</li>
           <li><strong>Esto no es un diagnóstico.</strong> Los veredictos van en condicional porque el patrón es compatible con esa lectura, no la demuestra. Sin grupo de control, sin dosis de entrenamiento y con un valor agregado por sesión, no hay causa que atribuir.</li>
           ${FUENTES_COMPARACION.map((f) => html`<li key=${f.doi} class="muted">${f.texto} <a href=${`https://doi.org/${f.doi}`} target="_blank" rel="noreferrer noopener">doi:${f.doi}</a></li>`)}
         </ul>

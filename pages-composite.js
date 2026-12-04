@@ -24,7 +24,7 @@ import { fmtDay } from './fechas.js';
 import { mismoTest } from './nombres.js';
 import { buildHash } from './rutas.js';
 import { playerLabel } from './jugadores.js';
-import { porCualidad, NOTA_METAFORAS } from './metaforas.js';
+import { porCualidad, porGrupo, enPierna, NOTA_METAFORAS } from './metaforas.js';
 import { Metaforas, porQue } from './metaforas-ui.js';
 
 const FONT = FUENTE_GRAFICOS;
@@ -257,7 +257,9 @@ export function CompositeProfile({ player, positionId = null }) {
   // ---- Metáforas visuales (4/12/2026, pedido del usuario). NO calculan nada: leen las puntuaciones y los percentiles que esta misma pantalla ya
   // ha calculado, igual que hace la conclusión de Cohen. Si una cualidad no puntúa, su metáfora simplemente no sale.
   const datosMetaforas = (qsBase, porIdBase, medidaBase) => {
-    const pct = (d) => { const m = medidaBase(d); return m && m.ev && m.ev.sufficient ? m.ev.percentilePerf : null; };
+    // El percentil de una medida normal está en `m.pct` (la media de los lados que tengan dato), NO en `m.ev`: `m.ev` sencillamente no existe y
+    // devolvía `null` siempre, así que las dos metáforas del muelle no podían salir nunca aunque se cumpliera la condición (4/12/2026).
+    const pct = (d) => { const m = medidaBase(d); return Number.isFinite(m?.pct) ? m.pct : null; };
     const pDsi = (sd) => ({
       knee: (sd === 'L' ? rel.kneeL : rel.kneeR)?.sufficient ? (sd === 'L' ? rel.kneeL : rel.kneeR).percentilePerf : null,
       sl: (sd === 'L' ? rel.slForceL : rel.slForceR)?.sufficient ? (sd === 'L' ? rel.slForceL : rel.slForceR).percentilePerf : null,
@@ -266,7 +268,7 @@ export function CompositeProfile({ player, positionId = null }) {
       scores: Object.fromEntries(qsBase.map((q) => [q.id, q.estado === 'ok' ? q.score : null])),
       dsi: { L: pDsi('L'), R: pDsi('R') },
       eur: rel.eur?.sufficient ? rel.eur.percentilePerf : null,
-      fv: fv && fv.ok ? fv.class : null,
+      fv: fv && fv.ok ? fv.class : null,   // la ETIQUETA completa; la agrupa `familiaFv` en metaforas.js
       depth: pct(DESC_DEPTH), ct: pct(DESC_CT),
     };
   };
@@ -321,7 +323,10 @@ export function CompositeProfile({ player, positionId = null }) {
   // La tabla de cualidades y el desglose siguen una sola base: la de «Valor».
   const { colDe, medida, qs, porId } = perfil(base);
   // Metáforas visuales de este jugador con esta base, agrupadas por la cualidad junto a la que se dibuja cada una.
-  const metaforas = porCualidad(datosMetaforas(qs, porId, medida));
+  const datosMet = datosMetaforas(qs, porId, medida);
+  const metaforas = porCualidad(datosMet);
+  // Las mismas, indexadas por grupo: el desglose las repite junto a la fila concreta que las motiva (4/12/2026, pedido del usuario).
+  const metGrupo = porGrupo(datosMet);
 
   // ---- Referencias del radar: P50 y P75 de La Liga son polígonos regulares; las posicionales se combinan con los mismos pesos (3.9).
   const pctPosicional = (d, p) => {
@@ -385,18 +390,18 @@ export function CompositeProfile({ player, positionId = null }) {
 
   const filaMedida = (d, med, peso = null) => {
     if (d.tipo === 'dsi') return med.filas.map((f) => fila('dsi' + f.sd, {
-      variable: `DSI ${f.sd === 'L' ? 'izquierda' : 'derecha'}`,
+      variable: html`DSI ${f.sd === 'L' ? 'izquierda' : 'derecha'}<${Metaforas} metaforas=${[enPierna(metGrupo.dsi, f.sd)].filter(Boolean)} />`,
       percentil: f.ev ? html`<${Banda} ev=${f.ev} />` : null,
       valor: f.defined ? nf(f.value) : html`<span class="muted">${f.razon}</span>`,
       orientacion: f.etiqueta, nota: f.nota, fecha: null, peso: html`<span class="muted">interpretativa</span>`,
     }));
     if (d.tipo === 'eur') return fila('eur', {
-      variable: 'EUR', percentil: med.ev ? html`<${Banda} ev=${med.ev} />` : null,
+      variable: html`EUR<${Metaforas} metaforas=${metGrupo.eur} />`, percentil: med.ev ? html`<${Banda} ev=${med.ev} />` : null,
       valor: med.defined ? nf(med.value) : html`<span class="muted">${med.razon}</span>`,
       orientacion: med.etiqueta, fecha: null, peso: html`<span class="muted">interpretativa</span>`,
     });
     if (d.tipo === 'fv') return fila('fv', {
-      variable: 'Back Squat load–velocity profile', percentil: null, valor: null,
+      variable: html`Back Squat load–velocity profile<${Metaforas} metaforas=${metGrupo.fv} />`, percentil: null, valor: null,
       orientacion: med.etiqueta, nota: med.razon, fecha: med.fecha ? fmtDay(med.fecha) : null, peso: html`<span class="muted">interpretativa</span>`,
     });
     if (d.tipo === 'cualidad') return fila('q' + d.id, {

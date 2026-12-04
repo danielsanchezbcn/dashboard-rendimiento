@@ -31,9 +31,20 @@ export function blobDeImagen(img) {
 }
 
 // El visor. Se cierra con Escape, con el botón y pinchando fuera de la imagen.
+// 4 cm a 96 ppp. El usuario pidió que la ampliada no pase de 4 × 4 cm (4/12/2026). El CSS ya lo limita; esto es la misma red que en la miniatura,
+// para que el tamaño no dependa SOLO de que la hoja de estilos haya llegado.
+export const LADO_MAX_VISOR = Math.round((4 / 2.54) * 96);
+// El tamaño con el que se dibuja una imagen dentro de una caja cuadrada, manteniendo la proporción y SIN ampliarla por encima de su resolución.
+export function encajar(w, h, lado = LADO_MAX_VISOR) {
+  if (!(w > 0) || !(h > 0)) return null;
+  const k = Math.min(lado / w, lado / h, 1);
+  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
+}
+
 export function VisorMetafora({ m, onCerrar }) {
   const refImg = useRef(null), refCerrar = useRef(null);
   const [listo, setListo] = useState(false);
+  const [caja, setCaja] = useState(null);
   useEffect(() => {
     const tecla = (e) => { if (e.key === 'Escape') { e.stopPropagation(); onCerrar(); } };
     document.addEventListener('keydown', tecla);
@@ -47,7 +58,11 @@ export function VisorMetafora({ m, onCerrar }) {
         <div><strong>${m.titulo}</strong><small class="muted">${porQue(m)}</small></div>
         <button type="button" class="secondary" ref=${refCerrar} onClick=${onCerrar} aria-label="Cerrar">Cerrar</button>
       </div>
-      <img ref=${refImg} src=${m.archivo} alt=${m.alt} onLoad=${() => setListo(true)} />
+      ${/* `width`/`height` salen del tamaño natural encajado en los 4 cm: el CSS hace el trabajo, los atributos son la red. OJO: esto es el tamaño
+           EN PANTALLA. «Copy image» y «Download PNG» siguen entregando la RESOLUCIÓN ORIGINAL, porque el lienzo se hace con naturalWidth/Height. */ ''}
+      <img ref=${refImg} src=${m.archivo} alt=${m.alt}
+        width=${caja?.w ?? null} height=${caja?.h ?? null}
+        onLoad=${(e) => { setCaja(encajar(e.target.naturalWidth, e.target.naturalHeight)); setListo(true); }} />
       ${listo
         ? html`<${BotonesImagen} rotulo="Imagen a tamaño original:" nombre=${m.clave} hacerBlob=${() => blobDeImagen(refImg.current)} />`
         : html`<p class="muted">Cargando la imagen…</p>`}
@@ -56,11 +71,16 @@ export function VisorMetafora({ m, onCerrar }) {
   </div>`;
 }
 
+// Lado de la miniatura en píxeles. Va también como ATRIBUTO del <img>, no solo en el CSS: si la hoja de estilos no llega, está cacheada o alguien
+// la rompe, el navegador respeta igualmente los atributos y la imagen no se despliega a su tamaño real encima de la página. Es justo lo que le pasó
+// al usuario el 4/12/2026 con una hoja cacheada: un muelle de 1200 × 1814 px tapando el COMPOSITE entero.
+export const LADO_MINI = 34; // ≈ 0,9 cm a 96 ppp, muy por debajo de los 4 cm que pidió para la ampliada
+
 // La miniatura que va al lado del nombre de la cualidad. Es un botón, no una imagen suelta: se abre con el teclado igual que con el ratón.
 export function MiniMetafora({ m, onAbrir }) {
   const et = etiquetaLados(m.lados);
   return html`<button type="button" class="metafora-mini" title=${porQue(m)} aria-label=${`Ver la metáfora «${m.titulo}». ${porQue(m)}`} onClick=${() => onAbrir(m)}>
-    <img src=${m.archivo} alt="" loading="lazy" />
+    <img src=${m.archivo} alt="" loading="lazy" width=${LADO_MINI} height=${LADO_MINI} />
     ${et ? html`<span class="metafora-lado" aria-hidden="true">${et}</span>` : null}
   </button>`;
 }
