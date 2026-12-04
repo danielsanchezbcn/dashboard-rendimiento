@@ -1097,3 +1097,47 @@ Esto obliga a cambiar la **orientación del entrenamiento**, y es el cambio de f
 **3. La columna se llama «Magnitud de la asimetría»**, no «Banda de Cohen»: nombra lo que la escala mide y quita la ambigüedad de leer «HIGH» como «alto en el sentido de bueno».
 
 **Pruebas nuevas**: que el título esté, que el término viejo no vuelva, y que el bloque esté EXACTAMENTE entre esas dos secciones. El orden de una página se rompe en silencio al mover cualquier cosa y hasta ahora no había nada que lo vigilara.
+
+## 176. Auditoría: red de seguridad ante un fallo de pantalla y pruebas de contrato (10i-0.39.0)
+
+**Qué se pidió.** «Revisar todo en busca de errores, ver si hay alguna mejoría en la estructura que dé robustez, y comprobar que no vamos acumulando errores antes de seguir adelante.»
+
+**Lo que se midió.** 107 módulos, 17.846 líneas, **0 ciclos de importación**, 0 bloques `catch` vacíos. Y por primera vez, la aplicación se recorrió con los **datos reales** del usuario (626 sesiones, 84 jugadores, importados en Node y volcados en IndexedDB): **38 pantallas, 0 errores**, incluido un jugador con una sola sesión. Copia de seguridad de ida y vuelta: **626 de 626** sesiones idénticas. Almacenamiento denegado: ya estaba resuelto.
+
+**El fallo grave encontrado.** Cualquier excepción al dibujar una pantalla dejaba la aplicación **completamente en blanco**: 0 nodos, sin menú, sin mensaje y sin forma de navegar. Para alguien cuya única copia de los datos vive en el navegador, eso no se lee como «esta pantalla ha fallado» sino como «he perdido los datos», y la reacción natural —borrar datos del sitio, reinstalar— es la peligrosa.
+
+**Decisión.** `RedDeSeguridad` (límite de error de Preact) en `componentes.js`, envolviendo la pantalla en `app.js` con `key` por ruta, de modo que se reinicia al navegar y un fallo en una pantalla no bloquea las demás. Lo primero que se lee es **«Tus datos no se han tocado»**, con botón de reintentar, enlaces al inicio y a las copias, y el detalle técnico plegado. **No escribe en la consola a propósito**, para que una prueba pueda provocar un fallo sin ensuciar la comprobación de «sin errores de consola».
+
+**Tres huecos de vigilancia, ahora con prueba** (`prueba-contratos.test.mjs`):
+
+1. **Un módulo podía perder sus funciones sin que nada avisara.** Ese mismo día se creó un módulo llamado `estadistica.js` encima del que ya existía (correlaciones: Spearman, rmcorr, Fisher), destruyendo sus siete funciones. La sintaxis pasaba y la aplicación arrancaba; el fallo solo apareció después, difícil de atribuir. Se recuperó del zip anterior y el nuevo se llama `contrastes.js`. **Guarda:** registro de las 487 exportaciones de los 27 módulos del núcleo. Añadir es libre; quitar falla la prueba.
+2. **Un cambio en el catálogo podía no llegar nunca a las bases existentes.** Si se añade una variable y no se sube `CATALOG_SEED_VERSION`, las bases nuevas la tienen y las que ya existen no la reciben jamás, sin error alguno. **Guarda:** huella de todo lo sembrado, atada a la versión.
+3. **La red era ciega a la prosa.** Dos palabras salían pegadas en pantalla («magnitud**con**»): cortar la línea detrás de un `</strong>` se come el espacio en las plantillas. Ninguna de las 2.700 comprobaciones lo vio, porque todas miran qué datos salen, no cómo se lee el texto. **Guarda:** lint de texto pegado, acotada a los ficheros que usan `html` de `libs.js` (en HTML construido a mano el salto de línea sí es espacio, y una prueba que avisa de cosas correctas acaba ignorándose).
+
+**Lo que queda y no se ha hecho.** No hay **copia automática antes de importar**. Una importación puede modificar cientos de sesiones existentes (la de hoy tocaba 475) y no se puede deshacer. Es el riesgo vivo más alto del dashboard, y la propia auditoría lo ilustra: lo que salvó `estadistica.js` fue una copia anterior. También quedan 108 exportaciones que solo se usan dentro de su propio módulo y 6 nombres exportados por dos módulos distintos (`ANKLE_TESTS`, `G`, `RANGO_ALTURA`, `RANGO_PESO`, `ROLES`, `proposeLinks`): riesgo bajo, pero es el mismo tipo de ambigüedad que costó un módulo entero.
+
+**Conclusión.** No se están acumulando errores. Lo acumulado es **vigilancia desigual**: muy buena sobre los cálculos, más floja sobre lo que ve el usuario cuando algo va mal.
+
+## 177. Nombres de VALD en el dibujo y «Compensation or capacity?» en lugar de la tabla de bandas (10i-0.40.0)
+
+**Lo que pidió el usuario (4/12/2026).** Dos cosas. Una: que la leyenda del mapa de fases use la terminología de su catálogo («ecc decel rfd asym») y no la descripción en castellano. Dos: quitar la tabla de bandas —«la magnitud ya aparece en el dibujo y en asimetrías»— y poner en su lugar un cuadro que compare esos cinco parámetros en CMJ y en SL CMJ «para concluir si se pueden asociar a Compensación (CMJ) o Capacidad (SL CMJ)».
+
+**La leyenda.** Ahora nombra cada medida con la variable de VALD. La descripción en castellano no se pierde: sigue en el tooltip de cada marca y en el desplegable de fases. `dn()` es una función de JavaScript y no `text-transform` de CSS: si fuera CSS, la minúscula no sobreviviría a la copia de imagen, porque el exportador solo clona las propiedades de `PROPS`.
+
+**Antes de construir el cuadro, se midió su idea con sus datos.** 49 jugadores con CMJ y SL CMJ a 14 días o menos, 5 parámetros, 245 casos. El acuerdo sobre QUÉ PIERNA entre las dos pruebas es **Kappa 0,00 a 0,19** («slight»): casi nunca señalan la misma pierna. Reparto: 63 % ni una ni otra · 16 % solo CMJ · 15 % solo SL CMJ · 6 % las dos misma pierna · 1 % las dos pierna CONTRARIA. O sea: la idea tiene fundamento justo PORQUE las dos pruebas no coinciden, y existen dos casillas que su esquema no nombraba.
+
+**Respaldo y freno en la literatura.** Cabarkapa y cols. (2025, doi 10.1080/23335432.2025.2554589), en 70 profesionales, encuentran diferencias en todas las métricas de asimetría entre CMJ y salto unilateral y concluyen que las dos pruebas «should not be used interchangeably but rather in conjunction with one another»: es el respaldo directo. Bishop y cols. (2019, doi 10.3390/sports7030058) dan un CV entre sesiones del 3,7 al 13,7 %, que es por qué solo cuenta lo que pasa de media + 0,5 SD. Y el freno: Orishimo y cols. (2025, doi 10.1519/JSC.0000000000005066) encuentran que las asimetrías del unilateral son «mostly independent of quadriceps weakness».
+
+**Decisiones del usuario, preguntadas antes de construir.** (1) El veredicto va **matizado en el propio chip** («Posible compensación», «Posible déficit de capacidad») y no como veredicto rotundo ni como etiqueta neutra. (2) Se añade **columna propia** para el nivel absoluto de la pierna baja contra la plantilla, que es lo que responde a la objeción de Orishimo y lo que separa un DÉFICIT de una DOMINANCIA: un jugador puede tener 15 % de asimetría unilateral con las dos piernas por encima de la media.
+
+**Ocho lecturas**, no dos: sin asimetría apreciable · posible compensación · posible déficit de capacidad · dominancia sin déficit · solo en SL CMJ (cuando no se puede situar la pierna baja) · asimetría consistente · discrepante (no se interpreta) · sin SL CMJ. Cada prueba se juzga con SU plantilla: en sus datos la asimetría media del SL CMJ es mayor que la del CMJ en 4 de las 5 medidas, así que una banda común sería comparar peras con manzanas.
+
+**Dos fallos que destaparon los datos reales, y no las pruebas.**
+1. Un jugador con 13 % de asimetría en el CMJ y **15,8 %** en el SL CMJ salía como «posible compensación» con la frase «la pierna sí produce cuando se la mide sola». La CLASIFICACIÓN era correcta (13 % destaca entre los CMJ, 15,8 % no destaca entre los SL CMJ), pero la FRASE afirmaba algo que el número no sostenía. Ahora, cuando el bruto va al revés que la clasificación, se dice con los dos números.
+2. En el párrafo de cabecera se leía «de la plantilla,**MOD HIGH**», pegado. El lint de texto pegado que se añadió el 3/12 miraba UN SOLO SENTIDO del corte (etiqueta al final, palabra al principio) y dejaba pasar el contrario (palabra al final, etiqueta al principio). Ahora comprueba los dos; encontró ese caso y ninguno más en todo el código.
+
+**Un duplicado evitado a tiempo.** Al escribir el módulo se le puso a una copia de la asimetría el nombre `asimetriaLR`, que YA existía en `catalogo.js` y además con otra fórmula (`max(|L|,|R|)` en lugar de `max(L,R)`). Dos definiciones del mismo concepto bajo el mismo nombre es exactamente el fallo que costó caro en Déficits. Se borró la copia y se usa `asymmetryPct` de `catalogo.js`, con una prueba que comprueba que es la MISMA función y no una copia.
+
+**Pendiente, y no se ha tocado.** `PEAK LANDING FORCE / BM` figura en el catálogo como «más alto es mejor», lo que probablemente sea un error (más fuerza de aterrizaje es más impacto, no más mérito). Afecta justo a la columna de la pierna baja en esa fila. No se cambia: la dirección sale del catálogo, es la única fuente, y cambiarla movería también sus percentiles. Lo decide el usuario.
+
+**Ficheros nuevos:** `comparacion-saltos.js` y `prueba-comparacion-saltos.test.mjs` (84 comprobaciones). Se exporta `VARIABLES_BY_TEST` de `catalogo-inicial.js` para que la correspondencia CMJ↔SL CMJ se compruebe contra el catálogo DE VERDAD y no contra una lista copiada a mano, que no sería una guarda.

@@ -1,4 +1,5 @@
 import { parseHash } from './rutas.js';
+import { RedDeSeguridad } from './componentes.js';
 import { VistaTest } from './pages-test.js';
 import { Relaciones } from './pages-asociaciones.js';
 import { ConfiguracionIsoRack } from './pages-isorack.js';
@@ -153,7 +154,9 @@ export function App({ db }) {
           ${reminder && reminder.level === 'warn' && route.id !== 'copias'
             ? html`<div class="banner warn" role="status">${reminder.text} <a href="#copias">Ir a copias de seguridad</a></div>`
             : null}
-          <${Page} route=${route} />
+          ${/* 3/12/2026: si una pantalla falla al dibujarse, el menú y el resto de la aplicación se quedan en pie y se explica qué ha pasado, en
+               vez de dejar la página en blanco. La `key` hace que al cambiar de ruta se reinicie: un fallo en una pantalla no bloquea las demás. */ ''}
+          <${RedDeSeguridad} key=${route.id + (route.param ?? '')}><${Page} route=${route} /><//>
         </main>
       </div>
     <//>

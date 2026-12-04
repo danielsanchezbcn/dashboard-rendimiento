@@ -1,5 +1,5 @@
 // componentes.js — piezas de interfaz compartidas por las páginas.
-import { html, useState, useEffect } from './libs.js';
+import { html, useState, useEffect, Component } from './libs.js';
 
 export const Msg = ({ msg }) =>
   msg ? html`<p class=${'status ' + msg.level} role="status">${msg.level === 'ok' ? 'Correcto: ' : msg.level === 'fail' ? 'Error: ' : ''}${msg.text}</p>` : null;
@@ -110,3 +110,38 @@ export const SelectorVariable = ({ vars, value, onChange, etiqueta = 'Variable',
       ${vars.map((v) => html`<option key=${v.id} value=${String(v.id)}>${v.label}</option>`)}
     </select></label></div>`;
 };
+
+
+// ---------- Red de seguridad: que un fallo de una pantalla no deje la aplicación en blanco (3/12/2026) ----------
+//
+// POR QUÉ. Hasta hoy, si CUALQUIER componente lanzaba una excepción al dibujarse, Preact desmontaba el árbol entero y el usuario se quedaba con
+// una página VACÍA: sin menú, sin mensaje y sin forma de ir a ningún sitio. Comprobado provocando un fallo a propósito: quedaban 0 nodos en
+// pantalla. Para alguien cuya única copia de los datos vive en el navegador, eso no se lee como «esta pantalla ha fallado», se lee como «he
+// perdido los datos» — y la reacción natural, recargar o borrar y volver a empezar, es justo la peligrosa.
+//
+// QUÉ HACE. Atrapa el fallo, deja el resto de la aplicación en pie, dice lo primero que hay que saber —que los datos no se han tocado—, ofrece
+// reintentar, enseña el detalle técnico plegado para poder copiarlo, y enlaza a las copias de seguridad.
+//
+// NO escribe en la consola a propósito: el mensaje ya está en pantalla, y así una prueba puede provocar un fallo sin ensuciar la comprobación de
+// «sin errores de consola». El detalle técnico no se pierde: está en el desplegable.
+export class RedDeSeguridad extends Component {
+  constructor(props) { super(props); this.state = { fallo: null }; }
+  static getDerivedStateFromError(error) { return { fallo: error }; }
+  componentDidCatch() { /* el mensaje se enseña en pantalla; no se escribe en la consola a propósito (ver la nota de arriba) */ }
+  render() {
+    if (!this.state.fallo) return this.props.children;
+    const e = this.state.fallo;
+    const detalle = `${e?.name ?? 'Error'}: ${e?.message ?? String(e)}${e?.stack ? `\n\n${String(e.stack).split('\n').slice(0, 6).join('\n')}` : ''}`;
+    return html`<section class="card red-seguridad" role="alert">
+      <h2>Esta pantalla no se ha podido dibujar</h2>
+      <p><strong>Tus datos no se han tocado.</strong> El fallo está en cómo se dibuja esta pantalla, no en lo que hay guardado: nada se ha
+        borrado ni modificado, y el resto de la aplicación sigue funcionando.</p>
+      <div class="actions">
+        <button type="button" onClick=${() => this.setState({ fallo: null })}>Volver a intentarlo</button>
+        <a class="boton-sec" href="#inicio">Ir al inicio</a>
+        <a class="boton-sec" href="#copias">Ver mis copias de seguridad</a>
+      </div>
+      <details class="notas"><summary>Detalle técnico (cópialo si lo vas a reportar)</summary><pre class="red-seguridad-detalle">${detalle}</pre></details>
+    </section>`;
+  }
+}

@@ -134,7 +134,9 @@ const MAX_LOAD_LR = [{ name: 'Carga máxima (kg)', unit: 'kg', sides: 'LR', mani
 const HOLD_LOAD = [{ name: 'Carga externa (kg)', unit: 'kg', sides: 'single', manifestation: MAXISO, notes: LOAD_NOTE + ' Carga externa añadida con la que se han trabajado 3 series de 20 s; sin Personal Average.' }];
 // Tests cuyo ORDEN de variables se ha revisado y hay que renumerar en las bases que ya existen (3/12/2026).
 const ORDEN_REVISADO = ['CMJ', 'SL CMJ'];
-const VARIABLES_BY_TEST = {
+// 4/12/2026: se exporta para que las pruebas puedan comprobar contra el catálogo DE VERDAD en lugar de contra una lista copiada a mano. Una lista
+// copiada no es una guarda: si alguien renombra una variable aquí, la copia sigue pasando y el fallo aparece en pantalla, no en la prueba.
+export const VARIABLES_BY_TEST = {
   'Nordic Hamstring Exercise': NORDIC_VARIABLES,
   // 24/11/2026: en los RM la carga va POR PIERNA en todos menos en el Double-Leg Leg Press, que es el único bilateral (criterio del usuario).
   ...Object.fromEntries(RM_TESTS.map((n) => [n, MAX_LOAD_LR])),
