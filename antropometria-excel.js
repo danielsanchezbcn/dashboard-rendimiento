@@ -10,6 +10,7 @@
 //     con la fecha. Se dice en pantalla para que no parezca que se han perdido.
 //   · Donde no hay dato, no se guarda nada: una celda vacía NUNCA es un 0.
 import { PERIMETERS, PERIMETERS_TEST } from './catalogo-inicial.js';
+import { aNumero } from './util.js';
 import { addManualSession } from './alta-manual.js';
 import { addAlias } from './jugadores.js';
 import { audit } from './db.js';
@@ -34,12 +35,7 @@ export function fechaIso(raw) {
   return null;
 }
 
-const num = (raw) => {
-  const t = txt(raw).replace(',', '.');
-  if (t === '') return null;
-  const n = typeof raw === 'number' ? raw : Number(t);
-  return Number.isFinite(n) ? n : NaN;
-};
+
 
 // Cabecera: se busca la fila que tenga NOM/NOMBRE y ALTURA, y se asigna cada columna de perímetro a su variable del catálogo por nombre y lado.
 export function columnasAntropometria(grid) {
@@ -85,7 +81,7 @@ export function parseAntropometria(rows) {
     if (!date) incidencias.push('la fecha no se entiende o está vacía: la fila no se importa');
     let altura = null;
     if (cab.colAltura >= 0) {
-      const a = num(fila[cab.colAltura]);
+      const a = aNumero(fila[cab.colAltura]);
       if (a !== null) {
         if (Number.isNaN(a)) incidencias.push(`altura: «${txt(fila[cab.colAltura])}» no es un número`);
         else if (a < RANGO_ALTURA_M[0] || a > RANGO_ALTURA_M[1]) incidencias.push(`altura: ${a} m está fuera de lo plausible (${RANGO_ALTURA_M[0]}–${RANGO_ALTURA_M[1]} m); revísalo`);
@@ -94,7 +90,7 @@ export function parseAntropometria(rows) {
     }
     const perimetros = {};
     for (const c of cab.cols) {
-      const x = num(fila[c.col]);
+      const x = aNumero(fila[c.col]);
       if (x === null) continue; // vacío: no se guarda nada, nunca un 0
       if (Number.isNaN(x)) { incidencias.push(`${c.etiqueta}: «${txt(fila[c.col])}» no es un número`); continue; }
       if (x < RANGO_PERIMETRO_CM[0] || x > RANGO_PERIMETRO_CM[1]) { incidencias.push(`${c.etiqueta}: ${x} cm está fuera de lo plausible (${RANGO_PERIMETRO_CM[0]}–${RANGO_PERIMETRO_CM[1]} cm)`); continue; }

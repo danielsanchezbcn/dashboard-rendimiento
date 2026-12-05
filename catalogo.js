@@ -38,7 +38,9 @@ export const OPERATIONS = {
 };
 
 // ---------- Cálculo puro (sin base de datos). Devuelve null si falta un dato o es inválido; nunca 0 inventado ----------
-const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+// NO es un parseo: comprueba que un valor YA numérico sea utilizable dentro de una fórmula. Se llamaba `num`, igual que los tres parseadores
+// del proyecto, y esa colisión de nombre fue lo que hizo que la auditoría del 5/12/2026 los contara a los cuatro como lo mismo. No lo son.
+const numeroFinito = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 // Asimetría al estilo VALD (decidido el 8/11/2026): magnitud = |D − I| ÷ máx(I, D) × 100 y la letra del lado con el valor MÁS ALTO («11 % L»).
 // Comprobado con 135 filas de SL CMJ exportadas por VALD (diferencias solo por el redondeo de los valores I/D del CSV). Internamente se guarda con signo
@@ -63,8 +65,8 @@ export const unidadAsimetria = (v) => (esGrados(v) ? '°' : v?.unit || 'puntos')
 export const asimetriaLR = (v, left, right) => (esDiferenciaAbsoluta(v) ? (Number.isFinite(left) && Number.isFinite(right) ? right - left : null) : asymmetryPct(left, right));
 
 export function asymmetryPct(left, right) {
-  const l = num(left);
-  const r = num(right);
+  const l = numeroFinito(left);
+  const r = numeroFinito(right);
   if (l === null || r === null) return null;
   const m = Math.max(l, r);
   if (m <= 0) return null;
@@ -72,24 +74,24 @@ export function asymmetryPct(left, right) {
 }
 
 export function bodyWeightN(massKg) {
-  const m = num(massKg);
+  const m = numeroFinito(massKg);
   return m !== null && m > 0 ? m * GRAVITY : null;
 }
 
 export function relativeBW(forceN, massKg) {
-  const f = num(forceN);
+  const f = numeroFinito(forceN);
   const bw = bodyWeightN(massKg);
   return f === null || bw === null ? null : f / bw;
 }
 
 export function systemWeightN(massKg, factor = SW_FACTOR_DEFAULT) {
   const bw = bodyWeightN(massKg);
-  const k = num(factor);
+  const k = numeroFinito(factor);
   return bw === null || k === null || k <= 0 ? null : k * bw;
 }
 
 export function relativeSW(forceN, massKg, factor = SW_FACTOR_DEFAULT) {
-  const f = num(forceN);
+  const f = numeroFinito(forceN);
   const sw = systemWeightN(massKg, factor);
   return f === null || sw === null ? null : f / sw;
 }

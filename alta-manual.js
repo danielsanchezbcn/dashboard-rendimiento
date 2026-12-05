@@ -4,6 +4,7 @@
 // No se confunde con el «Alta manual de carga» de los Iso-Hold y los RM (isohold.js), que escribe una sola variable de carga.
 
 import { audit } from './db.js';
+import { aNumero } from './util.js';
 import { isIsoDay } from './fechas.js';
 import { mismoTest } from './nombres.js';
 import { escalaDe, validarValorEscala } from './hip.js';
@@ -28,12 +29,7 @@ export const admiteAltaManual = (test) =>
 export const variablesAltaManual = (variables, testId) =>
   variables.filter((v) => v.testId === testId && !v.archived && v.kind !== 'derived').sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id - b.id);
 
-const num = (x) => {
-  const t = String(x ?? '').trim();
-  if (t === '') return null;
-  const n = Number(t.replace(',', '.'));
-  return Number.isFinite(n) ? n : NaN;
-};
+
 
 // `valores`: { [variableId]: { L, R } | { S } } con lo escrito (texto o número). Las casillas vacías no se guardan.
 // `nota`: anotación de texto libre de la valoración, una por sesión (27/11/2026, pedido del usuario para la exploración de cadera). Se guarda tal cual.
@@ -54,7 +50,7 @@ export async function addManualSession(db, { playerId, testId, date, time = '', 
     const dentro = {}; const dentroTxt = {};
     for (const sd of lados) {
       const crudo = String(valores?.[v.id]?.[sd] ?? '').trim();
-      const n = num(valores?.[v.id]?.[sd]);
+      const n = aNumero(valores?.[v.id]?.[sd]);
       if (n === null) continue;
       const donde = `${v.name}${v.sides === 'LR' ? ` (${sd === 'L' ? 'izquierda' : 'derecha'})` : ''}`;
       // 28/11/2026: hay tests que admiten un TEXTO en una pierna en lugar del resultado («LCA» cuando esa rodilla ha tenido una lesión y la medida

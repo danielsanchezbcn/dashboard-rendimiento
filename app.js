@@ -2,6 +2,7 @@ import { parseHash } from './rutas.js';
 import { RedDeSeguridad } from './componentes.js';
 import { VistaTest } from './pages-test.js';
 import { Relaciones } from './pages-asociaciones.js';
+import { Fiabilidad } from './pages-fiabilidad.js';
 import { ConfiguracionIsoRack } from './pages-isorack.js';
 import { DsiEurTodos } from './pages-dsieur.js';
 import { RatioIsoTodos } from './pages-ratioiso.js';
@@ -25,6 +26,7 @@ export const NAV = [
   { id: 'perimetros', label: 'Datos antropométricos' },
   { id: 'nme', label: 'NME' },
   { id: 'catalogo', label: 'Catálogo de tests' },
+  { id: 'fiabilidad', label: 'Fiabilidad de los tests' },
   { id: 'importar', label: 'Importar' },
   { id: 'copias', label: 'Copias de seguridad' },
   { id: 'configuracion', label: 'Configuración' },
@@ -36,7 +38,7 @@ export const NAV_GRUPOS = [
   { id: 'jugadores', label: 'Players', miembros: ['jugadores'] },
   { id: 'relaciones', label: 'Team-Wide Analysis', miembros: ['relaciones'] },
   { id: 'isorack', label: 'Configuración ISO-rack', miembros: ['isorack'] },
-  { id: 'fuerza', label: 'Catálogo de tests', miembros: ['fuerza', 'nme', 'perimetros', 'catalogo'], pestanas: [['fuerza', 'Manifestaciones de la fuerza'], ['nme', 'NME'], ['perimetros', 'Datos antropométricos'], ['catalogo', 'Catálogo y edición']] },
+  { id: 'fuerza', label: 'Catálogo de tests', miembros: ['fuerza', 'nme', 'perimetros', 'catalogo', 'fiabilidad'], pestanas: [['fuerza', 'Manifestaciones de la fuerza'], ['nme', 'NME'], ['perimetros', 'Datos antropométricos'], ['catalogo', 'Catálogo y edición'], ['fiabilidad', 'Fiabilidad']] },
   { id: 'importar', label: 'Importar', miembros: ['importar'] },
 ];
 const Pestanas = ({ items, actual }) => html`<div class="tabs tabs-nav" role="navigation" aria-label="Secciones">${items.map(([id, label]) => html`<a key=${id} href=${'#' + id} class=${'tab' + (id === actual ? ' on' : '')} aria-current=${id === actual ? 'page' : null}>${label}</a>`)}</div>`;
@@ -75,6 +77,8 @@ function Contenido({ route }) {
     case 'fuerza':
       if (route.view === 'test') return html`<${VistaTest} id=${route.param} query=${route.query} />`;
       return html`<${BloqueCatalogo} blockKey="fuerza" titulo="Manifestaciones de la fuerza" vacio="Aún no hay tests configurados." />`;
+    case 'fiabilidad':
+      return html`<${Fiabilidad} query=${route.query} setQ=${null} />`;
     case 'relaciones':
       return html`<${Relaciones} query=${route.query} />`;
     case 'isorack':

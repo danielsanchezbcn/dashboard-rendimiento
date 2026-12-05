@@ -1,13 +1,13 @@
 {
-"version": "10i-0.50.0",
+"version": "10i-0.53.0",
 "archivos": {
 "alta-manual.js": {
-"bytes": 5703,
-"sha": "c0c520a879152413"
+"bytes": 5576,
+"sha": "5e95fc7cd441643b"
 },
 "angulos-app.js": {
-"bytes": 8450,
-"sha": "42f30ecd050f4a4e"
+"bytes": 8841,
+"sha": "1770d8142fe5289d"
 },
 "angulos-detector.js": {
 "bytes": 8015,
@@ -70,16 +70,16 @@
 "sha": "1b85cd929c49218c"
 },
 "antropometria-excel.js": {
-"bytes": 11643,
-"sha": "4ea81a10e560b359"
+"bytes": 11500,
+"sha": "872dd28864b03cfa"
 },
 "antropometria.js": {
 "bytes": 5799,
 "sha": "4fda6bedae300b70"
 },
 "app.js": {
-"bytes": 8612,
-"sha": "8f9414ca1d42703a"
+"bytes": 8861,
+"sha": "f576b3483ec03e91"
 },
 "asim-ui.js": {
 "bytes": 1896,
@@ -106,8 +106,8 @@
 "sha": "55bb006a6dc00e3a"
 },
 "catalogo.js": {
-"bytes": 28132,
-"sha": "4aad6976c6201808"
+"bytes": 28481,
+"sha": "0875770af5b4cd59"
 },
 "cohen.js": {
 "bytes": 26041,
@@ -159,7 +159,7 @@
 },
 "db.js": {
 "bytes": 8469,
-"sha": "85a1a52d94b1096e"
+"sha": "88d0814977a2354b"
 },
 "dominancia.js": {
 "bytes": 4075,
@@ -310,8 +310,8 @@
 "sha": "e46174959fc33716"
 },
 "pages-asimetrias.js": {
-"bytes": 15673,
-"sha": "fb51b2f3f87ad0e1"
+"bytes": 17762,
+"sha": "0746a92ef542d389"
 },
 "pages-asociaciones.js": {
 "bytes": 53855,
@@ -361,6 +361,10 @@
 "bytes": 14336,
 "sha": "927126809bd9ef30"
 },
+"pages-fiabilidad.js": {
+"bytes": 7235,
+"sha": "e109536661472225"
+},
 "pages-fv.js": {
 "bytes": 34451,
 "sha": "88fda99a8702486e"
@@ -370,8 +374,8 @@
 "sha": "7619517da57bfa2d"
 },
 "pages-imagen.js": {
-"bytes": 14251,
-"sha": "cc6554446efebaea"
+"bytes": 14242,
+"sha": "e5fb723e2f52bde2"
 },
 "pages-importar.js": {
 "bytes": 53912,
@@ -441,6 +445,14 @@
 "bytes": 6056,
 "sha": "22a654151ea665b9"
 },
+"ruido-ui.js": {
+"bytes": 2309,
+"sha": "40c715feb12fae39"
+},
+"ruido.js": {
+"bytes": 11775,
+"sha": "250c2864640bdb41"
+},
 "rutas.js": {
 "bytes": 1155,
 "sha": "fb0eddf7374049f5"
@@ -450,8 +462,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 107795,
-"sha": "f0cd5f643c3c4760"
+"bytes": 108565,
+"sha": "f843d88acf4670b4"
 },
 "teamwide.js": {
 "bytes": 21050,
@@ -466,8 +478,8 @@
 "sha": "e0ca257b9abddfec"
 },
 "util.js": {
-"bytes": 908,
-"sha": "6e59b2045527671e"
+"bytes": 3150,
+"sha": "00f96d26e7346648"
 },
 "vald.js": {
 "bytes": 29900,

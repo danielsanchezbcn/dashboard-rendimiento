@@ -145,10 +145,15 @@ window.addEventListener('message', e => {
 document.getElementById('copyBtn').addEventListener('click', () => {
   const rows = Array.from(document.querySelectorAll('#resultsPanel .result-row'));
   const text = rows.map(r => `${r.querySelector('.label').textContent}: ${r.querySelector('.val').textContent}`).join('\n');
-  navigator.clipboard.writeText(text).then(() => {
-    const b = document.getElementById('copyBtn'); b.textContent = 'Copiado ✓'; b.classList.add('copied');
+  // 5/12/2026 — El portapapeles RECHAZA cuando el navegador no da permiso o la ventana no tiene el foco, y sin captura eso era una promesa
+  // rechazada sin atender: el botón no hacía nada y el usuario no sabía por qué. Ahora se le dice, igual que ya hacía `copiar.js`.
+  const avisa = (txt, clase) => {
+    const b = document.getElementById('copyBtn'); b.textContent = txt; if (clase) b.classList.add(clase);
     setTimeout(() => { b.textContent = 'Copiar resultados'; b.classList.remove('copied'); }, 1600);
-  });
+  };
+  navigator.clipboard.writeText(text)
+    .then(() => avisa('Copiado ✓', 'copied'))
+    .catch(() => avisa('No se pudo copiar'));
 });
 
 document.getElementById('resetBtn').addEventListener('click', () => { photoP1.reset(); photoP2.reset(); buildSidebar(); updateResults(); exportController.reset(); });

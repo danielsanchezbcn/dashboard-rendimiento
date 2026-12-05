@@ -1533,3 +1533,159 @@ Al encoger la letra, el mapa de calor pasó a medir 2183 px de alto en vez de 28
 comprobación de la cabecera fija comparaba la primera fila contra **la posición de la cabecera**, y con tan poco desplazamiento la fila no llegaba
 a subir tanto: FALLO, sin que nada estuviera mal. Lo que prueba que la cabecera está pegada es que **las filas se mueven y ella no**, así que ahora
 la fila se compara consigo misma, antes y después. Tercera vez esta semana que una comprobación mide la cosa equivocada.
+
+## 188. Suelo de ruido: cuánto baila cada test por sí solo (10i-0.51.0)
+
+**Por qué.** El dashboard presentaba todos los números con la misma seguridad. «11 % de asimetría» se leía como un hecho. No lo es: si repites el
+test sin que pase nada, el número se mueve solo.
+
+**Medido sobre los datos reales del usuario, antes de construir nada.** 626 sesiones, 473 parejas consecutivas del mismo jugador y el mismo test,
+de las cuales **68 separadas ≤7 días** y 120 ≤14. Solo el CMJ llega a muestra suficiente; el resto de tests no alcanza 5 parejas.
+
+Método de Hopkins: error típico = desviación de las diferencias ÷ √2 (se divide porque la diferencia entre dos medidas arrastra el error de las
+dos); CV sobre logaritmos; SWC = 0,2 × dispersión entre jugadores; MDC95 = error × 2,77; margen de una medida suelta = error × 1,96.
+
+**El resultado, que es el motivo de todo lo demás:**
+- **20 de las 21 columnas del CMJ bailan más de lo que merecería la pena detectar.** La única excepción es `CON IMPULSE` (razón 0,86).
+- Las asimetrías son lo peor: `ECC DECEL RFD ASYM` baila 9,5 puntos, así que una medida suelta tiene un margen de ±18,5. **Entre dos tercios y
+  tres cuartos de las asimetrías de la plantilla no se distinguen de cero** (de 25 a 36 % de los jugadores superan el margen, según el índice).
+
+Esto NO invalida comparar entre jugadores —ahí las diferencias son mucho mayores que el baile, y el método de Cohen sigue en pie— pero sí invalida
+leer la cifra de un jugador suelto como si fuera exacta.
+
+### Dos decisiones del usuario, preguntadas en cristiano
+
+Se le preguntó dos veces. La primera, con jerga, y contestó: «No sé nada de estadística ni de lo que me hablas. Explícame bien esos conceptos y
+vuelve a enviarme las preguntas». **Tenía razón y la culpa fue mía**: había soltado «error típico», «SWC» y «MDC95» sin explicarlos. Se reescribió
+todo con una báscula de baño como ejemplo y entonces eligió:
+- Dónde avisa: **asimetrías y evolución**, más una pantalla nueva de fiabilidad.
+- Qué se ve cuando un valor cae dentro del margen: **el número, atenuado y con aviso**. No se oculta.
+
+### Lo que hay que saber del cálculo
+
+**La asimetría se mide sobre la asimetría, no sobre cada pierna.** Los errores de las dos piernas están correlacionados —un día malo lo es para las
+dos— así que sumarlos da un número equivocado. Hay una prueba que lo demuestra: con las dos piernas bailando a la vez, el error de la asimetría
+sale ~0; bailando en sentidos opuestos, sale cinco veces mayor. Como la mayoría de las asimetrías se CALCULAN y no están guardadas, hizo falta
+`ruidoDerivado`, que toma la función del valor de quien llama: así no aparece una segunda definición de «asimetría».
+
+**Ventana de 7 días por defecto.** Más larga da más parejas y una medida más estable, pero se cuela cambio biológico real y el error sale inflado.
+Un error inflado descarta como ruido asimetrías que son reales, y para decidir sobre un jugador ese es el error que más caro sale.
+
+**Por debajo de 10 parejas no se publica nada.** Un suelo de ruido mal medido es peor que ninguno.
+
+**«No se sabe» no es «no hay problema».** `dentroDelRuido` devuelve `null`, no `false`, cuando no hay error típico medido. Hay una prueba para eso.
+
+### Hallazgo colateral: 21 copias de la misma función
+
+Al necesitar formatear números apareció que `nf` está definida **21 veces** en el proyecto, con **10 definiciones distintas**: unas comprueban que
+el número sea finito y otras no —esas pueden escribir «NaN» en pantalla— y los decimales por defecto van de 0 a 2 según el fichero. Se crea la casa
+canónica en `util.js` y lo nuevo tira de ahí; unificar las 21 queda pendiente, fichero a fichero. La prueba de navegador vigila que la pantalla
+nueva no escriba nunca «NaN».
+
+### Dos pruebas que fallaban sin que nada fallara
+
+1. **La poda de copias automáticas.** Sembraba copias a las 10:00 UTC del día en que se escribió la prueba; a las 15:00 de ese mismo día dejaron
+   de ser «las más recientes» y la prueba falló sola. Ahora usan una fecha fija y lejana.
+2. **Dos comprobaciones de la pantalla de fiabilidad** exigían que los números cambiaran al ampliar la ventana y que hubiera variables sin
+   porcentaje. Con doce jugadores de prueba eso depende del juego de datos. Se cambian por invariantes que valen con cualquiera: *ampliar la
+   ventana nunca da menos parejas* y *ninguna celda escribe NaN*. Que la ventana manda sobre el cálculo se comprueba en la suite de unidad, con
+   datos sembrados a propósito.
+
+Van ya cinco comprobaciones esta semana que medían la cosa equivocada. No es mala suerte: es que una prueba escrita mirando un juego de datos
+concreto comprueba ese juego de datos, no la regla.
+
+## 189. Auditoría profunda: programación, estabilidad, arquitectura y cálculo (10i-0.52.0)
+
+Pedida por el usuario el 5/12/2026. Se hizo **midiendo**, no opinando: cada afirmación de abajo sale de un análisis sobre el código o de un
+barrido de la aplicación con los datos reales.
+
+### El tamaño del problema
+
+19 381 líneas de código en 116 módulos; 11 073 líneas de prueba en 79 ficheros. Proporción prueba/código 0,57. El módulo más grande tiene 815
+líneas. No hay monolitos.
+
+### Lo que está BIEN, y conviene dejarlo escrito
+
+- **El emparejado de jugadores, que es el camino de más riesgo, va por UNA sola función** (`normalizeName` en `jugadores.js`), usada por los seis
+  módulos que la necesitan. Si eso estuviese duplicado, habría fichas de jugador partidas en dos. No lo está.
+- **Las fechas de Excel NO se desplazan.** Se verificó ejecutando el conversor de la librería en la zona horaria del usuario (Europe/Madrid): la
+  serie 44994 devuelve medianoche UTC, así que `toISOString().slice(0,10)` da «2023-03-09», no el día anterior. Era el fallo clásico y no está.
+- **El separador de miles se detecta y se avisa** en `parseNumberCell` en vez de colarse como un número cualquiera.
+- **`fechas.js` es correcto**: `daysBetween` fuerza la hora UTC en los dos extremos y `fmtDay` no construye fechas.
+- **Hay límite de seguridad** (error boundary) y solo **una** promesa sin captura en código propio.
+- **Barrido de 42 pantallas con los datos reales, con todo desplegado: cero texto roto y cero errores de consola.**
+- **Rendimiento: la pantalla más lenta tarda 55 ms.** Los 22 recorridos de sesiones dentro de un bucle son cuadráticos sobre el papel e
+  irrelevantes a esta escala (626 sesiones, 189 variables, 84 jugadores). **No se optimiza nada**: sería trabajo sin beneficio.
+
+### El hallazgo de fondo: 37 conceptos escritos dos o más veces, 27 con definiciones DISTINTAS
+
+| Concepto | Copias | Definiciones distintas | Riesgo real |
+|---|---|---|---|
+| `nf` (formato de número) | 22 | 10 | **Once copias no comprueban que el número sea finito: pueden escribir «NaN»** |
+| `lc` (a minúsculas) | 11 | 3 | Bajo |
+| `num` (parsear número) | 4 | 4 | Latente: una devuelve **0 para una celda vacía** |
+| `norm` (normalizar texto) | 4 | 3 | Bajo: cada importador es coherente consigo mismo y no toca nombres de jugador |
+| `dias` | 3 (eran 4) | 3 | Bajo, pero `fechas.js` ya tiene dueño para eso |
+
+Dos matices que la medición obliga a hacer, y que sin medir se habrían contado peor de lo que son:
+- La divergencia de `norm` **no** parte fichas de jugador: se usa para emparejar cabeceras y nombres de test, y cada importador usa la suya de
+  forma coherente.
+- `bandaDe` aparece tres veces con tres definiciones, pero son **tres funciones distintas con el mismo nombre**, no tres versiones de una. Es
+  colisión de nombre, no divergencia de concepto.
+
+### Lo que se arregla en esta versión
+
+1. **La promesa del portapapeles sin captura** (`angulos-app.js`): el portapapeles rechaza cuando el navegador no da permiso o la ventana no tiene
+   el foco, y el botón se quedaba mudo. Ahora avisa, como ya hacía `copiar.js`.
+2. **`ruido.js` deja de tener su propia copia de `dias`** y usa `daysBetween`. Era la cuarta del proyecto y **la había escrito yo ayer**: el mismo
+   fallo que llevo señalando toda la semana, cometido por mí mientras lo señalaba.
+3. **Barrido permanente de texto roto** en la prueba de navegador: recorre once pantallas con todo desplegado y exige que no haya «NaN»,
+   «undefined», «Infinity» ni «[object Object]» visibles. Mira el resultado, no el código, que es lo único que no envejece.
+
+### Lo que NO se arregla, y por qué
+
+- **Unificar las 22 copias de `nf`**: toca 22 ficheros y 10 comportamientos distintos. Hacerlo de golpe es exactamente el tipo de cambio que mete
+  un fallo silencioso en un sitio que nadie mira. Se hace fichero a fichero, con las suites delante. La casa canónica ya está en `util.js`.
+- **`ocr-core.js`, 282 líneas sin ninguna prueba**, es el mayor hueco de cobertura y está en un camino de entrada de datos.
+- **50 de 794 exportaciones (6 %) no se usan fuera de su módulo ni en pruebas.** Es ruido, no un fallo; se poda cuando se toque cada fichero.
+
+## 190. Deuda de la auditoría: el parseo de números unificado y 57 pruebas que nadie ejecutaba (10i-0.53.0)
+
+El usuario preguntó si, siendo este proyecto el eje de su trabajo, convenía arreglar la duplicación o no tocar lo que funciona. La respuesta fue:
+**no la refactorización grande, sí dos cosas acotadas**. Esto es lo que se hizo, y lo que se aprendió haciéndolo.
+
+### 1. `num` unificado — pero solo tres de las cuatro copias
+
+La auditoría contó cuatro copias. Al leerlas con detalle, **solo tres eran el mismo concepto**. La de `catalogo.js` no parsea nada: comprueba que
+un valor YA numérico sea utilizable dentro de una fórmula. Fusionarla habría sido meter dos ideas distintas bajo un mismo nombre, que es lo
+contrario del objetivo. Se le cambió el nombre a `numeroFinito` y la colisión desaparece.
+
+Las tres que sí eran lo mismo —alta manual, antropometría y ángulos desde imagen— pasan a `aNumero`, en `util.js`, con el contrato por escrito:
+
+- **vacío → `null`, que significa «no hay valor» y NO es cero.** Una de las tres devolvía **0 para una celda vacía**: un dato inventado donde no
+  hay dato. Era el único riesgo real de los cinco conceptos duplicados que encontró la auditoría.
+- ya numérico → se devuelve si es finito; texto con coma decimal → se parsea; cualquier otra cosa → `NaN`, ruidosamente.
+
+**Una ambigüedad se deja sin resolver, y es deliberado:** «1.234» se interpreta como 1,234 y no como mil doscientos treinta y cuatro. Es lo que
+hacían las tres copias, y cambiarlo alteraría en silencio tres pantallas. Donde el riesgo es real —los ficheros importados— `parseNumberCell` ya
+detecta el separador de miles y avisa. Queda escrito en la prueba para que sea una decisión y no un descuido.
+
+`util.js` no tenía NINGUNA prueba. Ahora tiene 27, incluida la del vacío que motivó el cambio.
+
+### 2. Me equivoqué en la auditoría, y la corrección es mejor que el hallazgo
+
+Dije que `ocr-core.js` eran «282 líneas sin ninguna prueba» y que era el mayor hueco de cobertura. **Es falso**: es la librería Tesseract
+minificada, código de terceros en líneas larguísimas. Mi recuento midió líneas sin mirar qué había dentro.
+
+Al rehacerlo separando código propio de dependencias apareció algo mejor: **existían 292 líneas de pruebas de geometría del digitalizador —57
+comprobaciones sobre el motor real— que no ejecutaba nadie.** Solo corrían si alguien abría `angulos-pruebas.html` a mano.
+
+Una prueba que nadie ejecuta no protege de nada. Ya van con las demás, y la suite exige que pasen las 57 y que no desaparezcan (mínimo 50).
+
+Es el mejor resultado posible de esta tanda: **no hubo que escribir pruebas, hubo que enchufar las que ya estaban.**
+
+### Lo que NO se tocó, y sigue sin tocarse a propósito
+
+Las 22 copias de `nf`. Son deuda estética: lo peor que pueden hacer es escribir «NaN» en una pantalla, cosa que el barrido permanente de la
+entrada 189 ya vigila. Tocar 22 ficheros con 10 comportamientos distintos, en un proyecto que funciona, es mal negocio. Se unifican cuando se
+toque cada fichero por otro motivo.
