@@ -466,9 +466,9 @@ const server = http.createServer((req, res) => {
   // ---- Team-Wide Analysis: dispersión con el alias de cada jugador y base de la sección (26/11/2026)
   {
     await go('#relaciones', '.page-title');
-    const opciones = await page.evaluate(() => { const s = document.querySelector('.filters select'); return s ? [...s.options].map((o) => o.value).filter(Boolean) : []; });
+    const opciones = await page.evaluate(() => { const s = document.querySelector('.filters:not(.filtros-partida) select'); return s ? [...s.options].map((o) => o.value).filter(Boolean) : []; });
     if (opciones.length >= 2) {
-      const ss = page.locator('.filters select');
+      const ss = page.locator('.filters:not(.filtros-partida) select');
       await ss.nth(0).selectOption(opciones[0]); await ss.nth(1).selectOption(opciones[1]);
       await page.locator('input[name="tw-base"]').nth(0).check(); // Latest
       await page.waitForTimeout(900);
@@ -483,7 +483,7 @@ const server = http.createServer((req, res) => {
       check('Team-Wide Analysis: el resumen dice con qué valor se ha calculado y cambia al cambiar la base', conLatest === 'Latest' && conPB === 'Personal Best', `${conLatest} → ${conPB}`);
       // Los tres cuadros nuevos (26/11/2026): mapa de calor, ranking y matriz de correlaciones.
       const ponTest = async (etiqueta, idx) => page.evaluate(({ e, i }) => {
-        const l = [...document.querySelectorAll('.card label')].filter((x) => x.textContent.trim().startsWith(e))[i ?? 0];
+        const l = [...document.querySelectorAll('.card label')].filter((x) => !x.closest('.filtros-partida') && x.textContent.trim().startsWith(e))[i ?? 0];
         const sel = l?.querySelector('select'); const o = sel ? [...sel.options].find((x) => x.value) : null;
         if (sel && o) { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return o.text; } return null;
       }, { e: etiqueta, i: idx });
@@ -506,13 +506,114 @@ const server = http.createServer((req, res) => {
         const tds = [...t.querySelectorAll('tbody td')];
         return { filas: t.querySelectorAll('tbody tr').length, celdas: tds.length, diagonal: tds.filter((x) => x.classList.contains('m-misma')).length, textos: tds.map((x) => x.innerText.trim()).slice(0, 4) }; });
       check('Team-Wide: la matriz de correlaciones sale con su diagonal marcada', !!mz && mz.filas > 0 && mz.diagonal === mz.filas, JSON.stringify(mz));
+      // 4/12/2026. Con el mismo test en filas y en columnas, las dos listas de etiquetas son la misma lista: si no coinciden carácter a carácter
+      // es que alguien ha escrito la etiqueta dos veces y una de las dos copias se ha desviado. Pasó: la de la columna perdió el espacio de
+      // delante del lado y en mayúsculas se leía «CON IMPULSE 100MS PER LIMBL».
+      const et = await page.evaluate(() => { const t = document.querySelector('table.matriz'); if (!t) return null;
+        const lim = (xs) => xs.map((x) => x.textContent.replace(/\s+/g, ' ').trim()).sort();
+        return { filas: lim([...t.querySelectorAll('tbody th[scope=row]')]), cols: lim([...t.querySelectorAll('thead th[scope=col]')]) }; });
+      check('Team-Wide: la matriz escribe igual la etiqueta de la fila y la de la columna',
+        !!et && et.filas.length > 0 && JSON.stringify(et.filas) === JSON.stringify(et.cols),
+        JSON.stringify({ soloFila: et?.filas.filter((x) => !et.cols.includes(x)).slice(0, 3), soloCol: et?.cols.filter((x) => !et.filas.includes(x)).slice(0, 3) }));
+      // La media de las dos piernas NO puede llevar el color de la derecha: azul y naranja están reservados a izquierda y derecha.
+      const lad = await page.evaluate(() => {
+        const q = (s) => [...document.querySelectorAll(s)];
+        const mal = q('table.matriz small, table.calor thead small').filter((s) => /^M$/.test(s.textContent.trim()) && !s.classList.contains('asim-m'));
+        const ms = q('table.matriz small.asim-m');
+        return { mal: mal.length, ms: ms.length, color: ms[0] ? getComputedStyle(ms[0]).color : null,
+          colorR: q('table.matriz small.asim-r')[0] ? getComputedStyle(q('table.matriz small.asim-r')[0]).color : null };
+      });
+      check('Team-Wide: el marcador de la media de las dos piernas no usa el color de la pierna derecha',
+        !!lad && lad.mal === 0 && lad.ms > 0 && lad.color !== null && lad.color !== lad.colorR, JSON.stringify(lad));
       await shot('team-wide');
       await page.evaluate(() => document.querySelector('table.calor')?.closest('.card')?.scrollIntoView({ block: 'start' })); await page.waitForTimeout(400);
       await shot('team-wide-calor');
       await page.evaluate(() => document.querySelector('svg.ranking')?.closest('.card')?.scrollIntoView({ block: 'start' })); await page.waitForTimeout(400);
       await shot('team-wide-ranking');
+      // 5/12/2026 — Cabeceras EN VERTICAL. Dos cosas que comprobar, y la segunda es la que de verdad se podía romper sin que nadie lo viera.
+      const vert = await page.evaluate(() => {
+        const t = document.querySelector('table.matriz'); if (!t) return null;
+        const sp = [...t.querySelectorAll('thead th[scope=col] > .rot-v')];
+        const w = t.closest('.table-wrap');
+        const fila = t.querySelector('tbody th[scope=row]');
+        return { n: sp.length, vertical: sp.filter((s) => /^vertical/.test(getComputedStyle(s).writingMode)).length,
+          desborda: t.scrollWidth > w.clientWidth + 2, anchoTabla: Math.round(t.getBoundingClientRect().width),
+          anchoHueco: Math.round(w.getBoundingClientRect().width),
+          filaIzquierda: fila ? getComputedStyle(fila).textAlign : null };
+      });
+      check('Team-Wide: las cabeceras de la matriz van en vertical', !!vert && vert.n > 0 && vert.vertical === vert.n, JSON.stringify(vert));
+      check('Team-Wide: con las cabeceras en vertical la matriz cabe sin desplazamiento lateral', !!vert && !vert.desborda, JSON.stringify(vert));
+      check('Team-Wide: las etiquetas de fila van justificadas a la derecha, pegadas a la rejilla', vert?.filaIzquierda === 'right', String(vert?.filaIzquierda));
+      // La imagen copiada se dibuja A MANO sobre un lienzo y ese dibujante escribe en horizontal. Si no respetara el giro, cada etiqueta saldría
+      // tumbada desde su columna de 20 px y se derramaría MUY a la derecha de la rejilla. Se cuenta la tinta que hay ahí: tiene que ser ninguna.
+      const tinta = await page.evaluate(async () => {
+        const m = await import('./copiar.js');
+        const t = document.querySelector('table.matriz'); const el = t.closest('.copiable'); if (!el) return null;
+        const b = await m.domToBlob(el, '', 1); const bmp = await createImageBitmap(b);
+        const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+        const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
+        const caja = el.getBoundingClientRect(), rt = t.getBoundingClientRect();
+        const fila = t.querySelector('tbody th[scope=row]').getBoundingClientRect();
+        const ox = 12 - caja.left, oy = 12 - caja.top;
+        const x0 = Math.round(rt.right + ox) + 6, y0 = Math.max(0, Math.round(rt.top + oy)), y1 = Math.round(fila.top + oy) - 2;
+        if (x0 >= c.width || y1 <= y0) return { fuera: 0, dentro: 1, nota: 'sin banda a la derecha' };
+        const der = g.getImageData(x0, y0, c.width - x0, y1 - y0).data;
+        const izq = g.getImageData(Math.round(rt.left + ox), y0, Math.max(1, Math.round(rt.right - rt.left)), y1 - y0).data;
+        const cuenta = (d) => { let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 190) n++; return n; };
+        return { fuera: cuenta(der), dentro: cuenta(izq), ancho: c.width - x0 };
+      });
+      check('Team-Wide: la imagen copiada respeta el giro de las cabeceras y no se derrama fuera de la rejilla',
+        !!tinta && tinta.dentro > 200 && tinta.fuera === 0, JSON.stringify(tinta));
       await page.evaluate(() => document.querySelector('table.matriz')?.closest('.card')?.scrollIntoView({ block: 'start' })); await page.waitForTimeout(400);
       await shot('team-wide-matriz');
+
+      // ---- Variable de partida (4/12/2026). Lo pidió así: elegir UNA variable arriba del todo y que se abran con ella todos los cuadros, sin
+      // perder el menú propio de cada uno. Donde hacen falta dos variables, la elegida ocupa la PRIMERA y la segunda se queda a la espera.
+      // Se comprueba al final del bloque para no alterar las comprobaciones de arriba.
+      const partida = await page.evaluate(() => {
+        const s = document.querySelector('.filtros-partida select'); if (!s) return null;
+        const o = [...s.options].find((x) => x.value); if (!o) return null;
+        s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true }));
+        return { valor: o.value, texto: o.text };
+      });
+      check('Team-Wide: arriba del todo hay un selector de variable de partida', !!partida, JSON.stringify(partida));
+      // 5/12/2026 — La MISMA variable tiene que leerse igual en todos los desplegables de la pantalla. Lo vio el usuario: la dispersión escribía
+      // «CMJ · ECC DECEL RFD (N/s/kg) · Izquierda» y el ranking «cmj · ecc decel rfd (N/s/kg) · L». Esto compara texto a texto por clave.
+      const mismo = await page.evaluate(() => {
+        const sels = [...document.querySelectorAll('.card select')].filter((s) => [...s.options].some((o) => /·/.test(o.text)));
+        const porClave = new Map();
+        for (const s of sels) for (const o of s.options) { if (!o.value || !/·/.test(o.text)) continue; (porClave.get(o.value) ?? porClave.set(o.value, new Set()).get(o.value)).add(o.text); }
+        const discrepan = [...porClave].filter(([, v]) => v.size > 1).slice(0, 3).map(([k, v]) => [k, [...v]]);
+        return { selects: sels.length, claves: porClave.size, discrepan };
+      });
+      check('Team-Wide: todos los desplegables escriben igual la misma variable',
+        !!mismo && mismo.selects >= 3 && mismo.claves > 0 && mismo.discrepan.length === 0, JSON.stringify(mismo));
+      if (partida) {
+        await page.waitForTimeout(1200);
+        const tras = await page.evaluate(() => {
+          const de = (e, i) => { const l = [...document.querySelectorAll('.card label')].filter((x) => !x.closest('.filtros-partida') && x.textContent.trim().startsWith(e))[i ?? 0]; return l?.querySelector('select')?.value ?? null; };
+          return { x: de('Variable horizontal'), y: de('Variable vertical'), rk: de('Variable', 2), ga: de('Métrica A'), gb: de('Métrica B'),
+            filas: de('Test (filas)'), cols: de('Test (columnas)') };
+        });
+        check('Team-Wide: la variable elegida arriba entra en la primera casilla de cada cuadro',
+          tras.x === partida.valor && tras.rk === partida.valor && tras.ga === partida.valor, JSON.stringify({ pedida: partida.valor, ...tras }));
+        check('Team-Wide: la segunda variable se queda sin marcar, a la espera de que la elija',
+          !tras.y && !tras.gb, JSON.stringify({ y: tras.y, gb: tras.gb }));
+        check('Team-Wide: el test de la variable elegida entra en las filas de la matriz y la columna queda libre',
+          !!tras.filas && (tras.cols === '' || tras.cols === null), JSON.stringify({ filas: tras.filas, cols: tras.cols }));
+        // El menú de cada cuadro sigue mandando sobre el de arriba: se cambia el del ranking y solo cambia el del ranking.
+        const otraRk = await page.evaluate(() => {
+          const l = [...document.querySelectorAll('.card label')].filter((x) => !x.closest('.filtros-partida') && x.textContent.trim().startsWith('Variable'))[2];
+          const s = l?.querySelector('select'); const o = s ? [...s.options].find((x) => x.value && x.value !== s.value) : null;
+          if (!s || !o) return null; s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); return o.value;
+        });
+        if (otraRk) {
+          await page.waitForTimeout(900);
+          const dsp = await page.evaluate(() => { const l = [...document.querySelectorAll('.card label')].filter((x) => !x.closest('.filtros-partida') && x.textContent.trim().startsWith('Variable horizontal'))[0]; return l?.querySelector('select')?.value ?? null; });
+          check('Team-Wide: cada cuadro conserva su propio menú y no arrastra a los demás',
+            dsp === partida.valor, JSON.stringify({ rankingCambiadoA: otraRk, dispersionSigueEn: dsp }));
+        }
+      }
     }
   }
 
@@ -1664,9 +1765,22 @@ const server = http.createServer((req, res) => {
   check('COMPOSITE: Short GCT usa el Drop Jump y el Hop Test, los dos con dato y percentil', dGct.filas.some((f) => /^(30|45) cm · RSI/.test(f[0]) && filaConValor(f)) && dGct.filas.some((f) => /^MEAN RSI/.test(f[0]) && filaConValor(f)), JSON.stringify(dGct.filas.map((f) => f.slice(0, 3))));
   // Los textos de orientación que sustituyen al «No aplicable»: salen en la columna Orientation y, en Dynamic Strength, también en el título.
   // Textos del documento: los de las variables (v0.4), más los que ya traían el DSI, el EUR y el perfil carga-velocidad desde «Relaciones».
-  const ORIENTS = ['Prioritize max isometric strength', 'Prioritize LML isometric strength', 'Prioritize increase functional depth', 'Propulsive strategy', 'Snappy', 'Prioritize decrease contraction time', 'Prioritize foundational dynamic strength', 'Acceptable output', 'Prioritize Power', 'Prioritize Strength', 'Reactive strategy', 'Prioritize Dynamic strength / concentric emphasis', 'tendency', 'Iso maximal strength training orientation', 'Max isometric strength training orientation', 'SSC training orientation', 'Strength training orientation without SSC', 'Concurrent strength training', 'Force-deficit', 'Velocity-deficit', 'Well-balanced'];
+  const ORIENTS = ['Prioritize max isometric strength', 'Prioritize LML isometric strength', 'Prioritize increase functional depth', 'Propulsive strategy', 'Snappy', 'Prioritize decrease contraction time', 'Prioritize foundational dynamic strength', 'Acceptable output', 'Prioritize Power', 'Prioritize Strength', 'Reactive strategy', 'Prioritize Dynamic strength / concentric emphasis', 'tendency', 'Iso maximal strength training orientation', 'Max isometric strength training orientation', 'SSC training orientation', 'Strength training orientation without SSC', 'Concurrent strength training', 'Force-deficit', 'Velocity-deficit', 'Well-balanced',
+    // 4/12/2026: las tres de Eccentric Deceleration, por debajo del percentil 65. Son textos del usuario, literales y sin punto final.
+    'GPE: fase excéntrica brusca', 'GPE: TUT / Ecc Overload', 'SPE: Phase 0 stiff landing'];
   const textosOri = det.flatMap((d) => d.filas.map((f) => f[4])).filter((x) => x && x !== '—' && !/interpretativa|puntuación/.test(x));
   check('COMPOSITE: la columna Orientation trae textos del documento y ninguno inventado', textosOri.length > 0 && textosOri.every((x) => ORIENTS.some((o) => x.includes(o))), JSON.stringify([...new Set(textosOri)]));
+  // Y que las tres de Eccentric Deceleration salgan DONDE TIENEN QUE SALIR: solo en su fila y solo por debajo del percentil 65.
+  const dDecel = det.find((d) => /Eccentric Deceleration/.test(d.cual ?? '')) ?? det[2];
+  const ECC_TXT = { 'ECC PEAK POWER/BM': 'GPE: fase excéntrica brusca', 'ECC DECELERATION IMPULSE/BM': 'GPE: TUT / Ecc Overload', 'ECC DECEL RFD': 'SPE: Phase 0 stiff landing' };
+  const ecc = (dDecel?.filas ?? []).filter((f) => ECC_TXT[f[0]]);
+  check('COMPOSITE: Eccentric Deceleration tiene sus tres variables con peso', ecc.length === 3, JSON.stringify((dDecel?.filas ?? []).map((f) => f[0])));
+  check('COMPOSITE: cada una dice SU texto si está por debajo de 65, y nada si llega',
+    ecc.every((f) => { const p2 = /^\d+$/.test(f[1]) ? Number(f[1]) : null; return p2 === null ? true : p2 < 65 ? f[4].includes(ECC_TXT[f[0]]) : !/GPE|SPE/.test(f[4]); }),
+    JSON.stringify(ecc.map((f) => [f[0], f[1], f[4]])));
+  check('COMPOSITE: ninguna otra fila del desglose usa los textos de Eccentric Deceleration',
+    det.flatMap((d) => d.filas).filter((f) => /GPE:|SPE:/.test(f[4] ?? '')).every((f) => ECC_TXT[f[0]]),
+    JSON.stringify(det.flatMap((d) => d.filas).filter((f) => /GPE:|SPE:/.test(f[4] ?? '')).map((f) => [f[0], f[4]])));
   check('COMPOSITE: la orientación de Propulsive / Dynamic Strength sale en el título del desglose', /Prioritize (Power|Strength)/.test(dDin.titulo) === /Prioritize (Power|Strength)/.test(dDin.texto), `${dDin.titulo}`);
   check('COMPOSITE: Propulsive y Explosive dicen qué tendencia domina', [det[1], det[4]].some((d) => /(Explosive|Propulsive) tendency/.test(d.texto)), JSON.stringify([det[1], det[4]].map((d) => d.titulo)));
   check('COMPOSITE: la tendencia va corta en Propulsive y larga en Explosive', !/tendency >/.test(det[1].texto) && (!/ tendency/.test(det[4].texto) || /tendency >|Explosive = Propulsive/.test(det[4].texto)), JSON.stringify(det.flatMap((d) => d.filas.map((f) => f[4])).filter((x) => /tendency/.test(x ?? ''))));
@@ -2681,6 +2795,61 @@ const server = http.createServer((req, res) => {
       await page.screenshot({ path: path.join(CAP, 'composite-metafora-visor.png') });
       await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     }
+  }
+
+  // ---- COPIA AUTOMÁTICA Y DESHACER (5/12/2026). Va AL FINAL de la suite a propósito: deshacer restaura la base entera y se lleva por delante
+  // los datos sembrados, así que cualquier comprobación posterior fallaría. Esto importa de verdad por la pantalla, comprueba que los datos
+  // entran, deshace con el botón y comprueba que han desaparecido. Es la única forma de saber que la red funciona de punta a punta.
+  {
+    const sesiones = () => page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => { const d = r.result; const q = d.transaction('sessions').objectStore('sessions').count(); q.onsuccess = () => { const n = q.result; d.close(); ok(n); }; }; }));
+    const copias = () => page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => { const d = r.result; if (![...d.objectStoreNames].includes('copiasAuto')) { d.close(); return ok([]); } const q = d.transaction('copiasAuto').objectStore('copiasAuto').getAll(); q.onsuccess = () => { const v = q.result.map((x) => ({ id: x.id, motivo: x.motivo, detalle: x.detalle, comprimida: x.comprimida, tamano: x.tamano })); d.close(); ok(v); }; }; }));
+
+    const antesN = await sesiones();
+    const antesCopias = await copias();
+    check('Copias automáticas: las importaciones anteriores de la prueba ya han dejado copia', antesCopias.length > 0, JSON.stringify(antesCopias.slice(-2)));
+    check('Copias automáticas: se guardan comprimidas y con su motivo', antesCopias.every((c) => c.motivo === 'importacion' && c.tamano > 0) && antesCopias.some((c) => c.comprimida === true), JSON.stringify(antesCopias.slice(-1)));
+
+    // Una importación nueva, por la pantalla, para deshacerla a continuación.
+    await go('#importar', '.modes [role="tab"]', 8000);
+    await page.getByRole('tab', { name: 'Cargas bilateral y por pierna (Excel)' }).click();
+    await page.waitForSelector('input[type="file"]', { timeout: 8000 });
+    const csvUndo = ['QUADRICEPS,BODYWEIGHT,LEG PRESS 45º (8 REPETICIONES)',
+      ',KILOGRAMS,DOUBLE LEG,RELATIVO A PESO INDIVIDUAL,IZQIUERDA,DERECHA,ASYMMETRY,RELATIVO A PESO INDIVIDUAL',
+      'J6,75,200,2.66,60,58,3.3,0.8'].join('\n');
+    await page.locator('input[type="file"]').setInputFiles({ name: 'DESHACER.csv', mimeType: 'text/csv', buffer: Buffer.from(csvUndo, 'utf8') });
+    await page.waitForSelector('table.cargas-dos', { timeout: 10000 });
+    await page.evaluate(() => { const i = document.querySelector('input[type="date"]'); const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set; set.call(i, '2026-11-21'); i.dispatchEvent(new Event('input', { bubbles: true })); });
+    await page.waitForTimeout(400);
+    await page.getByRole('button', { name: /^Importar \d+ sesión/ }).click();
+    for (let i = 0; i < 40 && (await sesiones()) <= antesN; i++) await page.waitForTimeout(250);
+    const trasN = await sesiones();
+    const trasCopias = await copias();
+    check('Copias automáticas: importar crea sesiones y deja UNA copia nueva', trasN > antesN && trasCopias.length === antesCopias.length + 1, JSON.stringify({ antesN, trasN, copias: trasCopias.length }));
+
+    // Deshacer desde «Copias de seguridad», con el botón.
+    await go('#copias', '.card', 8000);
+    const hayTabla = await page.evaluate(() => !!document.querySelector('.card h2') && [...document.querySelectorAll('.card h2')].some((h) => /Copias automáticas/i.test(h.textContent)));
+    check('Copias automáticas: la pantalla de copias de seguridad las lista', hayTabla);
+    const fila = await page.evaluate(() => {
+      const card = [...document.querySelectorAll('.card')].find((c) => /Copias automáticas/i.test(c.querySelector('h2')?.textContent ?? ''));
+      const tr = card?.querySelector('tbody tr');
+      return tr ? { texto: tr.textContent.replace(/\s+/g, ' ').trim(), botones: [...tr.querySelectorAll('button')].map((b) => b.textContent.trim()) } : null;
+    });
+    check('Copias automáticas: cada fila dice qué contiene y ofrece volver a ese momento', !!fila && /jugadores/.test(fila.texto) && /sesiones/.test(fila.texto) && fila.botones.includes('Volver a este momento'), JSON.stringify(fila));
+    if (CAP) await page.screenshot({ path: path.join(CAP, 'copias-automaticas.png'), fullPage: false });
+
+    page.once('dialog', (d) => d.accept()); // la confirmación: deshacer tira datos y tiene que avisar
+    await page.evaluate(() => {
+      const card = [...document.querySelectorAll('.card')].find((c) => /Copias automáticas/i.test(c.querySelector('h2')?.textContent ?? ''));
+      [...card.querySelectorAll('tbody tr')][0].querySelector('button').click();
+    });
+    for (let i = 0; i < 60 && (await sesiones()) >= trasN; i++) await page.waitForTimeout(300);
+    const finalN = await sesiones();
+    check('Copias automáticas: deshacer devuelve la base al estado anterior a la importación', finalN === antesN, JSON.stringify({ antesN, trasN, finalN }));
+    const finalCopias = await copias();
+    check('Copias automáticas: deshacer deja ANTES su propia copia, así que también se puede deshacer',
+      finalCopias.some((c) => c.motivo === 'deshacer') && finalCopias.length > trasCopias.length,
+      JSON.stringify({ antes: trasCopias.length, despues: finalCopias.length, motivos: finalCopias.map((c) => c.motivo).slice(-2) }));
   }
 
   check('política de seguridad: una petición a internet queda bloqueada', externo === 'bloqueado', externo);

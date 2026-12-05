@@ -13,7 +13,7 @@ import { isViewable, hasData, orderVars } from './relativos.js';
 import { isAsymVariable, asymmetryPct, esDiferenciaAbsoluta, esGrados } from './catalogo.js';
 import { positionOnDate } from './posiciones.js';
 import { playerLabel, aliasOf } from './jugadores.js';
-import { valorDeJugador, SIDE_LABEL } from './asociaciones.js';
+import { valorDeJugador, puntosDeJugador, SIDE_LABEL } from './asociaciones.js';
 import { valorBase, buildSeries } from './evolucion.js';
 import { dn } from './nombres.js';
 import { asimetriaCalculada } from './percentiles.js';
@@ -28,10 +28,29 @@ export function columnasDeTest(catalog, sessions, testId) {
   if (!test) return [];
   const ss = sessions.filter((s) => s.testId === test.id);
   const vars = orderVars(catalog.variables.filter((v) => v.testId === test.id && isViewable(v) && hasData(v, ss) && !isAsymVariable(v)));
-  return vars.flatMap((v) => (v.sides === 'LR' ? ['L', 'R'] : ['S']).map((side) => ({
+  // 4/12/2026 (pedido del usuario): las variables por lados ofrecen también «M», la MEDIA DE LAS DOS PIERNAS, que hasta hoy solo existía en el
+  // gráfico de dispersión. Con esto el mapa de calor, el ranking, la matriz y las barras gemelas pueden trabajar con la media, que es lo que él
+  // usa «para hacer aproximaciones». La media es la de las dos piernas DE LA MISMA SESIÓN: una sesión con un solo lado no cuenta.
+  return vars.flatMap((v) => (v.sides === 'LR' ? ['L', 'R', 'M'] : ['S']).map((side) => ({
     key: colKey(v, side), test, variable: v, side, unit: v.unit ?? '',
     label: `${v.name}${SIDE_LABEL[side] ? ` · ${side}` : ''}`,
   })));
+}
+
+// Referencia de plantilla de UNA columna, con el lado que traiga. Para «M» no sirve `referenciaPlantilla`: esa junta los valores de las dos piernas
+// de todos los jugadores en un solo saco, y la distribución de MEDIAS es más estrecha que la de piernas sueltas, así que el percentil saldría
+// distorsionado. Aquí la referencia son las medias de cada jugador, una por jugador, que es con lo que de verdad se le compara.
+export function referenciaColumna({ sessions, players, col, basis = 'pa', histories = {}, from = null, to = null, minN = MIN_N_DEFAULT }) {
+  if (col.side !== 'M') {
+    return referenciaPlantilla({ sessions, variable: col.variable, sides: col.variable.sides === 'LR' ? ['L', 'R'] : ['S'], players, histories, basis, from, to, minN });
+  }
+  const ref = [];
+  for (const p of Object.values(players)) {
+    if (!p || p.synthetic) continue; // mismo criterio que buildReference: los sintéticos no entran en ninguna referencia
+    const v = valorDeJugador(sessions, p.id, col, from, to, basis === 'last' ? 'pa' : basis);
+    if (v.defined && Number.isFinite(v.value)) ref.push({ playerId: p.id, value: v.value });
+  }
+  return { ref, evalDe: (playerId, value) => (Number.isFinite(value) ? evaluate(ref, { playerId, value, direction: col.variable.direction, minN }) : null) };
 }
 
 const poblacion = ({ players, histories, posQ, includeSynthetic }) => {
@@ -44,12 +63,8 @@ export function tablaPlantilla({ sessions, players, histories, cols, basis = 'pa
   const gente = poblacion({ players, histories, posQ, includeSynthetic });
   const todos = Object.values(players);
   const refs = {};
-  for (const c of cols) {
-    refs[c.key] = referenciaPlantilla({
-      sessions, variable: c.variable, sides: c.variable.sides === 'LR' ? ['L', 'R'] : ['S'],
-      players: Object.fromEntries(todos.map((p) => [p.id, p])), basis, from, to, minN,
-    });
-  }
+  const porIdTodos = Object.fromEntries(todos.map((p) => [p.id, p]));
+  for (const c of cols) refs[c.key] = referenciaColumna({ sessions, players: porIdTodos, col: c, basis, histories, from, to, minN });
   const filas = gente.map((p) => {
     const celdas = cols.map((c) => {
       const v = valorDeJugador(sessions, p.id, c, from, to, basis);
@@ -77,9 +92,9 @@ export function rankingVariable(args) {
   const datos = filas.map((f) => ({ ...f, value: f.celdas[0].value, ev: f.celdas[0].ev })).filter((f) => f.value !== null);
   datos.sort((a, b) => (dir === 'lower' ? a.value - b.value : b.value - a.value));
   // P50 y P75 de la referencia: los mismos valores con los que se calculan los percentiles de la columna.
-  const ref = referenciaPlantilla({
-    sessions: args.sessions, variable: args.col.variable, sides: args.col.variable.sides === 'LR' ? ['L', 'R'] : ['S'],
-    players: args.players, basis: args.basis ?? 'pa', from: args.from ?? null, to: args.to ?? null, minN: args.minN ?? MIN_N_DEFAULT,
+  const ref = referenciaColumna({
+    sessions: args.sessions, players: args.players, col: args.col, basis: args.basis ?? 'pa', histories: args.histories ?? {},
+    from: args.from ?? null, to: args.to ?? null, minN: args.minN ?? MIN_N_DEFAULT,
   }).ref.map((e) => e.value).sort((a, b) => a - b);
   const cuantil = (q) => (ref.length ? ref[Math.min(ref.length - 1, Math.floor(q * (ref.length - 1)))] : null);
   return { col: cols[0], filas: datos, n: datos.length, nRef: ref.length, p50: cuantil(0.5), p75: cuantil(0.75), direccion: dir ?? null };
@@ -164,7 +179,7 @@ export function asimetriasPlantilla({ sessions, players, histories, col, basis =
 export function barrasGemelas({ sessions, players, histories, colA, colB, basis = 'pa', posQ = 'all', includeSynthetic = false, minN = MIN_N_DEFAULT, from = null, to = null }) {
   const gente = poblacion({ players, histories, posQ, includeSynthetic });
   const porId = Object.fromEntries(Object.values(players).map((p) => [p.id, p]));
-  const refDe = (c) => referenciaPlantilla({ sessions, variable: c.variable, sides: c.variable.sides === 'LR' ? ['L', 'R'] : ['S'], players: porId, histories, basis, from, to, minN });
+  const refDe = (c) => referenciaColumna({ sessions, players: porId, col: c, basis, histories, from, to, minN });
   const rA = refDe(colA), rB = refDe(colB);
   const filas = [];
   for (const p of gente) {
@@ -189,6 +204,58 @@ export function barrasGemelas({ sessions, players, histories, colA, colB, basis 
     discordantes: filas.filter((f) => f.discordante).length, sinDireccion };
 }
 
+// ---------- Matriz de correlaciones: escala de color y orden por similitud (4/12/2026) ----------
+
+// POR QUÉ LA ESCALA VA EN ESCALONES Y NO EN COLOR CONTINUO. La matriz se copia como imagen con `domToBlob`, que redibuja la tabla a mano sobre un
+// lienzo leyendo los colores YA CALCULADOS de cada celda; y la política de seguridad del dashboard prohíbe estilos en línea, así que no se puede
+// dar a cada celda un color propio calculado en JavaScript. La salida es una escala de CLASES CSS: cada escalón trae su fondo y, con él, el color de
+// texto que se lee encima. Con 13 escalones la vista no distingue los saltos y el número sigue siendo legible sobre los dos extremos, en pantalla y
+// en la imagen copiada. Es el mismo problema que dejó los alias en negro al copiar los gráficos de dispersión (3/12/2026).
+export const ESCALONES_CORR = 6; // a cada lado del cero: 6 + 0 + 6 = 13 escalones
+// Devuelve un entero de −6 a +6. El signo manda: rojo para las positivas, azul para las negativas, que es el convenio universal.
+export function escalonCorrelacion(r, pasos = ESCALONES_CORR) {
+  if (!Number.isFinite(r)) return null;
+  const k = Math.min(pasos, Math.round(Math.abs(r) * pasos));
+  return r < 0 ? -k : k;
+}
+
+// ---- Orden por similitud (lo que hace legible el mapa de calor de la referencia que trajo el usuario).
+// Agrupamiento jerárquico con enlace PROMEDIO sobre la distancia euclídea entre perfiles de correlación. Filas y columnas se ordenan por separado,
+// así que funciona igual con una matriz rectangular (test A contra test B), que es el caso normal aquí.
+// Las celdas sin valor cuentan como 0 —ni a favor ni en contra—: descartar la fila entera por un hueco perdería más información de la que aporta.
+export function ordenSimilitud(vectores) {
+  const n = (vectores ?? []).length;
+  if (n <= 2) return vectores.map((_, i) => i);
+  const v = vectores.map((f) => f.map((x) => (Number.isFinite(x) ? x : 0)));
+  const dist = (a, b) => Math.sqrt(v[a].reduce((acc, x, k) => acc + (x - v[b][k]) ** 2, 0));
+  // Cada grupo arranca con un elemento; se van fundiendo los dos más próximos hasta que queda uno.
+  let grupos = v.map((_, i) => [i]);
+  const media = (A, B) => { let t = 0; for (const a of A) for (const b of B) t += dist(a, b); return t / (A.length * B.length); };
+  while (grupos.length > 1) {
+    let mejor = null;
+    for (let i = 0; i < grupos.length; i++) {
+      for (let j = i + 1; j < grupos.length; j++) {
+        const d = media(grupos[i], grupos[j]);
+        if (!mejor || d < mejor.d) mejor = { i, j, d };
+      }
+    }
+    // Al fundir, el grupo más pequeño se pega al más grande: evita que un elemento suelto parta un bloque ya formado.
+    const [A, B] = [grupos[mejor.i], grupos[mejor.j]];
+    const fundido = A.length >= B.length ? [...A, ...B] : [...B, ...A];
+    grupos = grupos.filter((_, k) => k !== mejor.i && k !== mejor.j);
+    grupos.push(fundido);
+  }
+  return grupos[0];
+}
+
+// El orden de filas y de columnas de una matriz ya calculada. Devuelve índices; quien pinta decide si los usa.
+export function ordenarMatriz(res) {
+  if (!res?.celdas?.length) return { filas: [], columnas: [] };
+  const rs = res.celdas.map((fila) => fila.map((x) => (x.misma ? 1 : x.r)));
+  const cols = (res.columnas ?? []).map((_, j) => rs.map((fila) => fila[j]));
+  return { filas: ordenSimilitud(rs), columnas: ordenSimilitud(cols) };
+}
+
 // ---------- Series completas por jugador, para «Evolución del grupo» (3/12/2026) ----------
 
 // Devuelve, por cada columna del test, la serie temporal de cada jugador de la población. No resume nada: el resumen lo hace grupo.js. La base
@@ -198,7 +265,7 @@ export function seriesPorColumna({ sessions, players, histories, cols, posQ = 'a
   const gente = poblacion({ players, histories, posQ, includeSynthetic });
   return (cols ?? []).map((c) => ({
     clave: c.key,
-    etiqueta: `${dn(c.variable.name)}${c.side !== 'S' ? ` · ${c.side === 'L' ? 'izq.' : 'der.'}` : ''}`,
+    etiqueta: `${dn(c.variable.name)}${c.side !== 'S' ? ` · ${c.side === 'L' ? 'izq.' : c.side === 'R' ? 'der.' : 'media'}` : ''}`,
     unidad: c.unit ?? c.variable.unit ?? '',
     direccion: c.variable.direction ?? null,
     variable: c.variable,
@@ -206,7 +273,8 @@ export function seriesPorColumna({ sessions, players, histories, cols, posQ = 'a
     jugadores: gente.map((p) => ({
       playerId: p.id,
       alias: p.jerseyName ?? p.fullName ?? String(p.id),
-      puntos: buildSeries(sessions.filter((s) => s.playerId === p.id), c.variable.id, c.side, { from, to }).valid.map((x) => ({ fecha: x.date, valor: x.value })),
+      // Con lado «M» los puntos son la media de las dos piernas de cada sesión, con la MISMA función que usa el resto del dashboard.
+      puntos: puntosDeJugador(sessions, p.id, c, from, to).map((x) => ({ fecha: x.date, valor: x.value })),
     })),
   }));
 }

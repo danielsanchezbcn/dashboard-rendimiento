@@ -757,10 +757,69 @@ svg.ranking .ranking-reft { font-size: 9px; fill: var(--muted); }
 
 table.matriz td.matriz-c { text-align: center; font-variant-numeric: tabular-nums; padding: .3rem .45rem; }
 table.matriz td.m-misma { opacity: .4; }
-table.matriz td.m-alta { background: rgba(255, 255, 255, .17); font-weight: 700; }
-table.matriz td.m-media { background: rgba(255, 255, 255, .1); }
-table.matriz td.m-baja { background: rgba(255, 255, 255, .04); }
-table.matriz th[scope="row"] { white-space: nowrap; }
+/* 4/12/2026 — Escala DIVERGENTE de la matriz de correlaciones (rojo-azul, el convenio universal; decisión del usuario, que prefiere el estándar
+   científico aunque el azul esté reservado a «izquierda» en el resto del dashboard: aquí no hay piernas y la tarjeta lleva su leyenda).
+   Va en 13 CLASES y no en color calculado por dos motivos de fondo: la política de seguridad prohíbe estilos en línea, y la imagen copiada se
+   dibuja a mano leyendo el color YA CALCULADO de cada celda, así que cada escalón tiene que traer también SU color de texto. Si se dejara el
+   número en blanco con halo, el halo se perdería al copiar, que es el fallo que ya tuvimos con los alias de los gráficos de dispersión. */
+table.matriz td.m-en6 { background: #2166ac; color: #fff; }
+table.matriz td.m-en5 { background: #3a7cb9; color: #fff; }
+table.matriz td.m-en4 { background: #5591c6; color: #fff; }
+table.matriz td.m-en3 { background: #86b0d6; color: #10151b; }
+table.matriz td.m-en2 { background: #b8cfe5; color: #10151b; }
+table.matriz td.m-en1 { background: #dae7f1; color: #10151b; }
+table.matriz td.m-ep0 { background: transparent; }
+table.matriz td.m-ep1 { background: #f7dcd2; color: #10151b; }
+table.matriz td.m-ep2 { background: #f3bda9; color: #10151b; }
+table.matriz td.m-ep3 { background: #e58267; color: #10151b; }
+table.matriz td.m-ep4 { background: #d6604d; color: #fff; }
+table.matriz td.m-ep5 { background: #bf3b36; color: #fff; }
+table.matriz td.m-ep6 { background: #b2182b; color: #fff; }
+/* Muestra corta (menos del doble del mínimo): el color sigue diciendo r y el borde avisa de que se apoya en pocos jugadores. Atenuar el color
+   haría creer que la correlación es más débil de lo que es. El borde discontinuo SÍ sobrevive a la copia, que redibuja bordes. */
+table.matriz td.m-pocos { outline: 1px dashed rgba(255, 255, 255, .55); outline-offset: -3px; }
+/* Con muchas variables el número estorba más que ayuda y se va al tooltip: lo que queda es el mapa. */
+table.matriz.matriz-grande td.matriz-c { padding: 0; width: 20px; height: 20px; min-width: 20px; }
+/* 5/12/2026 — La tabla NO se estira al ancho de la tarjeta. Con las cabeceras en vertical la rejilla ocupa poco, y un `width: 100%` heredado
+   dejaba ~880 px muertos entre las etiquetas y el mapa: el ojo tenía que cruzarlos en cada fila. Pegada, se lee de un vistazo. */
+table.matriz { width: auto; max-width: 100%; }
+/* Celda CUADRADA. Con la fila a la altura por defecto salían rectángulos de 20 × 66 px y los bloques de color se deformaban, que es justo lo que
+   estorba para leer el mapa en conjunto. La etiqueta de la fila se aprieta al mismo alto que la celda. */
+table.matriz.matriz-grande th[scope="row"] { padding: 0 .45rem 0 .2rem; height: 20px; line-height: 1; font-size: .8rem; }
+table.matriz.matriz-grande th, table.matriz.matriz-grande td { border-bottom: 0; }
+.corr-leyenda { display: inline-flex; align-items: center; gap: 2px; margin-left: .6rem; }
+.corr-leyenda i { width: 14px; height: 14px; border-radius: 2px; border: 1px solid var(--line); }
+.corr-leyenda span { font-size: .76rem; }
+.corr-leyenda i.m-en6 { background: #2166ac; }
+.corr-leyenda i.m-en5 { background: #3a7cb9; }
+.corr-leyenda i.m-en4 { background: #5591c6; }
+.corr-leyenda i.m-en3 { background: #86b0d6; }
+.corr-leyenda i.m-en2 { background: #b8cfe5; }
+.corr-leyenda i.m-en1 { background: #dae7f1; }
+.corr-leyenda i.m-ep0 { background: var(--surface); }
+.corr-leyenda i.m-ep1 { background: #f7dcd2; }
+.corr-leyenda i.m-ep2 { background: #f3bda9; }
+.corr-leyenda i.m-ep3 { background: #e58267; }
+.corr-leyenda i.m-ep4 { background: #d6604d; }
+.corr-leyenda i.m-ep5 { background: #bf3b36; }
+.corr-leyenda i.m-ep6 { background: #b2182b; }
+small.asim-m { color: var(--muted); }
+/* Etiquetas de fila JUSTIFICADAS A LA DERECHA (5/12/2026): pegadas a la rejilla, el ojo no tiene que cruzar un hueco variable para encontrar la
+   fila que está leyendo. Es lo que hacen las matrices de correlación publicadas, y por eso la referencia que trajo las lleva así. */
+table.matriz th[scope="row"] { white-space: nowrap; text-align: right; }
+/* 5/12/2026 — Cabeceras de columna EN VERTICAL (lo pidió así, con una referencia delante). `writing-mode: vertical-rl` + `rotate(180deg)` deja el
+   texto leyéndose de abajo arriba y, a diferencia de un `rotate(-90deg)` con posición absoluta, el texto SIGUE EN EL FLUJO: la altura de la
+   cabecera la marca la etiqueta más larga en vez de un número fijo que unas veces sobra y otras corta. El ancho de la columna pasa a marcarlo la
+   celda, que es lo que hace que la matriz entera quepa en una pantalla.
+   Se quita la caja alta y el espaciado de letra de `thead th`: en vertical, cada letra suelta se come altura, y aquí la altura es el presupuesto.
+   Sin mayúsculas, además, la columna se lee igual que la fila, que es la misma etiqueta. */
+table.matriz thead th[scope="col"] { vertical-align: bottom; padding: .3rem 0 .35rem; background: transparent; border-bottom: 0; }
+table.matriz thead th[scope="col"] > .rot-v {
+  display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg);
+  text-transform: none; letter-spacing: normal; line-height: 1.1; white-space: nowrap; text-align: left;
+}
+table.matriz thead th[scope="col"] > .rot-v .calor-var { font-weight: 600; }
+table.matriz thead tr > th:first-child { background: transparent; border-bottom: 0; }
 /* Las barras del ranking son SVG: el color de banda se aplica con `fill`, no con `background`. Mismas variables que las píldoras de percentil. */
 svg.ranking rect.band-rojo { fill: var(--b1); } svg.ranking rect.band-naranja { fill: var(--b2); } svg.ranking rect.band-amarillo-suave { fill: var(--b3); }
 svg.ranking rect.band-amarillo { fill: var(--b4); } svg.ranking rect.band-verde-suave { fill: var(--b5); } svg.ranking rect.band-verde { fill: var(--b6); }
@@ -1004,3 +1063,7 @@ button.metafora-mini img { width: 100%; height: 100%; object-fit: contain; borde
 .metafora-caja img { max-width: 4cm; max-height: 4cm; width: auto; height: auto; align-self: center; border-radius: 4px; }
 .metafora-caja .img-botones { margin: 0; }
 @media (max-width: 640px) { .metafora-caja { padding: .6rem; max-width: 100%; } }
+/* 5/12/2026 — Aviso de deshacer al terminar una importación. Va separado y con borde para que no se lea como una línea más del resumen: es la
+   única acción de esa pantalla que tira datos, y tiene que verse. */
+.deshacer-importacion { margin: .9rem 0 .2rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.deshacer-importacion p { margin: 0 0 .6rem; }

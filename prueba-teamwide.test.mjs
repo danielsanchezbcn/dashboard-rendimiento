@@ -7,7 +7,7 @@ import { listCatalog } from './catalogo.js';
 import { expandRelative } from './relativos.js';
 import { withReferenceWeights } from './relaciones.js';
 import { columnasNormativas } from './pages-normativo.js';
-import { columnasDeTest, tablaPlantilla, rankingVariable, matrizCorrelaciones } from './teamwide.js';
+import { columnasDeTest, referenciaColumna, tablaPlantilla, rankingVariable, matrizCorrelaciones, escalonCorrelacion, ordenSimilitud, ordenarMatriz } from './teamwide.js';
 import { valorDeJugador } from './asociaciones.js';
 
 let failed = 0;
@@ -38,11 +38,30 @@ const { sessions } = expandRelative(cat.variables, test.id, crudas, anth, { test
 const comun = { sessions, players: playersById, histories: {}, minN: 10 };
 
 const cols = columnasDeTest(cat, sessions, test.id);
-check('las columnas de un test son sus variables con datos, una por pierna (incluidas las relativas)',
-  cols.length === 4 && cols.filter((c) => c.variable.id === pf.id).map((c) => c.side).join() === 'L,R' && cols.some((c) => /relativo/i.test(c.variable.name)), JSON.stringify(cols.map((c) => c.label)));
+check('las columnas de un test son sus variables con datos, una por pierna MÁS la media de las dos (incluidas las relativas)',
+  cols.length === 6 && cols.filter((c) => c.variable.id === pf.id).map((c) => c.side).join() === 'L,R,M' && cols.some((c) => /relativo/i.test(c.variable.name)), JSON.stringify(cols.map((c) => c.label)));
 const iPF = { L: cols.findIndex((c) => c.variable.id === pf.id && c.side === 'L'), R: cols.findIndex((c) => c.variable.id === pf.id && c.side === 'R') };
 const colPF = cols[iPF.L];
-check('no se ofrece la media de las dos piernas (la referencia junta los dos lados)', !cols.some((c) => c.side === 'M'));
+// 4/12/2026 — SE REVIERTE la decisión de no ofrecer la media. La razón que se dio entonces (la referencia de percentiles junta izquierda y derecha,
+// así que el percentil de una media no sería comparable) era buena, pero el arreglo correcto no era quitar la media: era darle SU referencia.
+// `referenciaColumna` compara una media contra la distribución de MEDIAS de la plantilla, una por jugador, y cada pierna suelta contra la
+// distribución con las dos piernas, como siempre. Lo que NO se puede hacer es mezclarlas, que es el fallo del 24/11/2026 (entrada 440 de
+// DECISIONES): la distribución de medias es más estrecha que la de piernas sueltas, y usar una por otra desplaza el percentil.
+check('se ofrece la media de las dos piernas, con su propia clave', cols.filter((c) => c.side === 'M').length === 2 && cols.some((c) => c.key.endsWith('.M')));
+{
+  const colM = cols.find((c) => c.variable.id === pf.id && c.side === 'M');
+  const colL = cols.find((c) => c.variable.id === pf.id && c.side === 'L');
+  const refM = referenciaColumna({ ...comun, col: colM, players: playersById });
+  const refL = referenciaColumna({ ...comun, col: colL, players: playersById });
+  check('la referencia de la media tiene UNA entrada por jugador, no dos', refM.ref.length === Object.values(playersById).filter((p) => !p.synthetic).length
+    || refM.ref.length < refL.ref.length, JSON.stringify({ media: refM.ref.length, pierna: refL.ref.length }));
+  check('la referencia de una pierna suelta sigue juntando las dos piernas, como siempre', refL.ref.length >= refM.ref.length, JSON.stringify({ media: refM.ref.length, pierna: refL.ref.length }));
+  check('ningún valor de la referencia de medias es NaN', refM.ref.every((e) => Number.isFinite(e.value)));
+  // La media de las dos piernas de la MISMA sesión: una sesión con un solo lado no entra. Es la misma función que usa el gráfico de dispersión.
+  const unaPierna = { ...comun, sessions: comun.sessions.map((s) => ({ ...s, values: { ...s.values, [pf.id]: { L: s.values?.[pf.id]?.L } } })) };
+  check('si todas las sesiones tienen una sola pierna, la media no existe y la referencia queda vacía',
+    referenciaColumna({ ...unaPierna, col: colM, players: playersById }).ref.length === 0);
+}
 
 // ---- Mapa de calor: el percentil de cada celda tiene que ser EL MISMO que el de la ficha del jugador.
 for (const base of ['last', 'pa', 'pb']) {
@@ -87,6 +106,31 @@ check('matriz: con muestra insuficiente no se calcula y se dice cuántos hay', !
 await db.players.add({ jerseyName: 'SINT', active: true, synthetic: 1, createdAt: now });
 const ps2 = await db.players.toArray();
 const conSint = { ...comun, players: Object.fromEntries(ps2.map((p) => [p.id, p])) };
+// ---- Escala de color y orden por similitud de la matriz (4/12/2026)
+{
+  check('escalón: el signo manda (rojo positivas, azul negativas)', escalonCorrelacion(0.9) > 0 && escalonCorrelacion(-0.9) < 0);
+  check('escalón: +1 y −1 llegan a los extremos', escalonCorrelacion(1) === 6 && escalonCorrelacion(-1) === -6);
+  check('escalón: una correlación casi nula cae en el centro, sin color', escalonCorrelacion(0) === 0 && escalonCorrelacion(0.06) === 0 && escalonCorrelacion(-0.06) === 0);
+  check('escalón: ANTES un −0,9 y un +0,9 se pintaban igual; ahora NO', escalonCorrelacion(0.9) !== escalonCorrelacion(-0.9), `${escalonCorrelacion(0.9)} vs ${escalonCorrelacion(-0.9)}`);
+  check('escalón: es monótono, a más correlación más escalón', [0.1, 0.3, 0.5, 0.7, 0.9, 1].map((r) => escalonCorrelacion(r)).every((e, i, a2) => i === 0 || e >= a2[i - 1]));
+  check('escalón: sin valor no hay escalón', escalonCorrelacion(null) === null && escalonCorrelacion(undefined) === null && escalonCorrelacion(NaN) === null);
+  // El orden por similitud: lo que hace legible el mapa de calor de la referencia.
+  const bloques = (i, j) => ({ 0: { 3: 0.95, 5: 0.92 }, 3: { 0: 0.95, 5: 0.9 }, 5: { 0: 0.92, 3: 0.9 }, 1: { 4: 0.97 }, 4: { 1: 0.97 } }[i]?.[j] ?? 0);
+  const v = [0, 1, 2, 3, 4, 5].map((i) => [0, 1, 2, 3, 4, 5].map((j) => (i === j ? 1 : bloques(i, j))));
+  const ord = ordenSimilitud(v);
+  const pos = Object.fromEntries(ord.map((x, k) => [x, k]));
+  const contiguos = (a2) => { const ps = a2.map((x) => pos[x]).sort((x, y) => x - y); return ps[ps.length - 1] - ps[0] === ps.length - 1; };
+  check('orden: agrupa los bloques aunque lleguen mezclados', contiguos([0, 3, 5]) && contiguos([1, 4]), JSON.stringify(ord));
+  check('orden: devuelve TODOS los índices, una sola vez', ord.length === 6 && new Set(ord).size === 6, JSON.stringify(ord));
+  check('orden: con dos o menos no reordena nada', JSON.stringify(ordenSimilitud([[1], [1]])) === '[0,1]' && JSON.stringify(ordenSimilitud([])) === '[]');
+  check('orden: los huecos no rompen el agrupamiento', ordenSimilitud(v.map((f, i) => f.map((x, j) => (i === 2 && j === 4 ? null : x)))).length === 6);
+  // Y sobre una matriz de verdad, con su forma: filas y columnas se ordenan por separado, así que vale para matrices rectangulares.
+  const om = ordenarMatriz(m);
+  check('ordenarMatriz devuelve un orden para filas y otro para columnas', om.filas.length === m.filas.length && om.columnas.length === m.columnas.length, JSON.stringify(om));
+  check('ordenarMatriz no inventa ni pierde índices', new Set(om.filas).size === m.filas.length && new Set(om.columnas).size === m.columnas.length);
+  check('ordenarMatriz aguanta una matriz vacía', JSON.stringify(ordenarMatriz(null)) === '{"filas":[],"columnas":[]}');
+}
+
 check('los jugadores sintéticos no entran por defecto', !tablaPlantilla({ ...conSint, cols, basis: 'last' }).filas.some((f) => f.synthetic));
 
 process.exit(failed ? 1 : 0);

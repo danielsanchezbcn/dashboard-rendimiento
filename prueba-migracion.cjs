@@ -49,10 +49,10 @@ const borrar = () => new Promise((ok) => { const r = indexedDB.deleteDatabase('d
   try { await p1.waitForSelector('nav.nav a', { timeout: 20000 }); } catch { abre = false; }
   check('con una base del esquema anterior, el dashboard abre', abre, await p1.evaluate(() => document.body.innerText.trim().slice(0, 120)));
   const tras = await p1.evaluate(() => new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => { const db = r.result; const tx = db.transaction('players'); const todos = tx.objectStore('players').getAll(); todos.onsuccess = () => { const v = db.version; const tablas = [...db.objectStoreNames]; db.close(); ok({ v, tablas, jugadores: todos.result.map((x) => x.jerseyName) }); }; }; }));
-  check('la base sube al esquema 8 y conserva la tabla isoRack', tras.v === 80 && tras.tablas.includes('isoRack'), JSON.stringify({ v: tras.v, iso: tras.tablas.includes('isoRack') }));
+  check('la base sube al esquema 9, conserva isoRack y crea la tabla de copias automáticas', tras.v === 90 && tras.tablas.includes('isoRack') && tras.tablas.includes('copiasAuto'), JSON.stringify({ v: tras.v, iso: tras.tablas.includes('isoRack'), copias: tras.tablas.includes('copiasAuto') }));
   // 26/11/2026: los targets se retiran del dashboard CON sus datos. Esta comprobación vigila que se borre esa tabla y solo esa.
   check('la tabla de targets desaparece al migrar', !tras.tablas.includes('targets'), tras.tablas.join());
-  check('las demás tablas siguen ahí (21)', tras.tablas.length === 21, tras.tablas.length + ': ' + tras.tablas.join());
+  check('las demás tablas siguen ahí (22)', tras.tablas.length === 22, tras.tablas.length + ': ' + tras.tablas.join());
   check('los datos de antes siguen ahí', tras.jugadores.includes('Jugador de antes'), JSON.stringify(tras.jugadores));
   check('sin errores de consola al migrar', logs.length === 0, JSON.stringify(logs));
   await p1.close();
