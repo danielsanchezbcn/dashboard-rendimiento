@@ -2,13 +2,15 @@
 // Cada fila lleva una barra desde el eje central: hacia la izquierda y azul si domina Left, hacia la derecha y naranja si domina Right. Longitud proporcional a la magnitud, con una escala común.
 // Variables por lado (L y R): asimetría D25 = (R − L) ÷ máx × 100; en grados (ángulos) = R − L en °, con su propia escala. Variables «ASYM» de VALD (un valor con signo, %): se usan tal cual.
 // Valores de la base elegida (Latest, Personal Average o Personal Best), calculados con las mismas funciones que el resto del perfil. Las variables relativas (BW/SW) no se repiten.
-import { html } from './libs.js';
+import { html, useMemo } from './libs.js';
 import { orderVars, isViewable, hasData, isRelative, expandRelative } from './relativos.js';
 import { isAsymVariable, asymText, esDiferenciaAbsoluta, unidadAsimetria, asimetriaLR, testExcluidoDeAsimetrias, variableExcluidaDeAsimetrias } from './catalogo.js';
 import { valorBase, valorPrevio, variacionBase, fmtVar, fmtPuntos, rotuloComp, TIP_COMP } from './evolucion.js';
 import { AsimTexto, GradoCohen } from './asim-ui.js';
 import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominancia.js';
 import { fmtDay } from './fechas.js';
+import * as RU from './ruido.js';
+import { MarcaRuido, MarcaCambio } from './ruido-ui.js';
 import { dn } from './nombres.js';
 import { Desplegable, Plegable, BarraFija, useLoad } from './componentes.js';
 import { useApp } from './context.js';
@@ -110,6 +112,27 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador }) {
   const gradoDe = (t, r) => (plantilla && plantilla.porTest.has(t.id)
     ? asimetriaCohen({ sessions: plantilla.porTest.get(t.id), variable: r.v, players: plantilla.players, histories: plantilla.histories, basis: base, minN: plantilla.minN, magnitud: r.pct })
     : null);
+  // 5/12/2026 — EL SUELO DE RUIDO. Se mide con las sesiones de TODA la plantilla, no con las de este jugador: los tests repetidos de uno solo no
+  // dan para estimar nada, y el baile del aparato es del aparato, no del jugador. Se calcula una vez por panel y se reutiliza en cada fila.
+  // Para las asimetrías CALCULADAS (las que salen de izquierda y derecha) se mide sobre la asimetría misma, no sobre cada pierna: los errores de
+  // las dos piernas están correlacionados y sumarlos daría un número equivocado. El porqué, con el experimento que lo demuestra, está en ruido.js.
+  const ruido = useMemo(() => {
+    const m = new Map();
+    if (!plantilla) return m;
+    for (const [testId, ses] of plantilla.porTest) {
+      for (const v of catalog.variables.filter((x) => x.testId === testId && isViewable(x))) {
+        const r = v.sides === 'LR'
+          ? RU.ruidoDerivado(ses, { testId, valorDe: (s) => { const c = s.values?.[v.id]; return c ? asimetriaLR(v, c.L, c.R) : null; } })
+          : isAsymVariable(v)
+            ? RU.ruidoDerivado(ses, { testId, valorDe: (s) => s.values?.[v.id]?.S ?? null })
+            : null;
+        if (r) m.set(v.id, r);
+      }
+    }
+    return m;
+  }, [plantilla, catalog]);
+  // Lo que se le dice al usuario de una asimetría concreta: si su tamaño no supera el margen de error del propio test, no se distingue de cero.
+  const ruidoDe = (r) => { const n = ruido.get(r.v.id); return n ? { ...n, dentro: RU.dentroDelRuido(r.pct, n.te) } : null; };
   const mName = (t) => catalog.manifestations.find((m) => m.id === t.manifestationId)?.name ?? null;
   const zName = (t) => catalog.zones.find((z) => z.id === t.zoneId)?.name ?? null;
   const rank = (t) => { const z = (zName(t) ?? '').toLowerCase(); return z.startsWith('ankle') ? 0 : z.startsWith('knee') ? 1 : z.startsWith('hip') ? 2 : z.startsWith('groin') ? 3 : 4; };
@@ -135,19 +158,21 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador }) {
           ${g.tests.map(({ t, rows, falta }) => html`<${Plegable} key=${t.id} nivel="test" clase="asim-h-test" titulo=${html`<strong>${dn(t.name)}</strong>${zName(t) ? html` <span class="muted">· ${zName(t)}</span>` : null}`}>
             <div class="table-wrap asim-test"><table class="asim">
             <thead><tr><th scope="col">Variable</th><th scope="col" class="asim-th-barra"><span class="asim-l">◄ Left</span> <span class="asim-r">Right ►</span></th><th scope="col">Asimetría</th><th scope="col">Valores</th><th scope="col" title="Grado de Daniel Cohen: NORMAL hasta la media + 0,5 SD de la plantilla en esta misma variable, MOD HIGH hasta media + 1 SD, HIGH por encima. Debajo, a cuántas desviaciones típicas de esa media está: es la magnitud de la asimetría RELATIVA a tu plantilla.">Grado</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">${base === 'last' ? 'Fecha' : base === 'pa' ? 'Periodo' : 'Sesión'}</th></tr></thead>
-            <tbody>${rows.map((r) => html`<tr key=${r.v.id} title=${fmtDay(r.date)}>
+            <tbody>${rows.map((r) => { const rn = ruidoDe(r); return html`<tr key=${r.v.id} title=${fmtDay(r.date)} class=${rn?.dentro ? 'fila-en-ruido' : undefined}>
               <th scope="row">${dn(r.v.name)}</th>
               <td class="asim-barra"><${Barra} pct=${r.dom} lim=${limDe(r)} /></td>
               ${/* 30/11/2026: la barra y la letra van con el lado DOMINANTE, que en las medidas de movilidad es el del número más bajo. */ ''}
-              <td class="num" title=${r.invertida ? NOTA_DOMINANCIA : undefined}>${r.deg ? html`<${AsimTexto} pct=${r.dom} texto=${Math.abs(r.dom) < 0.05 ? `0 ${r.uni}` : `${nf(Math.abs(r.dom))} ${r.uni} ${r.dom > 0 ? 'R' : 'L'}`} />` : html`<${AsimTexto} pct=${r.dom} />`}</td>
+              <td class="num" title=${r.invertida ? NOTA_DOMINANCIA : undefined}>${r.deg ? html`<${AsimTexto} pct=${r.dom} texto=${Math.abs(r.dom) < 0.05 ? `0 ${r.uni}` : `${nf(Math.abs(r.dom))} ${r.uni} ${r.dom > 0 ? 'R' : 'L'}`} />` : html`<${AsimTexto} pct=${r.dom} />`}<${MarcaRuido} ruido=${rn} /></td>
               <td class="num muted">${r.vald ? 'VALD' : html`<span class="asim-l">L ${nf(r.L, 2)}</span> · <span class="asim-r">R ${nf(r.R, 2)}</span>${r.v.unit ? ' ' + r.v.unit : ''}`}</td>
               <td class="num asim-grado"><${GradoCohen} ev=${gradoDe(t, r)} /></td>
-              <td class="num muted asim-comp" title=${r.vald ? 'La variable de asimetría de VALD ya es un porcentaje: su cambio se da en puntos porcentuales.' : TIP_COMP[base]}>${r.vald
-                ? fmtPuntos(r.variPuntos) ?? '—'
+              <td class="num muted asim-comp" title=${r.vald ? 'La variable de asimetría de VALD ya es un porcentaje: su cambio se da en puntos porcentuales.' : TIP_COMP[base]}>${/* 5/12/2026 — El cambio contra la sesión anterior también se mide contra el baile del aparato: un cambio menor que el «cambio detectable»
+                   no se distingue de que el test se haya movido solo. Es la mitad «evolución» del suelo de ruido. */ ''}
+              ${r.vald
+                ? html`${fmtPuntos(r.variPuntos) ?? '—'}<${MarcaCambio} ruido=${rn} real=${RU.cambioReal(0, r.variPuntos, rn?.te)} />`
                 : fmtVar(r.variL) || fmtVar(r.variR)
                   ? html`<span class="asim-l">L ${fmtVar(r.variL) ?? '—'}</span> · <span class="asim-r">R ${fmtVar(r.variR) ?? '—'}</span>`
                   : '—'}</td>
-              <td class="num muted asim-fecha">${base === 'last' ? fmtDay(r.date) : base === 'pb' ? `Personal Best · ${fmtDay(r.date)}` : `Personal Average · ${r.from === r.date ? fmtDay(r.date) : `${fmtDay(r.from)} – ${fmtDay(r.date)}`}`}</td></tr>`)}</tbody></table>${falta.length ? html`<p class="muted asim-falta">Sin valores en este jugador: ${falta.map((v) => dn(v.name)).join(', ')}. Para verlas hay que importar esas columnas de VALD en su sesión.</p>` : null}</div>
+              <td class="num muted asim-fecha">${base === 'last' ? fmtDay(r.date) : base === 'pb' ? `Personal Best · ${fmtDay(r.date)}` : `Personal Average · ${r.from === r.date ? fmtDay(r.date) : `${fmtDay(r.from)} – ${fmtDay(r.date)}`}`}</td></tr>`; })}</tbody></table>${falta.length ? html`<p class="muted asim-falta">Sin valores en este jugador: ${falta.map((v) => dn(v.name)).join(', ')}. Para verlas hay que importar esas columnas de VALD en su sesión.</p>` : null}</div>
           <//>`)}
         <//>`)}<//>`)}`}
   </section>`;

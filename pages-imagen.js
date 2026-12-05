@@ -2,6 +2,7 @@
 // Guarda: peso → peso de referencia del jugador; altura → medición fechada. Jugadores que no existen se crean (alias = nombre de la imagen).
 
 import { html, useState } from './libs.js';
+import { aNumero } from './util.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, Msg, useRunner } from './componentes.js';
 import * as CA from './copias-auto.js';
@@ -26,7 +27,6 @@ function recorte(im, y, h) {
   c.getContext('2d').drawImage(im, 0, y0, im.width, hh, 0, 0, c.width, c.height);
   return c.toDataURL('image/png');
 }
-const num = (s) => Number(String(s ?? '').replace(',', '.'));
 
 export function ImportarImagen() {
   const { db, bump } = useApp();
@@ -80,8 +80,8 @@ export function ImportarImagen() {
     for (const f of sel) {
       const etiqueta = f.nombre || `fila ${f.id + 1}`;
       if (f.sel === 'new' && !f.nombre.trim()) errores.push(`${etiqueta}: escribe el nombre del jugador nuevo.`);
-      if (gPeso && f.peso !== '' && !(num(f.peso) >= 30 && num(f.peso) <= 200)) errores.push(`${etiqueta}: el peso debe ser un número entre 30 y 200 kg.`);
-      if (gAltura && f.altura !== '' && !(num(f.altura) >= 100 && num(f.altura) <= 230)) errores.push(`${etiqueta}: la altura debe ser un número entre 100 y 230 cm.`);
+      if (gPeso && f.peso !== '' && !(aNumero(f.peso) >= 30 && aNumero(f.peso) <= 200)) errores.push(`${etiqueta}: el peso debe ser un número entre 30 y 200 kg.`);
+      if (gAltura && f.altura !== '' && !(aNumero(f.altura) >= 100 && aNumero(f.altura) <= 230)) errores.push(`${etiqueta}: la altura debe ser un número entre 100 y 230 cm.`);
       if (f.peso === '' && f.altura === '') errores.push(`${etiqueta}: no tiene peso ni altura.`);
     }
     if (errores.length) throw new Error(errores.join(' '));

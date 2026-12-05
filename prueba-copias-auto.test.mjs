@@ -89,7 +89,10 @@ check('vuelta al estado bueno', (await db.players.get(p1)).jerseyName === 'Jugad
 // ---------- 6. Poda ----------
 {
   for (let i = 0; i < C.MAX_COPIAS + 4; i++) {
-    await C.crearCopiaAuto(db, { motivo: 'importacion', detalle: `f${i}.xlsx`, appVersion: D.APP_VERSION, ahora: new Date(Date.UTC(2026, 11, 5, 10, i)) });
+    // 5/12/2026 — Fecha FIJA Y LEJANA a propósito. La primera versión sembraba estas copias a las 10:00 UTC del día en que se escribió la
+    // prueba, y a las 15:00 de ese mismo día ya no eran «las más recientes»: las creadas antes con la hora real las adelantaban y la prueba
+    // fallaba sola. Con una fecha que nunca va a alcanzarse, el orden es el mismo hoy y dentro de diez años.
+    await C.crearCopiaAuto(db, { motivo: 'importacion', detalle: `f${i}.xlsx`, appVersion: D.APP_VERSION, ahora: new Date(Date.UTC(2099, 0, 1, 0, i)) });
   }
   const lista = await C.listarCopiasAuto(db);
   check(`se conservan como mucho ${C.MAX_COPIAS} copias`, lista.length === C.MAX_COPIAS, String(lista.length));
