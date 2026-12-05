@@ -7,8 +7,18 @@ import { isViewable, hasData } from './relativos.js';
 import { positionOnDate } from './posiciones.js';
 import { pearsonResult, spearmanResult, rmcorr } from './estadistica.js';
 import { playerLabel, aliasOf } from './jugadores.js';
+import { dn } from './nombres.js';
 
 export const SIDE_LABEL = { L: 'Izquierda', R: 'Derecha', M: 'Media de las dos piernas', S: '' };
+// 5/12/2026 — UNA sola escritura de la etiqueta de los desplegables de variable. Había dos y no coincidían: la de la dispersión salía
+// «CMJ · ECC DECEL RFD (N/s/kg) · Izquierda» y la del ranking «cmj · ecc decel rfd (N/s/kg) · L». Misma variable, dos nombres en la misma
+// pantalla; lo vio el usuario. Se queda la forma en minúsculas (como el resto del dashboard) y el lado abreviado: «Izq.» se entiende sin
+// color al lado, cosa que una «L» suelta en una lista de texto no.
+export const SIDE_CORTO = { L: 'Izq.', R: 'Der.', M: 'Media', S: '' };
+export const etiquetaVariable = ({ test = null, variable, side = 'S', unit = null }) => {
+  const u = unit ?? variable?.unit ?? '';
+  return `${test ? `${dn(test.name)} · ` : ''}${dn(variable?.name)}${u ? ` (${u})` : ''}${SIDE_CORTO[side] ? ` · ${SIDE_CORTO[side]}` : ''}`;
+};
 export const keyOf = (v, side) => `${v.testId}.${v.id}.${side}`;
 export function parseKey(key) {
   const m = /^(\d+)\.(\d+)\.([LRMS])$/.exec(String(key ?? ''));
@@ -22,7 +32,7 @@ export function variableOptions(catalog, sessions) {
     const ss = sessions.filter((s) => s.testId === t.id);
     for (const v of catalog.variables.filter((x) => x.testId === t.id && isViewable(x) && hasData(x, ss))) {
       const sides = v.sides === 'LR' ? ['L', 'R', 'M'] : ['S'];
-      for (const side of sides) out.push({ key: keyOf(v, side), test: t, variable: v, side, unit: v.unit ?? '', label: `${t.name} · ${v.name}${v.unit ? ` (${v.unit})` : ''}${SIDE_LABEL[side] ? ` · ${SIDE_LABEL[side]}` : ''}` });
+      for (const side of sides) out.push({ key: keyOf(v, side), test: t, variable: v, side, unit: v.unit ?? '', label: etiquetaVariable({ test: t, variable: v, side }) });
     }
   }
   return out;
@@ -35,6 +45,9 @@ function population({ players, histories, posQ, includeSynthetic }) {
 
 // Lado «M» (media de las dos piernas, 12/11/2026): media de izquierda y derecha DE LA MISMA SESIÓN. Si una sesión solo tiene un lado, no se usa:
 // la media de una sola pierna no es la media de las dos.
+// 4/12/2026: se EXPORTA para que teamwide.js use esta misma función y no escriba una segunda definición de «media de las dos piernas». Dos
+// definiciones del mismo concepto bajo dos nombres es el fallo que ya costó caro en Déficits y en la asimetría.
+export const puntosDeJugador = (sessions, playerId, o, from, to) => pointsOf(sessions, playerId, o, from, to);
 const pointsOf = (sessions, playerId, o, from, to) => {
   const ss = sessions.filter((s) => s.playerId === playerId && s.testId === o.test.id), f = { from: from || null, to: to || null };
   if (o.side !== 'M') return buildSeries(ss, o.variable.id, o.side, f).valid;

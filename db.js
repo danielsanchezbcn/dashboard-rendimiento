@@ -12,9 +12,11 @@
 
 import { Dexie } from './libs.js';
 
-export const APP_VERSION = '10i-0.43.0';
+export const APP_VERSION = '10i-0.48.0';
 export const DB_NAME = 'dashboard-rendimiento';
-export const NON_BACKUP_TABLES = ['local'];
+// Tablas que NO entran en una copia de seguridad y que restaurar NO vacía. «local» son preferencias de este equipo; «copiasAuto», las copias
+// automáticas previas a cada importación: ver el esquema 9, más abajo, para por qué tiene que estar aquí.
+export const NON_BACKUP_TABLES = ['local', 'copiasAuto'];
 
 export function createDb(name = DB_NAME) {
   const db = new Dexie(name);
@@ -66,6 +68,14 @@ export function createDb(name = DB_NAME) {
   // subir de esquema; no toca ninguna otra. Es permanente: solo se recupera restaurando una copia de seguridad anterior a esta versión.
   db.version(8).stores({
     targets: null,
+  });
+  // Esquema 9 (5/12/2026): copias automáticas. Antes de cada importación se guarda aquí una copia COMPLETA de la base, comprimida, para poder
+  // deshacerla de un clic. Va en su propia tabla y está en NON_BACKUP_TABLES por dos motivos que no son opcionales:
+  //   · si entrara en la copia, cada copia contendría las anteriores y crecerían una encima de otra;
+  //   · si `restoreBackup` la vaciara, al deshacer una importación desaparecería la lista de copias, incluida la que se acaba de hacer para poder
+  //     deshacer el propio deshacer. Quedarías sin red justo en el momento de usarla.
+  db.version(9).stores({
+    copiasAuto: '++id, createdAt',
   });
   return db;
 }

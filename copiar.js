@@ -86,10 +86,37 @@ export function domToBlob(el, titulo = '', escala = 2) {
   const g = c.getContext('2d'); g.scale(k, k); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
   const ox = pad - box.left, oy = pad + cab - box.top;
   if (titulo) { const cs = getComputedStyle(el); g.fillStyle = cs.color; g.font = `600 15px ${cs.fontFamily}`; g.textBaseline = 'middle'; g.fillText(titulo, pad, pad + 12); }
+  // 5/12/2026 — TEXTO VERTICAL. Las cabeceras de la matriz de correlaciones van en vertical para que el mapa entero quepa en una pantalla. Este
+  // dibujante escribe SIEMPRE en horizontal, en la posición que le da el navegador: con las cabeceras giradas, la imagen copiada habría salido con
+  // todas las etiquetas amontonadas dentro de columnas de 18 px, ilegible. Así que aquí se giran también.
+  // Se reconocen por el `writing-mode` YA CALCULADO, no por una clase: cualquier texto vertical que se añada mañana queda cubierto sin tocar esto.
+  // El sentido es el de `vertical-rl` + `rotate(180deg)`: se lee de abajo arriba, y el primer trozo del DOM es el de más abajo.
+  const vertical = (cs) => /^vertical/.test(cs.writingMode || cs.webkitWritingMode || '');
+  const girados = [];
+  const dibujaVertical = (nodo) => {
+    const r = nodo.getBoundingClientRect(); if (!r.width || !r.height) return;
+    g.save(); g.translate(r.left + ox, r.bottom + oy); g.rotate(-Math.PI / 2);
+    // Tras el giro, avanzar en +x sube por la pantalla y +y va hacia la derecha: se escribe desde abajo, centrado en el ancho de la columna.
+    // La posición de cada trozo la da el NAVEGADOR, no una suma de anchos de letra. Sumando anchos se perdía el espacio que hay entre el nombre
+    // y la marca de lado —un nodo de solo espacio, que se descarta— y salía «per limbL». Con el rectángulo de cada trozo, el hueco es el que
+    // el navegador ya ha calculado, exactamente igual que en la rama horizontal.
+    const rg = document.createRange();
+    const tw2 = document.createTreeWalker(nodo, NodeFilter.SHOW_TEXT);
+    for (let t = tw2.nextNode(); t; t = tw2.nextNode()) {
+      const p = t.parentElement; if (!p || !t.nodeValue.trim() || p.closest('.sr')) continue;
+      const cs = getComputedStyle(p); if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      rg.selectNodeContents(t); const rc = rg.getClientRects()[0]; if (!rc) continue;
+      g.fillStyle = cs.color; g.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; g.textBaseline = 'middle';
+      g.fillText(cs.textTransform === 'uppercase' ? t.nodeValue.toUpperCase() : t.nodeValue, r.bottom - rc.bottom, r.width / 2);
+    }
+    g.restore();
+  };
   const tw = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
   for (let n = tw.currentNode; n; n = tw.nextNode()) {
+    if (girados.some((r) => r.contains(n))) continue; // ya se dibujó entero al llegar a su raíz
     if (n.nodeType === 1) {
       const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden' || n.classList.contains('sr')) { continue; }
+      if (vertical(cs)) { girados.push(n); dibujaVertical(n); continue; }
       const r = n.getBoundingClientRect(); if (r.width === 0 || r.height === 0) continue;
       const x = r.left + ox, y = r.top + oy;
       if (alfa(cs.backgroundColor) > 0) { g.fillStyle = cs.backgroundColor; rr(g, x, y, r.width, r.height, parseFloat(cs.borderTopLeftRadius) || 0); g.fill(); }

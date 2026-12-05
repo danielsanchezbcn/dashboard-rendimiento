@@ -49,6 +49,14 @@ const CT_ORI = [o('>=', 'p65', 'Snappy'), o('<=', 'p35', 'Prioritize decrease co
 const REACT_ORI = [o('<=', 'p35', 'Poor reactive characteristics'), o('>=', 'p65', 'Good reactive characteristics')];
 const PROP_ORI = [o('<=', 'p35', 'Poor propulsive characteristics. Prioritize Dynamic strength / concentric emphasis'), o('>=', 'p65', 'Good propulsive characteristics')];
 const JH_ORI = [o('<=', 'p35', 'Prioritize foundational dynamic strength'), o('>', 'p35', 'Acceptable output')];
+// Eccentric Deceleration (4/12/2026, petición del usuario): cuando una de las TRES variables con peso queda POR DEBAJO DEL PERCENTIL 65, su fila
+// dice en qué hay que trabajar. Los textos son suyos, literales, y ninguno lleva punto final, como el resto de orientaciones del dashboard.
+// `p65` es el umbral que ya existe y es editable en Ajustes: no hace falta inventar uno nuevo, y si el usuario lo cambia, estas tres lo siguen.
+// El umbral es ESTRICTO (`<`): un percentil 65 exacto NO marca. Encaja con el resto del bloque, donde las reglas de la banda alta usan `>= p65`,
+// así que las dos no se solapan y el borde cae siempre en la banda mejor.
+const ECC_PP_ORI = [o('<', 'p65', 'GPE: fase excéntrica brusca')];
+const ECC_IMP_ORI = [o('<', 'p65', 'GPE: TUT / Ecc Overload')];
+const ECC_RFD_ORI = [o('<', 'p65', 'SPE: Phase 0 stiff landing')];
 
 // ---- Las 6 cualidades, en el orden del documento del usuario (15/11/2026). Dynamic Strength y Propulsive se UNIFICAN en una sola («Propulsive /
 // Dynamic Strength», 55/35/10) por su similitud, y Reactivity pasa a llamarse «Energy Storage / Reactivity».
@@ -79,9 +87,9 @@ export const CUALIDADES = [
   {
     id: 'decel', nombre: 'Eccentric Deceleration',
     scores: [
-      { ...m(T.cmj, V.eccPp), peso: 1 / 3 },
-      { ...relCmj(V.eccImp), peso: 1 / 3 },
-      { ...m(T.cmj, V.eccRfd), peso: 1 / 3 },
+      { ...m(T.cmj, V.eccPp), peso: 1 / 3, orient: ECC_PP_ORI },
+      { ...relCmj(V.eccImp), peso: 1 / 3, orient: ECC_IMP_ORI },
+      { ...m(T.cmj, V.eccRfd), peso: 1 / 3, orient: ECC_RFD_ORI },
     ],
     interp: [m(T.cmj, V.eccDur)],
     orientCualidad: [],

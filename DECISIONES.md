@@ -1204,3 +1204,232 @@ Para que esa comprobación no pasara EN VACÍO hubo que sembrar RSI MOD, COM STI
 **Una comprobación de navegador para que el tope no pueda volver en silencio:** se aleja la sesión de SL CMJ dos años y se comprueba que las cinco filas siguen saliendo, que ninguna dice «Sin SL CMJ» y que el aviso aparece en años. Hubo que salir y volver a la ruta: `go` a la MISMA ruta no dispara navegación, así que el componente no se remonta y seguía con los datos de antes.
 
 **Lo que NO se ha tocado, y por qué.** `grupo.js` tiene `MIN_DIAS_PENDIENTE = 90` en «Evolución del grupo», pero es otra cosa: no es un tope que esconda una referencia, es el mínimo para que una recta ajustada a tres fechas sea una tendencia y no el ruido de dos fotos. Sin él, el cuadro daría pendientes anuales calculadas sobre tres semanas, que es un número inventado. Además la pantalla ya dice, jugador por jugador, por qué queda fuera. Queda a decisión del usuario.
+
+## 181. Orientaciones de Eccentric Deceleration por debajo del p65 (10i-0.44.0)
+
+**Lo que pidió el usuario (4/12/2026).** Que las tres variables con peso de Eccentric Deceleration escriban un texto en la columna Orientation cuando su percentil quede bajo. Primero dijo «menor a 50» y a continuación lo corrigió a **«por debajo de p65»**, y pidió los tres textos **sin punto final**:
+
+| Variable | Texto |
+|---|---|
+| `ECC PEAK POWER/BM` | GPE: fase excéntrica brusca |
+| `ECC DECELERATION IMPULSE/BM` | GPE: TUT / Ecc Overload |
+| `ECC DECEL RFD` | SPE: Phase 0 stiff landing |
+
+**No hizo falta tocar nada de fondo.** El bloque ya tenía el mecanismo: cada descriptor admite `orient: [{ op, u, texto }]` y `orientacionDe` devuelve la primera regla que se cumple comparando el percentil contra un umbral con nombre. Son tres líneas declarativas.
+
+**Con p50 habría hecho falta un umbral nuevo; con p65 no.** En la primera versión se añadió `p50: 50` a `UMBRALES_DEFAULT` y su campo en Ajustes, porque un umbral que parece editable y no lo es acaba sorprendiendo. Al cambiar a **p65** todo eso sobra: `p65` ya existe y ya es editable, así que las tres orientaciones lo siguen si el usuario lo cambia. Se revirtió `p50` por completo. Solo se amplió la etiqueta del campo de Ajustes para que nombre también a estas tres.
+
+**El umbral es ESTRICTO (`<`):** un percentil 65 exacto NO marca. Encaja con el resto del bloque, donde las reglas de la banda alta usan `>= p65`: las dos no se solapan y el borde cae siempre en la banda mejor, que es el criterio del usuario desde el 30/11/2026.
+
+**Dos guardas existentes saltaron, y las dos tenían razón.**
+1. `prueba-composite.test.mjs` tenía una comprobación que usaba `decel.scores[0]` **justo porque no tenía reglas**, y desde hoy sí las tiene. Se apunta a un descriptor pelado (`{ test, variable }` sin `orient`), que comprueba lo mismo y no se estropea cuando a una variable real se le añaden orientaciones.
+2. `prueba-navegador.cjs` tiene una **lista blanca** de los textos que pueden aparecer en la columna Orientation, para que nadie cuele uno inventado. Falló con los tres nuevos. Se añaden a la lista, y además tres comprobaciones nuevas: que cada variable diga SU texto cuando está por debajo de 65, que no lo diga cuando llega, y que **ninguna otra fila del desglose** use un texto con «GPE:» o «SPE:».
+
+## 182. Matriz de correlaciones en rojo–azul, variable de partida y la media de las dos piernas (10i-0.45.0)
+
+**Lo que pidió.** Dos cosas, el 4/12/2026. Primera: «Usar rojo-azul igualmente. Quiero que mi dashboard sea científicamente muy potente, y si esos
+son los colores universales, no hay debate». Segunda: «me gustaría que en team-wide analysis pueda escoger arriba del todo una variable y se habran
+todos los gráficos con esa variable (sin cambiar que en cada tipo de gráfica siga habiendo el menú y la pueda cambiar). En los gráficos que hay 2
+variables se marca la primera la que he escogido, y la segunda queda sin marcar a la espera de que la seleccione».
+
+### La escala de color
+
+Una correlación tiene SIGNO, y la escala de antes (tres clases: alta, media, baja) lo tiraba a la basura: ρ = +0,8 y ρ = −0,8 salían del mismo
+color. Eso no es una preferencia estética, es información perdida. La escala ahora es **divergente de 13 escalones**, de azul (−1) a blanco (0) a
+rojo (+1), con los extremos de RdBu (`#2166ac` y `#b2182b`). Azul–blanco–rojo es la convención de las matrices de correlación en la literatura, que
+es exactamente el argumento que él dio.
+
+**Por qué son CLASES de CSS y no un color calculado por celda.** Dos restricciones se juntan y no dejan otra salida:
+- La CSP prohíbe los estilos en línea, así que no se puede escribir `style="background:#xxx"` en la celda.
+- `domToBlob` de `copiar.js` **redibuja la tabla a mano sobre un lienzo** leyendo el color de fondo YA CALCULADO de cada celda. Si el color no sale
+  de la hoja de estilos, al copiar la imagen se pierde.
+Trece clases, cada una con su fondo **y su color de letra** (en los extremos oscuros la letra tiene que ser blanca o no se lee). Es la única forma
+que sobrevive a las dos cosas a la vez.
+
+Otros dos detalles de lectura: las celdas con menos de `2 × muestra mínima` jugadores llevan un **borde de puntos** —el color dice lo mismo tenga
+detrás 8 jugadores o 40, y eso engaña—, y a partir de 12 filas o columnas los números se esconden y el valor queda en el `title`, porque con 17
+variables no caben y el cuadro se vuelve ilegible.
+
+**Agrupar por similitud.** Casilla opcional, apagada por defecto. Agrupamiento jerárquico por enlace medio sobre la distancia euclídea entre los
+perfiles de correlación. No inventa nada: solo reordena. En los datos reales deja juntas, en azul y al fondo, las tres duraciones (`concentric
+duration`, `contraction time`, `ecc decel phase duration`), que son las que correlacionan en negativo con todo lo que es fuerza y potencia. Es
+coherente con la física del salto, no un artefacto.
+
+### La variable de partida
+
+Un cuadro nuevo, el primero de la pantalla. Se elige UNA variable y se rellenan de golpe la dispersión, el ranking, las barras gemelas, el mapa de
+calor, la matriz y la evolución del grupo. Donde hacen falta dos, se pone la primera y **la segunda se queda vacía a la espera**, tal como pidió.
+Los menús de cada cuadro siguen ahí y mandan sobre esto: elegir arriba rellena, no bloquea.
+
+### La media de las dos piernas: rectifico la decisión 782
+
+Él escribió «En la mayoría de gráficos ya existe: Left / right / media de left y right». **No era así.** La media solo existía en la dispersión. La
+decisión 782 la había dejado fuera a propósito, y el motivo era bueno: la referencia. Pero era un motivo contra una implementación concreta, no
+contra la idea.
+
+El problema de fondo sigue siendo el de la entrada 440 (24/11/2026): **una columna de medias NO se puede medir contra la referencia de las piernas
+sueltas**. La referencia de una pierna suelta se construye juntando izquierdas y derechas de toda la plantilla; la de una media, con la distribución
+de las MEDIAS de cada jugador, que es una distribución distinta y más estrecha. Mezclarlas ya costó un error real.
+
+`referenciaColumna` es lo que faltaba: decide por el lado de la columna cuál de las dos referencias toca, y lo hace en UN solo sitio del que tiran
+la tabla de plantilla, el ranking y las barras gemelas. La media sigue siendo la de las dos piernas **de la misma sesión**: una sesión con un solo
+lado no cuenta, y eso se dice en pantalla.
+
+### Dos fallos propios, y cómo salieron
+
+1. **`lc is not defined`.** Escribí `lc(...)` en el cuadro nuevo; esa función no existe en ese archivo. Era un error de ejecución puro: `node
+   --check` no lo ve, porque la sintaxis es válida, y ninguna prueba de unidad lo ve, porque el código solo corre al mover el menú. Lo cazó la
+   prueba de navegador —`pageerror`— **en cuanto escribí una comprobación que USA el menú nuevo**. Sin esa comprobación habría llegado al usuario.
+   La lección no es añadir una lint: es que **todo control nuevo se entrega con una prueba que lo acciona**. Probé a escribir un detector de
+   identificadores sin declarar con expresiones regulares y daba 753 falsos positivos; hacerlo bien pide un analizador sintáctico de verdad
+   (acorn), que no está instalado y obligaría a reinstalar dependencias. Queda anotado como pendiente, no como hecho.
+2. **«CON IMPULSE 100MS PER LIMBL».** La etiqueta de la variable estaba escrita TRES veces: fila de la matriz, columna de la matriz y cabecera del
+   mapa de calor. Las tres se habían desviado. Una perdió el espacio de delante del lado, y en mayúsculas se leía pegado. Peor: la del mapa de calor
+   era `side === 'L' ? 'asim-l' : 'asim-r'`, escrita cuando solo había dos lados, así que al aparecer la media la habría pintado de **naranja**, el
+   color reservado a la pierna derecha. Ahora hay una sola función, `marcaLado`, con el espacio dentro, y dos comprobaciones nuevas: que las
+   etiquetas de fila y de columna coincidan carácter a carácter con el mismo test arriba y a la izquierda, y que el marcador de la media no use el
+   color de la derecha.
+
+Es el mismo patrón que ya costó caro en Déficits y en la asimetría: **un concepto escrito dos veces acaba siendo dos conceptos distintos.**
+
+## 183. Cabeceras de la matriz en vertical y etiquetas de fila pegadas a la rejilla (10i-0.46.0)
+
+**Lo que pidió** (5/12/2026, con una referencia delante): «Texto de las filas alineado a la izquierda, texto de las columnas vertical (con lo que
+disminuímos mucho el tamaño del cuadro, cabe en una sola pantalla pese a haber muchas variables, y facilita mucho la interpretación macro)».
+Rectificó a los pocos minutos: «filas justificadas a la derecha quería decir». Que es lo correcto: pegadas a la rejilla, el ojo no cruza un hueco
+variable para localizar la fila que está leyendo, y es lo que hacen las matrices publicadas.
+
+**El argumento es de legibilidad, no de estética, y se mide.** Antes: 1194 × 884 px, con desplazamiento lateral, así que el mapa entero NUNCA se
+veía de una vez — justo lo contrario de para lo que sirve. Ahora: **539 × 569 px, sin desplazamiento**. Tres cambios para llegar ahí:
+
+1. **Cabeceras en vertical** con `writing-mode: vertical-rl` + `rotate(180deg)`. Se eligió esto y NO un `rotate(-90deg)` con posición absoluta
+   porque así el texto **sigue en el flujo**: la altura de la cabecera la marca la etiqueta más larga en vez de un número fijo en píxeles que unas
+   veces sobra y otras corta la palabra. El ancho de la columna pasa a marcarlo la celda (20 px) y no la etiqueta.
+2. **La tabla deja de estirarse al ancho de la tarjeta** (`width: auto`). El `width: 100%` heredado dejaba ~880 px muertos entre las etiquetas y
+   el mapa.
+3. **Celda cuadrada, 20 × 20 px.** Con la altura de fila por defecto salían rectángulos de 20 × 66 y los bloques de color se deformaban, que es
+   exactamente lo que estorba para leer el conjunto.
+
+Se quitan también las mayúsculas y el espaciado de letra de la cabecera: en vertical cada letra suelta se come altura, y aquí la altura es el
+presupuesto. De paso la columna se lee igual que la fila, que es la misma etiqueta.
+
+### Lo que casi se rompe sin que se viera: la imagen copiada
+
+`domToBlob` **redibuja la tabla a mano sobre un lienzo** y escribe siempre en horizontal, en la posición que le da el navegador. Con las cabeceras
+giradas, «Copy image» habría entregado una imagen con cada etiqueta tumbada saliendo de su columna de 20 px y derramándose por encima del resto:
+ilegible, y nadie se habría enterado hasta pegarla en un PowerPoint.
+
+Ahora `domToBlob` reconoce el texto vertical **por el `writing-mode` ya calculado**, no por una clase: cualquier texto vertical que se añada mañana
+queda cubierto sin tocar nada. Gira el lienzo y escribe desde abajo.
+
+Un detalle que costó un intento: la primera versión avanzaba **sumando anchos de letra** con `measureText`, y se perdía el espacio entre el nombre
+y la marca de lado —es un nodo de solo espacio, que se descarta— con lo que salía «per limb**L**». Exactamente el mismo texto pegado de la entrada
+182, por un camino distinto. La segunda versión toma la posición de cada trozo del **rectángulo que ya ha calculado el navegador**, igual que la
+rama horizontal: el hueco es el que es y no depende de que la fuente del lienzo mida igual que la de la pantalla.
+
+**Comprobación nueva que vale la pena.** No basta con mirar que la imagen se genera. Se cuenta la **tinta** del PNG en la banda de la cabecera a la
+derecha del borde de la rejilla: si el texto se dibujara en horizontal se derramaría ahí. Tiene que haber **cero** píxeles encendidos fuera y más
+de 200 dentro. Es una comprobación que mira el resultado, no el camino.
+
+## 184. Una sola escritura de la etiqueta de variable, y una prueba intermitente que saltó de verdad (10i-0.47.0)
+
+**Lo que vio el usuario.** La misma variable se llamaba de dos maneras en la misma pantalla: «CMJ · ECC DECEL RFD (N/s/kg) · Izquierda» en los
+desplegables de la dispersión y «cmj · ecc decel rfd (N/s/kg) · L» en el del ranking. Dijo «unifica».
+
+**Eran TRES escrituras, no dos.** `variableOptions` (asociaciones.js) la armaba en crudo con el lado en largo; `optsRank` (pages-asociaciones.js)
+la armaba con `dn()` y el lado en una letra; `columnasDeTest` (teamwide.js) una tercera, sin nombre de test. Es, por cuarta vez este mes, el mismo
+patrón: **un concepto escrito dos veces acaba siendo dos conceptos distintos.**
+
+Ahora hay una función, `etiquetaVariable({ test, variable, side, unit })`, en `asociaciones.js`. De ella tiran los cinco desplegables de Team-Wide y
+las etiquetas de los ejes y de las barras gemelas, que se derivaban de las mismas opciones.
+
+**Forma elegida:** minúsculas (como el resto del dashboard) y lado abreviado **Izq. / Der. / Media**. Se descartó la letra suelta `L`/`R`/`M`
+porque en una lista de texto no lleva el color al lado que sí tiene en la matriz y en el mapa de calor, y una «M» sola no se entiende.
+`columnasDeTest` se deja como está a propósito: no alimenta ningún desplegable, va dentro de las tablas y no tiene nombre de test que poner.
+
+**Dos comprobaciones nuevas.** Una de unidad: la etiqueta de cada opción es *exactamente* la que devuelve `etiquetaVariable`. Y una de navegador,
+que es la que de verdad cierra el caso: recorre TODOS los desplegables de la pantalla y, por clave, exige que el texto sea el mismo en todos. Si
+mañana alguien vuelve a escribir la etiqueta a mano en un sitio, salta.
+
+### Una prueba intermitente, cazada por casualidad
+
+Al pasar la suite saltó `informe CSV sin valores de datos`, de la importación, que no tiene nada que ver con esto. Aislada pasaba; a la segunda
+vuelta de la suite completa, también. Era **intermitente**, y la causa estaba en la prueba, no en el producto:
+
+```js
+check('informe CSV sin valores de datos', !/410|398\.5|380[.,]5/.test(csv) && /Resumen/.test(csv));
+```
+
+Buscaba «410» —uno de los valores medidos del juego de datos— en **todo** el CSV. Y el CSV lleva en su primera línea la fecha y la hora de la
+importación. Un instante como `2026-12-05T05:41:03.410Z` contiene «410» y hacía fallar la prueba sin que nada estuviera mal. Reproducido con esa
+fecha exacta: la comprobación antigua falla, la nueva no.
+
+Lo que se quiere comprobar es que el informe no filtra **valores medidos**, así que ahora se mira todo el CSV menos la línea de metadatos.
+
+**Por qué importa más de lo que parece.** Una prueba que falla una vez de cada mil enseña a no fiarse del semáforo, y el día que salte por un
+motivo real se mirará para otro lado. Un fallo intermitente se arregla o se borra; no se deja.
+
+## 185. Copia de seguridad automática antes de cada importación, con deshacer (10i-0.48.0)
+
+Era el pendiente más valioso de la lista, señalado varias veces. Importar es la única operación que escribe mucho de golpe sobre datos reales:
+crea sesiones, completa otras, resuelve conflictos, guarda alias, pesos y alturas. Hasta hoy, si un fichero venía mal —una columna mal asignada,
+una fecha equivocada, el test que no era— la única salida era restaurar a mano una copia descargada, **si la había**.
+
+### La decisión de fondo: copia entera, no «deshacer el lote»
+
+Se valoraron las dos.
+
+**Deshacer quirúrgicamente el lote** obliga a saber invertir CADA cosa que hace una importación. Y algunas no son invertibles sin guardar antes
+el estado anterior: una sesión «ampliada» pisa valores que ya estaban, un conflicto «reemplazado» también. Habría que guardar una imagen previa de
+todo eso… que es exactamente una copia. Con el agravante de que basta equivocarse en un caso para corromper datos **en silencio**.
+
+**La copia entera** tiene UN solo camino: el mismo `restoreBackup` que ya se usa para las copias de fichero, que verifica lo escrito y aborta la
+transacción si no cuadra. Código ya probado, no código nuevo en el camino crítico.
+
+**El coste no era un argumento, y se midió antes de decidir.** Sobre la base real del usuario (84 jugadores, 626 sesiones, 42 tests, 189
+variables): **0,47 MB en crudo y 0,06 MB comprimida**. Diez copias ocupan menos que una foto. Por eso no hay diferenciales ni recortes: se guarda
+todo, siempre.
+
+### La red debajo de la red
+
+Restaurar una copia automática hace **antes** otra copia automática. Deshacer es, por tanto, deshacible: si te equivocas de botón, o resulta que
+la importación era buena y lo que fallaba era otra cosa, se vuelve. La prueba lo recorre entero: deshacer, comprobar, rehacer, comprobar.
+
+### Dos detalles del esquema que NO son opcionales
+
+La tabla `copiasAuto` (esquema 9) está en `NON_BACKUP_TABLES` por dos motivos, y cualquiera de los dos solo rompe:
+
+1. Si entrara en la copia, **cada copia contendría las anteriores** y crecerían una encima de otra.
+2. Si `restoreBackup` la vaciara, al deshacer una importación **desaparecería la lista de copias**, incluida la que se acaba de hacer para poder
+   deshacer el propio deshacer. Te quedarías sin red justo en el momento de usarla.
+
+Hay una comprobación para cada uno.
+
+### Alcance: TODAS las importaciones
+
+«Antes de importar» no puede significar «a veces». La copia se hace en los seis caminos que importan datos: el asistente principal (Excel propio y
+VALD), cargas de Iso-Hold/RM, cargas bilateral y por pierna, ángulos desde imagen, exploración de cadera y antropometrías. **Si la copia no se
+puede guardar, no se importa**: entrar sin red a la única operación que escribe en masa es precisamente lo que esto viene a evitar.
+
+En el asistente principal va DENTRO de `save` y no dentro de `commitImport`: una importación de VALD llama a `commitImport` una vez por test, así
+que ahí dentro saldrían nueve copias de un solo fichero. `save` es el único punto por el que pasan las dos importaciones y se corresponde con UNA
+acción del usuario.
+
+### Caso límite conocido, por escrito
+
+Si la copia se hizo sobre una base **sin catálogo** (solo pasa en una instalación recién estrenada), al restaurar se vuelve a sembrar el catálogo
+inicial: es la reparación que `restoreBackup` hace para copias anteriores al esquema 3, y nunca pisa un catálogo que ya exista. El resultado —base
+vacía con catálogo inicial— es lo que tiene cualquier instalación nueva. Queda escrito y con prueba propia para que nadie lo descubra un día
+pensando que es un fallo.
+
+### Lo que se comprueba
+
+22 comprobaciones de unidad y 7 de navegador. Las de navegador no miran el código: **importan de verdad por la pantalla, cuentan las sesiones,
+pulsan el botón de deshacer y vuelven a contarlas**. Van al final de la suite a propósito, porque restaurar se lleva por delante los datos
+sembrados y cualquier comprobación posterior fallaría.
+
+### Alambres trampa actualizados
+
+Subir a esquema 9 hizo saltar siete comprobaciones que llevaban el número 8 escrito a mano. Se actualizan a mano, que es su función: son trampas
+para que un cambio de esquema no pase inadvertido. Dos de ellas sí se hicieron relativas (`db.verno + 1` para «esquema posterior»), porque ahí el
+número fijo no comprobaba nada, solo envejecía.

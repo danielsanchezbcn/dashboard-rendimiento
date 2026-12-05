@@ -154,8 +154,11 @@ export function b64ToBytes(b64) {
 async function pipeBytes(bytes, transform) {
   return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(transform)).arrayBuffer());
 }
-const gzipBytes = (b) => pipeBytes(b, new CompressionStream('gzip'));
-const gunzipBytes = (b) => pipeBytes(b, new DecompressionStream('gzip'));
+// Se EXPORTAN (5/12/2026) para que las copias automáticas previas a cada importación usen la misma compresión que las copias de fichero, y no
+// aparezca una segunda forma de comprimir lo mismo.
+export const gzipBytes = (b) => pipeBytes(b, new CompressionStream('gzip'));
+export const gunzipBytes = (b) => pipeBytes(b, new DecompressionStream('gzip'));
+export const hayGzip = () => typeof CompressionStream === 'function' && typeof DecompressionStream === 'function';
 
 async function deriveKey(password, salt, iterations) {
   const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
