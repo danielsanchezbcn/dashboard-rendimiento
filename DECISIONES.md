@@ -1433,3 +1433,103 @@ sembrados y cualquier comprobación posterior fallaría.
 Subir a esquema 9 hizo saltar siete comprobaciones que llevaban el número 8 escrito a mano. Se actualizan a mano, que es su función: son trampas
 para que un cambio de esquema no pase inadvertido. Dos de ellas sí se hicieron relativas (`db.verno + 1` para «esquema posterior»), porque ahí el
 número fijo no comprobaba nada, solo envejecía.
+
+## 186. Mapa de calor con el formato de la matriz y cabecera fija (10i-0.49.0)
+
+**Lo que pidió** (5/12/2026, con una captura delante): «El mismo formato que le hemos dado a matriz de correlaciones lo quiero para mapa de calor de
+percentiles, que ahora mismo también tiene una visualización muy poco útil. Además quiero que al bajar por la pantalla se siga viendo la fila de las
+variables (que se vaya desplazando) porque sinó no se ve qué variable estoy evaluando». Y a los pocos minutos: «se siguen viendo demasiado grandes
+los datos (las filas y columnas pueden ser más estrechas)».
+
+### Medido sobre la base real (84 jugadores, 20 columnas)
+
+| | Antes | Ahora |
+|---|---|---|
+| Tamaño de la tabla | 1392 × 4437 px | **1196 × 2808 px** |
+| Desplazamiento lateral | sí | **no** |
+| Alto por fila | ~49 px | **~30 px** |
+| Jugadores a la vista | 7 | **19** |
+
+**«El mismo formato» NO quiere decir lo mismo que en la matriz.** Allí los números se esconden a partir de doce variables porque el dato es el
+color. Aquí el número y el percentil **son** el dato: se aprietan, no se esconden. De la matriz se toman las cabeceras en vertical y las etiquetas
+de fila justificadas a la derecha, que es lo que hace que el ancho lo marque la celda y no la etiqueta.
+
+### La cabecera fija y por qué hizo falta una caja con alto propio
+
+`position: sticky` se engancha al contenedor que se desplaza. La caja de la tabla no se desplazaba por dentro —crecía hasta donde hiciera falta y
+el que se desplazaba era la página—, así que una cabecera pegada no se habría enganchado a nada. Por eso la caja lleva ahora alto limitado
+(`calc(100vh - 13rem)`) y desplazamiento propio. De paso, la columna del jugador se queda fija al desplazarse a lo ancho: es el mismo problema en
+el otro eje, y sin ella una tabla ancha deja de decir de quién es cada fila.
+
+### Lo que eso iba a romper, y no se vio hasta buscarlo
+
+`domToBlob` dimensiona el lienzo con el rectángulo del elemento. Con la caja recortada, **«Copy image» habría entregado la tabla cortada a lo que
+se ve** —unos 15 jugadores de 84— y con la cabecera dibujada en la posición en la que se hubiera quedado enganchada, encima de las filas. Nadie se
+habría enterado hasta pegarla en un PowerPoint.
+
+Ahora `domToBlob` le quita a la caja el alto y el pegado mientras mide y dibuja, y se los devuelve al terminar. Todo es síncrono, así que nadie
+llega a ver la tabla estirada. Comprobado: la imagen sale de 5736 px de alto con la caja de 790.
+
+### Tres detalles que salieron al mirarlo en pantalla
+
+1. **«concentric durationms».** La unidad llevaba `margin-left`, y en escritura vertical la izquierda no es el principio de la línea. Con la
+   propiedad lógica (`margin-inline-start`) el margen se gira con el texto. Tercera vez esta semana que aparece texto pegado, y las tres por un
+   motivo distinto: vale la pena mirar siempre las capturas.
+2. **El marcador de fila discordante.** Al justificar los nombres a la derecha se quedó huérfano al otro extremo de la celda. Se probó a moverlo
+   junto al nombre y allí **desaparece**: es naranja y cae sobre celdas que muy a menudo son naranjas. Se queda a la izquierda, contra el fondo
+   oscuro. Una bandera en el margen se lee; una invisible no sirve.
+3. **El percentil se quedó ilegible** al encoger la letra, porque iba atenuado al 85 %. Se le quita la atenuación: hereda el color de texto de su
+   banda, que ya está elegido para contrastar con ese fondo. El percentil es el dato de referencia, no un adorno.
+
+### Una prueba que pasaba sin comprobar nada
+
+La primera versión de la comprobación de la cabecera fija daba verde con `desplazado: 0`: el juego de datos de la prueba tiene doce jugadores, la
+tabla cabe entera y la caja nunca se desplaza. Al forzar un alto apareció el fallo de verdad… que también era de la prueba: el alto se imponía con
+un estilo en línea, que **le gana a la clase** que `domToBlob` usa para soltar el recorte, y además era menor que la propia cabecera.
+
+La versión definitiva hace dos cosas distintas a propósito: para la cabecera fija calcula el alto **a partir de la propia cabecera** (un número
+fijo valía para el juego de pruebas y no para la base real, con etiquetas verticales de más de 200 px), y para la copia aprieta la caja
+**estrechando la ventana**, de modo que el alto lo pone el `calc()` de la hoja de estilos y se prueba el camino real, clase incluida.
+
+Es la misma lección de la entrada 182 por tercera vez: **una comprobación que no puede fallar no está comprobando nada.**
+
+## 187. Una sola escala de letra para todos los cuadros de Team-Wide (10i-0.50.0)
+
+**Lo que pidió** (5/12/2026): «Unifica la letra de todos los gráficos también, la del gráfico de "ranking de la plantilla" es la correcta».
+
+**Por qué el ranking era el correcto, y no por casualidad.** Es el ÚNICO que no llevaba el tamaño de letra escrito dentro del SVG: lo tomaba de la
+hoja de estilos. Los otros tres lo llevaban a mano, cada uno con su número, y el resultado medido eran **cinco tamaños distintos para los mismos
+tres papeles**:
+
+| Cuadro | Etiqueta | Valor | Eje |
+|---|---|---|---|
+| Ranking de la plantilla (la referencia) | 10 px | 9,5 px | 9 px |
+| Entre jugadores (dispersión) | 9 px | 11 px | — |
+| Dos métricas enfrentadas | 9,5 px | 10,5 px | 9 px |
+| Asimetrías de toda la plantilla | 11 px | 10,5 px | 10 px |
+
+**La escala, en un solo sitio.** Cuatro variables en la hoja de estilos —`--g-etiqueta` (10 px), `--g-valor` (9,5), `--g-eje` (9) y `--g-rotulo`
+(12)— y **ni un `font-size` escrito a mano** en el código de los cuadros. Cambiarlas ahí los cambia todos a la vez. Hay una prueba que lo vigila:
+si alguien vuelve a escribir un tamaño dentro del SVG, salta.
+
+Los papeles son tres y se reparten igual en todas partes: el NOMBRE (del jugador, de la fila, de la columna) va a `etiqueta`; el NÚMERO, a `valor`;
+y todo lo secundario —medianas, percentiles, unidades, extremos del eje, marcadores de lado— a `eje`.
+
+**Alcance: también las tablas, por decisión suya.** Se le preguntó, porque no era obvio: «gráficos» en castellano suele querer decir los cuadros de
+barras y puntos, y el mapa de calor acababa de ajustarse a su gusto veinte minutos antes. Eligió llevar también las tablas. Mapa de calor, matriz y
+evolución del grupo tiran ahora de las mismas variables.
+
+**Lo que NO entra, a propósito:** la tabla de estadísticos (Pearson, Spearman) y la de observaciones de «Entre jugadores». Eso es texto para leer,
+no una visualización, y a 9,5 px no se lee bien.
+
+**Un detalle que habría costado media tarde a mano.** Perseguir elemento por elemento no acababa nunca: se escapaban los «—» (`.muted` fija
+`.92rem` en ABSOLUTO, así que se impone a lo heredado) y varios `small` con reglas más específicas. La solución es fijar la BASE en la tabla y
+hacer que lo de dentro herede, con dos excepciones explícitas. Se verificó midiendo en pantalla el tamaño calculado de cada hoja de texto de cada
+tarjeta, no leyendo el CSS.
+
+### Otra comprobación que fallaba sin que nada fallara
+
+Al encoger la letra, el mapa de calor pasó a medir 2183 px de alto en vez de 2808, y la caja de la prueba solo se desplazaba 146 px. La
+comprobación de la cabecera fija comparaba la primera fila contra **la posición de la cabecera**, y con tan poco desplazamiento la fila no llegaba
+a subir tanto: FALLO, sin que nada estuviera mal. Lo que prueba que la cabecera está pegada es que **las filas se mueven y ella no**, así que ahora
+la fila se compara consigo misma, antes y después. Tercera vez esta semana que una comprobación mide la cosa equivocada.

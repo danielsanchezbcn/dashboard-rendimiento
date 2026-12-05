@@ -81,6 +81,21 @@ export function Copiable({ children, nombre = 'grafico', omitir = null }) {
 const alfa = (c) => { if (!c || c === 'transparent') return 0; const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return 1; const p = m[1].split(/[ ,/]+/).filter(Boolean); return p.length > 3 ? Number(p[3]) : 1; };
 function rr(g, x, y, w, h, r) { g.beginPath(); if (r > 0 && g.roundRect) g.roundRect(x, y, w, h, Math.min(r, h / 2, w / 2)); else g.rect(x, y, w, h); }
 export function domToBlob(el, titulo = '', escala = 2) {
+  // 5/12/2026 — CAJAS CON ALTO LIMITADO. El mapa de calor vive dentro de una caja que se desplaza por dentro, para que su cabecera pueda quedarse
+  // fija. Eso rompería la copia por dos sitios a la vez: el lienzo se dimensiona con el rectángulo del elemento, así que saldría RECORTADO a lo
+  // que se ve, y la cabecera pegada se dibujaría en la posición en la que estuviera enganchada, encima de las filas. Mientras se mide y se dibuja
+  // se le quita el alto y el pegado, y se le devuelven al terminar. Todo lo que sigue es síncrono, así que nadie llega a ver la tabla estirada.
+  const cajas = [...(el.querySelectorAll?.('.alto-limitado') ?? [])];
+  if (el.classList?.contains('alto-limitado')) cajas.push(el);
+  for (const c of cajas) c.classList.add('copiando-entero');
+  try {
+    return dibujarDom(el, titulo, escala);
+  } finally {
+    for (const c of cajas) c.classList.remove('copiando-entero');
+  }
+}
+
+function dibujarDom(el, titulo, escala) {
   const box = el.getBoundingClientRect(), bg = fondoDe(el), k = escala, cab = titulo ? 34 : 0, pad = 12;
   const c = document.createElement('canvas'); c.width = Math.ceil((box.width + pad * 2) * k); c.height = Math.ceil((box.height + cab + pad * 2) * k);
   const g = c.getContext('2d'); g.scale(k, k); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);

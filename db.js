@@ -12,7 +12,7 @@
 
 import { Dexie } from './libs.js';
 
-export const APP_VERSION = '10i-0.48.0';
+export const APP_VERSION = '10i-0.50.0';
 export const DB_NAME = 'dashboard-rendimiento';
 // Tablas que NO entran en una copia de seguridad y que restaurar NO vacía. «local» son preferencias de este equipo; «copiasAuto», las copias
 // automáticas previas a cada importación: ver el esquema 9, más abajo, para por qué tiene que estar aquí.
