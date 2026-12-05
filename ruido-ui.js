@@ -1,0 +1,36 @@
+// ruido-ui.js — cómo se le cuenta al usuario que un número puede ser solo el baile del aparato (5/12/2026).
+// Las cuentas están en ruido.js; aquí solo está el dibujo y, sobre todo, LAS PALABRAS: el aviso se escribe UNA vez y lo usan todas las pantallas,
+// para que «dentro del margen de error» signifique exactamente lo mismo en asimetrías, en evolución y en la pantalla de fiabilidad.
+
+import { html } from './libs.js';
+import { nf } from './util.js';
+
+// La explicación en una frase, sin estadística. Sale en el `title` de cada marca.
+export const explicaRuido = (r) => {
+  if (!r || !Number.isFinite(r.margen)) return '';
+  return `Si se repitiera este test sin que pasara nada, el valor se movería solo unos ${nf(r.margen, 1)} puntos (medido con ${r.n} pares de sesiones de la plantilla separadas ${r.ventana} días o menos). Por debajo de eso no se puede distinguir de cero.`;
+};
+
+export const explicaCambio = (r) => {
+  if (!r || !Number.isFinite(r.mdc95)) return '';
+  return `Entre dos tests, un cambio menor de ${nf(r.mdc95, 1)} entra dentro de lo que el test se mueve solo (medido con ${r.n} pares de sesiones separadas ${r.ventana} días o menos).`;
+};
+
+// La marca que acompaña a un valor que no se distingue de cero. No sustituye al número: el usuario eligió verlo, atenuado y avisado.
+export function MarcaRuido({ ruido, texto = 'en el margen' }) {
+  if (!ruido?.dentro) return null;
+  return html`<small class="marca-ruido" title=${explicaRuido(ruido)}>${texto}</small>`;
+}
+
+// Para la evolución: dice si un cambio supera lo que el test se mueve solo. `real` puede ser null («no se sabe»), que NO es lo mismo que «no».
+export function MarcaCambio({ ruido, real }) {
+  if (real !== false || !ruido) return null;
+  return html`<small class="marca-ruido" title=${explicaCambio(ruido)}>dentro del margen</small>`;
+}
+
+// El texto corto que resume la calidad de un test, para la pantalla de fiabilidad.
+export const CLASE_CALIDAD = { buena: 'cal-buena', justa: 'cal-justa', mala: 'cal-mala' };
+export function Calidad({ calidad }) {
+  if (!calidad) return html`<span class="muted">—</span>`;
+  return html`<span class=${`cal ${CLASE_CALIDAD[calidad.clave] ?? ''}`} title=${`Baila ${nf(calidad.ratio, 2)} veces lo que te importaría detectar.`}>${calidad.titulo}</span>`;
+}

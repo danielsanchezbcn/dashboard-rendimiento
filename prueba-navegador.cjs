@@ -676,12 +676,85 @@ const server = http.createServer((req, res) => {
   }
 
   // ---- Menú y pestañas
+  // ---- PRUEBAS DE GEOMETRÍA DEL DIGITALIZADOR (5/12/2026, de la auditoría).
+  // Existían 292 líneas de pruebas sobre el motor de ángulos —57 comprobaciones sobre el código REAL— y no las ejecutaba nadie: solo corrían si
+  // alguien abría `angulos-pruebas.html` a mano. Una prueba que nadie ejecuta no protege de nada. Ahora van con las demás.
+  {
+    await page.goto(base.replace(/index\.html$/, 'angulos-pruebas.html'), { waitUntil: 'load' });
+    await page.waitForFunction(() => /\d+\/\d+/.test(document.title), null, { timeout: 15000 }).catch(() => {});
+    const g = await page.evaluate(() => {
+      const n = (sel) => { const e = document.querySelector(sel); return e ? Number(e.textContent.replace(/\D+/g, '')) : null; };
+      return { titulo: document.title, pasa: n('.card.pass .num'), falla: n('.card.fail .num'), total: n('.card.total .num') };
+    });
+    check('Digitalizador: las 57 pruebas de geometría se ejecutan y pasan',
+      !!g && g.falla === 0 && g.total >= 50 && g.pasa === g.total, JSON.stringify(g));
+  }
+
+  // ---- BARRIDO DE TEXTO ROTO (5/12/2026, de la auditoría). Una función de formato que no comprueba que el número sea finito escribe «NaN» en
+  // pantalla, y hay once módulos con una copia así. Hoy no se dispara con estos datos, pero es una pistola cargada: esto recorre las pantallas
+  // principales con todo desplegado y exige que no haya texto roto visible. Mira el RESULTADO, no el código, que es lo único que no envejece.
+  {
+    const roto = [];
+    for (const r of ['#inicio', '#jugadores', '#relaciones', '#fuerza', '#nme', '#perimetros', '#catalogo', '#fiabilidad', '#isorack', '#copias', '#configuracion']) {
+      await go(r, '.card, table, svg, .page-title', 9000).catch(() => {});
+      await page.waitForTimeout(500);
+      for (let i = 0; i < 2; i++) {
+        await page.evaluate(() => { for (const x of document.querySelectorAll('button[aria-expanded="false"]')) x.click(); for (const d of document.querySelectorAll('details:not([open])')) d.open = true; });
+        await page.waitForTimeout(350);
+      }
+      const hall = await page.evaluate(() => {
+        const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n = w.nextNode(); n; n = w.nextNode()) {
+          const t = n.nodeValue; if (!t || !t.trim()) continue;
+          const p = n.parentElement; if (!p || p.closest('.sr') || getComputedStyle(p).display === 'none') continue;
+          if (/\bNaN\b|\bInfinity\b|\bundefined\b|\[object Object\]/.test(t)) out.push(t.trim().slice(0, 60));
+        }
+        return out.slice(0, 3);
+      });
+      if (hall.length) roto.push({ ruta: r, hall });
+    }
+    check('Ninguna pantalla escribe texto roto (NaN, undefined, [object Object])', roto.length === 0, JSON.stringify(roto).slice(0, 300));
+  }
+
+  // ---- SUELO DE RUIDO (5/12/2026). La pantalla de fiabilidad y el aviso en las asimetrías.
+  {
+    await go('#fiabilidad', '.page-title', 12000);
+    await page.waitForTimeout(1200);
+    const fi = await page.evaluate(() => {
+      const t = document.querySelector('table.fiabilidad');
+      const cab = [...document.querySelectorAll('.tabs-nav a, .tabs a')].map((x) => x.textContent.trim());
+      if (!t) return { sinTabla: true, cab };
+      const filas = [...t.querySelectorAll('tbody tr')];
+      const num = (tr, i) => tr.children[i].textContent.replace(/\s+/g, ' ').trim();
+      return { cab, filas: filas.length,
+        cal: [...t.querySelectorAll('.cal')].length,
+        nan: filas.filter((tr) => [...tr.children].some((c) => /NaN|Infinity|undefined/.test(c.textContent))).length,
+        parejas: filas.every((tr) => Number(num(tr, 6)) >= 10),
+        ventanas: [...document.querySelectorAll('.filters select option')].length };
+    });
+    check('Fiabilidad: la pestaña existe en Catálogo de tests', !!fi && fi.cab.some((x) => /fiabilidad/i.test(x)), JSON.stringify(fi?.cab));
+    check('Fiabilidad: publica una fila por variable con su calidad', !!fi && !fi.sinTabla && fi.filas > 0 && fi.cal === fi.filas, JSON.stringify({ filas: fi?.filas, cal: fi?.cal }));
+    // La salvaguarda de fondo: NUNCA se publica un suelo de ruido con pocas parejas.
+    check('Fiabilidad: ninguna fila se publica con menos de 10 parejas', !!fi && fi.parejas === true, JSON.stringify(fi));
+    // Y el porcentaje no se inventa donde no tiene sentido (valores que pueden ser negativos, como las asimetrías).
+    // Lo que sí se puede exigir con cualquier juego de datos: que ninguna celda escriba «NaN». Cuatro de las veintiuna copias de la función de
+    // formato que hay en el proyecto no comprueban que el número sea finito, así que esto no es una precaución teórica.
+    check('Fiabilidad: ninguna celda escribe «NaN»', !!fi && fi.nan === 0, JSON.stringify({ nan: fi?.nan }));
+    // Cambiar la ventana cambia las cuentas: si no cambiara, el selector sería decorativo.
+    // La invariante que vale con CUALQUIER juego de datos: ampliar la ventana nunca puede dar menos parejas. Un juego de pruebas pequeño puede
+    // no tener sesiones a distancias variadas, así que exigir que los números CAMBIEN haría fallar la prueba sin que nada estuviera mal; que la
+    // ventana manda sobre el cálculo se comprueba en la suite de unidad, con datos sembrados a propósito.
+    const cuenta = async (v) => { await page.selectOption('.filters select', v); await page.waitForTimeout(1200);
+      return page.evaluate(() => { const m = document.body.textContent.match(/(\d+)\s+parejas de sesiones utilizables/); return m ? Number(m[1]) : null; }); };
+    const p3 = await cuenta('3'), p30 = await cuenta('30');
+    check('Fiabilidad: ampliar la ventana nunca da menos parejas', Number.isFinite(p3) && Number.isFinite(p30) && p30 >= p3, JSON.stringify({ '3 días': p3, '30 días': p30 }));
+  }
   await go('#inicio', '.tabs-nav');
   check('menú: 6 entradas, con «Configuración ISO-rack» detrás de «Team-Wide Analysis»', (await texts('nav.nav a')).join('|') === 'Inicio|Players|Team-Wide Analysis|Configuración ISO-rack|Catálogo de tests|Importar', (await texts('nav.nav a')).join('|'));
   check('Inicio: pestañas Copias de seguridad y Configuración (sin Resumen)', (await texts('.tabs-nav a')).join('|').toLowerCase() === 'copias de seguridad|configuración'); // innerText ya aplica las mayúsculas del CSS
   check('Inicio muestra el resumen dentro de Copias de seguridad', (await texts('h2')).some((x) => /copia de seguridad/i.test(x)) && (await texts('h3')).concat(await texts('h2')).some((x) => /estado de la base/i.test(x))); // los títulos de panel van en versalitas: innerText ya las aplica
   await go('#copias', '.tabs-nav'); check('#copias sigue funcionando y marca la pestaña Copias de seguridad', (await texts('.tabs-nav a.on')).join('').toLowerCase() === 'copias de seguridad');
-  await go('#nme', '.tabs-nav'); check('Catálogo de tests agrupa Manifestaciones, NME, Datos antropométricos y Catálogo', (await texts('.tabs-nav a')).join('|').toLowerCase() === 'manifestaciones de la fuerza|nme|datos antropométricos|catálogo y edición' && (await texts('nav.nav a.active')).join('') === 'Catálogo de tests');
+  await go('#nme', '.tabs-nav'); check('Catálogo de tests agrupa Manifestaciones, NME, Datos antropométricos, Catálogo y Fiabilidad', (await texts('.tabs-nav a')).join('|').toLowerCase() === 'manifestaciones de la fuerza|nme|datos antropométricos|catálogo y edición|fiabilidad' && (await texts('nav.nav a.active')).join('') === 'Catálogo de tests');
 
   // ---- Leg Press 45° 8RM (23/11/2026): importar un libro con medida bilateral y por pierna, y comprobar que el %BW sale solo.
   await go('#importar', '.modes [role="tab"]', 8000);

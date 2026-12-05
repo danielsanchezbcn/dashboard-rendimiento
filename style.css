@@ -1141,3 +1141,16 @@ table.evo-tabla th[scope="row"] { font-size: var(--g-etiqueta); }
 table.calor thead th[scope="col"] > .rot-v small,
 table.matriz thead th[scope="col"] > .rot-v small,
 table.calor .calor-p { font-size: var(--g-eje); }
+
+/* ---- Suelo de ruido (5/12/2026) ----
+   Una asimetría cuyo tamaño no supera el margen de error del propio test no se distingue de cero. El usuario eligió SEGUIR VIÉNDOLA, atenuada y
+   con aviso, en lugar de ocultarla: no se pierde el dato y queda claro de qué no fiarse. */
+tr.fila-en-ruido { opacity: .62; }
+tr.fila-en-ruido .asim-barra svg rect { fill: var(--muted); }
+small.marca-ruido { display: block; font-size: var(--g-eje); font-weight: 600; color: var(--muted); letter-spacing: .02em; text-transform: uppercase; }
+.cal { font-weight: 650; }
+.cal-buena { color: var(--b6); }
+.cal-justa { color: var(--b4); }
+.cal-mala { color: var(--b2); }
+table.fiabilidad td.num { white-space: nowrap; }
+table.fiabilidad td.num small { margin-inline-start: .25rem; }
