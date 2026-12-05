@@ -496,6 +496,64 @@ const server = http.createServer((req, res) => {
         !!calor && calor.filas > 0 && calor.conValor > 0 && calor.conColor > 0, JSON.stringify(calor));
       check('Team-Wide: los jugadores van del percentil medio más bajo al más alto',
         !!calor && calor.medios.every((x, i, a) => i === 0 || x >= a[i - 1]), JSON.stringify(calor?.medios));
+      // ---- 5/12/2026: mismo formato que la matriz y, sobre todo, CABECERA FIJA al bajar. «No se ve qué variable estoy evaluando» era el
+      // problema; con 84 jugadores la cabecera se pierde a las tres filas.
+      const fmt = await page.evaluate(() => {
+        const t = document.querySelector('table.calor'); if (!t) return null;
+        const w = t.closest('.table-wrap');
+        const sp = [...t.querySelectorAll('thead th[scope=col] > .rot-v')];
+        return { n: sp.length, vertical: sp.filter((x) => /^vertical/.test(getComputedStyle(x).writingMode)).length,
+          cajaLimitada: w.classList.contains('alto-limitado') && w.scrollHeight > w.clientHeight + 2,
+          filaDerecha: getComputedStyle(t.querySelector('tbody th[scope=row]')).textAlign,
+          pegadaCab: getComputedStyle(t.querySelector('thead th')).position,
+          pegadaCol: getComputedStyle(t.querySelector('tbody th[scope=row]')).position };
+      });
+      check('Team-Wide: el mapa de calor lleva las variables en vertical, como la matriz',
+        !!fmt && fmt.n > 0 && fmt.vertical === fmt.n && fmt.filaDerecha === 'right', JSON.stringify(fmt));
+      // La prueba de verdad: se baja DENTRO de la caja y la cabecera tiene que seguir a la vista. El juego de datos de la prueba tiene doce
+      // jugadores y la tabla cabe entera, así que la caja nunca se desplazaría y la comprobación pasaría sin comprobar nada. Se le impone un
+      // alto desde la prueba, calculado a partir de la propia cabecera: un número fijo valía para este juego de datos y no para la base real,
+      // donde las etiquetas en vertical hacen una cabecera de más de 200 px y no cabría. En la base real son 84 jugadores y sobra desplazamiento.
+      const fija = await page.evaluate(async () => {
+        const t = document.querySelector('table.calor'); const w = t.closest('.table-wrap');
+        const th = t.querySelector('thead th[scope=col]');
+        w.style.maxHeight = `${Math.round(th.getBoundingClientRect().height) + 140}px`;
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const antes = th.getBoundingClientRect().top;
+        const filaAntes = t.querySelector('tbody tr').getBoundingClientRect().top;
+        const margen = w.scrollHeight - w.clientHeight;
+        w.scrollTop = Math.min(300, margen);
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const c = w.getBoundingClientRect(), r = th.getBoundingClientRect();
+        const primera = t.querySelector('tbody tr').getBoundingClientRect();
+        // Lo que prueba que la cabecera está pegada es que las FILAS se mueven y ella no. Comparar la fila contra la posición de la cabecera
+        // no servía: con pocos jugadores la caja se desplaza poco y la fila no llega a subir tanto, y la prueba fallaba sin que nada fallara.
+        const o = { desplazado: w.scrollTop, enCabeza: r.top >= c.top - 2, seQuedo: Math.abs(r.top - antes) < 2,
+          filaSubio: primera.top < filaAntes - 2, subio: Math.round(filaAntes - primera.top), altoCab: Math.round(r.height) };
+        w.style.maxHeight = ''; w.scrollTop = 0;
+        return o;
+      });
+      check('Team-Wide: al bajar por el mapa de calor, la fila de variables se queda a la vista',
+        !!fija && fija.desplazado > 0 && fija.enCabeza && fija.seQuedo && fija.filaSubio, JSON.stringify(fija));
+      // Y la copia NO puede salir recortada a lo que se ve. Aquí la caja se aprieta ESTRECHANDO LA VENTANA, no con un estilo en línea: el alto lo
+      // pone `calc(100vh - …)` de la hoja de estilos, así que se prueba el camino real —incluida la clase que `domToBlob` pone y quita— y no uno
+      // de mentira. Un estilo en línea, además, le ganaría a esa clase y la copia saldría recortada por culpa de la prueba.
+      const vp = page.viewportSize();
+      await page.setViewportSize({ width: vp.width, height: 520 });
+      await page.waitForTimeout(400);
+      const copiaCalor = await page.evaluate(async () => {
+        const m = await import('./copiar.js');
+        const t = document.querySelector('table.calor'); const w = t.closest('.table-wrap'); const el = t.closest('.copiable');
+        const recorta = w.scrollHeight > w.clientHeight + 2;
+        const altoTabla = Math.round(t.getBoundingClientRect().height);
+        const b = await m.domToBlob(el, '', 1); const bmp = await createImageBitmap(b);
+        return { altoImagen: bmp.height, altoTabla, altoCaja: Math.round(w.clientHeight), recorta, limpia: !w.classList.contains('copiando-entero') };
+      });
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(400);
+      check('Team-Wide: la imagen copiada del mapa de calor sale ENTERA, no recortada a lo que se ve',
+        !!copiaCalor && copiaCalor.recorta && copiaCalor.altoImagen >= copiaCalor.altoTabla && copiaCalor.altoImagen > copiaCalor.altoCaja && copiaCalor.limpia,
+        JSON.stringify(copiaCalor));
       const varRk = await ponTest('Variable', 2); await page.waitForTimeout(900);
       const rk = await page.evaluate(() => { const svg = document.querySelector('svg.ranking'); if (!svg) return null;
         return { barras: svg.querySelectorAll('rect').length, nombres: [...svg.querySelectorAll('text.ranking-nm')].map((t) => t.textContent.trim()), refs: svg.querySelectorAll('.ranking-reft').length }; });

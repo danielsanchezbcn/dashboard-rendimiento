@@ -141,7 +141,7 @@ td a small, td a .cell-date { text-decoration: none; }
 .fields label, .filters label { max-width: 100%; min-width: 0; }
 .fields select, .filters select { max-width: 100%; }
 /* Fase 6c: dispersión de relaciones */
-.scatter { max-width: 760px; } .scatter text { fill: var(--text); font-size: 11px; } .scatter .axlabel { fill: var(--muted); font-size: 12px; }
+.scatter { max-width: 760px; } .scatter text { fill: var(--text); font-size: var(--g-etiqueta); } .scatter .axlabel { fill: var(--muted); font-size: var(--g-rotulo); }
 .scatter .axis { stroke: var(--muted); } .scatter .gridline { stroke: var(--line); stroke-width: 1; }
 .badge { display: inline-block; border: 1px solid var(--line); border-radius: .4rem; padding: .15rem .6rem; font-weight: 600; }
 
@@ -736,24 +736,76 @@ table.dsieur th[scope="row"] { text-align: left; font-weight: 600; white-space: 
 table, .num, .band { font-variant-numeric: tabular-nums; }
 
 /* Dispersión de «Team-Wide Analysis» (26/11/2026): el alias del jugador en vez de un punto, con un halo fino para que se lea sobre la rejilla. */
-svg.scatter text.scatter-alias { font-size: 9px; font-weight: 650; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: 2.5px; stroke-linejoin: round; }
+svg.scatter text.scatter-alias { font-size: var(--g-etiqueta); font-weight: 650; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: 2.5px; stroke-linejoin: round; }
 svg.scatter circle.scatter-pt { fill: var(--muted); opacity: .75; }
 
 /* Cuadros de «Team-Wide Analysis» (26/11/2026): mapa de calor, ranking y matriz de correlaciones. El color nunca es el único canal: la celda
    siempre lleva el número. */
-table.calor td.calor-c { text-align: center; padding: .3rem .4rem; white-space: nowrap; }
-table.calor .calor-v { font-weight: 650; font-variant-numeric: tabular-nums; }
-table.calor .calor-p { display: block; font-size: .68rem; opacity: .85; font-variant-numeric: tabular-nums; }
+/* 5/12/2026 — Celdas apretadas, a petición del usuario: «las filas y columnas pueden ser más estrechas para una mejor visualización». Con 84
+   jugadores, cada píxel de alto de fila son 84 píxeles de tabla; bajar de ~49 a ~30 px por fila es la diferencia entre ver 15 jugadores de un
+   vistazo y ver 25. El valor y el percentil siguen siendo el dato —no se esconden como en la matriz—, solo ocupan menos. */
+table.calor td.calor-c { text-align: center; padding: .1rem .3rem; white-space: nowrap; line-height: 1.1; }
+table.calor .calor-v { font-weight: 650; font-variant-numeric: tabular-nums; font-size: var(--g-valor); }
+/* El percentil NO se atenúa: es el dato de referencia, no un adorno, y al encoger la letra la opacidad lo dejaba ilegible sobre el naranja.
+   Hereda el color de texto de su banda, que ya está elegido para contrastar con ese fondo. */
+table.calor .calor-p { display: block; font-size: var(--g-eje); line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+table.calor th[scope="row"], table.calor td.num { padding: .1rem .45rem; font-size: var(--g-etiqueta); }
 table.calor thead th { vertical-align: bottom; }
-table.calor .calor-var { display: block; max-width: 7.5rem; white-space: normal; line-height: 1.15; }
-table.calor th[scope="row"] { white-space: nowrap; font-weight: 650; }
+/* 5/12/2026 — MISMO TRATAMIENTO QUE LA MATRIZ, pedido por el usuario. Las etiquetas de variable son largas y el contenido de la celda son siete
+   caracteres: en horizontal, el ancho de la tabla lo marcaba la etiqueta y el mapa no cabía en pantalla. En vertical lo marca la celda.
+   Aquí NO se encogen las celdas como en la matriz: el número y el percentil son el dato, no un adorno, y tienen que leerse. */
+table.calor thead th[scope="col"] > .rot-v {
+  display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg);
+  text-transform: none; letter-spacing: normal; line-height: 1.1; white-space: nowrap; text-align: left; font-weight: 650;
+}
+table.calor thead th[scope="col"] > .rot-v .calor-var { display: inline; max-width: none; white-space: nowrap; }
+/* En escritura vertical el principio de la línea NO es la izquierda, así que un `margin-left` no separa nada: la unidad salía pegada al
+   nombre («concentric duration» + «ms» = «concentric durationms»). La propiedad lógica sí se gira con el texto. */
+table.calor thead th[scope="col"] > .rot-v small { margin-inline-start: .3rem; }
+table.calor thead th:first-child { vertical-align: bottom; }
+/* Etiquetas de jugador pegadas a la rejilla, como en la matriz. */
+table.calor th[scope="row"] { white-space: nowrap; font-weight: 650; text-align: right; border-right: 1px solid var(--line); }
 
-svg.ranking text { fill: var(--text); font-size: 10px; }
+/* ---- Cabecera fija al bajar (5/12/2026). «No se ve qué variable estoy evaluando» era el problema, y es real: con 60 jugadores la cabecera se
+   pierde a las tres filas. Para que `position: sticky` funcione hace falta un contenedor que se desplace POR DENTRO; por eso la caja lleva alto
+   limitado. De paso, la columna del jugador se queda fija al desplazarse a lo ancho: es el mismo problema en el otro eje, y sin ella un mapa
+   ancho deja de decir de quién es cada fila. */
+.table-wrap.alto-limitado { max-height: calc(100vh - 13rem); overflow: auto; }
+.table-wrap.alto-limitado table.calor thead th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); }
+.table-wrap.alto-limitado table.calor th[scope="row"] { position: sticky; left: 0; z-index: 1; background: var(--surface-2); }
+.table-wrap.alto-limitado table.calor thead th:first-child { z-index: 3; left: 0; }
+/* Mientras se genera la imagen, la caja suelta el alto y el pegado: si no, la copia saldría RECORTADA a lo que se ve y con la cabecera dibujada
+   en la posición en la que se hubiera quedado enganchada, encima de las filas. Lo pone y lo quita `domToBlob`. */
+.table-wrap.alto-limitado.copiando-entero { max-height: none; overflow: visible; }
+.table-wrap.alto-limitado.copiando-entero table.calor th { position: static; }
+
+/* ---- LA ESCALA DE LETRA DE LOS CUADROS DE TEAM-WIDE (5/12/2026) ----
+   Pedido por el usuario: «unifica la letra de todos los gráficos, la del ranking de la plantilla es la correcta». Y el ranking era el correcto
+   por un motivo de fondo: es el ÚNICO que no llevaba la letra escrita dentro del SVG, sino en esta hoja. Los demás la llevaban a mano, cada uno
+   con su número, y por eso había cuatro escalas distintas (9, 9,5, 10, 10,5 y 11 px para lo mismo). Ahora no queda ni un `font-size` escrito en
+   el código de los cuadros: todos tiran de estas cuatro variables, y cambiarlas aquí los cambia todos a la vez.
+     · etiqueta → el nombre: del jugador, de la fila, de la columna
+     · valor    → el número que acompaña a la barra o llena la celda
+     · eje      → referencias, medianas, percentiles, extremos del eje; todo lo secundario
+     · rótulo   → el nombre de la métrica que encabeza un panel o un eje */
+:root {
+  --g-etiqueta: 10px;
+  --g-valor: 9.5px;
+  --g-eje: 9px;
+  --g-rotulo: 12px;
+}
+svg.ranking text { fill: var(--text); font-size: var(--g-etiqueta); }
 svg.ranking .ranking-nm { font-weight: 650; }
-svg.ranking .ranking-v { font-size: 9.5px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+svg.ranking .ranking-v { font-size: var(--g-valor); fill: var(--muted); font-variant-numeric: tabular-nums; }
+/* Los dos cuadros que no tenían clase: barras gemelas y asimetrías de la plantilla. */
+svg.gcuadro text { font-size: var(--g-etiqueta); }
+svg.gcuadro .g-etq, svg.ranking .g-etq, svg.scatter .g-etq { font-size: var(--g-etiqueta); }
+svg.gcuadro .g-val, svg.ranking .g-val, svg.scatter .g-val { font-size: var(--g-valor); font-variant-numeric: tabular-nums; }
+svg.gcuadro .g-eje, svg.ranking .g-eje, svg.scatter .g-eje { font-size: var(--g-eje); }
+svg.gcuadro .g-rot, svg.ranking .g-rot, svg.scatter .g-rot { font-size: var(--g-rotulo); }
 svg.ranking .ranking-b { fill: var(--muted); opacity: .9; }
 svg.ranking .ranking-ref { stroke-dasharray: 4 3; opacity: .8; }
-svg.ranking .ranking-reft { font-size: 9px; fill: var(--muted); }
+svg.ranking .ranking-reft { font-size: var(--g-eje); fill: var(--muted); }
 
 table.matriz td.matriz-c { text-align: center; font-variant-numeric: tabular-nums; padding: .3rem .45rem; }
 table.matriz td.m-misma { opacity: .4; }
@@ -785,7 +837,7 @@ table.matriz.matriz-grande td.matriz-c { padding: 0; width: 20px; height: 20px; 
 table.matriz { width: auto; max-width: 100%; }
 /* Celda CUADRADA. Con la fila a la altura por defecto salían rectángulos de 20 × 66 px y los bloques de color se deformaban, que es justo lo que
    estorba para leer el mapa en conjunto. La etiqueta de la fila se aprieta al mismo alto que la celda. */
-table.matriz.matriz-grande th[scope="row"] { padding: 0 .45rem 0 .2rem; height: 20px; line-height: 1; font-size: .8rem; }
+table.matriz.matriz-grande th[scope="row"] { padding: 0 .45rem 0 .2rem; height: 20px; line-height: 1; font-size: var(--g-etiqueta); }
 table.matriz.matriz-grande th, table.matriz.matriz-grande td { border-bottom: 0; }
 .corr-leyenda { display: inline-flex; align-items: center; gap: 2px; margin-left: .6rem; }
 .corr-leyenda i { width: 14px; height: 14px; border-radius: 2px; border: 1px solid var(--line); }
@@ -952,6 +1004,9 @@ td.asim-grado { text-align: center; }
    porque es la lectura de segundo plano. El porcentaje sigue siendo el número principal. */
 small.var-sd { display: block; font-size: .68rem; color: var(--muted); line-height: 1.1; }
 /* Jugador discordante en el mapa de calor: destaca en unas variables y falla en otras, y su percentil medio no lo refleja. */
+/* 5/12/2026 — El marcador se queda a la IZQUIERDA, y no es por inercia: se probó a la derecha, pegado al nombre, y allí el naranja cae sobre
+   celdas que muy a menudo son naranjas, con lo que desaparece. A la izquierda recorta contra el fondo oscuro de la tarjeta y se ve siempre.
+   Queda algo separado del nombre al estar este justificado a la derecha, pero una bandera en el margen es legible y una invisible no sirve. */
 tr.fila-discordante > th[scope="row"] { border-left: 3px solid var(--b2); }
 .disc-si { color: var(--b2); }
 
@@ -1007,13 +1062,13 @@ p.aviso-cambios { border-left: 3px solid var(--b2); background: color-mix(in srg
 
 /* Evolución del grupo (3/12/2026): las dos tablas del informe. Las filas que aguantan la corrección por comparaciones múltiples van resaltadas,
    con el nombre de la columna «q (FDR)» en la cabecera: el color no es el único canal. */
-table.evo-tabla { width: 100%; border-collapse: collapse; font-size: .86rem; }
+table.evo-tabla { width: 100%; border-collapse: collapse; }
 table.evo-tabla th, table.evo-tabla td { padding: .35rem .5rem; border-bottom: 1px solid var(--line); }
-table.evo-tabla thead th { text-align: left; font-size: .78rem; }
+table.evo-tabla thead th { text-align: left; }
 table.evo-tabla th[scope="row"] { text-align: left; font-weight: 600; }
-table.evo-tabla th[scope="row"] small { display: block; font-weight: 500; color: var(--muted); font-size: .72rem; }
+table.evo-tabla th[scope="row"] small { display: block; font-weight: 500; color: var(--muted); font-size: var(--g-eje); }
 table.evo-tabla td.num, table.evo-tabla th.num { text-align: right; white-space: nowrap; }
-table.evo-tabla td.num small { display: block; font-weight: 500; color: var(--muted); font-size: .72rem; }
+table.evo-tabla td.num small { display: block; font-weight: 500; color: var(--muted); font-size: var(--g-eje); }
 table.evo-tabla tr.evo-si { background: color-mix(in srgb, var(--b6) 12%, transparent); }
 
 /* Red de seguridad: lo que se ve cuando una pantalla falla al dibujarse (3/12/2026). Tiene que leerse como «esta pantalla ha fallado», nunca como
@@ -1067,3 +1122,22 @@ button.metafora-mini img { width: 100%; height: 100%; object-fit: contain; borde
    única acción de esa pantalla que tira datos, y tiene que verse. */
 .deshacer-importacion { margin: .9rem 0 .2rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
 .deshacer-importacion p { margin: 0 0 .6rem; }
+
+/* ---- Las tres tablas de Team-Wide a la misma escala que los cuadros (5/12/2026). El usuario eligió llevar también las tablas a la letra del
+   ranking: un mapa de calor, una matriz y una evolución con tres tamaños distintos se leen como tres pantallas distintas.
+   Se fija la BASE en la tabla y se hace que lo de dentro herede, en vez de ir caso por caso. Perseguir elementos uno a uno no acaba nunca: aquí
+   se escapaban los «—» (`.muted` fija .92rem en absoluto, no relativo) y varios `small`. La base más dos excepciones cubre todo.
+   NO entran aquí la tabla de estadísticos ni la de observaciones de «Entre jugadores»: eso es texto para leer, no una visualización, y a 9,5 px
+   no se lee bien. */
+table.calor, table.matriz, table.evo-tabla { font-size: var(--g-valor); }
+table.calor .muted, table.matriz .muted, table.evo-tabla .muted,
+table.calor small, table.matriz small, table.evo-tabla small { font-size: inherit; }
+/* Los nombres —de jugador, de fila, de columna— van un punto por encima, igual que en el ranking. */
+table.calor thead th, table.matriz thead th, table.evo-tabla thead th,
+table.calor th[scope="row"], table.calor td.num,
+table.matriz th[scope="row"], table.matriz thead th[scope="col"] > .rot-v,
+table.evo-tabla th[scope="row"] { font-size: var(--g-etiqueta); }
+/* Y lo secundario —la unidad de la cabecera, el percentil, el marcador de lado— al tamaño del eje. */
+table.calor thead th[scope="col"] > .rot-v small,
+table.matriz thead th[scope="col"] > .rot-v small,
+table.calor .calor-p { font-size: var(--g-eje); }
