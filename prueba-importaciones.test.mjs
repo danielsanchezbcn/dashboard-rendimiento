@@ -56,4 +56,16 @@ const definidas = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]))
 const huerfanas = [...new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]))].filter((v) => !definidas.has(v));
 console.log((huerfanas.length ? 'FAIL ' : 'OK   ') + 'toda variable CSS que se usa está definida en la hoja' + (huerfanas.length ? ': ' + huerfanas.join(' ') : ''));
 
-process.exit(problems.length || pegados.length || huerfanas.length ? 1 : 0);
+// 5/12/2026 — LA ESCALA DE LETRA DE LOS CUADROS, EN UN SOLO SITIO. El usuario pidió unificar la letra de todos los gráficos de Team-Wide y
+// señaló el ranking como el correcto. El ranking era el correcto por un motivo estructural: era el único que NO llevaba el tamaño escrito dentro
+// del SVG. Los otros tres lo llevaban a mano y por eso había cinco tamaños distintos (9, 9,5, 10, 10,5 y 11 px) para los mismos tres papeles.
+// Esto impide que vuelva a entrar un tamaño a mano en el código de los cuadros, que es por donde se desharía la unificación.
+const CUADROS = 'pages-asociaciones.js';
+const codigo = fs.readFileSync(CUADROS, 'utf8');
+const aMano = [...codigo.matchAll(/font-size\s*=\s*["'][^"']+["']/g)].map((m) => m[0]);
+console.log((aMano.length ? 'FAIL ' : 'OK   ') + `ningún cuadro de Team-Wide escribe el tamaño de letra a mano (${CUADROS})` + (aMano.length ? ': ' + aMano.join(' ; ') : ''));
+const ESCALA = ['--g-etiqueta', '--g-valor', '--g-eje', '--g-rotulo'];
+const faltan = ESCALA.filter((v) => !new RegExp(`${v}\\s*:\\s*[\\d.]+px`).test(css));
+console.log((faltan.length ? 'FAIL ' : 'OK   ') + 'la escala de letra de los cuadros está definida en la hoja' + (faltan.length ? ': faltan ' + faltan.join(', ') : ''));
+
+process.exit(problems.length || pegados.length || huerfanas.length || aMano.length || faltan.length ? 1 : 0);

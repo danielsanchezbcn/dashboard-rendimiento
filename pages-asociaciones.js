@@ -69,8 +69,11 @@ export const marcaLado = (side) => (side && side !== 'S' && CLASE_LADO[side]
 // Liga y el número de dentro, el valor en sus unidades: el color nunca es el único canal de información.
 function MapaCalor({ tabla, unidadDe }) {
   if (!tabla.filas.length) return html`<p class="muted">Ningún jugador de esta población tiene datos de este test.</p>`;
-  return html`<${Copiable} nombre="mapa-calor"><div class="table-wrap"><table class="calor">
-    <thead><tr><th scope="col">Jugador</th>${tabla.cols.map((c) => html`<th key=${c.key} scope="col"><span class="calor-var">${dn(c.variable.name)}</span>${marcaLado(c.side)}${unidadDe(c) ? html`<small>${unidadDe(c)}</small>` : null}</th>`)}<th scope="col" class="num">Percentil medio</th><th scope="col" class="num" title=${TEXTO_DISCORDANCIA}>Quintiles</th></tr></thead>
+  return html`<${Copiable} nombre="mapa-calor">${/* 5/12/2026 — `alto-limitado` da a la caja su propio alto y su propio desplazamiento, que es
+    LO QUE PERMITE que la fila de variables se quede fija al bajar. Sin alto limitado la caja nunca se desplaza por dentro, y una cabecera
+    «sticky» no se engancha a nada: se va con la página igual que antes. */ ''}
+    <div class="table-wrap alto-limitado"><table class="calor">
+    <thead><tr><th scope="col">Jugador</th>${tabla.cols.map((c) => html`<th key=${c.key} scope="col"><span class="rot-v"><span class="calor-var">${dn(c.variable.name)}</span>${marcaLado(c.side)}${unidadDe(c) ? html`<small>${unidadDe(c)}</small>` : null}</span></th>`)}<th scope="col" class="num"><span class="rot-v">Percentil medio</span></th><th scope="col" class="num" title=${TEXTO_DISCORDANCIA}><span class="rot-v">Quintiles</span></th></tr></thead>
     <tbody>${tabla.filas.map((f) => html`<tr key=${f.id} class=${f.disc.discordante ? 'fila-discordante' : null}><th scope="row" title=${f.name}>${f.alias}${f.synthetic ? html` <span class="muted">(sintético)</span>` : null}</th>
       ${f.celdas.map((x) => html`<td key=${x.key} class=${'calor-c' + (x.ev && x.ev.band !== null ? ' band-' + BANDAS[x.ev.band] : '')} title=${x.value === null ? (x.razon ?? 'Sin dato') : x.ev && !x.ev.sufficient ? `Muestra insuficiente: ${x.ev.n} de ${x.ev.minN}` : ''}>
         ${x.value === null ? html`<span class="muted">—</span>` : html`<span class="calor-v">${nf(x.value)}</span>${x.ev && x.ev.sufficient && x.ev.percentilePerf !== null ? html`<small class="calor-p">p${nf(x.ev.percentilePerf, 0)}</small>` : html`<small class="calor-p muted">n&lt;${x.ev?.minN ?? ''}</small>`}`}</td>`)}
@@ -115,25 +118,25 @@ function BarrasGemelas({ res, etiqA, etiqB }) {
   const panel = (i) => L + i * (anchoPanel + GAP);
   const ancho = (v, max) => Math.max(1.5, (Math.max(0, v) / max) * anchoPanel);
   return html`<${Copiable} nombre="barras-gemelas"><div class="doc-panel">
-    <svg viewBox=${`0 0 ${W} ${H}`} width="100%" role="img" style="display:block"
+    <svg class="gcuadro" viewBox=${`0 0 ${W} ${H}`} width="100%" role="img" style="display:block"
       aria-label=${`${etiqA} frente a ${etiqB} en ${res.n} jugadores, ordenados por ${etiqB}. Discordantes (por encima de la mediana en una y por debajo en la otra): ${res.discordantes}.`}>
       <rect width=${W} height=${H} fill=${PAL.fondo} />
       ${[[0, etiqA, res.medianaA, maxA], [1, etiqB, res.medianaB, maxB]].map(([i, etiq, med, max]) => html`<g key=${'p' + i}>
-        <text x=${panel(i)} y=${T - 26} font-size="10.5" font-weight="700" fill=${PAL.texto}>${etiq}</text>
+        <text x=${panel(i)} y=${T - 26} class="g-rot" font-weight="700" fill=${PAL.texto}>${etiq}</text>
         ${med !== null ? html`<line x1=${panel(i) + ancho(med, max)} x2=${panel(i) + ancho(med, max)} y1=${T - 14} y2=${H - B + 4} stroke=${PAL.texto} stroke-opacity="0.8" stroke-dasharray="4 3" />
-          <text x=${panel(i) + ancho(med, max) + 4} y=${T - 16} font-size="9" fill=${PAL.texto} fill-opacity="0.8">mediana</text>` : null}
+          <text x=${panel(i) + ancho(med, max) + 4} y=${T - 16} class="g-eje" fill=${PAL.texto} fill-opacity="0.8">mediana</text>` : null}
         <line x1=${panel(i)} x2=${panel(i)} y1=${T - 10} y2=${H - B + 4} stroke=${PAL.texto} stroke-opacity="0.5" />
       </g>`)}
       ${res.filas.map((f, j) => { const y = T + j * filaH; return html`<g key=${f.id}>
         ${f.discordante ? html`<rect x="2" y=${y + 1} width=${W - 4} height=${filaH - 3} fill="none" stroke=${BANDA_HEX.naranja} stroke-width="1.4" rx="3" />` : null}
-        <text x=${L - 8} y=${y + 14} text-anchor="end" font-size="10.5" fill=${PAL.texto}>${f.alias}</text>
+        <text x=${L - 8} y=${y + 14} text-anchor="end" class="g-etq" fill=${PAL.texto}>${f.alias}</text>
         ${[[0, f.a, maxA, f.altoA], [1, f.b, maxB, f.altoB]].map(([i, v, max, alto]) => html`<g key=${'b' + i}>
           <rect x=${panel(i)} y=${y + 4} width=${ancho(v, max)} height=${filaH - 9} fill=${alto === null ? PAL.gris3 : alto ? BANDA_HEX.verde : BANDA_HEX.naranja} stroke=${PAL.texto} stroke-opacity="0.3" stroke-width="0.6">
             <title>${f.name} · ${i ? etiqB : etiqA}: ${nf(v)}${alto === null ? ' (sin dirección en el catálogo)' : alto ? ' · por encima de la mediana' : ' · por debajo de la mediana'}</title></rect>
-          <text x=${panel(i) + ancho(v, max) + 4} y=${y + 14} font-size="9.5" fill=${PAL.texto} fill-opacity="0.85" paint-order="stroke" stroke=${PAL.fondo} stroke-width="3" stroke-linejoin="round">${nf(v)}</text>
+          <text x=${panel(i) + ancho(v, max) + 4} y=${y + 14} class="g-val" fill=${PAL.texto} fill-opacity="0.85" paint-order="stroke" stroke=${PAL.fondo} stroke-width="3" stroke-linejoin="round">${nf(v)}</text>
         </g>`)}
       </g>`; })}
-      <text x="2" y=${H - 8} font-size="9.5" fill=${PAL.texto} fill-opacity="0.75">Recuadro naranja: por encima de la mediana en una métrica y por debajo en la otra. Barra verde: por encima de su mediana.</text>
+      <text x="2" y=${H - 8} class="g-eje" fill=${PAL.texto} fill-opacity="0.75">Recuadro naranja: por encima de la mediana en una métrica y por debajo en la otra. Barra verde: por encima de su mediana.</text>
     </svg>
   </div><//>`;
 }
@@ -153,22 +156,22 @@ function AsimetriasPlantilla({ res, etiqueta }) {
     ? [['05', bandas.limite05, '0,5 SD'], ['1', bandas.limite1, '1 SD']].flatMap(([k, v, t]) => [[k + 'r', v, t], [k + 'l', -v, t]])
     : [];
   return html`<${Copiable} nombre="asimetrias-plantilla"><div class="doc-panel">
-    <svg viewBox=${`0 0 ${W} ${H}`} width="100%" role="img" style="display:block"
+    <svg class="gcuadro" viewBox=${`0 0 ${W} ${H}`} width="100%" role="img" style="display:block"
       aria-label=${`Asimetría de ${etiqueta} en ${res.n} jugadores, de la mayor a la menor: ${res.filas.map((f) => `${f.alias} ${nf(f.magnitud, 1)} % ${f.lado}`).join('; ')}`}>
       <rect width=${W} height=${H} fill=${PAL.fondo} />
       ${lineas.map(([k, v, t]) => html`<g key=${k}>
         <line x1=${X(v)} x2=${X(v)} y1=${T - 2} y2=${H - B + 2} stroke=${k.startsWith('1') ? BANDA_HEX.rojo : BANDA_HEX.amarillo} stroke-width="1.6" stroke-dasharray=${k.startsWith('1') ? '6 3' : '3 3'} />
-        <text x=${X(v)} y=${T - 8} text-anchor="middle" font-size="10" font-weight="700" fill=${k.startsWith('1') ? BANDA_HEX.rojo : BANDA_HEX.amarillo}>${t}</text></g>`)}
+        <text x=${X(v)} y=${T - 8} text-anchor="middle" class="g-eje" font-weight="700" fill=${k.startsWith('1') ? BANDA_HEX.rojo : BANDA_HEX.amarillo}>${t}</text></g>`)}
       <line x1=${cero} x2=${cero} y1=${T - 2} y2=${H - B + 2} stroke=${PAL.texto} stroke-opacity="0.8" stroke-width="1.5" />
       ${res.filas.map((f, i) => { const y = T + i * filaH; const x1 = X(f.pintar); const izq = x1 < cero; return html`<g key=${f.id}>
-        <text x=${L - 8} y=${y + 14} text-anchor="end" font-size="11" fill=${PAL.texto}>${f.alias}</text>
+        <text x=${L - 8} y=${y + 14} text-anchor="end" class="g-etq" fill=${PAL.texto}>${f.alias}</text>
         <rect x=${Math.min(cero, x1)} y=${y + 4} width=${Math.max(1.5, Math.abs(x1 - cero))} height=${filaH - 9} fill=${f.banda ? BANDA_HEX[defBanda(f.banda).banda] : PAL.gris3} stroke=${PAL.texto} stroke-opacity="0.35" stroke-width="0.6">
           <title>${f.name}: ${asymText(f.pct, 1)}${f.banda ? ` · ${defBanda(f.banda).titulo}` : ''}${f.fecha ? ` · ${fmtDay(f.fecha)}` : ''}${f.synthetic ? ' (sintético)' : ''}</title></rect>
         ${/* Halo del color del fondo detrás del número: la línea de 0,5 SD cruza justo por donde cae la etiqueta de los jugadores con poca asimetría. */ ''}
-        <text x=${x1 + (izq ? -5 : 5)} y=${y + 14} text-anchor=${izq ? 'end' : 'start'} font-size="10.5" font-weight="700" paint-order="stroke" stroke=${PAL.fondo} stroke-width="3.5" stroke-linejoin="round" fill=${f.lado === 'L' ? PAL.izq : f.lado === 'R' ? PAL.der : PAL.texto}>${nf(f.magnitud, 1)} % ${f.lado}</text></g>`; })}
-      <text x=${L} y=${H - 10} font-size="10" fill=${PAL.texto} fill-opacity="0.75">◄ izquierda</text>
-      <text x=${W - R} y=${H - 10} text-anchor="end" font-size="10" fill=${PAL.texto} fill-opacity="0.75">derecha ►</text>
-      <text x=${cero} y=${H - 10} text-anchor="middle" font-size="10" fill=${PAL.texto} fill-opacity="0.75">0 %</text>
+        <text x=${x1 + (izq ? -5 : 5)} y=${y + 14} text-anchor=${izq ? 'end' : 'start'} class="g-val" font-weight="700" paint-order="stroke" stroke=${PAL.fondo} stroke-width="3.5" stroke-linejoin="round" fill=${f.lado === 'L' ? PAL.izq : f.lado === 'R' ? PAL.der : PAL.texto}>${nf(f.magnitud, 1)} % ${f.lado}</text></g>`; })}
+      <text x=${L} y=${H - 10} class="g-eje" fill=${PAL.texto} fill-opacity="0.75">◄ izquierda</text>
+      <text x=${W - R} y=${H - 10} text-anchor="end" class="g-eje" fill=${PAL.texto} fill-opacity="0.75">derecha ►</text>
+      <text x=${cero} y=${H - 10} text-anchor="middle" class="g-eje" fill=${PAL.texto} fill-opacity="0.75">0 %</text>
     </svg>
   </div><//>`;
 }
