@@ -11,7 +11,7 @@ const db = createDb('t-isorack-' + Math.random()); await initDb(db);
 const p1 = await db.players.add({ jerseyName: 'Ana' });
 const p2 = await db.players.add({ jerseyName: 'Beto' });
 
-check('la tabla isoRack sigue existiendo en el esquema 8', db.verno === 8 && db.tables.some((t) => t.name === 'isoRack'));
+check('la tabla isoRack sigue existiendo en el esquema 9', db.verno === 9 && db.tables.some((t) => t.name === 'isoRack'));
 check('los tres iso-push del documento, en orden', ISO_RACK_TESTS.map((t) => t.key).join() === 'knee,ankle,calf' && ISO_RACK_TESTS.map((t) => t.label).join(' · ') === 'Knee iso-push · Ankle iso-push · Seated calf raise iso-push');
 check('calzado: solo descalzo o con zapatillas', CALZADO.map(([k]) => k).join() === ',descalzo,zapatillas' && calzadoLabel('descalzo') === 'Descalzo' && calzadoLabel('zapatillas') === 'Con zapatillas' && calzadoLabel(undefined) === '—');
 

@@ -12,8 +12,8 @@ import { replaceQuery } from './rutas.js';
 import { MIN_N_DEFAULT, BANDS } from './percentiles.js';
 import { expandRelative } from './relativos.js';
 import { withReferenceWeights } from './relaciones.js';
-import { variableOptions, crossSectional, withinPlayer, BASES_TW } from './asociaciones.js';
-import { columnasDeTest, tablaPlantilla, rankingVariable, matrizCorrelaciones, columnasAsimetria, asimetriasPlantilla, barrasGemelas, seriesPorColumna } from './teamwide.js';
+import { variableOptions, crossSectional, withinPlayer, BASES_TW, etiquetaVariable } from './asociaciones.js';
+import { columnasDeTest, tablaPlantilla, rankingVariable, matrizCorrelaciones, columnasAsimetria, asimetriasPlantilla, barrasGemelas, seriesPorColumna, ordenarMatriz, escalonCorrelacion } from './teamwide.js';
 import { dn } from './nombres.js';
 import { BANDA_HEX, PAL } from './colores.js';
 import { asymText } from './catalogo.js';
@@ -37,8 +37,8 @@ function Dispersion({ res, xo, yo }) {
   const lines = res.mode === 'within' ? [...Map.groupBy(res.obs, (o) => o.id).values()].map((g) => g.sort((a, b) => a.x - b.x)) : [];
   // Qué observaciones llevan el alias escrito: todas en «entre jugadores»; en «dentro del jugador», la última de cada jugador.
   const etiquetado = new Set(res.mode === 'cross' ? res.obs.map((_, i) => i) : [...Map.groupBy(res.obs.map((o, i) => ({ o, i })), (r) => r.o.id).values()].map((g) => g.at(-1).i));
-  const xl = `${dn(xo.test.name)} · ${dn(xo.variable.name)}${xo.unit ? ` (${xo.unit})` : ''}${xo.side !== 'S' ? ` · ${xo.side === 'L' ? 'Izq.' : xo.side === 'R' ? 'Der.' : 'Media'}` : ''}`;
-  const yl = `${dn(yo.test.name)} · ${dn(yo.variable.name)}${yo.unit ? ` (${yo.unit})` : ''}${yo.side !== 'S' ? ` · ${yo.side === 'L' ? 'Izq.' : yo.side === 'R' ? 'Der.' : 'Media'}` : ''}`;
+  const xl = etiquetaVariable(xo);
+  const yl = etiquetaVariable(yo);
   return html`<${Copiable} nombre="dispersion"><svg class="scatter" viewBox=${`0 0 ${W} ${H}`} width="100%" role="img" aria-label=${`Dispersión: ${xl} (horizontal) frente a ${yl} (vertical), ${res.n} observaciones`}>
     ${xt.map((t) => html`<g key=${'x' + t}><line x1=${X(t)} x2=${X(t)} y1=${T} y2=${H - B} class="gridline" /><text x=${X(t)} y=${H - B + 16} text-anchor="middle">${nf(t, 1)}</text></g>`)}
     ${yt.map((t) => html`<g key=${'y' + t}><line x1=${L} x2=${W - R} y1=${Y(t)} y2=${Y(t)} class="gridline" /><text x=${L - 6} y=${Y(t) + 4} text-anchor="end">${nf(t, 1)}</text></g>`)}
@@ -56,12 +56,21 @@ function Dispersion({ res, xo, yo }) {
 }
 
 
+// El marcador de lado que acompaña al nombre de la variable (L, R o M). UNA sola escritura para toda la página: el 4/12/2026 había tres copias
+// y cada una se había desviado por su lado. Una se quedó sin el espacio de delante («…PER LIMBL» en mayúsculas) y otra, escrita cuando solo
+// existían L y R, mandaba cualquier lado que no fuese L a la clase de la derecha: al aparecer la media de las dos piernas la habría pintado de
+// naranja, el color reservado a la pierna derecha. Lleva el espacio DENTRO, que es donde no se puede olvidar.
+export const CLASE_LADO = { L: 'asim-l', R: 'asim-r', M: 'asim-m' };
+export const marcaLado = (side) => (side && side !== 'S' && CLASE_LADO[side]
+  ? html` <small class=${CLASE_LADO[side]}>${side}</small>`
+  : null);
+
 // ---- Mapa de calor de percentiles (26/11/2026): una fila por jugador, una columna por variable y lado. El color es la banda del percentil de La
 // Liga y el número de dentro, el valor en sus unidades: el color nunca es el único canal de información.
 function MapaCalor({ tabla, unidadDe }) {
   if (!tabla.filas.length) return html`<p class="muted">Ningún jugador de esta población tiene datos de este test.</p>`;
   return html`<${Copiable} nombre="mapa-calor"><div class="table-wrap"><table class="calor">
-    <thead><tr><th scope="col">Jugador</th>${tabla.cols.map((c) => html`<th key=${c.key} scope="col"><span class="calor-var">${dn(c.variable.name)}</span>${c.side !== 'S' ? html`<small class=${c.side === 'L' ? 'asim-l' : 'asim-r'}>${c.side}</small>` : null}${unidadDe(c) ? html`<small>${unidadDe(c)}</small>` : null}</th>`)}<th scope="col" class="num">Percentil medio</th><th scope="col" class="num" title=${TEXTO_DISCORDANCIA}>Quintiles</th></tr></thead>
+    <thead><tr><th scope="col">Jugador</th>${tabla.cols.map((c) => html`<th key=${c.key} scope="col"><span class="calor-var">${dn(c.variable.name)}</span>${marcaLado(c.side)}${unidadDe(c) ? html`<small>${unidadDe(c)}</small>` : null}</th>`)}<th scope="col" class="num">Percentil medio</th><th scope="col" class="num" title=${TEXTO_DISCORDANCIA}>Quintiles</th></tr></thead>
     <tbody>${tabla.filas.map((f) => html`<tr key=${f.id} class=${f.disc.discordante ? 'fila-discordante' : null}><th scope="row" title=${f.name}>${f.alias}${f.synthetic ? html` <span class="muted">(sintético)</span>` : null}</th>
       ${f.celdas.map((x) => html`<td key=${x.key} class=${'calor-c' + (x.ev && x.ev.band !== null ? ' band-' + BANDAS[x.ev.band] : '')} title=${x.value === null ? (x.razon ?? 'Sin dato') : x.ev && !x.ev.sufficient ? `Muestra insuficiente: ${x.ev.n} de ${x.ev.minN}` : ''}>
         ${x.value === null ? html`<span class="muted">—</span>` : html`<span class="calor-v">${nf(x.value)}</span>${x.ev && x.ev.sufficient && x.ev.percentilePerf !== null ? html`<small class="calor-p">p${nf(x.ev.percentilePerf, 0)}</small>` : html`<small class="calor-p muted">n&lt;${x.ev?.minN ?? ''}</small>`}`}</td>`)}
@@ -165,15 +174,57 @@ function AsimetriasPlantilla({ res, etiqueta }) {
 }
 
 // ---- Matriz de correlaciones: Spearman entre cada variable de A y cada una de B, con una observación por jugador.
-function Matriz({ res }) {
-  const col = (r) => (r === null ? '' : Math.abs(r) >= 0.7 ? ' m-alta' : Math.abs(r) >= 0.4 ? ' m-media' : ' m-baja');
-  return html`<${Copiable} nombre="matriz"><div class="table-wrap"><table class="matriz">
-    <thead><tr><th></th>${res.columnas.map((c) => html`<th key=${c.key} scope="col"><span class="calor-var">${dn(c.variable.name)}</span>${c.side !== 'S' ? html`<small class=${c.side === 'L' ? 'asim-l' : 'asim-r'}>${c.side}</small>` : null}</th>`)}</tr></thead>
-    <tbody>${res.filas.map((a, i) => html`<tr key=${a.key}><th scope="row">${dn(a.variable.name)}${a.side !== 'S' ? html` <small class=${a.side === 'L' ? 'asim-l' : 'asim-r'}>${a.side}</small>` : null}</th>
-      ${res.celdas[i].map((x, j) => html`<td key=${j} class=${'matriz-c' + (x.misma ? ' m-misma' : x.r === null ? '' : col(x.r))} title=${x.misma ? 'La misma variable' : x.sufficient ? `${x.n} jugadores${x.ci ? ` · IC 95 % ${nf(x.ci[0])} a ${nf(x.ci[1])}` : ''}` : `Muestra insuficiente: ${x.n} de ${x.minN}`}>
-        ${x.misma ? html`<span class="muted">—</span>` : x.r === null ? html`<span class="muted">${x.sufficient ? 'n/d' : `n=${x.n}`}</span>` : nf(x.r)}</td>`)}</tr>`)}</tbody></table></div><//>`;
+// 4/12/2026 — rediseño pedido por el usuario, a partir de un mapa de calor que le enviaron. Lo que cambia y por qué:
+//   · ANTES el fondo sombreaba `|r|` en tres escalones, así que un −0,9 y un +0,9 se pintaban IGUAL y había que leer el número para saber el signo.
+//     AHORA la escala es divergente y con signo: ROJO las positivas, AZUL las negativas, trece escalones. Es el convenio universal, y el usuario
+//     pidió expresamente respetarlo aunque el azul esté reservado a «izquierda» en el resto del dashboard: aquí no hay piernas que confundir y la
+//     tarjeta lleva su propia leyenda.
+//   · El NÚMERO se queda. En la referencia no hay números porque todas sus celdas tienen la misma n (miles de frames); aquí cada celda puede ir con
+//     12 jugadores o con 84, y un color no lleva esa diferencia. Cuando la matriz se hace grande el número estorba más que ayuda y se va al tooltip.
+//   · Las celdas con MUESTRA CORTA (menos del doble del mínimo) van con borde discontinuo: el color sigue diciendo r y el borde avisa de que ese r
+//     se apoya en pocos jugadores. No se atenúa el color, que haría creer que la correlación es menor de lo que es.
+//   · «Agrupar por similitud» reordena filas y columnas para que los bloques salgan juntos. Es LO QUE HACE LEGIBLE la referencia: con el orden del
+//     catálogo, la misma matriz es confeti.
+function Matriz({ res, agrupar, setAgrupar, minN }) {
+  const orden = agrupar ? ordenarMatriz(res) : null;
+  const iFilas = orden ? orden.filas : res.filas.map((_, i) => i);
+  const iCols = orden ? orden.columnas : res.columnas.map((_, j) => j);
+  const grande = res.columnas.length > 12 || res.filas.length > 12;
+  const clase = (x) => {
+    if (x.misma) return ' m-misma';
+    if (!Number.isFinite(x.r)) return '';
+    const e = escalonCorrelacion(x.r);
+    return ` m-e${e < 0 ? 'n' : 'p'}${Math.abs(e)}${x.n < minN * 2 ? ' m-pocos' : ''}`;
+  };
+  const tit = (x) => (x.misma ? 'La misma variable'
+    : x.sufficient ? `ρ = ${nf(x.r)} · ${x.n} jugadores${x.ci ? ` · IC 95 % ${nf(x.ci[0])} a ${nf(x.ci[1])}` : ''}${x.n < minN * 2 ? ' · muestra corta' : ''}`
+      : `Muestra insuficiente: ${x.n} de ${x.minN}`);
+  // La MISMA etiqueta para la fila y para la columna. La prueba de navegador compara los dos juegos, que con el mismo test arriba y a la
+  // izquierda tienen que coincidir carácter a carácter: así no vuelve a pasar que una de las dos se desvíe sin que nadie lo vea.
+  const rot = (c) => html`<span class="calor-var">${dn(c.variable.name)}</span>${marcaLado(c.side)}`;
+  return html`<div>
+    <div class="filters">
+      <label class="check"><input type="checkbox" checked=${agrupar} onChange=${(e) => setAgrupar(e.target.checked)} /> Agrupar por similitud</label>
+      <${LeyendaCorr} />
+    </div>
+    <${Copiable} nombre="matriz"><div class="table-wrap"><table class=${'matriz' + (grande ? ' matriz-grande' : '')}>
+      ${/* 5/12/2026 — Cabeceras EN VERTICAL, como la referencia que trajo. No es estética: con 17 variables en horizontal la tabla se sale de la
+           pantalla y hay que desplazarla, con lo que nunca se ve el mapa entero, que es justo para lo que sirve. En vertical el ancho de la
+           columna lo marca la celda (18 px) y no la etiqueta, y la matriz completa cabe de una vez. */ ''}
+      <thead><tr><th></th>${iCols.map((j) => html`<th key=${res.columnas[j].key} scope="col"><span class="rot-v">${rot(res.columnas[j])}</span></th>`)}</tr></thead>
+      <tbody>${iFilas.map((i) => html`<tr key=${res.filas[i].key}><th scope="row">${rot(res.filas[i])}</th>
+        ${iCols.map((j) => { const x = res.celdas[i][j]; return html`<td key=${res.columnas[j].key} class=${'matriz-c' + clase(x)} title=${tit(x)}>
+          ${x.misma ? html`<span class="muted">—</span>` : !Number.isFinite(x.r) ? html`<span class="muted">${x.sufficient ? 'n/d' : `n=${x.n}`}</span>` : grande ? '' : nf(x.r)}</td>`; })}</tr>`)}</tbody></table></div><//>
+  </div>`;
 }
 
+// La leyenda de la escala. Sin ella, un mapa de calor con signo no se puede leer.
+function LeyendaCorr() {
+  const pasos = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6];
+  return html`<div class="corr-leyenda" aria-hidden="true"><span class="muted">−1</span>
+    ${pasos.map((e) => html`<i key=${e} class=${`m-e${e < 0 ? 'n' : 'p'}${Math.abs(e)}`}></i>`)}
+    <span class="muted">+1</span></div>`;
+}
 
 // ---------- Evolución del grupo (3/12/2026) ----------
 
@@ -239,7 +290,7 @@ export function Relaciones({ query = {} }) {
   const testCalor = query.tc ?? '';
   const colsCalor = testCalor ? columnasDeTest(data.catalog, data.sessions, testCalor) : [];
   const tablaCalor = colsCalor.length ? tablaPlantilla({ ...comun, cols: colsCalor }) : null;
-  const optsRank = testsConDatos.flatMap((t) => columnasDeTest(data.catalog, data.sessions, t.id).map((c) => ({ ...c, label: `${dn(t.name)} · ${dn(c.variable.name)}${c.unit ? ` (${c.unit})` : ''}${c.side !== 'S' ? ` · ${c.side}` : ''}` })));
+  const optsRank = testsConDatos.flatMap((t) => columnasDeTest(data.catalog, data.sessions, t.id).map((c) => ({ ...c, label: etiquetaVariable({ ...c, test: t }) })));
   const colRank = optsRank.find((o) => o.key === query.rk) ?? null;
   const resRank = colRank ? rankingVariable({ ...comun, col: colRank }) : null;
   const testA = query.ma ?? '', testB = query.mb ?? '';
@@ -261,7 +312,42 @@ export function Relaciones({ query = {} }) {
   const colAsim = optsAsim.find((o) => o.key === query.as) ?? null;
   const resAsim = colAsim ? asimetriasPlantilla({ ...comun, col: colAsim }) : null;
   const select = (name, val) => html`<select value=${val ?? ''} onChange=${(e) => set({ [name]: e.target.value })}><option value="">— Elige una variable —</option>${opts.map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}</select>`;
+  // ---- Variable de partida (4/12/2026, pedido del usuario): se elige UNA arriba del todo y se abren con ella todos los cuadros de la pantalla.
+  // Los menús de cada cuadro siguen ahí y mandan sobre esto: escoger arriba solo los rellena de golpe, no los bloquea.
+  // En los cuadros de DOS variables se rellena la PRIMERA y la segunda queda a la espera, que es lo que pidió.
+  const aplicarPartida = (key) => {
+    const c = optsRank.find((o) => o.key === key);
+    if (!c) return;
+    const t = String(c.test.id);
+    // La asimetría no tiene lado ni existe para todas las variables: solo se cambia si ese test tiene una asimetría de esta misma medida; si no, el
+    // cuadro se queda como estaba en lugar de vaciarse.
+    const baja = (s) => String(s ?? '').toLowerCase();
+    const asim = optsAsim.find((o) => o.test.id === c.test.id && baja(o.variable.name).startsWith(baja(c.variable.name)));
+    set({
+      p: key,
+      x: key, y: undefined,          // dispersión: primera puesta, segunda a la espera
+      rk: key,                       // ranking
+      ga: key, gb: undefined,        // barras gemelas: primera puesta, segunda a la espera
+      tc: t,                         // mapa de calor (va por test)
+      ma: t, mb: undefined,          // matriz: test de las filas puesto, el de las columnas a la espera
+      te: t,                         // evolución del grupo (va por test)
+      ...(asim ? { as: asim.key } : {}),
+    });
+  };
+  const partida = optsRank.find((o) => o.key === query.p) ?? null;
+
   return html`<h2 class="page-title">Team-Wide Analysis</h2>
+    <${Card} titulo="Variable de partida">
+      <p class="muted">Elige una variable y se abren con ella todos los cuadros de esta pantalla. En los que llevan dos variables se pone la primera
+        y la segunda queda a la espera de que la elijas. Cada cuadro mantiene su propio menú: lo que elijas ahí manda sobre esto.</p>
+      <div class="filters filtros-partida">
+        <label>Variable <select value=${query.p ?? ''} onChange=${(e) => aplicarPartida(e.target.value)}>
+          <option value="">— Elige una variable —</option>
+          ${optsRank.map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}
+        </select></label>
+      </div>
+      ${partida ? html`<p class="muted">Abierto con <strong>${partida.label}</strong>.${partida.side === 'M' ? ' La media son las dos piernas de la MISMA sesión; una sesión con un solo lado no cuenta.' : ''}</p>` : null}
+    <//>
     <${Card} titulo="Selección">
       <details class="notas"><summary>Aviso metodológico</summary><p class="muted"><strong>Exploratorio y descriptivo:</strong> muestra asociaciones, no causas, y no sugiere decisiones de entrenamiento ni médicas. Elige explícitamente las dos variables, el periodo y la población. Las sesiones excluidas no cuentan. Las variables en distintas unidades no se normalizan: cada eje lleva su unidad.</p></details>
       <div class="filters">
@@ -308,14 +394,14 @@ export function Relaciones({ query = {} }) {
     <${Card} titulo="Ranking de la plantilla">
       <p class="muted">Una barra por jugador en una variable, con el mejor arriba según la dirección de la variable, el valor y su percentil escritos, y las líneas del P50 y el P75 de la referencia de La Liga.</p>
       <div class="filters"><label>Variable ${html`<select value=${query.rk ?? ''} onChange=${(e) => set({ rk: e.target.value })}><option value="">— Elige una variable —</option>${optsRank.map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}</select>`}</label></div>
-      ${!colRank ? html`<p class="muted">Elige una variable.</p>` : html`<${Ranking} res=${resRank} etiqueta=${`${dn(colRank.test.name)} · ${dn(colRank.variable.name)}${colRank.unit ? ` (${colRank.unit})` : ''}${colRank.side !== 'S' ? ` · ${colRank.side}` : ''}`} />`}
+      ${!colRank ? html`<p class="muted">Elige una variable.</p>` : html`<${Ranking} res=${resRank} etiqueta=${colRank.label} />`}
       ${colRank && resRank.direccion === null ? html`<p class="status warn">Esta variable no tiene dirección «mejor/peor» en el catálogo: el orden es de mayor a menor y el color del percentil solo indica su posición en La Liga.</p>` : null}
     <//>
 
     <${Card} titulo="Matriz de correlaciones">
       <p class="muted">Spearman ρ entre cada variable del primer test y cada una del segundo, con una observación por jugador (el valor elegido arriba). Si eliges el mismo test en los dos, sale la matriz del test consigo mismo. Las celdas con menos jugadores que la muestra mínima no se calculan.</p>
       <div class="filters"><label>Test (filas) ${selTest('ma', testA)}</label><label>Test (columnas) ${selTest('mb', testB)}</label></div>
-      ${!colsA.length || !colsB.length ? html`<p class="muted">Elige dos tests con datos.</p>` : html`<${Matriz} res=${resMatriz} />`}
+      ${!colsA.length || !colsB.length ? html`<p class="muted">Elige dos tests con datos.</p>` : html`<${Matriz} res=${resMatriz} minN=${data.minN} agrupar=${query.mg === '1'} setAgrupar=${(v) => set({ mg: v ? '1' : undefined })} />`}
     <//>
 
     ${/* 3/12/2026: barras gemelas de Cohen. Se añade antes de las asimetrías de plantilla, que entró el 1/12 y se queda la última. */ ''}

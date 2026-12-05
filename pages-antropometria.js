@@ -4,6 +4,8 @@
 import { html, useState } from './libs.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, Msg, useLoad, useRunner } from './componentes.js';
+import * as CA from './copias-auto.js';
+import { APP_VERSION } from './db.js';
 import { readFileGrid } from './excel.js';
 import { listCatalog } from './catalogo.js';
 import { fmtDay } from './fechas.js';
@@ -46,6 +48,9 @@ export function ImportarAntropometria() {
   const incidencias = (hoja?.parsed.filas ?? []).filter((f) => f.incidencias.length);
   const listo = !!perim && elegidos.length > 0;
   const importar = run(async () => {
+    // 5/12/2026 — Copia automática antes de escribir. «Antes de importar» no puede significar «a veces»: si una pestaña de importación
+    // no la hiciera, sería justo la que te deje sin red el día que falle. Si la copia no se puede guardar, no se importa.
+    await CA.crearCopiaAuto(db, { motivo: 'importacion', detalle: 'antropometrías', appVersion: APP_VERSION });
     const out = await commitAntropometria(db, { catalog: data.cat, borrarAnterior: borrar === 'borrar',
       items: elegidos.map((g) => ({ ...g, playerId: playerFor(g), remember: g.name in elegido && elegido[g.name] !== '' })) });
     setRes(out); bump();

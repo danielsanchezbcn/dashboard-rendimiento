@@ -116,7 +116,11 @@ check('jugador nuevo no sintético con alias Excel confirmado', !!newP && !newP.
 check('F (conflicto del fichero) sin sesiones', (await db.sessions.where('playerId').equals(Fp).count()) === 0);
 check('lote registrado con huella', (await M.findBatchByHash(db, grid.hash))?.id === res.batchId && (await M.listBatches(db)).length === 1);
 const csv = M.reportCsv(await db.importBatches.get(res.batchId));
-check('informe CSV sin valores de datos', !/410|398\.5|380[.,]5/.test(csv) && /Resumen/.test(csv));
+// 5/12/2026 — Esta comprobación era INTERMITENTE y saltó una vez de verdad. Buscaba «410» en TODO el CSV, y la línea «Fichero» lleva la fecha y
+// la hora de la importación: un instante como «…:41:03.410Z» contiene «410» y hacía fallar la prueba sin que nada estuviera mal. Lo que se quiere
+// comprobar es que el informe no filtra VALORES MEDIDOS, así que se mira todo el CSV menos esa línea de metadatos.
+const csvDatos = csv.split('\r\n').filter((l) => !/^"Fichero"/.test(l)).join('\n');
+check('informe CSV sin valores de datos', !/410|398\.5|380[.,]5/.test(csvDatos) && /Resumen/.test(csv), csvDatos.slice(0, 200));
 const inj = M.reportCsv({ fileName: '=HYPERLINK("http://x")', sheet: '+cmd', createdAt: 'x', report: { pendingNames: [{ rows: [2], name: '@SUM(A1)' }, { rows: [3], name: '-2+3' }], rowIssues: [], sessionNotes: [] } });
 check('informe CSV: neutraliza fórmulas en nombres y ficheros (=, +, -, @)', !/"[=+\-@]/.test(inj.split('\r\n').slice(1).map((l) => l.split(',').slice(2).join(',')).join('\n')) && inj.includes('\'=HYPERLINK') && inj.includes('\'@SUM') && inj.includes('\'-2+3'), inj);
 

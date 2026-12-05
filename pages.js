@@ -7,6 +7,7 @@ import {
 } from './backup.js';
 import { saveBackup, saveToRememberedDir, pickDirectory, rememberedDirStatus, canPickFile, canPickDir } from './io.js';
 import { PosicionesCard, PercentilCard, SinteticosCard, CompositeCard, NombresCard } from './pages-ajustes.js';
+import { CopiasAutomaticas } from './copias-auto-ui.js';
 
 // ---------- Piezas comunes ----------
 
@@ -234,6 +235,7 @@ export function Copias() {
     <h2 class="page-title">Copias de seguridad</h2>
     <${Inicio} embebido=${true} />
     <${CrearCopia} />
+    <${CopiasAutomaticas} />
     <${RestaurarCopia} />
     <${Card} titulo="Qué debes saber">
       <ul>

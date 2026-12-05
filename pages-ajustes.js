@@ -153,7 +153,7 @@ export function CompositeCard() {
       </fieldset>`)}
       <fieldset><legend>Umbrales de los textos de orientación (percentil)</legend>
         <label>Umbral bajo (p35): jump height, Knee Iso-Push, Dynamic Strength, DSI, depth y contraction time <input type="number" min="0" max="100" value=${d.umbrales.p35} onInput=${(e) => set({ umbrales: { ...d.umbrales, p35: e.target.value } })} /></label>
-        <label>Umbral alto (p65): Prioritize Power, Reactive strategy y «Snappy» (contraction time) <input type="number" min="0" max="100" value=${d.umbrales.p65} onInput=${(e) => set({ umbrales: { ...d.umbrales, p65: e.target.value } })} /></label>
+        <label>Umbral alto (p65): Prioritize Power, Reactive strategy, «Snappy» (contraction time) y las tres variables con peso de Eccentric Deceleration <input type="number" min="0" max="100" value=${d.umbrales.p65} onInput=${(e) => set({ umbrales: { ...d.umbrales, p65: e.target.value } })} /></label>
         <label>Umbral muy alto (p90): depth, «Prioritize increase depth» <input type="number" min="0" max="100" value=${d.umbrales.p90} onInput=${(e) => set({ umbrales: { ...d.umbrales, p90: e.target.value } })} /></label>
       </fieldset>
       <div class="actions"><button type="submit">Guardar</button> <button type="button" class="secondary" onClick=${volver}>Volver a los valores del documento</button></div>

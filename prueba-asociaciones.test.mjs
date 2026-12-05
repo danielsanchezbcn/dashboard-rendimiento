@@ -30,7 +30,18 @@ check('posición: filtro y «sin posición»', A.crossSectional({ sessions, play
 check('sintéticos solo si se piden, y se marcan', A.crossSectional({ sessions, players, histories: {}, x: xL, y: yS, includeSynthetic: true }).hasSynthetic === true);
 // Lado «media de las dos piernas» (12/11/2026)
 {
-  check('opción «media»: etiqueta y clave propias', xM.side === 'M' && /Media de las dos piernas/.test(xM.label) && A.parseKey(xM.key).side === 'M');
+  check('opción «media»: etiqueta y clave propias', xM.side === 'M' && / · Media$/.test(xM.label) && A.parseKey(xM.key).side === 'M');
+  // 5/12/2026 — La etiqueta del desplegable la escribe UNA sola función. Antes había dos y no coincidían («CMJ · ECC DECEL RFD · Izquierda»
+  // en la dispersión, «cmj · ecc decel rfd · L» en el ranking): la misma variable con dos nombres en la misma pantalla. Esto fija el contrato.
+  check('la etiqueta de la opción es exactamente la que devuelve etiquetaVariable',
+    opts.every((o) => o.label === A.etiquetaVariable(o)), JSON.stringify(opts.slice(0, 3).map((o) => [o.label, A.etiquetaVariable(o)])));
+  // El nombre del test y el de la variable van en minúsculas (la unidad no: «N/s/kg» es como se escribe).
+  check('el nombre del test y el de la variable van en minúsculas', opts.every((o) => {
+    const [t, v] = o.label.split(' · ');
+    return t === t.toLocaleLowerCase('es') && v.replace(/\s*\([^)]*\)$/, '') === v.replace(/\s*\([^)]*\)$/, '').toLocaleLowerCase('es');
+  }), JSON.stringify(opts.slice(0, 3).map((o) => o.label)));
+  check('sin lado no se añade sufijo de lado', !/ · (Izq\.|Der\.|Media)$/.test(A.etiquetaVariable({ test: { name: 'T' }, variable: { name: 'v' }, side: 'S' })),
+    A.etiquetaVariable({ test: { name: 'T' }, variable: { name: 'v' }, side: 'S' }));
   const cM = A.crossSectional({ sessions, players, histories: {}, x: xM, y: yS });
   const cL = A.crossSectional({ sessions, players, histories: {}, x: xL, y: yS });
   const cR = A.crossSectional({ sessions, players, histories: {}, x: opts[1], y: yS });

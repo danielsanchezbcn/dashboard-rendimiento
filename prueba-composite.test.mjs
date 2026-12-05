@@ -62,6 +62,35 @@ const dJhReact = cual('reactivity').interp[1], dDepth = cual('reactivity').inter
 check('Knee Iso-Push p30 (< p35) → «Prioritize max isometric strength»', orientacionDe(dKnee, 30) === 'Prioritize max isometric strength');
 check('Knee Iso-Push p60: sin texto', orientacionDe(dKnee, 60) === null, String(orientacionDe(dKnee, 60)));
 check('force at 0 velocity p35 (banda 0-35) → «Prioritize LML isometric strength»', orientacionDe(dF0, 35) === 'Prioritize LML isometric strength' && orientacionDe(dF0, 36) === null);
+
+// ---- Eccentric Deceleration: las tres variables con peso avisan por debajo del percentil 50 (4/12/2026, petición del usuario).
+{
+  const decel = CUALIDADES.find((c) => c.id === 'decel');
+  const porVar = (re) => decel.scores.find((x) => re.test(x.variable));
+  const esperado = [
+    [/^ECC PEAK POWER/i, 'GPE: fase excéntrica brusca'],
+    [/^ECC DECELERATION IMPULSE/i, 'GPE: TUT / Ecc Overload'],
+    [/^ECC DECEL RFD/i, 'SPE: Phase 0 stiff landing'],
+  ];
+  check('Eccentric Deceleration tiene exactamente tres variables con peso', decel.scores.length === 3, String(decel.scores.length));
+  for (const [re, texto] of esperado) {
+    const d = porVar(re);
+    check(`${d?.variable}: por debajo del percentil 65 dice «${texto}»`, orientacionDe(d, 64) === texto && orientacionDe(d, 0) === texto, String(orientacionDe(d, 64)));
+    // El umbral es ESTRICTO: 65 exacto NO marca. Las reglas de la banda alta del bloque usan `>= p65`, así que las dos no se solapan.
+    check(`${d?.variable}: el percentil 65 exacto NO marca, ni nada por encima`, orientacionDe(d, 65) === null && orientacionDe(d, 80) === null && orientacionDe(d, 100) === null, String(orientacionDe(d, 65)));
+    check(`${d?.variable}: sin percentil no se inventa texto`, orientacionDe(d, null) === null && orientacionDe(d, undefined) === null);
+  }
+  // Cada variable dice LO SUYO: cruzarlas sería tan silencioso como inútil.
+  const textos = decel.scores.map((d) => orientacionDe(d, 10));
+  check('las tres dicen textos DISTINTOS, uno por variable', new Set(textos).size === 3, JSON.stringify(textos));
+  check('ninguno lleva punto final, como el resto de orientaciones del dashboard', textos.every((t) => !/\.$/.test(t)), JSON.stringify(textos));
+  // Reutilizan el p65 que YA existe y es editable en Ajustes: si el usuario lo cambia, estas tres lo siguen. No se ha añadido ningún umbral nuevo.
+  check('no se ha inventado un umbral nuevo: siguen siendo p35, p65 y p90', Object.keys(UMBRALES_DEFAULT).sort().join(',') === 'p35,p65,p90', Object.keys(UMBRALES_DEFAULT).join(','));
+  const d0 = porVar(/^ECC DECEL RFD/i);
+  check('si el usuario baja el p65 a 20, un percentil 30 deja de marcar', orientacionDe(d0, 30, { ...UMBRALES_DEFAULT, p65: 20 }) === null && orientacionDe(d0, 19, { ...UMBRALES_DEFAULT, p65: 20 }) === 'SPE: Phase 0 stiff landing');
+  // La variable interpretativa de la cualidad NO recibe ninguno de estos textos.
+  check('ECC DECEL PHASE DURATION, que es interpretativa, no dice nada de esto', decel.interp.every((d) => orientacionDe(d, 10) === null || !/GPE|SPE/.test(orientacionDe(d, 10) ?? '')));
+}
 check('jump height p35 (banda 0-35) → «Prioritize foundational dynamic strength»', orientacionDe(dJhReact, 35) === 'Prioritize foundational dynamic strength');
 check('jump height p80 (> p35) → «Acceptable output»', orientacionDe(dJhReact, 80) === 'Acceptable output');
 check('depth p95 y p90 (banda 90-100) → «Prioritize increase functional depth»', orientacionDe(dDepth, 95) === 'Prioritize increase functional depth' && orientacionDe(dDepth, 90) === 'Prioritize increase functional depth', String(orientacionDe(dDepth, 95)));
@@ -78,7 +107,9 @@ check('depth lleva los mismos textos en las tres cualidades donde aparece', dept
 const jhEn = ['reactivity', 'explosive'].map((id) => cual(id).interp.find((x) => x.variable === V.jh));
 check('jump height lleva los mismos textos en Energy Storage y en Explosive', jhEn.every((d) => d && orientacionDe(d, 10) === 'Prioritize foundational dynamic strength' && orientacionDe(d, 80) === 'Acceptable output'));
 check('sin percentil no hay texto', orientacionDe(dDepth, null) === null && orientacionDe(dDepth, undefined) === null);
-check('una variable sin reglas no tiene texto', orientacionDe(cual('decel').scores[0], 5) === null);
+// 4/12/2026: esta comprobación usaba `decel.scores[0]` justo PORQUE no tenía reglas, y desde hoy sí las tiene. Se apunta a un descriptor pelado,
+// que comprueba lo mismo —una variable sin reglas no dice nada— y no se estropea cuando a una variable real se le añaden orientaciones.
+check('una variable sin reglas no tiene texto', orientacionDe({ test: 'CMJ', variable: 'SIN REGLAS' }, 5) === null && orientacionDe({ test: 'CMJ', variable: 'SIN REGLAS', orient: [] }, 5) === null);
 check('los umbrales se pueden configurar en Ajustes', orientacionDe(dJhReact, 30, { ...UMBRALES_DEFAULT, p35: 20 }) === 'Acceptable output' && orientacionDe(dDepth, 80, { ...UMBRALES_DEFAULT, p90: 75 }) === 'Prioritize increase functional depth');
 // Interpretativas nuevas del documento, sin texto: solo muestran su percentil.
 check('Eccentric Deceleration incluye ecc decel phase duration como interpretativa', cual('decel').interp.some((d) => d.variable === V.eccDur && !d.orient));

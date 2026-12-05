@@ -4,6 +4,8 @@
 import { html, useState } from './libs.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, Msg, useLoad, useRunner } from './componentes.js';
+import * as CA from './copias-auto.js';
+import { APP_VERSION } from './db.js';
 import { readFileGrid } from './excel.js';
 import { listCatalog } from './catalogo.js';
 import { todayIso, isIsoDay, fmtDay } from './fechas.js';
@@ -54,6 +56,9 @@ export function ImportarCargasDos() {
   const listo = activas.length > 0 && activas.every((h) => h.dobleId || h.uniId) && isIsoDay(fecha) && total > 0;
 
   const importar = run(async () => {
+    // 5/12/2026 — Copia automática antes de escribir. «Antes de importar» no puede significar «a veces»: si una pestaña de importación
+    // no la hiciera, sería justo la que te deje sin red el día que falle. Si la copia no se puede guardar, no se importa.
+    await CA.crearCopiaAuto(db, { motivo: 'importacion', detalle: 'cargas bilateral y por pierna', appVersion: APP_VERSION });
     const out = { creadasDoble: 0, creadasUni: 0, duplicadas: 0, omitidas: 0, alias: 0, incidencias: [] };
     for (const h of activas) {
       const r = await commitTwoWay(db, {

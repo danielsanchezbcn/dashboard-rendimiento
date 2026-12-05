@@ -2,6 +2,8 @@
 import { html, useState } from './libs.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, Msg, useLoad, useRunner } from './componentes.js';
+import * as CA from './copias-auto.js';
+import { APP_VERSION } from './db.js';
 import { readFileGrid } from './excel.js';
 import { listCatalog } from './catalogo.js';
 import { todayIso, isIsoDay, fmtDay } from './fechas.js';
@@ -47,6 +49,9 @@ export function ImportarCargas() {
   const total = activas.reduce((n, h) => n + h.parsed.rows.filter((r) => r.load != null && playerFor(h, r)).length, 0);
   const listo = activas.length > 0 && activas.every((h) => h.testId) && isIsoDay(fecha) && total > 0;
   const importar = run(async () => {
+    // 5/12/2026 — Copia automática antes de escribir. «Antes de importar» no puede significar «a veces»: si una pestaña de importación
+    // no la hiciera, sería justo la que te deje sin red el día que falle. Si la copia no se puede guardar, no se importa.
+    await CA.crearCopiaAuto(db, { motivo: 'importacion', detalle: 'cargas de Iso-Hold / RM', appVersion: APP_VERSION });
     const out = { creadas: 0, duplicadas: 0, omitidas: 0, alias: 0, incidencias: [] };
     for (const h of activas) {
       const r = await commitLoads(db, { testId: Number(h.testId), date: fecha, items: h.parsed.rows.map((row) => ({ name: row.name, load: row.load, playerId: playerFor(h, row), remember: `${h.name}|${row.name}` in elegido && elegido[`${h.name}|${row.name}`] !== '' })) });

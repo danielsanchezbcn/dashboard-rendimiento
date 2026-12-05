@@ -11,6 +11,9 @@ import * as V from './vald.js';
 import * as A from './atletas.js';
 import { listPositions } from './posiciones.js';
 import { downloadBlob } from './io.js';
+import * as CA from './copias-auto.js';
+import { BotonDeshacer, AVISO_DESHACER } from './copias-auto-ui.js';
+import { APP_VERSION } from './db.js';
 import { fmtDate } from './util.js';
 import { fmtDay } from './fechas.js';
 import { baseName, playerLabel } from './jugadores.js';
@@ -153,6 +156,16 @@ function ImportarFicheros() {
   });
 
   const save = run(async () => {
+    // 5/12/2026 — COPIA AUTOMÁTICA ANTES DE TOCAR NADA. Va aquí y no dentro de `commitImport` por un motivo concreto: una importación de VALD
+    // llama a `commitImport` una vez POR TEST, así que ahí dentro saldrían nueve copias de un solo fichero. Esto es el único punto por el que
+    // pasan las dos importaciones, y se corresponde con UNA acción tuya. Si la copia falla, la importación NO sigue: entrar sin red a la única
+    // operación que escribe en masa sobre datos reales es exactamente lo que esto viene a evitar.
+    let copia = null;
+    try {
+      copia = await CA.crearCopiaAuto(db, { motivo: 'importacion', detalle: file?.name ?? '', appVersion: APP_VERSION });
+    } catch (e) {
+      throw new Error(`No se ha podido guardar la copia de seguridad previa, así que no se ha importado nada: ${e.message}`);
+    }
     if (origin === 'vald') {
       const rv = await V.commitValdImport(db, { file, vald, plans: vplans, choices, repeats: repeChoices, remember });
       const ids = Object.keys(delIds).filter((k) => delIds[k]).map(Number);
@@ -161,14 +174,14 @@ function ImportarFicheros() {
         rv.eliminadas = (await I.applyMissingDeletion(db, { ids, source: 'VALD', batchByTest: byTest })).eliminadas;
         rv.batches = (await I.listBatches(db)).filter((b) => rv.batchIds.includes(b.id));
       }
-      setResult(rv); setStep('resultado'); bump();
+      setResult({ ...rv, copia }); setStep('resultado'); bump();
       return;
     }
     const r = await I.commitImport(db, { file, sheetName: sheet.name, mappingName, testId: Number(testId), protocolId: protocolId ? Number(protocolId) : null, mapping: { headerRow, cols, fixedDate, noHeader, subHeader }, parsed, plan, conflictChoices: choices, repeatChoices: repeChoices, rememberAlias: remember });
     const ids = Object.keys(delIds).filter((k) => delIds[k]).map(Number);
     if (ids.length) r.eliminadas = (await I.applyMissingDeletion(db, { ids, source: I.IMPORT_SOURCE, batchByTest: { [Number(testId)]: r.batchId } })).eliminadas;
     const batch = (await I.listBatches(db)).find((b) => b.id === r.batchId);
-    setResult({ ...r, batch });
+    setResult({ ...r, batch, copia });
     setStep('resultado');
     bump();
   });
@@ -476,6 +489,12 @@ function PasoResultado({ result, again }) {
       ${(result.batches ?? [result.batch]).map((b) => html`<button type="button" key=${b.id} onClick=${() => downloadBlob(new Blob([I.reportCsv(b)], { type: 'text/csv;charset=utf-8' }), `informe-importacion-lote-${b.id}.csv`)}>Descargar informe (CSV)${(result.batches?.length ?? 1) > 1 ? ' · lote ' + b.id : ''}</button>`)}
       <button type="button" class="secondary" onClick=${again}>Importar otro fichero</button>
     </div>
+    ${/* 5/12/2026 — El deshacer va AQUÍ, en el momento en que se mira el resultado y se detecta que algo no cuadra. En «Copias de seguridad»
+         está la lista completa, para cuando uno se da cuenta más tarde. */ ''}
+    ${result.copia ? html`<div class="deshacer-importacion">
+      <p><strong>¿No era esto?</strong> Antes de importar se guardó una copia completa de la base. ${AVISO_DESHACER}</p>
+      <${BotonDeshacer} copia=${result.copia} onHecho=${again} />
+    </div>` : null}
     <p class="muted">Haz una copia de seguridad cuando termines de cargar datos.</p>
   <//>`;
 }
