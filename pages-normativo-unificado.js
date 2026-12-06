@@ -29,6 +29,10 @@ import { BANDS } from './percentiles.js';
 
 const nf = (n, d = 2) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
 const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']];
+// Contra QUÉ se compara el % de cada celda. `columnasNormativas` lo calcula así: con «Latest», la última sesión contra la ANTERIOR; con Personal
+// Average o Personal Best, la última sesión contra ese valor. Antes esto se leía en el rótulo de la fila («Value (% change vs previous session)»);
+// girada la tabla ese rótulo desapareció y el usuario se quedó sin saber qué comparaba el número (6/12/2026). Ahora va dentro del paréntesis.
+const CONTRA = { last: 'vs prev', pa: 'vs PA', pb: 'vs PB' };
 
 // Los dos tests que comparte este cuadro. Se emparejan por nombre con `mismoTest` (la misma función que usa COHEN para encontrar el SL CMJ), así que
 // da igual cómo estén escritos en el Catálogo. Devuelve null si falta alguno de los dos o si está archivado: entonces cada test sigue con su cuadro normal.
@@ -134,18 +138,21 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
   const nombrePos = posJugador == null ? null : (positions.find((p) => p.id === posJugador)?.name ?? 'posición eliminada');
   const todasCols = [...colsBil, ...colsUni];
   const tienePl = todasCols.some((c) => c.hayPl);
-  // Fechas para los rótulos de las bases: las de los dos tests juntos.
-  const lados = todasCols.flatMap((c) => Object.values(c.lado));
-  const lastDate = lados.map((l) => l.act?.date).filter(Boolean).sort().at(-1) ?? null;
-  const paFrom = lados.map((l) => l.x?.from).filter(Boolean).sort()[0] ?? null;
-  const paTo = lados.map((l) => l.x?.date).filter(Boolean).sort().at(-1) ?? null;
+  // Fechas de los rótulos de las bases. Se dan SEPARADAS POR TEST (6/12/2026): el CMJ y el SL CMJ casi nunca se miden el mismo día, y con una sola
+  // fecha el usuario no sabía de cuál de los dos era ni cuándo se midió el otro.
+  const ladosDe = (cols) => cols.flatMap((c) => Object.values(c.lado));
+  const ultimaDe = (cols) => ladosDe(cols).map((l) => l.act?.date).filter(Boolean).sort().at(-1) ?? null;
+  const rangoDe = (cols) => { const ls = ladosDe(cols); return [ls.map((l) => l.x?.from).filter(Boolean).sort()[0] ?? null, ls.map((l) => l.x?.date).filter(Boolean).sort().at(-1) ?? null]; };
+  const porTest = (f) => [[bil, colsBil], [uni, colsUni]].map(([t, cols]) => [dn(t.name), f(cols)]).filter(([, v]) => v).map(([n, v]) => `${n} ${v}`).join(' · ');
+  const fechasUltima = porTest((cols) => { const d = ultimaDe(cols); return d ? fmtDay(d) : null; });
+  const fechasRango = porTest((cols) => { const [a, b] = rangoDe(cols); return b ? (a && a !== b ? `${fmtDay(a)} – ${fmtDay(b)}` : fmtDay(b)) : null; });
   const crit = todas.find((v) => v.pbCriterion)?.pbCriterion ?? null;
   const critCorto = crit ? (/\bRSI\b/i.test(crit.name) ? 'RSI' : crit.name) : '';
   const etq = (k, n) => {
     if (k !== base) return k === 'pb' && crit ? `Personal Best (best ${critCorto} session)` : n;
-    if (k === 'last') return `Latest${lastDate ? ` (${fmtDay(lastDate)})` : ''}`;
+    if (k === 'last') return `Latest${fechasUltima ? ` (${fechasUltima})` : ''}`;
     if (k === 'pb') return crit ? `Personal Best (best ${critCorto} session)` : 'Personal Best';
-    return `Personal Average${paFrom && paTo ? (paFrom === paTo ? ` (${fmtDay(paTo)})` : ` (${fmtDay(paFrom)} – ${fmtDay(paTo)})`) : ''}`;
+    return `Personal Average${fechasRango ? ` (${fechasRango})` : ''}`;
   };
   // Al pulsar el nombre de una variable se selecciona la del TEST QUE SE ESTÁ MIRANDO (el gráfico longitudinal de abajo es de ese test). Si la fila
   // no tiene variable en ese test, el nombre no es un botón: no habría nada que seleccionar.
@@ -157,37 +164,60 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
     const act = col.lado[sd].act;
     return `${base === 'pa' ? `${fmtDay(x.from)} a ${fmtDay(x.date)}` : fmtDay(x.date)}${act && base !== 'last' ? ` · última sesión ${fmtDay(act.date)}: ${nf(act.value)}` : ''}`;
   };
-  // UNA celda de valor. Reúne lo que antes ocupaba cuatro filas del cuadro normal: valor y variación, los dos percentiles de La Liga y la banda de la
-  // Premier. El fondo de la celda es la banda del percentil elegido en «Referencia»; el número siempre está escrito, el color nunca es el único canal.
-  const celda = (col, colPos, sd, clase) => {
-    if (!col || !col.lado[sd]) return html`<td class=${'nu-c nu-vacia ' + clase}><span class="muted" title="Esta variable no existe en este test">—</span></td>`;
+  // EL CONTENIDO DE UNA CELDA, en tres líneas fijas. Es una COLUMNA FLEX, no texto que se va apilando: los hijos de un contenedor flex se colocan
+  // uno por línea pase lo que pase con su `display`, así que las líneas no pueden fundirse. Se hizo así el 6/12/2026 porque al usuario se le juntaron
+  // el valor y el percentil en un mismo renglón («287P61 P60») en las celdas sin % de cambio, y la maquetación no debe depender de ganar una pelea
+  // de especificidad en CSS. Las tres líneas: valor + unidad · (cambio en % y en SD) · los dos percentiles y la banda de la Premier.
+  const trio = (col, colPos, sd) => {
     const l = col.lado[sd];
-    const evAll = l.ev ?? null;
     const evPos = colPos?.lado[sd]?.ev ?? null;
-    const pAll = textoPercentil(evAll), pPos = textoPercentil(evPos);
+    const pAll = textoPercentil(l.ev ?? null), pPos = textoPercentil(evPos);
     const manda = refPos ? pPos : pAll, otro = refPos ? pAll : pPos;
-    const banda = manda?.banda ?? null;
-    if (!l.x) return html`<td class=${'nu-c nu-vacia ' + clase}><span class="muted" title=${l.pbReason ?? 'Sin dato para esta base'}>—</span></td>`;
-    return html`<td class=${'nu-c ' + clase + (banda ? ' band-' + banda : '')}>
-      <span class="nu-val" title=${tipVal(col, sd)}><strong>${nf(l.x.value)}</strong>${fmtVar(l.vari) ? html` <small class="nu-var">(${fmtVar(l.vari)})</small>` : null}</span>
-      ${textoSd(l.variSd) ? html`<small class="nu-sd" title="El mismo cambio, en desviaciones típicas de la plantilla en esta variable: sirve para comparar progresos entre variables distintas.">${textoSd(l.variSd)}</small>` : null}
-      <span class="nu-p">${manda ? html`<strong title=${manda.tip ?? `Percentil La Liga · ${refPos ? nombrePos : 'todas las posiciones'}`}>${manda.txt}</strong>` : html`<strong class="muted">—</strong>`}${otro ? html` <span class="nu-p2" title=${otro.tip ?? `Percentil La Liga · ${refPos ? 'todas las posiciones' : nombrePos ?? 'posición'}`}>${otro.txt}</span>` : null}</span>
-      ${l.pl?.placed ? html`<span class=${'badge band-' + l.pl.band + ' nu-pl'} title=${'Premier League ' + PREMIER_SEASON + (col.est ? ' (estimada)' : '')}>${l.pl.text}${col.est ? '*' : ''}</span>` : col.hayPl ? html`<span class="nu-pl muted">sin ubicar</span>` : null}
-    </td>`;
+    const pct = fmtVar(l.vari), sdTxt = textoSd(l.variSd);
+    return {
+      banda: manda?.banda ?? null,
+      cuerpo: html`<span class="nu-caja">
+        <span class="nu-val" title=${tipVal(col, sd)}><strong>${nf(l.x.value)}</strong>${col.v.unit ? html`<span class="nu-u">${col.v.unit}</span>` : null}</span>
+        ${pct || sdTxt ? html`<span class="nu-cmp" title=${`El cambio de la última sesión respecto a ${base === 'last' ? 'la sesión anterior' : base === 'pa' ? 'su Personal Average' : 'su Personal Best'}. En SD: el mismo cambio en desviaciones típicas de la plantilla, para poder compararlo entre variables distintas.`}>(${[pct ? `${pct} ${CONTRA[base]}` : null, sdTxt].filter(Boolean).join(' · ')})</span>` : null}
+        <span class="nu-p">
+          ${manda ? html`<strong title=${manda.tip ?? `Percentil La Liga · ${refPos ? nombrePos : 'todas las posiciones'}`}>${manda.txt}</strong>` : html`<strong class="muted">—</strong>`}
+          ${otro ? html`<span class="nu-p2" title=${otro.tip ?? `Percentil La Liga · ${refPos ? 'todas las posiciones' : nombrePos ?? 'posición'}`}>${otro.txt}</span>` : null}
+          ${l.pl?.placed ? html`<span class=${'badge band-' + l.pl.band + ' nu-pl'} title=${'Premier League ' + PREMIER_SEASON + (col.est ? ' (estimada)' : '')}>${l.pl.text}${col.est ? '*' : ''}</span>` : col.hayPl ? html`<span class="nu-pl muted">sin ubicar</span>` : null}
+        </span>
+      </span>`,
+    };
   };
+  const vacia = (clase, tip) => html`<td class=${'nu-c nu-vacia ' + clase}><span class="muted" title=${tip}>—</span></td>`;
+  const celda = (col, colPos, sd, clase) => {
+    if (!col || !col.lado[sd]) return vacia(clase, 'Esta variable no existe en este test');
+    if (!col.lado[sd].x) return vacia(clase, col.lado[sd].pbReason ?? 'Sin dato para esta base');
+    const t = trio(col, colPos, sd);
+    return html`<td class=${'nu-c ' + clase + (t.banda ? ' band-' + t.banda : '')}>${t.cuerpo}</td>`;
+  };
+  // La celda del CMJ cuando la variable viene POR PIERNAS dentro del salto bilateral (hoy solo «con impulse 100ms per limb»). Antes se apretaban los
+  // dos números en un renglón y se leían mal, sin cambio respecto a la sesión previa (6/12/2026). Ahora cada pierna lleva el mismo trío que cualquier
+  // otra celda, con su marca de lado delante, para que no haya una maquetación distinta que pueda romperse por su cuenta.
+  const celdaPorPiernas = (col, colPos, clase) => html`<td class=${'nu-c nu-piernas ' + clase}><span class="nu-piernas-fila">
+    ${col.sides.map((sd) => {
+      if (!col.lado[sd]?.x) return html`<span key=${sd} class="nu-pierna"><abbr class=${sd === 'L' ? 'nu-l' : 'nu-r'} title=${sd === 'L' ? 'Left' : 'Right'}>${sd}</abbr><span class="muted">—</span></span>`;
+      const t = trio(col, colPos, sd);
+      return html`<span key=${sd} class=${'nu-pierna' + (t.banda ? ' band-' + t.banda : '')}><abbr class=${sd === 'L' ? 'nu-l' : 'nu-r'} title=${sd === 'L' ? 'Left' : 'Right'}>${sd}</abbr>${t.cuerpo}</span>`;
+    })}
+  </span></td>`;
+  // La asimetría también en columna: el porcentaje, el grado de Cohen y el cambio en SD, cada uno en su línea. Iban pegados («4,1 % LHIGH»).
   const celdaAsim = (col) => {
     if (!col || col.sides.length !== 2 || !Number.isFinite(col.asim)) return html`<td class="nu-c nu-asim nu-vacia"><span class="muted">—</span></td>`;
     const dm = pctDominancia(col.v, col.asim);
-    return html`<td class="nu-c nu-asim">
+    return html`<td class="nu-c nu-asim"><span class="nu-caja">
       <span class=${'nu-asim-t ' + (asimClase(dm) || '')} title=${dominanciaInvertida(col.v) ? NOTA_DOMINANCIA : undefined}><${AsimTexto} pct=${dm} texto=${esDiferenciaAbsoluta(col.v) ? `${nf(Math.abs(dm), 1)} ${unidadAsimetria(col.v)}${asymSideLetter(dm) ? ' ' + asymSideLetter(dm) : ''}` : null} /></span>
       ${col.evAsim ? html`<${GradoCohen} ev=${col.evAsim} />` : null}
-    </td>`;
+    </span></td>`;
   };
 
   const tabla = html`<div class="table-wrap pano-wrap"><table class="pano nu"><caption class="sr">${dn(bil.name)} y ${dn(uni.name)}: valor y percentiles de cada variable (${etq(base, '')})</caption>
     <thead>
-      <tr class="nu-grupo"><td class="nu-lab"></td><th scope="col">${dn(bil.name)}</th><th scope="colgroup" colSpan="2" class="nu-sep">${dn(uni.name)}</th><th scope="col">Asimetría</th></tr>
-      <tr class="nu-sub"><td class="nu-lab">Variable</td><th scope="col">Bilateral</th><th scope="col" class="nu-sep nu-l">Izquierda</th><th scope="col" class="nu-r">Derecha</th><th scope="col">${dn(uni.name)}</th></tr>
+      <tr class="nu-grupo"><td class="nu-lab"></td><th scope="col">${dn(bil.name)}</th><th scope="colgroup" colSpan="2" class="nu-sep">${dn(uni.name)}</th><th scope="col">${dn(uni.name)}</th></tr>
+      <tr class="nu-sub"><td class="nu-lab">Variable</td><th scope="col">Bilateral</th><th scope="col" class="nu-sep nu-l">Left</th><th scope="col" class="nu-r">Right</th><th scope="col">Asymmetry</th></tr>
     </thead>
     <tbody>
       ${filas.map((fi) => {
@@ -197,10 +227,8 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
         return html`<tr key=${fi.clave} class=${esSel ? 'sel' : null}>
           <th scope="row" class="nu-lab">${vSel
             ? html`<button type="button" class="nu-nm" aria-pressed=${!!esSel} title="Mostrar el gráfico longitudinal y el resto del análisis de esta variable" onClick=${() => pick(vSel.id)}>${fi.nombre}</button>`
-            : html`<span class="nu-nm nu-nm-fijo" title=${`Esta variable solo existe en ${dn(fi.vBil ? bil.name : uni.name)}`}>${fi.nombre}</span>`}${fi.unidad ? html`<small>${fi.unidad}</small>` : null}</th>
-          ${fi.bil && fi.bil.sides.length === 2
-            ? html`<td class="nu-c nu-par">${fi.bil.sides.map((sd) => html`<span key=${sd} class=${'nu-mini ' + (sd === 'L' ? 'nu-l' : 'nu-r')}><abbr title=${sd === 'L' ? 'Izquierda' : 'Derecha'}>${sd}</abbr> ${nf(fi.bil.lado[sd]?.x?.value)}</span>`)}</td>`
-            : celda(fi.bil, fi.bilPos, 'S', 'nu-bil')}
+            : html`<span class="nu-nm nu-nm-fijo" title=${`Esta variable solo existe en ${dn(fi.vBil ? bil.name : uni.name)}`}>${fi.nombre}</span>`}</th>
+          ${fi.bil && fi.bil.sides.length === 2 ? celdaPorPiernas(fi.bil, fi.bilPos, 'nu-bil') : celda(fi.bil, fi.bilPos, 'S', 'nu-bil')}
           ${celda(fi.uni, fi.uniPos, 'L', 'nu-sep nu-izq')}
           ${celda(fi.uni, fi.uniPos, 'R', 'nu-der')}
           ${celdaAsim(asimCol)}
