@@ -1689,3 +1689,58 @@ Es el mejor resultado posible de esta tanda: **no hubo que escribir pruebas, hub
 Las 22 copias de `nf`. Son deuda estética: lo peor que pueden hacer es escribir «NaN» en una pantalla, cosa que el barrido permanente de la
 entrada 189 ya vigila. Tocar 22 ficheros con 10 comportamientos distintos, en un proyecto que funciona, es mal negocio. Se unifican cuando se
 toque cada fichero por otro motivo.
+
+## 191. Normative Benchmarking unificado de CMJ + SL CMJ: una fila por variable (10i-0.54.0)
+
+Pedido del usuario (6/12/2026): **el mismo cuadro en los dos tests**, con cada variable en una FILA y columnas para CMJ, SL CMJ izquierda y
+SL CMJ derecha. Con 18 variables, la disposición antigua (una COLUMNA por variable) obligaba a partir la tabla en bloques; girada, cabe entera
+en una pantalla y se lee de un vistazo el salto a dos piernas contra cada pierna suelta.
+
+### La regla que hace que esto no pueda dar números distintos
+
+`pages-normativo-unificado.js` **no calcula ningún dato**. Llama a `columnasNormativas` —la misma función que alimenta el cuadro normal, Déficits
+y COMPOSITE— una vez por test y solo EMPAREJA las variables por su nombre. Si algún día un número de este cuadro no coincidiera con el del cuadro
+normal, el fallo solo podría estar en el emparejamiento: un segundo cálculo no existe. Es la lección del «68 frente a 60/68» aplicada de entrada,
+y la prueba unitaria comprueba la IDENTIDAD de los objetos (`fila.bil === colsBil.find(...)`), no que los números se parezcan.
+
+### El hueco entre las columnas no es decorativo
+
+El percentil del CMJ se calcula contra la distribución de valores BILATERALES y el del SL CMJ contra la de piernas sueltas. Son dos referencias
+distintas: un verde a la izquierda del hueco y un verde a la derecha no significan lo mismo. La separación lo recuerda a la vista y la prueba de
+navegador comprueba que está dibujada (si alguien la quita por estética, salta).
+
+### Decisiones de contenido
+
+- **Cada celda reúne lo que antes ocupaba cuatro filas:** valor + cambio en % + cambio en SD, los DOS percentiles de La Liga (el elegido en
+  «Referencia» en negrita y pintando el fondo, el otro detrás atenuado) y la banda de la Premier.
+- **Todos los percentiles llevan «P» delante** (P58, no 58), pedido del usuario.
+- **La Premier es una BANDA, nunca un número exacto.** La Premier publica cortes (P5, P25, P50, P75, P95), así que se enseña la zona. Esto nació de
+  una corrección del usuario sobre una maqueta en la que yo había inventado un percentil exacto de la Premier.
+- **El filtro «Referencia» se queda** (decisión del usuario, 6/12/2026). No cambia ningún dato: decide cuál de los dos percentiles manda el color y
+  la negrita. Si el jugador no tiene posición principal, solo ofrece «todas las posiciones».
+- **Natera no aparece:** solo existe para los tres Iso-Push, nunca para CMJ ni SL CMJ. Una fila permanentemente vacía es ruido.
+- **SIN columna de «déficit bilateral»** (decisión del usuario, 6/12/2026). Se midió antes de descartarla, y la medición corrigió mi propia regla:
+  la divisoria no es concéntrico/excéntrico sino **aditivo/no aditivo**. Sobre 69 jugadores, (L+R)/bilateral da 1,45 en Concentric Impulse, 1,31 en
+  Force at Zero Velocity, 1,26 en Peak Power/BM y **1,25 en Eccentric Deceleration Impulse** (los impulsos y las fuerzas se suman entre piernas),
+  pero 0,70 en Eccentric Deceleration RFD y 0,90 en Eccentric Peak Power (una velocidad de desarrollo y un pico NO se suman). Queda anotado por si
+  se retoma: la columna solo tendría sentido en esas cuatro variables.
+- **El texto explicativo va plegado** (`Desplegable`), pedido del usuario: se amplía solo si se quiere.
+- **El suelo de ruido todavía NO llega a este cuadro.** Calcularlo aquí exige recorrer las sesiones de toda la plantilla por variable en cada
+  dibujado; se deja fuera a propósito y se dice. El cuadro anterior tampoco lo tenía: no se pierde nada.
+
+### Lo que el renombrado enseñó
+
+El módulo nació como `normativo-unificado.js` y la prueba de arquitectura lo rechazó: «los módulos de cálculo no importan pantallas». Tenía razón
+—es un módulo de pantalla con el nombre equivocado— y pasó a `pages-normativo-unificado.js`. La regla hizo exactamente su trabajo.
+
+### Un defecto que encontró una imagen, no una prueba
+
+El nombre de cada variable es un botón, y el estilo general de botón le ponía fondo claro: en el PNG copiado se veían barras blancas. Se descubrió
+MIRANDO la captura que genera la propia suite. Ya hay comprobación de que ese fondo es transparente, así que no puede volver.
+
+### Lo que no se tocó
+
+`pages-normativo.js` no se ha modificado ni una línea: el resto de tests siguen con el cuadro de siempre, byte a byte. Lo que sí hubo que adaptar
+son las comprobaciones de navegador que leían la tabla antigua en CMJ y SL CMJ. En vez de duplicarlas se escribió **un lector único** (`nbCelda`)
+que entiende las dos disposiciones, de modo que los invariantes importantes —que COMPOSITE y Déficits usen EXACTAMENTE el percentil que se ve en
+pantalla— siguen vigilando los dos tests sin partirse en dos versiones.
