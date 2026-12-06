@@ -28,6 +28,35 @@ const server = http.createServer((req, res) => {
   const shot = async (n) => { if (CAP) await page.screenshot({ path: path.join(CAP, n + '.png') }); };
   const go = async (hash, sel, ms = 1200) => { await page.goto(base + hash); if (sel) await page.waitForSelector(sel, { timeout: 15000 }); await page.waitForTimeout(ms); };
   const texts = (sel) => page.locator(sel).allInnerTexts();
+  // 6/12/2026 — LECTOR ÚNICO DE «Normative Benchmarking». Hay DOS disposiciones del mismo cuadro: la normal (`table.pano.norm`, una columna por
+  // variable y una fila por concepto) y la unificada de CMJ + SL CMJ (`table.pano.nu`, una fila por variable). Estas funciones leen el valor y el
+  // percentil de una variable en cualquiera de las dos, para que las comprobaciones de invariantes —que COMPOSITE y Déficits usen EXACTAMENTE el
+  // percentil que se ve en pantalla— sigan valiendo en los dos tests sin duplicarse.
+  const nbCelda = (nombreVar, lado = null) => page.evaluate(([nv, ld]) => {
+    const limpia = (s) => (s ?? '').trim();
+    const nu = document.querySelector('table.pano.nu');
+    if (nu) {
+      const fila = [...nu.querySelectorAll('tbody tr')].find((r) => limpia(r.querySelector('th .nu-nm')?.innerText).toLowerCase() === nv.toLowerCase());
+      if (!fila) return null;
+      const tds = [...fila.querySelectorAll('td')]; // CMJ · SL izquierda · SL derecha · asimetría
+      const td = tds[ld === 'L' ? 1 : ld === 'R' ? 2 : 0];
+      if (!td) return null;
+      return { valor: limpia(td.querySelector('.nu-val strong')?.innerText), pct: limpia(td.querySelector('.nu-p strong')?.innerText), pct2: limpia(td.querySelector('.nu-p .nu-p2')?.innerText), premier: limpia(td.querySelector('.nu-pl')?.innerText), tabla: 'nu' };
+    }
+    for (const tb of document.querySelectorAll('table.pano.norm')) {
+      let k = 0;
+      const col = [...tb.querySelectorAll('thead tr:first-child th')].map((h) => { const o = { n: limpia(h.querySelector('.pano-nm')?.innerText), i: k, span: h.colSpan }; k += h.colSpan; return o; }).find((o) => o.n.toLowerCase() === nv.toLowerCase());
+      if (!col) continue;
+      const desp = col.span === 2 && ld === 'R' ? 1 : 0;
+      const fila = (lab) => { const r = [...tb.querySelectorAll('tbody tr')].find((x) => limpia(x.querySelector('th')?.innerText) === lab); return r ? [...r.querySelectorAll('td')][col.i + desp] : null; };
+      const fv = fila('Value (% change vs previous session)') ?? [...tb.querySelectorAll('tbody tr')][0]?.querySelectorAll('td')[col.i + desp];
+      return { valor: limpia(fv?.querySelector('strong')?.innerText), pct: limpia(fila('La Liga percentile')?.innerText), pct2: limpia(fila('La Liga (position) percentile')?.innerText), premier: limpia(fila('Premier League percentile')?.innerText), tabla: 'norm' };
+    }
+    return null;
+  }, [nombreVar, lado]);
+  // La variable seleccionada, en cualquiera de las dos disposiciones.
+  const nbSeleccionada = () => page.evaluate(() => (document.querySelector('table.pano.nu tr.sel .nu-nm') ?? document.querySelector('table.pano.norm thead th.sel .pano-nm'))?.innerText.trim() ?? '');
+  const NB_TABLA = 'table.pano.norm, table.pano.nu';
   // El desglose de COMPOSITE se abre pulsando el nombre de la cualidad. Preact no redibuja dentro de un mismo `evaluate`, así que cada clic lleva su espera.
   const cualClic = async (i, queremos) => { const hecho = await page.evaluate(([k, q]) => { const b = [...document.querySelectorAll('table.composite button.fila-abre')][k]; if (!b) return false; if ((b.getAttribute('aria-expanded') === 'true') === q) return true; b.click(); return true; }, [i, queremos]); if (hecho) await page.waitForTimeout(220); return hecho; };
   const cualTodas = async (queremos) => { for (let i = 0; i < 8; i++) if (!(await cualClic(i, queremos))) break; };
@@ -1434,11 +1463,18 @@ const server = http.createServer((req, res) => {
   const orz = await page.evaluate(() => { const e = document.querySelector('.evo')?.firstElementChild; return { cls: e ? e.className : '', txt: e?.querySelector('.orz-conclusion')?.innerText ?? '' }; });
   check('Drop Jump: la conclusión ORZ es lo primero y está destacada', /refs/.test(orz.cls) && /conclusi[oó]n orz/i.test(orz.txt) && /\b(30|45) cm\b/.test(orz.txt), JSON.stringify(orz));
   // ---- Tabla de columnas en todos los tests
-  for (const key of ['sl', 'hip', 'nordic']) {
+  for (const key of ['hip', 'nordic']) {
     await go(`#jugador-${P}?t=${t[key]}&b=fuerza`, '.evo');
     const n = await page.locator('section.panorama table.pano thead tr:first-child th').count();
     const filas = (await texts('section.panorama table.pano tbody th')).join('|');
     check(`${key}: Normative Benchmarking con una columna por variable y fila de percentil`, n >= 2 && /\|La Liga percentile\|/.test(filas), `${n} · ${filas}`);
+  }
+  // SL CMJ y CMJ comparten el cuadro UNIFICADO (6/12/2026): una fila por variable, no una columna.
+  for (const key of ['sl', 'cmj']) {
+    await go(`#jugador-${P}?t=${t[key]}&b=fuerza`, 'table.pano.nu');
+    const nf2 = await page.locator('section.panorama table.pano.nu tbody tr').count();
+    const celda = await nbCelda('jh (imp-mom)', 'L');
+    check(`${key}: Normative Benchmarking unificado con una fila por variable y percentil por celda`, nf2 >= 10 && !!celda && /^P\d+$/.test(celda.pct), `${nf2} filas · ${JSON.stringify(celda)}`);
   }
   await shot('hip');
   // 26/11/2026: en la pantalla de un test, al bajar siguen a la vista el jugador con el test y los mandos de Normative Benchmarking.
@@ -1463,6 +1499,80 @@ const server = http.createServer((req, res) => {
   check('Normative Benchmarking: la tabla se descarga como PNG válido y con contenido', bufPng.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' && bufPng.length > 5000, `${bufPng.length} bytes · ${dl.suggestedFilename()}`);
   require('fs').writeFileSync(require('path').join(process.env.CAPS_DIR || '/tmp', 'tabla-nb.png'), bufPng);
   check('Normative Benchmarking: cabe en pantalla sin desplazamiento horizontal', !g.desborda && !g.pagina, JSON.stringify({ d: g.desborda, p: g.pagina }));
+
+  // ---- Cuadro UNIFICADO de CMJ + SL CMJ (6/12/2026, pedido del usuario): una fila por variable y columnas CMJ · SL izquierda · SL derecha · asimetría.
+  for (const key of ['cmj', 'sl']) {
+    await go(`#jugador-${P}?t=${t[key]}&b=fuerza`, 'table.pano.nu');
+    const u = await page.evaluate(() => {
+      const tb = document.querySelector('table.pano.nu');
+      const filas = [...tb.querySelectorAll('tbody tr')].map((r) => ({
+        nombre: (r.querySelector('th .nu-nm')?.innerText ?? '').trim(),
+        celdas: [...r.querySelectorAll('td')].length,
+        pct: [...r.querySelectorAll('.nu-p strong')].map((x) => x.innerText.trim()),
+        pct2: [...r.querySelectorAll('.nu-p .nu-p2')].map((x) => x.innerText.trim()),
+        bandas: [...r.querySelectorAll('td.nu-c')].filter((d) => /\bband-/.test(d.className)).length,
+      }));
+      const w = tb.closest('.pano-wrap');
+      return {
+        filas,
+        grupos: [...tb.querySelectorAll('thead tr.nu-grupo th')].map((x) => x.innerText.trim()),
+        sub: [...tb.querySelectorAll('thead tr.nu-sub th')].map((x) => x.innerText.trim()),
+        hueco: getComputedStyle(tb.querySelector('thead tr.nu-sub th.nu-sep')).borderInlineStartWidth,
+        desborda: w.scrollWidth > w.clientWidth + 1, pagina: document.documentElement.scrollWidth > window.innerWidth + 1,
+        unaTabla: document.querySelectorAll('section.panorama table').length,
+      };
+    });
+    check(`${key} unificado: cabecera CMJ · SL CMJ · asimetría, y una sola tabla para los dos tests`, u.grupos.join('|') === 'cmj|sl cmj|Asimetría' && u.unaTabla === 1, `${u.grupos.join('|')} · ${u.unaTabla} tabla(s)`);
+    check(`${key} unificado: subcabecera bilateral · izquierda · derecha`, u.sub.join('|').toLowerCase() === 'bilateral|izquierda|derecha|sl cmj', u.sub.join('|'));
+    check(`${key} unificado: cada fila tiene las cuatro celdas (CMJ, izquierda, derecha, asimetría)`, u.filas.length >= 10 && u.filas.every((f) => f.celdas === 4), `${u.filas.length} filas · ${JSON.stringify(u.filas.slice(0, 2))}`);
+    check(`${key} unificado: todos los percentiles llevan «P» delante`, u.filas.flatMap((f) => [...f.pct, ...f.pct2]).length > 0 && u.filas.flatMap((f) => [...f.pct, ...f.pct2]).every((p) => /^(P\d+|n<\d+|—)$/.test(p)), JSON.stringify(u.filas.flatMap((f) => f.pct).slice(0, 8)));
+    check(`${key} unificado: el hueco que separa las dos referencias está dibujado`, parseFloat(u.hueco) >= 8, u.hueco);
+    check(`${key} unificado: las celdas con dato van coloreadas por su banda`, u.filas.some((f) => f.bandas >= 2), JSON.stringify(u.filas.map((f) => f.bandas)));
+    check(`${key} unificado: cabe en pantalla sin desplazamiento horizontal`, !u.desborda && !u.pagina, JSON.stringify({ d: u.desborda, p: u.pagina }));
+    // Las 15 variables que comparten los dos tests tienen que estar en UNA fila, no en dos.
+    check(`${key} unificado: ninguna variable sale dos veces`, new Set(u.filas.map((f) => f.nombre)).size === u.filas.length, u.filas.map((f) => f.nombre).join('|'));
+    // 6/12/2026: el nombre de la variable es un BOTÓN, y el estilo general de botón le ponía un fondo claro que se veía como una barra blanca
+    // (se descubrió mirando el PNG copiado). Debe ser transparente, como en la tabla normal.
+    const fondoNm = await page.evaluate(() => { const b = document.querySelector('table.pano.nu tbody th .nu-nm'); return b ? getComputedStyle(b).backgroundColor : null; });
+    check(`${key} unificado: el nombre de la variable no lleva fondo de botón`, !!fondoNm && /rgba\(0, 0, 0, 0\)|transparent/.test(fondoNm), fondoNm);
+    // El cambio respecto a la medida anterior (porcentaje y SD) sigue debajo del valor, como en la tabla normal.
+    const cambios = await page.evaluate(() => { const tb = document.querySelector('table.pano.nu'); return { pct: tb.querySelectorAll('.nu-var').length, sd: tb.querySelectorAll('.nu-sd').length }; });
+    check(`${key} unificado: debajo del valor sigue el cambio respecto a la medida anterior (% y SD)`, cambios.pct > 0 && cambios.sd > 0, JSON.stringify(cambios));
+  }
+  // El MISMO cuadro en los dos tests: mismas filas y mismos valores, se entre por CMJ o por SL CMJ.
+  const filasPorTest = {};
+  for (const key of ['cmj', 'sl']) {
+    await go(`#jugador-${P}?t=${t[key]}&b=fuerza`, 'table.pano.nu');
+    filasPorTest[key] = await page.evaluate(() => [...document.querySelectorAll('table.pano.nu tbody tr')].map((r) => `${(r.querySelector('th .nu-nm')?.innerText ?? '').trim()}=${[...r.querySelectorAll('td')].map((d) => d.innerText.replace(/\s+/g, ' ').trim()).join('/')}`));
+  }
+  check('unificado: el cuadro es idéntico en CMJ y en SL CMJ', JSON.stringify(filasPorTest.cmj) === JSON.stringify(filasPorTest.sl), `cmj ${filasPorTest.cmj.length} filas · sl ${filasPorTest.sl.length} filas`);
+  // El filtro «Referencia» se OPERA de verdad: cambia qué percentil va en negrita, no los datos (lección del «lc is not defined»: un control sin
+  // prueba que lo accione es un control sin probar).
+  await go(`#jugador-${P}?t=${t.cmj}&b=fuerza`, 'table.pano.nu');
+  const antesRef = await nbCelda('jh (imp-mom)', 'L');
+  const opciones = await page.locator('select.nu-ref option').count();
+  if (opciones > 1) {
+    await page.selectOption('select.nu-ref', 'pos'); await page.waitForTimeout(600);
+    const trasRef = await nbCelda('jh (imp-mom)', 'L');
+    check('unificado: el filtro «Referencia» intercambia los dos percentiles, sin inventarse ninguno', !!antesRef && !!trasRef && trasRef.pct === antesRef.pct2 && trasRef.pct2 === antesRef.pct, JSON.stringify({ antes: antesRef, tras: trasRef }));
+    check('unificado: el filtro «Referencia» NO cambia el valor medido', antesRef.valor === trasRef.valor, `${antesRef?.valor} → ${trasRef?.valor}`);
+    await page.selectOption('select.nu-ref', 'todas'); await page.waitForTimeout(400);
+  } else {
+    check('unificado: sin posición principal, el filtro «Referencia» solo ofrece «todas las posiciones»', opciones === 1, String(opciones));
+  }
+  // Pulsar el nombre de una variable la selecciona (es el mando que lleva al gráfico longitudinal de abajo).
+  await page.evaluate(() => [...document.querySelectorAll('table.pano.nu tbody tr th .nu-nm')].find((b) => b.tagName === 'BUTTON' && /contraction time/i.test(b.innerText))?.click());
+  await page.waitForTimeout(700);
+  check('unificado: al pulsar el nombre de una variable, esa fila queda seleccionada', /contraction time/i.test(await nbSeleccionada()), await nbSeleccionada());
+  // La imagen de este cuadro también tiene que salir (el dibujo a mano del canvas pinta los fondos de celda).
+  const [dlU] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.locator('section.panorama .img-botones button', { hasText: 'Download PNG' }).first().click()]);
+  const bufU = require('fs').readFileSync(await dlU.path());
+  check('unificado: la tabla se descarga como PNG válido y con contenido', bufU.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' && bufU.length > 5000, `${bufU.length} bytes · ${dlU.suggestedFilename()}`);
+  require('fs').writeFileSync(require('path').join(process.env.CAPS_DIR || '/tmp', 'tabla-nb-unificado.png'), bufU);
+  // El texto explicativo va PLEGADO (pedido del usuario): se amplía solo si se quiere.
+  const plegado = await page.evaluate(() => { const d = document.querySelector('section.panorama details.notas'); return { hay: !!d, abierto: d?.open ?? null, titulo: d?.querySelector('summary')?.innerText.trim() ?? '' }; });
+  check('unificado: el texto de abajo arranca plegado y se amplía pulsando', plegado.hay && plegado.abierto === false && /Cómo se lee/.test(plegado.titulo), JSON.stringify(plegado));
+  await shot('normativo-unificado');
   // ---- Cuadrantes arriba del todo (EUR en Squat Jump, DSI en SL CMJ) y RSI por defecto
   for (const [key, nm] of [['sj', 'Squat Jump (EUR)'], ['sl', 'SL CMJ (DSI)']]) {
     await go(`#jugador-${P}?t=${t[key]}&b=fuerza`, '.evo');
@@ -1545,26 +1655,34 @@ const server = http.createServer((req, res) => {
   check('DSI y EUR · todos los jugadores: el percentil coincide con el de la ficha del jugador', mismoDsi !== null && JSON.stringify(mismoDsi.slice(0, 2)) === JSON.stringify(enFicha), `tabla ${JSON.stringify(mismoDsi)} · ficha ${JSON.stringify(enFicha)}`);
   for (const key of ['cmj', 'sl', 'sj', 'hop', 'dj']) { // Squat Jump también tiene RSI MOD en el catálogo, así que también arranca en RSI
     await go(`#jugador-${P}?t=${t[key]}&b=fuerza`, '.evo');
-    const sel = await page.evaluate(() => document.querySelector('table.pano.norm thead th.sel .pano-nm')?.innerText.trim() ?? '');
+    const sel = await nbSeleccionada();
     check(`${key}: variable por defecto = RSI`, /\bRSI\b/i.test(sel), sel);
   }
   // un test que no es Fast Dynamic ni Reactive Strength conserva su variable por defecto (la primera con datos)
   await go(`#jugador-${P}?t=${t.hip}&b=fuerza`, '.evo');
-  const selHip = await page.evaluate(() => document.querySelector('table.pano.norm thead th.sel .pano-nm')?.innerText.trim() ?? '');
+  const selHip = await nbSeleccionada();
   check('Iso-Push (otro bloque): la variable por defecto no cambia a RSI', selHip.length > 0 && !/\bRSI\b/i.test(selHip), selHip);
 
   // ---- Reactive Strength y CMJ: tabla de columnas y Personal Best de la mejor sesión
   const nombreVar = (id) => ids.vars[id].name;
   for (const [key, testName] of [['hop', 'hop'], ['dj', 'dj'], ['cmj', 'cmj']]) {
     await go(`#jugador-${P}?t=${t[key]}&b=fuerza&pn=pb`, 'table.pano');
-    const cols = await page.evaluate(() => { const hs = [...document.querySelectorAll('table.pano thead tr:first-child th')]; const tds = [...document.querySelectorAll('table.pano tbody tr:first-child td')]; let k = 0; return hs.map((h) => { const o = { h: h.querySelector('.pano-nm')?.innerText ?? '', v: tds[k]?.querySelector('strong')?.innerText ?? '' }; k += h.colSpan; return o; }); });
-    const heads = cols.map((c) => c.h); const vals = cols.map((c) => c.v.trim());
+    // Se lee variable a variable con el lector único, que entiende tanto la tabla normal como la unificada de CMJ + SL CMJ (6/12/2026).
     const esperado = Object.entries(ids.vars).filter(([, v]) => v.testId === t[key]).map(([id, v]) => [v.name, id]);
-    // cada columna debe ser el valor de la sesión de mejor RSI (k = 1): 30 + id%7 + 0 + i   (las variables RSI: 0,9 + i·0,01)
-    let ok = true, det = '';
-    heads.forEach((h, c) => { const e = esperado.find(([n]) => n.toLowerCase() === h.toLowerCase()); if (!e) return; const id = Number(e[1]); const want = /\bRSI\b/i.test(e[0]) ? 0.9 + iP * 0.01 : 30 + (id % 7) + iP; const got = Number(vals[c].replace(',', '.')); if (!(Math.abs(got - want) < 0.006)) { ok = false; det += `${h}: ${vals[c]} ≠ ${want}; `; } });
-    check(`${testName}: Personal Best = valores de la sesión con mejor RSI`, heads.length >= 5 && ok, det);
-    check(`${testName}: nombres de variables en minúscula y rótulo del PB`, heads.every((h) => h === h.toLowerCase()) && (await texts('fieldset.modes label')).some((x) => /Personal Best \(best RSI session/.test(x)), heads.join('|'));
+    let ok = true, det = '', leidas = 0;
+    const heads = [];
+    for (const [nombre, id] of esperado) {
+      const c = await nbCelda(nombre.toLowerCase());
+      if (!c || !c.valor) continue; // una variable por piernas dentro del salto bilateral no tiene un valor único que leer
+      heads.push(nombre.toLowerCase()); leidas++;
+      // cada valor debe ser el de la sesión de mejor RSI (k = 1): 30 + id%7 + 0 + i   (las variables RSI: 0,9 + i·0,01)
+      const want = /\bRSI\b/i.test(nombre) ? 0.9 + iP * 0.01 : 30 + (Number(id) % 7) + iP;
+      const got = Number(c.valor.replace(/\./g, '').replace(',', '.'));
+      if (!(Math.abs(got - want) < 0.006)) { ok = false; det += `${nombre}: ${c.valor} ≠ ${want}; `; }
+    }
+    check(`${testName}: Personal Best = valores de la sesión con mejor RSI`, leidas >= 5 && ok, `${leidas} leídas · ${det}`);
+    const rotulos = await page.evaluate(() => [...document.querySelectorAll('table.pano thead .pano-nm, table.pano tbody .nu-nm')].map((x) => x.innerText.trim()));
+    check(`${testName}: nombres de variables en minúscula y rótulo del PB`, rotulos.length > 0 && rotulos.every((h) => h === h.toLowerCase()) && (await texts('fieldset.modes label')).some((x) => /Personal Best \(best RSI session/.test(x)), rotulos.join('|'));
   }
   await go(`#jugador-${P}?t=${t.cmj}&b=fuerza`, 'table.pano');
   const orden = await page.evaluate(() => [...document.querySelectorAll('.evo > *')].map((e) => e.className || e.tagName).slice(0, 4));
@@ -1854,18 +1972,11 @@ const server = http.createServer((req, res) => {
     const tr = [...d.querySelectorAll('table.composite-det tbody tr')].find((r) => r.children[0].textContent.trim().startsWith('JH (imp-mom)'));
     return tr ? tr.children[1].textContent.trim() : null;
   });
-  await go(`#jugador-${P}?t=${t.cmj}&b=fuerza&pn=pa`, 'table.pano.norm');
-  // En pantallas estrechas el panorama parte las variables en varias tablas, así que hay que buscar la columna en TODAS (16/11/2026).
-  const pctNb = await page.evaluate(() => {
-    for (const tb of document.querySelectorAll('table.pano.norm')) {
-      let k = 0;
-      const idx = [...tb.querySelectorAll('thead tr:first-child th')].map((h) => { const o = { n: (h.querySelector('.pano-nm')?.innerText ?? '').trim(), i: k }; k += h.colSpan; return o; }).find((o) => o.n.toLowerCase() === 'jh (imp-mom)');
-      const fila = [...tb.querySelectorAll('tbody tr')].find((r) => r.querySelector('th').innerText.trim() === 'La Liga percentile');
-      if (idx && fila) return [...fila.querySelectorAll('td')][idx.i].innerText.trim();
-    }
-    return null;
-  });
-  check('COMPOSITE: el percentil de una variable es el mismo que muestra Normative Benchmarking', pctComposite !== null && pctNb !== null && pctNb.includes(pctComposite), `composite: ${pctComposite} · normative: ${pctNb}`);
+  // El CMJ enseña ahora el cuadro UNIFICADO: el lector único busca la variable como FILA, no como columna (6/12/2026). El invariante no cambia.
+  await go(`#jugador-${P}?t=${t.cmj}&b=fuerza&pn=pa`, NB_TABLA);
+  const celdaNb = await nbCelda('jh (imp-mom)');
+  const pctNb = celdaNb ? `${celdaNb.pct} ${celdaNb.pct2}` : null;
+  check('COMPOSITE: el percentil de una variable es el mismo que muestra Normative Benchmarking', pctComposite !== null && pctNb !== null && pctNb.replace(/P/g, '').includes(pctComposite.replace(/P/g, '')), `composite: ${pctComposite} · normative: ${pctNb}`);
   await go(`#jugador-${P}?b=composite`, 'table.composite', 4000);
   // al volver, el bloque arranca otra vez en «Latest»: el resto de comprobaciones se hacen en PA
   await page.evaluate(() => [...document.querySelectorAll('fieldset.modes')].find((x) => /Valor/.test(x.querySelector('legend').textContent)).querySelectorAll('input[type="radio"]')[1].click());
@@ -2525,8 +2636,11 @@ const server = http.createServer((req, res) => {
     if (CAP) await page.locator('table.calor').screenshot({ path: path.join(CAP, 'cohen-calor.png') });
 
     // ---- Cambio longitudinal en desviaciones típicas del grupo, junto al porcentaje de siempre.
+    // El CMJ enseña el cuadro unificado (una fila por variable): el cambio en SD y el porcentaje van dentro de cada celda de valor.
     await go(`#jugador-${P}?t=${t.cmj}&b=fuerza`, 'table.pano');
     const sd = await page.evaluate(() => {
+      const nu = document.querySelector('table.pano.nu');
+      if (nu) return { celdas: [...nu.querySelectorAll('tbody td.nu-c')].map((td) => td.innerText.replace(/\s+/g, ' ').trim()).filter((x) => x && x !== '—'), sds: nu.querySelectorAll('.nu-sd').length };
       const r = [...document.querySelectorAll('table.pano tbody tr')].find((x) => /^Value/.test(x.querySelector('th')?.innerText ?? ''));
       return r ? { celdas: [...r.querySelectorAll('td')].map((td) => td.innerText.replace(/\s+/g, ' ').trim()), sds: r.querySelectorAll('small.var-sd').length } : null;
     });
