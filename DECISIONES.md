@@ -1744,3 +1744,45 @@ MIRANDO la captura que genera la propia suite. Ya hay comprobación de que ese f
 son las comprobaciones de navegador que leían la tabla antigua en CMJ y SL CMJ. En vez de duplicarlas se escribió **un lector único** (`nbCelda`)
 que entiende las dos disposiciones, de modo que los invariantes importantes —que COMPOSITE y Déficits usen EXACTAMENTE el percentil que se ve en
 pantalla— siguen vigilando los dos tests sin partirse en dos versiones.
+
+## 192. El cuadro unificado, legible: unidades, espaciado y una maquetación que no puede colapsar (10i-0.55.0)
+
+Ocho correcciones del usuario sobre la 0.54.0 (6/12/2026), todas de legibilidad. La importante no es ninguna de las ocho, sino lo que destapó una.
+
+### El fallo que no pude reproducir, y qué se hizo en su lugar
+
+El usuario mandó una captura donde, en las celdas SIN cambio porcentual, el valor y el percentil salían pegados en el mismo renglón: «287P61 P60».
+Antes de tocar nada se comprobaron dos cosas: (1) el dibujante del PNG coloca cada palabra en el rectángulo que le da el NAVEGADOR, así que esa
+imagen es fiel al DOM y el problema no estaba en la copia; (2) las reglas (`display: block`) se midieron en un navegador real sobre una página
+aislada con exactamente esa celda, y se aplicaban bien.
+
+**No se consiguió reproducir, y no se inventó una causa.** Lo que se hizo fue quitar la dependencia: el contenido de cada celda es ahora una
+COLUMNA FLEX. Los hijos de un contenedor flex ocupan una línea cada uno pase lo que pase con su `display`, así que las líneas no pueden fundirse
+por una pelea de especificidad, por una regla que llegue después ni por una hoja de estilos a medio cargar.
+
+Y la protección de verdad no es una regla de CSS sino una comprobación de GEOMETRÍA: dentro de cada celda, cada línea debe empezar más abajo que
+la anterior. Medir el texto no habría detectado nunca este fallo; medir posiciones sí. La comprobación exige además haber medido celdas con y sin
+cambio porcentual, que es justo la diferencia entre las celdas que fallaban y las que no.
+
+### Las ocho correcciones
+
+- **La unidad acompaña al valor** (`573 ms`), ya no al nombre de la variable. Las cajas son anchas y el nombre se lee mejor limpio.
+- **El % y el SD comparten línea**: la celda baja de cinco líneas a tres.
+- **El paréntesis vuelve a decir contra qué compara** (`+0,4 % vs prev`, `vs PA`, `vs PB`). Al girar la tabla desapareció el rótulo de fila que lo
+  decía («Value (% change vs previous session)») y el número se quedó sin referencia. `columnasNormativas` compara con la sesión ANTERIOR en
+  «Latest» y con el propio PA/PB en las otras dos bases: eso es lo que ahora se escribe.
+- **Hueco real entre los dos percentiles y la banda de la Premier**, que iban pegados. Siguen en la misma línea, como le gustan al usuario.
+- **«Left» y «Right»** en lugar de «Izquierda» y «Derecha», en los colores de lado de siempre (azul y naranja), con comprobación de que el color
+  calculado es exactamente `--side-l` y `--side-r`.
+- **La columna de asimetría**: el test arriba y «Asymmetry» abajo, igual que las demás. Y el porcentaje, el grado de Cohen y el cambio en SD en
+  líneas separadas: iban pegados («4,1 % LHIGH»).
+- **Las fechas, separadas por test**: «Latest (cmj 07/11/2026 · sl cmj 05/11/2026)». Con una sola fecha no se sabía de cuál de los dos era.
+- **La variable medida por piernas dentro del salto bilateral** («con impulse 100ms per limb») pasa de dos números apretados sin contexto a las dos
+  piernas UNA AL LADO DE OTRA, cada una con su valor, su unidad, su cambio y sus percentiles. Reutiliza el mismo trío que cualquier otra celda: no
+  hay una maquetación aparte que pueda romperse por su cuenta.
+
+### Un detalle de las pruebas que conviene recordar
+
+El jugador sintético de la prueba de navegador NO tiene posición principal, así que allí solo se ve un percentil de La Liga. El usuario lo notó al
+mirar la captura. No es un fallo: con posición asignada salen los dos. La disposición con los dos percentiles se verificó aparte, en una página
+aislada con la hoja de estilos real. Queda anotado porque la captura sintética seguirá enseñando un solo percentil y volverá a parecer un fallo.

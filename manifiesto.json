@@ -1,5 +1,5 @@
 {
-"version": "10i-0.54.0",
+"version": "10i-0.55.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -159,7 +159,7 @@
 },
 "db.js": {
 "bytes": 8469,
-"sha": "bd3090cc8b0fb79d"
+"sha": "ef986ad6aa14c67c"
 },
 "dominancia.js": {
 "bytes": 4075,
@@ -394,8 +394,8 @@
 "sha": "933ec996e7332150"
 },
 "pages-normativo-unificado.js": {
-"bytes": 20367,
-"sha": "b3c7b7028757c299"
+"bytes": 23106,
+"sha": "5592b7720ae15290"
 },
 "pages-normativo.js": {
 "bytes": 25158,
@@ -466,8 +466,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 112422,
-"sha": "afba72542e17e883"
+"bytes": 114243,
+"sha": "6f70bf1156263db2"
 },
 "teamwide.js": {
 "bytes": 21050,
