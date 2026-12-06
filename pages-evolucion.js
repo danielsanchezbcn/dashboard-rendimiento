@@ -40,6 +40,7 @@ import { Copiable } from './copiar.js';
 import { RadarPanel } from './pages-radar.js';
 import { Angulos } from './pages-angulos.js';
 import { NormativeBenchmarking } from './pages-normativo.js';
+import { NormativoUnificado, parejaNormativa } from './pages-normativo-unificado.js';
 import { dn, mismoTest } from './nombres.js';
 
 const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
@@ -267,6 +268,10 @@ function CompararPanel({ variable, sides, series, cmp, setCmp, stats }) {
 
 function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, reload, q, setQ, positions = [], positionId = null }) {
   const refData = useRefData(test);
+  // 6/12/2026 (pedido del usuario): CMJ y SL CMJ comparten UN SOLO cuadro Normative Benchmarking, el mismo en los dos tests. Hace falta también la
+  // referencia del test compañero; el hook se llama SIEMPRE (con null en el resto de tests, donde no carga nada) porque no puede ir dentro de un `if`.
+  const pareja = parejaNormativa(test, catalog);
+  const refDataOtro = useRefData(pareja?.otro ?? null);
   const [cmp, setCmp] = useState({ varId: null, side: null, a: null, b: null });
   const protocols = catalog.protocols.filter((p) => p.testId === test.id);
   const vars = orderVars(catalog.variables.filter((v) => v.testId === test.id && isViewable(v) && hasData(v, sessions)));
@@ -337,7 +342,13 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
       : html`<${PanelCadera} key=${'hip' + test.id + player.id} test=${test} catalog=${catalog} sessions=${sessions} />`) : null}
     <${OrzTest} key=${'orz' + test.id + player.id} player=${player} test=${test} />
     ${relArriba ? relEl : null}
-    <${NormativeBenchmarking} key=${'nb' + test.id + player.id} player=${player} test=${test} catalog=${catalog} sessions=${sessions} refData=${refData} q=${q} setQ=${setQ} selectedId=${variable.id} abs=${abs} posJugador=${positionId} />
+    ${pareja
+      ? html`<${NormativoUnificado} key=${'nu' + test.id + player.id} player=${player} catalog=${catalog} pareja=${pareja} testActual=${test}
+          sesionesBil=${pareja.esBil ? sessions : todas.filter((s) => s.testId === pareja.bil.id)}
+          sesionesUni=${pareja.esBil ? todas.filter((s) => s.testId === pareja.uni.id) : sessions}
+          refDataBil=${pareja.esBil ? refData : refDataOtro} refDataUni=${pareja.esBil ? refDataOtro : refData}
+          q=${q} setQ=${setQ} selectedId=${variable.id} posJugador=${positionId} />`
+      : html`<${NormativeBenchmarking} key=${'nb' + test.id + player.id} player=${player} test=${test} catalog=${catalog} sessions=${sessions} refData=${refData} q=${q} setQ=${setQ} selectedId=${variable.id} abs=${abs} posJugador=${positionId} />`}
     ${cmj ? html`${radarEl}${relEl}` : null}
     ${/* 26/11/2026 (pedido del usuario): fuera el selector de «Variable» y el rango «Desde/Hasta». La variable se elige en los cuadros de
          referencias, que es donde se decide lo que mira toda la pantalla, y el rango de fechas no se usa: se mira siempre el historial completo.

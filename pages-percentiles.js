@@ -96,13 +96,16 @@ function EscalaG4({ filas, refs, unit }) {
 }
 
 // Datos de la referencia (todos los jugadores del test), cargados una vez por test y compartidos por el gráfico y el cuadro.
+// 6/12/2026: admite `test` nulo y devuelve null. Lo necesita el cuadro unificado de CMJ + SL CMJ, que carga también la referencia del test COMPAÑERO:
+// un hook no se puede llamar dentro de un `if`, así que se llama siempre y es esta función la que decide si hay algo que cargar.
 export function useRefData(test) {
   const { db, version } = useApp();
   const { data } = useLoad(async () => {
+    if (!test) return null;
     const [raw, players, records, positions, minN, variables, anthropometry] = await Promise.all([db.sessions.where('testId').equals(test.id).toArray(), db.players.toArray(), db.playerPositions.toArray(), listPositions(db), getSetting(db, 'percentileMinN'), db.variables.toArray(), db.anthropometry.toArray()]);
     const sessions = expandRelative(variables, test.id, raw, withReferenceWeights(anthropometry, players), await pairContext(db, await db.tests.toArray(), test)).sessions;
     return { sessions, players, records, positions, minN: Number.isInteger(minN) && minN >= 1 ? minN : MIN_N_DEFAULT };
-  }, [db, test.id, version]);
+  }, [db, test?.id ?? null, version]);
   return data;
 }
 
