@@ -215,7 +215,10 @@ const server = http.createServer((req, res) => {
       const card = [...document.querySelectorAll('.card')].find((c) => /Perfil carga-velocidad/i.test(c.querySelector('h2')?.innerText ?? ''));
       const stats = {};
       for (const d of card.querySelectorAll('dl.stats > div')) stats[d.querySelector('dt').innerText.trim()] = d.querySelector('dd').innerText.replace(/\s+/g, ' ').trim();
-      const tabla = (re) => { const t = [...card.querySelectorAll('table')].find((x) => re.test(x.querySelector('caption')?.innerText ?? '')); return t ? { cab: [...t.querySelectorAll('thead th')].map((h) => h.innerText.trim()), filas: [...t.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())) } : null; };
+      // 10/12/2026: el rótulo de cada fila lleva ahora el TEST en un «small.var-test». Se quita antes de leer el texto para que las comprobaciones
+      // de siempre sigan comparando el nombre de la variable y nada más; el test se comprueba aparte, con su propia comprobación.
+      const txtCelda = (c) => { const k = c.cloneNode(true); k.querySelectorAll('.var-test').forEach((x) => x.remove()); return k.innerText.replace(/\s+/g, ' ').trim(); };
+      const tabla = (re) => { const t = [...card.querySelectorAll('table')].find((x) => re.test(x.querySelector('caption')?.innerText ?? '')); return t ? { cab: [...t.querySelectorAll('thead th')].map((h) => h.innerText.trim()), filas: [...t.querySelectorAll('tbody tr')].map((r) => [...r.children].map(txtCelda)) } : null; };
       const percentiles = tabla(/Frente a La Liga/i);
       const card2 = card;
       const tp = [...card2.querySelectorAll('table')].find((x) => /Frente a La Liga/i.test(x.querySelector('caption')?.innerText ?? ''));
@@ -2035,7 +2038,10 @@ const server = http.createServer((req, res) => {
   // El desglose: pesos, los dos lados del Knee Iso-Push, la altura del Drop Jump y lo que falta
   await cualTodas(true);
   const det = await page.evaluate(() => {
-    return [...document.querySelectorAll('table.composite > tbody > tr.fila-det')].map((d) => ({ titulo: d.previousElementSibling.textContent.trim(), texto: d.textContent, filas: [...d.querySelectorAll('table.composite-det tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent.trim())) }));
+    // 10/12/2026: el rótulo de cada fila lleva el TEST en un «small.var-test». Se quita antes de leer, porque este desglose se lee con el
+    // «details» cerrado y ahí innerText se comporta como textContent: sin el salto de línea, el nombre del test saldría pegado a la variable.
+    const txt = (c) => { const k = c.cloneNode(true); k.querySelectorAll('.var-test').forEach((x) => x.remove()); return k.textContent.trim(); };
+    return [...document.querySelectorAll('table.composite > tbody > tr.fila-det')].map((d) => ({ titulo: d.previousElementSibling.textContent.trim(), texto: d.textContent, filas: [...d.querySelectorAll('table.composite-det tbody tr')].map((tr) => [...tr.children].map(txt)) }));
   });
   const dIso = det[0], dDin = det[1], dGct = det[5];
   // Las columnas del desglose, en el orden pedido por el usuario (14/11/2026), y todas centradas bajo su encabezado. Aquí el bloque está en PA.
@@ -2061,15 +2067,30 @@ const server = http.createServer((req, res) => {
     // 4/12/2026: las tres de Eccentric Deceleration, por debajo del percentil 65. Son textos del usuario, literales y sin punto final.
     'GPE: fase excéntrica brusca', 'GPE: TUT / Ecc Overload', 'SPE: Phase 0 stiff landing'];
   const textosOri = det.flatMap((d) => d.filas.map((f) => f[4])).filter((x) => x && x !== '—' && !/interpretativa|puntuación/.test(x));
+  // 10/12/2026 (pedido del usuario): cada fila del desglose dice a qué TEST pertenece la variable. Había dos filas «JH (imp-mom)» —CMJ y Squat
+  // Jump— imposibles de distinguir. Se comprueba sobre una cualidad que de verdad mezcla tests.
+  const conTest = await page.evaluate(() => {
+    const filas = [...document.querySelectorAll('table tbody tr')].map((r) => ({ nom: (r.querySelector('th')?.childNodes[0]?.textContent ?? '').trim(), test: r.querySelector('th .var-test')?.innerText.trim() ?? null })).filter((x) => x.nom);
+    const jh = filas.filter((x) => /^JH \(imp-mom\)$/i.test(x.nom));
+    return { jh, conEtiqueta: filas.filter((x) => x.test).length, total: filas.length };
+  });
+  check('COMPOSITE: las filas de variable dicen de qué test son', conTest.conEtiqueta > 0, JSON.stringify({ con: conTest.conEtiqueta, total: conTest.total }));
+  // Las filas se recogen de VARIAS cualidades a la vez, así que «JH (imp-mom)» sale repetido legítimamente: lo que importa es que ninguna se quede
+  // sin test y que se vean los dos tests que antes eran indistinguibles.
+  check('COMPOSITE: las filas «JH (imp-mom)» dicen siempre de qué test son, y salen el CMJ y el Squat Jump', conTest.jh.length >= 2 && conTest.jh.every((x) => !!x.test) && ['cmj', 'squat jump'].every((t) => conTest.jh.some((x) => x.test === t)), JSON.stringify(conTest.jh));
+
   check('COMPOSITE: la columna Orientation trae textos del documento y ninguno inventado', textosOri.length > 0 && textosOri.every((x) => ORIENTS.some((o) => x.includes(o))), JSON.stringify([...new Set(textosOri)]));
   // Y que las tres de Eccentric Deceleration salgan DONDE TIENEN QUE SALIR: solo en su fila y solo por debajo del percentil 65.
   const dDecel = det.find((d) => /Eccentric Deceleration/.test(d.cual ?? '')) ?? det[2];
   const ECC_TXT = { 'ECC PEAK POWER/BM': 'GPE: fase excéntrica brusca', 'ECC DECELERATION IMPULSE/BM': 'GPE: TUT / Ecc Overload', 'ECC DECEL RFD': 'SPE: Phase 0 stiff landing' };
-  const ecc = (dDecel?.filas ?? []).filter((f) => ECC_TXT[f[0]]);
-  check('COMPOSITE: Eccentric Deceleration tiene sus tres variables con peso', ecc.length === 3, JSON.stringify((dDecel?.filas ?? []).map((f) => f[0])));
+  // 10/12/2026: el rótulo de la fila lleva ahora el TEST en una segunda línea («ECC DECEL RFD» + «cmj»), así que se recorta antes de comparar.
+  const soloVar = (x) => String(x ?? '').trim();
+  const ecc = (dDecel?.filas ?? []).filter((f) => ECC_TXT[soloVar(f[0])]);
+  // Desde el 10/12/2026 son CUATRO con peso; tres llevan texto de aviso y la duración de la fase excéntrica no.
+  check('COMPOSITE: Eccentric Deceleration tiene sus cuatro variables con peso, tres de ellas con aviso', ecc.length === 3 && (dDecel?.filas ?? []).filter((f) => /^ECC /.test(soloVar(f[0]))).length === 4, JSON.stringify((dDecel?.filas ?? []).map((f) => soloVar(f[0]))));
   check('COMPOSITE: cada una dice SU texto si está por debajo de 65, y nada si llega',
-    ecc.every((f) => { const p2 = /^\d+$/.test(f[1]) ? Number(f[1]) : null; return p2 === null ? true : p2 < 65 ? f[4].includes(ECC_TXT[f[0]]) : !/GPE|SPE/.test(f[4]); }),
-    JSON.stringify(ecc.map((f) => [f[0], f[1], f[4]])));
+    ecc.every((f) => { const p2 = /^\d+$/.test(f[1]) ? Number(f[1]) : null; return p2 === null ? true : p2 < 65 ? f[4].includes(ECC_TXT[soloVar(f[0])]) : !/GPE|SPE/.test(f[4]); }),
+    JSON.stringify(ecc.map((f) => [soloVar(f[0]), f[1], f[4]])));
   check('COMPOSITE: ninguna otra fila del desglose usa los textos de Eccentric Deceleration',
     det.flatMap((d) => d.filas).filter((f) => /GPE:|SPE:/.test(f[4] ?? '')).every((f) => ECC_TXT[f[0]]),
     JSON.stringify(det.flatMap((d) => d.filas).filter((f) => /GPE:|SPE:/.test(f[4] ?? '')).map((f) => [f[0], f[4]])));

@@ -1208,3 +1208,7 @@ table.pano.nu td.band-verde-suave, table.pano.nu .nu-pierna.band-verde-suave { b
 table.pano.nu td.band-verde, table.pano.nu .nu-pierna.band-verde { background: var(--b6); color: var(--b6t); }
 table.pano.nu td.nu-c[class*="band-"] { border-color: rgba(0, 0, 0, .25); }
 table.pano.nu td.nu-c[class*="band-"] .nu-u, table.pano.nu td.nu-c[class*="band-"] .nu-cmp { color: inherit; }
+
+/* COMPOSITE: debajo del nombre de la variable, el test al que pertenece (10/12/2026, pedido del usuario). Con el Squat Jump en el desglose había
+   dos filas «JH (imp-mom)» indistinguibles, una del CMJ y otra del Squat Jump. */
+table .var-test { display: block; font-size: .66rem; font-weight: 500; line-height: 1.2; text-transform: none; }
