@@ -1987,3 +1987,33 @@ para esa suite: los errores de plantilla no son errores de sintaxis.
 La comprobación de «va el último» se escribió primero como «es el último hijo del contenedor» y fallaba aunque la colocación fuera correcta, porque
 entre medias hay nodos de texto vacíos que deja la plantilla. Se cambió por lo que de verdad importa: que vaya DETRÁS de todos los tests del
 apartado, comparando el orden de documento.
+
+## 198. Un rótulo donde iba un jugador: dos pantallas contándose cosas distintas (10i-0.61.0)
+
+Lo encontró el usuario con dos capturas del MISMO jugador: en la página del CMJ el cuadro «compensación o capacidad» comparaba contra su SL CMJ del
+04/12/2026, y en «Asimetrías» el mismo cuadro afirmaba que ese jugador **no tenía sesiones de SL CMJ**.
+
+### La causa
+
+`PanelAsimetrias` recibe un prop llamado `jugador` que NO es el jugador: es su RÓTULO (`playerLabel(player)`, una cadena, para la barra superior).
+Al añadir el cuadro a esa página se le pasó ese prop, y el cuadro filtra las sesiones del SL CMJ por `player.id`. Con una cadena, `player.id` es
+`undefined`, ninguna sesión casa, y el componente concluye —correctamente, dado lo que le dieron— que el jugador no tiene SL CMJ.
+
+Lo peor no es el fallo, es su forma: **no se rompió nada**. Salió un mensaje perfectamente redactado afirmando algo falso sobre un jugador. Un
+error que revienta se arregla; uno que escribe un dato plausible se queda ahí.
+
+Dos cosas lo hicieron posible: un nombre (`jugador` para una cadena, `player` para el objeto, conviviendo en el mismo fichero) y que el componente
+trate «no encuentro sesiones» y «este jugador no tiene» como la misma cosa. Ahora `PanelAsimetrias` recibe también `player`, el cierre no se dibuja
+si no llega un jugador de verdad, y el comentario de la función avisa de los dos nombres parecidos.
+
+### La comprobación que faltaba
+
+El mismo cuadro vive en dos pantallas. La prueba nueva abre las dos con el mismo jugador y **compara lo que se LEE**: fila a fila, y también el
+aviso. Si alguna de las dos vuelve a recibir datos distintos, salta. Es la red que debería haber acompañado a la reutilización desde el primer día:
+reutilizar el componente evita que las cuentas se dupliquen, pero no garantiza que las dos pantallas le den de comer lo mismo.
+
+### El orden del bloque de fuerza
+
+Petición del usuario: lo que queda de las dos manifestaciones unidas —hoy el «ratio knee ÷ ankle», un pseudo-test sin articulación propia— debe ir
+PEGADO a las cuatro articulaciones, entre Groin y Fast Dynamic Strength, y no al final del bloque. Las articulaciones van primero, detrás lo que no
+se pudo clasificar de esas dos manifestaciones, y después el resto del bloque en su orden de siempre.

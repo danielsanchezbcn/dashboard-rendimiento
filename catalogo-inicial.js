@@ -531,6 +531,10 @@ export const GRUPOS_FUERZA = [
   ['Groin', ['Hip Adduction 0° (Long Lever)', 'Hip Abduction 0° (Long Lever)', 'Hip Adduction 45° (Short Lever)']],
 ];
 export const ORDEN_GRUPOS_FUERZA = GRUPOS_FUERZA.map(([g]) => g);
+// Las dos manifestaciones que se funden en las cuatro articulaciones. Se nombran AQUÍ, junto a los grupos, porque la pantalla necesita saber cuáles
+// son para colocar detrás de las articulaciones lo que no se haya podido clasificar: hoy el «ratio knee ÷ ankle», que es un pseudo-test sin
+// articulación propia y debe salir pegado a ellas, no al final del bloque (pedido del usuario, 10/12/2026).
+export const MANIFESTACIONES_UNIDAS = ['Max Isometric Strength', 'Heavy Dynamic Strength'];
 // Se busca por NOMBRE DE TEST, no por manifestación: el objetivo es precisamente juntar dos manifestaciones distintas. `mismoTest` normaliza acentos,
 // mayúsculas y las formas largas/cortas, así que da igual cómo esté escrito el test en el catálogo del usuario.
 export const grupoFuerza = (nombreTest) => GRUPOS_FUERZA.find(([, ts]) => ts.some((n) => mismoTest(n, nombreTest)))?.[0] ?? null;
