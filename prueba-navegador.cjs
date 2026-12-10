@@ -2259,6 +2259,19 @@ const server = http.createServer((req, res) => {
   check('Asimetrías: aparece el cuadro «Compensation or capacity?»', bloq.cierre && /Compensation or capacity/i.test(bloq.tituloCierre ?? ''), JSON.stringify(bloq));
   check('Asimetrías: el cuadro va DENTRO del apartado del CMJ y el SL CMJ, no al final de la página', bloq.dentroDeSub && ['cmj', 'sl cmj'].every((n) => bloq.testsDelSub.includes(n)), JSON.stringify({ dentro: bloq.dentroDeSub, tests: bloq.testsDelSub }));
   check('Asimetrías: y lo cierra, detrás de los dos tests', bloq.trasLosTests, JSON.stringify({ detras: bloq.trasLosTests, tests: bloq.testsDelSub }));
+  // 10/12/2026 — LA COMPROBACIÓN QUE FALTABA. El mismo cuadro sale en la página del CMJ y en «Asimetrías». Si las dos pantallas no le pasan los
+  // mismos datos, dicen cosas distintas del MISMO jugador y nadie se entera: al añadirlo a «Asimetrías» se le pasó el RÓTULO del jugador en vez del
+  // jugador, el cuadro filtraba por un id indefinido y aseguraba que no había SL CMJ cuando sí lo había. Se compara lo que se LEE en las dos.
+  const leerComparacion = () => page.evaluate(() => {
+    const c = document.querySelector('.comparacion'); if (!c) return null;
+    return { filas: [...c.querySelectorAll('tbody tr')].map((r) => [...r.children].map((x) => x.innerText.replace(/\s+/g, ' ').trim()).join(' | ')), aviso: c.querySelector('.status')?.innerText.replace(/\s+/g, ' ').trim() ?? null };
+  });
+  const enAsim = await leerComparacion();
+  await go(`#jugador-${P}?t=${t.cmj}&b=fuerza`, '.comparacion');
+  const enCmj = await leerComparacion();
+  check('el cuadro «compensación o capacidad» dice LO MISMO en el CMJ y en Asimetrías', !!enAsim && !!enCmj && JSON.stringify(enAsim.filas) === JSON.stringify(enCmj.filas), JSON.stringify({ asimetrias: enAsim?.filas?.slice(0, 2), cmj: enCmj?.filas?.slice(0, 2) }));
+  check('y ninguna de las dos se inventa que falta el SL CMJ', enAsim?.aviso === enCmj?.aviso, JSON.stringify({ asimetrias: enAsim?.aviso, cmj: enCmj?.aviso }));
+  await go(`#jugador-${P}?b=asimetrias`, 'section.asimetrias table.asim');
   // 3/12/2026: séptima columna, «Grado», con el grado de asimetría de Cohen que sustituye al percentil de asimetría.
   const centr = await page.evaluate(() => { const t = document.querySelector('table.asim'); const al = (e) => getComputedStyle(e).textAlign; return [...t.querySelectorAll('thead th')].slice(2).every((h) => al(h) === 'center') && [...t.querySelectorAll('tbody td.num')].every((d) => al(d) === 'center') && t.querySelectorAll('thead th').length === 7; });
   check('Asimetrías: 7 columnas y Asimetría · Valores · Grado · Comparación · Fecha centrados bajo su título', centr);
