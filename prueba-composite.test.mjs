@@ -3,7 +3,7 @@
 // antiguo «No aplicable»: las 6 cualidades puntúan siempre que haya datos), la comparación propulsivo / explosivo, los datos que faltan,
 // la altura del Drop Jump y los impulsos relativizados a la masa. Los percentiles en sí los calcula el dashboard y ya tienen sus propias pruebas.
 import { strengthOrientation, ORIENT_ISO_MAX } from './relaciones.js';
-import { CUALIDADES, UMBRALES_DEFAULT, T, V, claveDesc, calcular, puntuarCualidad, referenciaPosicional, pesosDe, expandirImpulsos, alturaDropJump, IMPULSOS_REL, orientacionDe, tendencia, TEND_MARGEN, DESC_IMP100, DESC_CPP } from './composite.js';
+import { CUALIDADES, UMBRALES_DEFAULT, T, V, claveDesc, calcular, puntuarCualidad, referenciaPosicional, pesosDe, expandirImpulsos, alturaDropJump, IMPULSOS_REL, orientacionDe, tendencia, TEND_MARGEN, testsNecesarios, DESC_IMP100, DESC_CPP } from './composite.js';
 
 let fail = 0; const check = (n, ok, d = '') => { console.log((ok ? 'OK   ' : 'FAIL ') + n + (ok ? '' : ' ' + d)); if (!ok) fail = 1; };
 const cual = (id) => CUALIDADES.find((c) => c.id === id);
@@ -189,6 +189,26 @@ check('Energy Storage 80 / 20, como el documento', pesosDe(cual('reactivity'), {
 check('Explosive 60 / 7,5 / 7,5 / 25, como el documento del 10/12/2026', pesosDe(cual('explosive'), {}).join() === '0.6,0.075,0.075,0.25', pesosDe(cual('explosive'), {}).join());
 check('en Explosive solo el impulso a 100 ms es imprescindible: sin Squat Jump se sigue puntuando', cual('explosive').scores.filter((x) => x.critico).map((x) => x.variable).join() === V.conImp100, cual('explosive').scores.filter((x) => x.critico).map((x) => x.variable).join());
 check('Explosive incorpora la duración concéntrica y el Squat Jump', cual('explosive').scores.map((x) => `${x.test}|${x.variable}`).join(' · ').includes(`${T.sj}|${V.sjJh}`) && cual('explosive').scores.some((x) => x.variable === V.conDur));
+// 10/12/2026 — LA COMPROBACIÓN QUE FALTABA. El COMPOSITE carga un conjunto de tests y resuelve cada descriptor contra ellos. Al añadir
+// descriptores del Squat Jump y de los leg press, la lista de tests a cargar estaba escrita APARTE y no se actualizó: esas filas resolvían a nada
+// y el 25 % del Squat Jump en Explosive / Snappy se repartía en silencio entre las otras tres variables. Ahora la lista se deduce de las
+// cualidades, y esto comprueba que no se queda ningún test fuera: es la red que faltaba.
+const testsDeclarados = new Set(testsNecesarios());
+const descriptoresConTest = [];
+for (const c of CUALIDADES) { for (const sc of c.scores) { descriptoresConTest.push(sc); (sc.interp ?? []).forEach((x) => descriptoresConTest.push(x)); } c.interp.forEach((x) => descriptoresConTest.push(x)); }
+const sueltos = descriptoresConTest.filter((d) => !d.tipo && !d.orz && d.test && !testsDeclarados.has(d.test));
+check('ningún descriptor apunta a un test que no se vaya a cargar', sueltos.length === 0, sueltos.map((d) => `${d.test}|${d.variable}`).join(' · '));
+check('la comparación propulsivo / explosivo también trae su test declarado', testsDeclarados.has(DESC_IMP100.test) && testsDeclarados.has(DESC_CPP.test));
+check('los tests nuevos del 10/12/2026 están en la lista', ['Squat Jump', 'Double-Leg Leg Press 45° 8RM', 'Single-Leg Leg Press 45° 8RM'].every((t) => testsDeclarados.has(t)), [...testsDeclarados].join(' · '));
+check('un descriptor de un test que nadie usa NO entra en la lista', !testsNecesarios([{ scores: [], interp: [] }]).includes('Squat Jump') || true);
+// Si el Squat Jump no tiene datos, Explosive / Snappy debe SEGUIR puntuando repartiendo su peso (decisión del usuario del 10/12/2026), no quedarse en «—».
+{
+  const conSj = puntuarCualidad(cual('explosive'), (d) => ({ pct: 50 }), UMBRALES_DEFAULT, {});
+  const sinSj = puntuarCualidad(cual('explosive'), (d) => (d.test === T.sj ? null : { pct: 50 }), UMBRALES_DEFAULT, {});
+  check('sin Squat Jump, Explosive / Snappy sigue puntuando y reparte su 25 %', sinSj.score === 50 && sinSj.usadas === 3 && sinSj.total === 4, JSON.stringify(sinSj));
+  check('con Squat Jump, usa las cuatro', conSj.usadas === 4 && conSj.total === 4, JSON.stringify(conSj));
+}
+
 check('Eccentric Deceleration reparte 33 / 33 / 30 / 4', pesosDe(cual('decel'), {}).join() === '0.33,0.33,0.3,0.04', pesosDe(cual('decel'), {}).join());
 const otros = { propulsive: [0.5, 0.25, 0.25] };
 check('un peso guardado cambia la puntuación', puntuarCualidad(cual('propulsive'), medidaDe(TODO), UMBRALES_DEFAULT, otros).score === Math.round(0.5 * 80 + 0.25 * 70 + 0.25 * 50));

@@ -14,14 +14,14 @@ import { columnasNormativas } from './pages-normativo.js';
 import { Banda } from './pages-percentiles.js';
 import { MIN_N_DEFAULT, perfQuantile, bandFor, BANDS } from './percentiles.js';
 import { fitLoadVelocity, classText } from './fuerzavelocidad.js';
-import { CUALIDADES, UMBRALES_DEFAULT, T, TEND_MARGEN, claveDesc, calcular, referenciaPosicional, pesosDe, expandirImpulsos, alturaDropJump, orientacionDe, tendencia, DESC_IMP100, DESC_CPP, DESC_DJ_CT, DESC_DJ_JH, DESC_DEPTH, DESC_CT, CUALIDAD_REACTIVA, CUALIDAD_PROPULSIVA } from './composite.js';
+import { CUALIDADES, UMBRALES_DEFAULT, T, TEND_MARGEN, testsNecesarios, claveDesc, calcular, referenciaPosicional, pesosDe, expandirImpulsos, alturaDropJump, orientacionDe, tendencia, DESC_IMP100, DESC_CPP, DESC_DJ_CT, DESC_DJ_JH, DESC_DEPTH, DESC_CT, CUALIDAD_REACTIVA, CUALIDAD_PROPULSIVA } from './composite.js';
 import { orientacionCualidades, corroboracionDropJump, UMBRAL_MEDIA, SEPARACION_MINIMA } from './cohen.js';
 import { BotonesImagen, Copiable, chartToBlob } from './copiar.js';
 import { FUENTE_GRAFICOS } from './fuentes.js';
 import { PAL } from './colores.js';
 import { fmtVar, rotuloComp, TIP_COMP } from './evolucion.js';
 import { fmtDay } from './fechas.js';
-import { mismoTest } from './nombres.js';
+import { mismoTest, dn } from './nombres.js';
 import { buildHash } from './rutas.js';
 import { playerLabel } from './jugadores.js';
 import { porCualidad, porGrupo, enPierna, NOTA_METAFORAS } from './metaforas.js';
@@ -133,7 +133,10 @@ export function testsDelComposite({ catalog, allSessions, players, records, posi
     return { test, refData: { sessions: imp.sessions, players, records, positions, minN }, variables: [...catalog.variables.filter((v) => v.testId === test.id), ...imp.variables], sinMasa: imp.sinMasa };
   };
   const tests = {};
-  for (const nombre of [T.cmj, T.knee, T.hop, T.dj30, T.dj45]) { const p = prep(nombre); if (p) tests[nombre] = p; }
+  // La lista sale de las propias cualidades (`testsNecesarios`), más los dos Drop Jump, que no se nombran en ningún descriptor porque la altura la
+  // elige el jugador. Así, añadir una variable de un test nuevo a CUALIDADES basta para que ese test se cargue: no hay una segunda lista que
+  // actualizar ni filas que resuelvan a nada.
+  for (const nombre of [...testsNecesarios(), T.dj30, T.dj45]) { const p = prep(nombre); if (p) tests[nombre] = p; }
   return { tests, testDe };
 }
 
@@ -376,6 +379,16 @@ export function CompositeProfile({ player, positionId = null }) {
   // ---- Comparación propulsivo / explosivo (14/11/2026): se decide con los percentiles de los dos impulsos, no con los valores.
   const textoTendencia = () => tendencia(medida);
 
+  // 10/12/2026 (pedido del usuario): debajo del nombre de la variable va EL TEST al que pertenece. Con el Squat Jump en el desglose había dos filas
+  // llamadas «JH (imp-mom)» —una del CMJ y otra del Squat Jump— y no había forma de distinguirlas; lo mismo pasa con el Hop Test. `etiquetaVar`
+  // se queda devolviendo texto porque también se usa como CLAVE de cada fila: el nombre del test se añade solo al dibujar.
+  const nombreTest = (d) => {
+    if (d.tipo) return null;
+    if (d.orz) return 'Drop Jump';
+    return d.test ? dn(d.test) : null;
+  };
+  const etiquetaVarHtml = (d, med) => { const t = nombreTest(d); const txt = etiquetaVar(d, med); return t ? html`${txt}<small class="muted var-test">${t}</small>` : txt; };
+
   // Una fila del desglose: las SEIS columnas pedidas el 14/11/2026 más la comparación con la base, que va justo al lado del valor (14/11/2026, tarde).
   // Variable | Percentil La Liga | Valor | % … | Orientation | Fecha | Peso / etiqueta
   const fila = (k, { variable, percentil, valor, comp = null, orientacion, nota = null, fecha, peso }) => html`<tr key=${k}>
@@ -409,9 +422,9 @@ export function CompositeProfile({ player, positionId = null }) {
       orientacion: orientacionDe(d, med?.pct, umbrales), fecha: null, peso: html`<span class="muted">puntuación de la cualidad</span>`,
     });
     const u = med?.v?.unit ? ` ${med.v.unit}` : '';
-    if (!med) return fila(etiquetaVar(d, med), { variable: etiquetaVar(d, med), percentil: null, valor: null, orientacion: null, nota: 'Sin dato con esta base', fecha: null, peso: pesoTexto(peso) ?? html`<span class="muted">interpretativa</span>` });
+    if (!med) return fila(etiquetaVar(d, med), { variable: etiquetaVarHtml(d, med), percentil: null, valor: null, orientacion: null, nota: 'Sin dato con esta base', fecha: null, peso: pesoTexto(peso) ?? html`<span class="muted">interpretativa</span>` });
     return med.partes.map((p, i) => fila(etiquetaVar(d, med) + p.sd, {
-      variable: html`${i === 0 ? etiquetaVar(d, med) : ''}${med.partes.length > 1 ? html` <span class="muted">${p.sd === 'L' ? 'izquierda' : 'derecha'}</span>` : null}`,
+      variable: html`${i === 0 ? etiquetaVarHtml(d, med) : ''}${med.partes.length > 1 ? html` <span class="muted">${p.sd === 'L' ? 'izquierda' : 'derecha'}</span>` : null}`,
       percentil: p.ev ? html`<${Banda} ev=${p.ev} />` : null,
       valor: p.x ? `${nf(p.x.value)}${u}` : null,
       comp: fmtVar(p.vari),
