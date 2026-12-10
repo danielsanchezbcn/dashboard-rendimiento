@@ -6,11 +6,12 @@
 import { massNearest } from './relaciones.js';
 
 // Nombres de los tests y variables tal como están en el catálogo.
-export const T = { cmj: 'CMJ', knee: 'Run-Specific Knee Iso-Push', hop: 'Double-Leg Hop Test', dj30: 'DL Drop Jump 30 cm', dj45: 'DL Drop Jump 45 cm' };
+export const T = { cmj: 'CMJ', knee: 'Run-Specific Knee Iso-Push', hop: 'Double-Leg Hop Test', dj30: 'DL Drop Jump 30 cm', dj45: 'DL Drop Jump 45 cm',
+  sj: 'Squat Jump', lpDl: 'Double-Leg Leg Press 45° 8RM', lpSl: 'Single-Leg Leg Press 45° 8RM' };
 export const V = {
   jh: 'JH (imp-mom)', cpp: 'CON PEAK POWER/BM', conImp: 'CON IMPULSE', conImp100: 'CON IMPULSE 100ms', eccImp: 'ECC DECELERATION IMPULSE',
   eccPp: 'ECC PEAK POWER/BM', eccRfd: 'ECC DECEL RFD', eccDur: 'ECC DECEL PHASE DURATION', rsiMod: 'RSI MOD', stiff: 'COM STIFFNESS', ct: 'CONTRACTION TIME', depth: 'DEPTH',
-  f0: 'FORCE AT 0 VELOCITY', kneeRel: 'Peak Force relativo (BW)',
+  f0: 'FORCE AT 0 VELOCITY', kneeRel: 'Peak Force relativo (BW)', conDur: 'CONCENTRIC DURATION', sjJh: 'JH (imp-mom)', cargaBw: '%BW',
   djRsi: 'RSI (FLIGHT TIME / CONTACT TIME)', djCt: 'CONTACT TIME', djJh: 'JUMP HEIGHT (Flight Time - cm)',
   hopRsi: 'MEAN RSI (FLIGHT TIME / CONTACT TIME)', hopCt: 'MEAN CONTACT TIME', hopJh: 'MEAN JUMP HEIGHT (Flight Time) (cm)',
 };
@@ -81,17 +82,24 @@ export const CUALIDADES = [
       { ...m(T.cmj, V.ct), orient: CT_ORI },
       { tipo: 'cualidad', id: 'reactivity', orient: REACT_ORI },
       { tipo: 'fv' },
+      // 10/12/2026: el usuario añade aquí los dos leg press en %BW y el EUR con su conclusión de orientación.
+      m(T.lpDl, V.cargaBw),
+      m(T.lpSl, V.cargaBw),
+      { tipo: 'eur' },
     ],
     orientCualidad: [o('>', 'p65', 'Prioritize Power'), o('<', 'p35', 'Prioritize Strength')],
   },
   {
     id: 'decel', nombre: 'Eccentric Deceleration',
     scores: [
-      { ...m(T.cmj, V.eccPp), peso: 1 / 3, orient: ECC_PP_ORI },
-      { ...relCmj(V.eccImp), peso: 1 / 3, orient: ECC_IMP_ORI },
-      { ...m(T.cmj, V.eccRfd), peso: 1 / 3, orient: ECC_RFD_ORI },
+      // 10/12/2026: pesos del usuario 33 / 33 / 30 / 4. ECC DECEL PHASE DURATION deja de ser informativa y pasa a puntuar con un 4 %; no lleva
+      // texto de aviso (el usuario lo confirmó): solo aporta su percentil.
+      { ...m(T.cmj, V.eccPp), peso: 0.33, orient: ECC_PP_ORI },
+      { ...relCmj(V.eccImp), peso: 0.33, orient: ECC_IMP_ORI },
+      { ...m(T.cmj, V.eccRfd), peso: 0.3, orient: ECC_RFD_ORI },
+      { ...m(T.cmj, V.eccDur), peso: 0.04 },
     ],
-    interp: [m(T.cmj, V.eccDur)],
+    interp: [],
     orientCualidad: [],
   },
   {
@@ -102,6 +110,7 @@ export const CUALIDADES = [
     ],
     interp: [
       { tipo: 'eur' },
+      m(T.sj, V.sjJh), // 10/12/2026, petición del usuario
       { ...m(T.cmj, V.jh), orient: JH_ORI },
       { ...m(T.cmj, V.depth), orient: DEPTH_ORI },
       { ...m(T.cmj, V.ct), orient: CT_ORI },
@@ -113,8 +122,12 @@ export const CUALIDADES = [
   {
     id: 'explosive', nombre: 'Explosive / Snappy',
     scores: [
-      { ...relCmj(V.conImp100), peso: 0.8, critico: true, tendencia: 'corta' },
-      { ...m(T.cmj, V.ct), peso: 0.2, orient: CT_ORI },
+      // 10/12/2026: el usuario reparte 60 / 7,5 / 7,5 / 25 y mete el Squat Jump. Solo CON IMPULSE 100ms sigue siendo imprescindible: si falta el
+      // Squat Jump (muy común), su 25 % se reparte entre las otras tres y la cualidad sigue puntuando, que es lo que él eligió.
+      { ...relCmj(V.conImp100), peso: 0.6, critico: true, tendencia: 'corta' },
+      { ...m(T.cmj, V.ct), peso: 0.075, orient: CT_ORI },
+      { ...m(T.cmj, V.conDur), peso: 0.075 },
+      { ...m(T.sj, V.sjJh), peso: 0.25 },
     ],
     interp: [
       m(T.cmj, V.stiff),
@@ -158,10 +171,16 @@ export function orientacionDe(desc, pct, umbrales = UMBRALES_DEFAULT) {
 }
 
 // Comparación propulsivo / explosivo, con los percentiles de los dos impulsos.
-export function tendencia(medida) {
+// 10/12/2026 — EL MARGEN. El documento del usuario pedía la etiqueta de dos formas distintas: con 10 puntos de diferencia en el bloque Propulsive y
+// sin margen ninguno en el bloque Explosive. Preguntado, eligió los 10 puntos EN LOS DOS SITIOS: una diferencia de uno o dos percentiles es ruido de
+// medida, no una tendencia. Al estar la regla escrita UNA sola vez aquí, los dos bloques no pueden volver a separarse (es el mismo error del
+// «68 frente a 60/68»). Dentro del margen se sigue diciendo que están igualados, que es lo que de verdad ocurre.
+export const TEND_MARGEN = 10;
+export function tendencia(medida, margen = TEND_MARGEN) {
   const a = medida(DESC_IMP100)?.pct, b = medida(DESC_CPP)?.pct;
   if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
-  return a > b ? TEND.expl : a < b ? TEND.prop : TEND.igual;
+  const d = a - b;
+  return d >= margen ? TEND.expl : d <= -margen ? TEND.prop : TEND.igual;
 }
 
 export const claveDesc = (d) => (d.tipo ? `@${d.tipo}${d.id ? ':' + d.id : ''}` : `${d.orz ? '@orz' : d.test}|${d.variable}${d.rel ? '/BM' : ''}`);

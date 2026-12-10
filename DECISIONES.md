@@ -1786,3 +1786,91 @@ cambio porcentual, que es justo la diferencia entre las celdas que fallaban y la
 El jugador sintético de la prueba de navegador NO tiene posición principal, así que allí solo se ve un percentil de La Liga. El usuario lo notó al
 mirar la captura. No es un fallo: con posición asignada salen los dos. La disposición con los dos percentiles se verificó aparte, en una página
 aislada con la hoja de estilos real. Queda anotado porque la captura sintética seguirá enseñando un solo percentil y volverá a parecer un fallo.
+
+## 193. Normas nuevas de DSI, EUR y COMPOSITE (10i-0.56.0)
+
+Documento del usuario `COMPOSITE_10_12.pptx` (10/12/2026). Antes de implementar se comparó con lo que había, porque buena parte ya estaba puesta:
+los ratios del DSI y del EUR, por ejemplo, ya se calculaban exactamente como los define el documento (DSI = SL CMJ Concentric Peak Force/BM en BW,
+Personal Average, ÷ Knee Iso-Push Peak Force en BW, Personal Average, con las dos piernas en una sola distribución; EUR = CMJ JH Personal Average ÷
+Squat Jump JH Personal Best). Reimplementarlos habría sido tocar algo que ya era correcto.
+
+### Lo que cambia de verdad
+
+**Orientación de fuerza (DSI y EUR).** Cortes 0–40 / 40–60 / 60–100 → **0–35 / 35–65 / 65–100**. La banda del medio deja de llamarse «Concurrent
+strength training» y pasa a **«Unhelpful ratio; see details»** en los dos. El tramo alto del EUR pasa de «Strength training orientation without SSC»
+a **«Non-SSC training orientation»**. Los bordes exactos van con la banda de FUERA (el percentil 35 es banda baja, el 65 es banda alta), que es la
+convención de todo el dashboard y la que ya usaba la regla del Knee Iso-Push.
+
+**Eccentric Deceleration.** De tres tercios a **33 / 33 / 30 / 4**: `ECC DECEL PHASE DURATION` deja de ser informativa y pasa a puntuar con un 4 %.
+Sin texto de aviso, decisión del usuario: las otras tres lo llevan, esta solo aporta su percentil.
+
+**Explosive / Snappy.** De 80 / 20 a **60 / 7,5 / 7,5 / 25**, con dos variables nuevas: `CONCENTRIC DURATION` y el **Jump Height del Squat Jump**.
+Solo `CON IMPULSE 100ms` sigue siendo imprescindible: preguntado qué hacer con un jugador sin Squat Jump, el usuario eligió repartir su 25 % entre
+las otras tres antes que dejar la cualidad en «—», porque muchos jugadores no tienen ese test.
+
+**Interpretativas nuevas.** Propulsive suma los dos leg press en %BW y el EUR con su conclusión; Energy Storage suma el Jump Height del Squat Jump.
+
+### La contradicción del documento, y por qué se preguntó
+
+El documento definía la etiqueta «Explosive / Propulsive tendency» **de dos formas distintas**: con 10 puntos de diferencia entre percentiles en el
+bloque Propulsive y sin margen ninguno en el bloque Explosive. Es el mismo patrón de siempre —un concepto escrito dos veces acaba siendo dos
+conceptos distintos—, solo que esta vez apareció en la especificación y no en el código. Preguntado, el usuario eligió **10 puntos en los dos
+sitios**: una diferencia de uno o dos percentiles es ruido de medida, no una tendencia. La regla vive en `tendencia()`, escrita una sola vez, y una
+prueba comprueba que las dos cualidades comparten la MISMA regla y no una copia cada una.
+
+También se le preguntó por «Explossive» y «emphasys», que el documento trae mal escritos y el dashboard ya tenía bien: se queda la forma correcta.
+
+### El fallo que encontró este trabajo
+
+Las ayudas de las tarjetas del DSI y del EUR repetían los cortes **a mano** («0–40 · 40–60 · 60–100»). Al cambiar la norma se habrían quedado
+mintiendo en pantalla, y ninguna prueba lo habría visto porque eran texto suelto. Ahora salen de `bandasOrientacion()`, generadas desde la propia
+norma, y hay una comprobación de que el texto de cada banda es exactamente el que devuelve la decisión. No pueden volver a separarse.
+
+### Una fragilidad de las pruebas, corregida de paso
+
+`prueba-composite.test.mjs` localizaba las variables interpretativas **por su posición en la lista** (`interp[1]`, `interp[4]`…). Al añadir el
+usuario interpretativas nuevas, media docena de comprobaciones falló sin que nada estuviera mal. Ahora se buscan por lo que SON. Al hacerlo salió
+además una colisión: `JH (imp-mom)` se llama igual en el CMJ y en el Squat Jump, así que buscar solo por nombre de variable devolvía la que no era.
+En la aplicación no afecta (`claveDesc` incluye el test), pero conviene recordarlo: el nombre de una variable NO la identifica por sí solo.
+
+## 194. Variables nuevas del Squat Jump y su variable por defecto (10i-0.57.0)
+
+Exportación nueva del usuario (`SQUAT JUMP.csv`, 10/12/2026, 87 filas). El Squat Jump pasa de 4 a 8 variables.
+
+### Lo que entra y lo que NO
+
+Entran cuatro, con los MISMOS nombres que sus equivalentes del CMJ —`CON PEAK POWER/BM`, `CON IMPULSE`, `CON IMPULSE PER LIMB`,
+`CON IMPULSE 100ms PER LIMB`— para que los percentiles, COMPOSITE y los gráficos las traten igual. Las seis columnas de origen traen dato en las
+87 filas, comprobado antes de añadirlas.
+
+**`Countermovement Depth` no entra.** Vale `0,0` en las 87 filas, y no es casualidad: un salto desde sentadilla no tiene contramovimiento. Una
+variable que siempre vale cero no informa de nada y además ensuciaría su propia distribución de percentiles con una muestra degenerada. Hay una
+prueba de que no se cuela.
+
+**La fila `LSJ` (salto lastrado con 27,5 kg) se sigue omitiendo**, igual que las filas `SJ` con carga adicional. Ya era el comportamiento y es el
+correcto: mezclar saltos lastrados con los de peso corporal corrompería la referencia de La Liga.
+
+### La variable por defecto, como excepción visible
+
+El usuario quiere que el Squat Jump abra con el **Jump Height**. La regla general pone el RSI delante en Fast Dynamic Strength y Reactive Strength,
+y el Squat Jump está en la primera. En vez de retocar esa regla —que habría cambiado también el CMJ y el SL CMJ— se declara una excepción por test
+en `DEFECTO_POR_TEST` (relativos.js). Manda sobre el RSI, pero solo si esa variable tiene datos: si no, se vuelve a la regla de siempre antes que
+dejar la pantalla vacía. Hay prueba de las tres cosas, incluida la de que CMJ y SL CMJ NO cambian.
+
+### La barrera que hizo su trabajo
+
+Al cambiar el catálogo, `prueba-contratos` paró la entrega con un mensaje explícito: «el catálogo ha cambiado y CATALOG_SEED_VERSION sigue en 24:
+súbela a 25 … o las bases que ya existen no recibirán el cambio». Exactamente el fallo que habría dejado al usuario sin las variables nuevas en su
+base real. Versión 25 y huella actualizada. La migración (`ensureSquatJump`) es idempotente, añade solo lo que falta por nombre y no toca ninguna
+sesión ya importada: las variables nacen vacías y se llenan al reimportar el CSV.
+
+### Una comprobación que dependía de los datos de prueba
+
+Al añadir variables falló una comprobación de perímetros que no tiene nada que ver con el Squat Jump. La causa, verificada y no supuesta: los
+valores sintéticos de la prueba de navegador se generan **a partir del id de cada variable** (`30 + id % 7 + i`), así que añadir variables en
+cualquier parte del catálogo desplaza los ids y cambia todos los números. Una asimetría dejó de caer en banda y salió «sin grado», que es un estado
+legítimo y explicado, no un fallo. La comprobación exigía grado en las cinco celdas; ahora comprueba la FORMA —grado con su distancia en SD, o
+«sin grado»— y exige al menos una con grado. De paso, `filaPano` junta las celdas de TODAS las tablas del panorama y no solo de la primera.
+
+Conviene recordarlo: **cualquier variable nueva en cualquier test mueve los datos sintéticos de toda la suite de navegador.** Una comprobación que
+dependa de un valor concreto de esa plantilla volverá a fallar sin que nada esté roto.

@@ -1,5 +1,5 @@
 {
-"version": "10i-0.55.0",
+"version": "10i-0.57.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -102,8 +102,8 @@
 "sha": "1233f013fe906d21"
 },
 "catalogo-inicial.js": {
-"bytes": 68662,
-"sha": "55bb006a6dc00e3a"
+"bytes": 71206,
+"sha": "53584566e1820953"
 },
 "catalogo.js": {
 "bytes": 28481,
@@ -130,8 +130,8 @@
 "sha": "4a2a9cc6d0013151"
 },
 "composite.js": {
-"bytes": 16116,
-"sha": "c7bebf5b97bf8579"
+"bytes": 17797,
+"sha": "20c59c869633a6e7"
 },
 "comprobar.html": {
 "bytes": 13363,
@@ -159,7 +159,7 @@
 },
 "db.js": {
 "bytes": 8469,
-"sha": "ef986ad6aa14c67c"
+"sha": "aa72e5c03ccc4c6e"
 },
 "dominancia.js": {
 "bytes": 4075,
@@ -334,8 +334,8 @@
 "sha": "a8366e8b54524eaa"
 },
 "pages-composite.js": {
-"bytes": 45654,
-"sha": "45f4a1e36290eca1"
+"bytes": 45793,
+"sha": "de18554bfed1b8cc"
 },
 "pages-cualidad.js": {
 "bytes": 12544,
@@ -354,8 +354,8 @@
 "sha": "f11562df87f9452f"
 },
 "pages-evolucion.js": {
-"bytes": 61491,
-"sha": "9b9c0d78900e6253"
+"bytes": 61535,
+"sha": "17d8f75d7875c6bc"
 },
 "pages-fatiga.js": {
 "bytes": 14336,
@@ -414,12 +414,12 @@
 "sha": "d124457862883f0a"
 },
 "pages-relaciones.js": {
-"bytes": 17105,
-"sha": "2d1034f464527b78"
+"bytes": 16952,
+"sha": "00f517db39ae26d3"
 },
 "pages-test.js": {
-"bytes": 32269,
-"sha": "bb9b7806db5f3d48"
+"bytes": 32313,
+"sha": "e3d44a307496207f"
 },
 "pages.js": {
 "bytes": 18087,
@@ -442,12 +442,12 @@
 "sha": "76a5c0716a854b54"
 },
 "relaciones.js": {
-"bytes": 19588,
-"sha": "47c7f4c15d3c158c"
+"bytes": 20783,
+"sha": "4889871c95a841fe"
 },
 "relativos.js": {
-"bytes": 6056,
-"sha": "22a654151ea665b9"
+"bytes": 7060,
+"sha": "9dcdaa83f08ac529"
 },
 "ruido-ui.js": {
 "bytes": 2309,
@@ -486,8 +486,8 @@
 "sha": "00f96d26e7346648"
 },
 "vald.js": {
-"bytes": 29900,
-"sha": "6f3386a3a6011117"
+"bytes": 30568,
+"sha": "b0af73458c66acad"
 },
 "vision_bundle.mjs": {
 "bytes": 136870,

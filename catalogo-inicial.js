@@ -16,7 +16,7 @@ import { mismoTest } from './nombres.js';
 import { HIP_TEST, ESCALA_ROM, ESCALA_IMPINGEMENT, ESCALA_TOBILLO } from './hip.js';
 import { TOBILLO_TEST, TOBILLO_VARIABLE } from './tobillo.js';
 
-export const CATALOG_SEED_VERSION = 24; // 24 (3/12/2026): el CMJ gana la fuerza de aterrizaje bilateral y las dos series por pierna que necesita Load Monitoring
+export const CATALOG_SEED_VERSION = 25; // 25 (10/12/2026): el Squat Jump gana la potencia de pico relativa, el impulso concéntrico y los dos impulsos por pierna
 
 const BLOCKS = [
   { key: 'fuerza', name: 'Manifestaciones de la fuerza' },
@@ -81,7 +81,15 @@ const SL_CMJ_VARIABLES = [
   ['TAKEOFF PEAK FORCE / BM', 'N/kg'], // al final: ya no se exporta, se conserva por los datos históricos
 ].map(([n, u]) => v(n, u, 'LR'));
 
-const SQUAT_JUMP_VARIABLES = [v('JH (imp-mom)', 'cm'), v('RSI MOD', 'm/s'), v('CON IMPULSE 100ms', 'N s'), v('CON RFD 100ms', 'N/s')];
+// Squat Jump. 10/12/2026: el usuario manda su exportación nueva («SQUAT JUMP.csv») y se añaden las cuatro variables que traía el fichero y no
+// estaban. Se llaman EXACTAMENTE igual que sus equivalentes del CMJ, para que los percentiles, COMPOSITE y los gráficos las traten igual.
+// «Countermovement Depth» viene en el fichero pero NO se añade: vale 0,0 en las 87 filas, porque un salto desde sentadilla no tiene
+// contramovimiento. Una variable que siempre vale cero no informa de nada y además ensuciaría su propia distribución de percentiles.
+// El orden importa: `JH (imp-mom)` va primero porque es la que el usuario quiere ver por defecto (ver DEFECTO_POR_TEST en relativos.js).
+const SQUAT_JUMP_VARIABLES = [v('JH (imp-mom)', 'cm'), v('RSI MOD', 'm/s'), v('CON PEAK POWER/BM', 'W/kg'), v('CON IMPULSE', 'N s'),
+  v('CON IMPULSE PER LIMB', 'N s', 'LR'), v('CON IMPULSE 100ms', 'N s'), v('CON IMPULSE 100ms PER LIMB', 'N s', 'LR'), v('CON RFD 100ms', 'N/s')];
+// Las que se añaden a una base que YA existe (las cuatro nuevas del 10/12/2026). La lista de arriba solo se usa al sembrar un catálogo vacío.
+const SQUAT_JUMP_NUEVAS = [v('CON PEAK POWER/BM', 'W/kg'), v('CON IMPULSE', 'N s'), v('CON IMPULSE PER LIMB', 'N s', 'LR'), v('CON IMPULSE 100ms PER LIMB', 'N s', 'LR')];
 
 const HOP_VARIABLES = [
   v('MEAN RSI (FLIGHT TIME / CONTACT TIME)'), v('MEAN JUMP HEIGHT (Flight Time) (cm)', 'cm'), v('MEAN CONTACT TIME', 'ms'),
@@ -263,6 +271,7 @@ async function sembrarCatalogo(db) {
     await ensureHip(db, ts, counts);
     await ensureTobillo(db, ts, counts);
     await ensureEly(db, ts, counts);
+    await ensureSquatJump(db, ts, counts);
     await abrirAsimetriasNme(db, counts);
     await ensureNordicRelative(db, ts, counts);
     counts.direccionesAsignadas = await defaultDirections(db, ts);
@@ -447,6 +456,24 @@ async function ensureTobillo(db, ts, counts) {
 // relevante): esa pierna no tiene valor, no entra en el percentil, ni en la asimetría, ni en Déficits, y se ve el texto.
 export const ELY_TEST = "Passive Ely's Test";
 export const ELY_VARIABLE = "PASSIVE ELY'S TEST";
+// 10/12/2026: las cuatro variables nuevas del Squat Jump en una base que ya existe. Idempotente: añade solo las que falten, por nombre, y no
+// toca ninguna sesión ya importada. Las variables nuevas nacen vacías y se llenan al reimportar el CSV, que es lo que hace el usuario.
+async function ensureSquatJump(db, ts, counts) {
+  const lc = (x) => String(x ?? '').trim().toLowerCase();
+  const t = (await db.tests.toArray()).find((x) => lc(x.name) === 'squat jump' && !x.archived);
+  if (!t) return;
+  const existing = await db.variables.where('testId').equals(t.id).toArray();
+  for (const nv of SQUAT_JUMP_NUEVAS) {
+    if (existing.some((x) => lc(x.name) === lc(nv.name))) continue;
+    const order = ((await db.variables.orderBy('order').last())?.order ?? 0) + 1;
+    await db.variables.add({ testId: t.id, name: nv.name, unit: nv.unit, sides: nv.sides, direction: null, manifestationId: t.manifestationId, kind: 'raw', formula: null, formulaVersion: 0,
+      textoPorLado: false, excluirAsimetrias: false, excluirDeficits: false,
+      notes: 'Añadida el 10/12/2026 con la exportación nueva de ForceDecks. Mismo nombre que su equivalente del CMJ.',
+      archived: false, order, createdAt: ts, updatedAt: ts, source: 'inicial' });
+    counts.variables = (counts.variables ?? 0) + 1;
+  }
+}
+
 async function ensureEly(db, ts, counts) {
   const lc = (x) => String(x ?? '').trim().toLowerCase();
   let man = (await db.manifestations.toArray()).find((m) => lc(m.name) === lc(ELY_TEST) && m.blockKey === 'nme');
@@ -805,6 +832,7 @@ async function migrateCatalog(db, prev) {
     await ensureHip(db, ts, res);
     await ensureTobillo(db, ts, res);
     await ensureEly(db, ts, res);
+    await ensureSquatJump(db, ts, res);
     await abrirAsimetriasNme(db, res);
     await ensureNordicRelative(db, ts, res);
     res.direccionesAsignadas = await defaultDirections(db, ts);
