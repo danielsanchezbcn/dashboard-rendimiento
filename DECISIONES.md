@@ -1915,3 +1915,75 @@ se lee con el `details` CERRADO, y en contenido no renderizado `innerText` se co
 `display: block` no existe. Se verificó aparte, en una página aislada con la hoja de estilos real, que el rótulo sí es un bloque. La solución no
 fue recortar por el salto de línea —que allí no hay— sino **quitar el rótulo del test antes de leer el texto**, que funciona esté el bloque abierto
 o cerrado.
+
+## 196. Fuerza agrupada por articulación, y el cuadro de compensación cerrando Asimetrías (10i-0.59.0)
+
+Dos peticiones del usuario (10/12/2026), las dos en «Asimetrías».
+
+### Los tests de fuerza, por articulación
+
+«Max Isometric Strength» y «Heavy Dynamic Strength» dejan de salir como dos apartados y se ven JUNTOS, ordenados **Ankle · Knee · Hip · Groin**,
+que es como se interpretan las asimetrías de cada región. El cambio está en `agrupaPorSub`, que **ya la compartían «Asimetrías» y «Déficits»**: una
+sola modificación sirve para las dos pantallas, que es justo lo que el usuario pidió. Los demás apartados del bloque —CMJ, SL CMJ, Squat Jump, hop
+tests y drop jumps— no se tocan, y los grupos de articulación ocupan los huecos donde ya salían esos tests, así que el resto no se mueve de sitio.
+
+Es SOLO para esas dos pantallas: el catálogo no cambia, cada test conserva su manifestación, y los menús, los percentiles y COMPOSITE siguen igual.
+
+**La mecánica era fácil; la clasificación no era mía.** El patrón ya existía para NME (`GRUPOS_NME` + `ordenNme`), así que la parte de código era
+copiar una estructura probada. Lo que no se podía decidir solo era dónde va cada test: de los 28, seis son genuinamente discutibles porque cargan
+sobre más de una articulación. Se le preguntó, y decidió:
+
+- Los cinco **multiarticulares** (sentadilla, trap bar, las dos prensas 45° y el RFESS) → **Knee**.
+- Los **isquiotibiales biarticulares** (Nordic, leg curl 90/90, hamstring 90/20) → **Hip**, no Knee.
+- La **abducción de cadera** → **Groin**, con las dos aducciones, porque se lee junto a ellas.
+- Dentro de cada articulación, sin separar isométrico de dinámico: dijo que el orden interno le da igual.
+
+`Single-Leg Knee Flexion 8RM` se quedó en **Knee**: el usuario vio la propuesta con ese test en Knee y solo redirigió a Hip los tres que nombró.
+Es la decisión menos firme de las cuatro y está anotada por si quiere moverla.
+
+Las cuatro decisiones están escritas como PRUEBAS, no solo como comentarios, para que no se cambien por descuido. Y hay dos comprobaciones que
+valen más que las demás: que **los 28 tests quedan clasificados** (ninguno se cae) y que **la clasificación no se traga tests de otras
+manifestaciones** (ningún CMJ ni NME acaba bajo una articulación).
+
+### El cuadro «compensación o capacidad» cierra la página
+
+El cuadro que compara cada asimetría en el CMJ y en el SL CMJ ya existía dentro de la página del CMJ. Ahora cierra también «Asimetrías». **Se
+reutiliza tal cual, no se copia**: dos versiones de esta lectura acabarían dando veredictos distintos para el mismo jugador. Solo hubo que exportar
+el componente y armar el `refData` del CMJ con datos que el panel YA tenía cargados, así que no se pide nada nuevo a la base. Si el jugador no tiene
+CMJ con asimetrías de VALD, el bloque no se dibuja: un apartado vacío al final de la página solo despista.
+
+### Tres tropiezos de las pruebas, y qué enseñan
+
+1. Las comprobaciones nuevas se colocaron donde la página de asimetrías **todavía no estaba abierta**, y devolvían listas vacías. En una suite de
+   navegador el ORDEN importa tanto como el selector.
+2. El selector del sub-apartado era `details.asim-h-sub`, y `Plegable` pone la clase en el **summary**, no en el details.
+3. La comprobación de que las articulaciones aparecen no se puede hacer con los datos sintéticos, que solo traen CMJ, SL CMJ y perímetros: **no hay
+   ningún test de fuerza que agrupar**. En vez de forzar la plantilla, la agrupación se comprueba a fondo en la prueba unitaria con el catálogo
+   REAL, y en el navegador queda lo que sí es verificable: que no reaparecen los dos apartados viejos y que el cierre está.
+
+También se descubrió, al fallar una prueba mía, que `mismoTest` **no iguala un guion con un espacio**: «iso push» no es «Iso-Push». No es grave
+—un test con el nombre reescrito así volvería a salir bajo su manifestación, sin romper nada— pero queda escrito como prueba.
+
+## 197. El cuadro de compensación cierra el apartado del CMJ, no la página (10i-0.60.0)
+
+Dos correcciones del usuario sobre la 0.59.0 (10/12/2026).
+
+**El cuadro «compensación o capacidad» pasa de cerrar la PÁGINA a cerrar el APARTADO** donde están el CMJ y el SL CMJ, que es donde tiene sentido
+leerlo. Se ata al grupo que CONTIENE el CMJ y no al nombre «Fast Dynamic Strength»: el usuario puede renombrar una manifestación en el catálogo, y
+entonces el cuadro se quedaría huérfano al final de la página sin que nada avisara.
+
+**`Single-Leg Knee Flexion 8RM` pasa de Knee a Hip**, con el resto de los isquiotibiales. Era la decisión que quedó anotada como la menos firme en
+la entrega anterior, y el usuario la ha corregido aplicando el mismo criterio que a los otros tres. Hay ahora una prueba de que en Knee no queda
+ningún ejercicio de isquiotibiales, y otra de que el test conserva su manifestación «Heavy Dynamic Strength» en el catálogo: el agrupamiento por
+articulación es solo de pantalla.
+
+### El fallo de la mudanza
+
+Al mover el bloque dentro del apartado se me quedó **un nivel sin cerrar** en la plantilla: el cuadro salió fuera del sub-apartado y la página de
+asimetrías dejó de renderizar entera. `node --check` no lo vio —la sintaxis de JavaScript era válida, lo que estaba mal era el anidamiento de
+etiquetas dentro de la plantilla— y lo cazó la suite de navegador, que se quedó esperando una tabla que ya no existía. Es el argumento de siempre
+para esa suite: los errores de plantilla no son errores de sintaxis.
+
+La comprobación de «va el último» se escribió primero como «es el último hijo del contenedor» y fallaba aunque la colocación fuera correcta, porque
+entre medias hay nodos de texto vacíos que deja la plantilla. Se cambió por lo que de verdad importa: que vaya DETRÁS de todos los tests del
+apartado, comparando el orden de documento.

@@ -507,6 +507,42 @@ export const GRUPOS_NME = [
 ];
 export const ORDEN_GRUPOS_NME = GRUPOS_NME.map(([g]) => g);
 
+// Agrupación de los tests de fuerza por ARTICULACIÓN (10/12/2026, pedido del usuario). «Max Isometric Strength» y «Heavy Dynamic Strength» dejan de
+// ser dos apartados separados en «Asimetrías» y en «Déficits» y pasan a verse juntos, ordenados Ankle · Knee · Hip · Groin, que es como se
+// interpretan las asimetrías de cada región. Es SOLO para esas dos pantallas: el catálogo no cambia, cada test conserva su manifestación y los menús,
+// los percentiles y COMPOSITE siguen igual.
+//
+// Las decisiones dudosas las tomó el usuario, no yo (preguntadas el 10/12/2026):
+//   · Los cinco multiarticulares (sentadilla, trap bar, las dos prensas y el RFESS) van en KNEE.
+//   · Los isquiotibiales biarticulares (Nordic, leg curl 90/90, hamstring 90/20) van en HIP, no en Knee.
+//   · La abducción de cadera va en GROIN, junto a las dos aducciones, porque se lee con ellas.
+// «Single-Leg Knee Flexion 8RM» va en HIP (corregido por el usuario el 10/12/2026): es un ejercicio de isquiotibiales como los otros tres, así que
+// sigue el mismo criterio. El agrupamiento es solo de pantalla: el test conserva su manifestación «Heavy Dynamic Strength» en el catálogo, igual que
+// todos los demás.
+// Dentro de cada articulación NO se separa isométrico de dinámico: el usuario dijo que el orden interno le da igual.
+export const GRUPOS_FUERZA = [
+  ['Ankle', ['Run-Specific Ankle Iso-Push', 'Ankle Iso-Hold 20 s', 'Seated Calf Raise Iso-Push', 'Seated Calf Raise Iso-Hold 20 s',
+    'Supine Isometric Ankle Inversion', 'Supine Isometric Ankle Eversion', 'Single-Leg Standing Calf Raise 12RM', 'Single-Leg Seated Calf Raise 6RM']],
+  ['Knee', ['Run-Specific Knee Iso-Push', 'Knee Iso-Hold 20 s', 'Seated Isometric 90°/90° Knee Extension Test',
+    'Double-Leg Leg Press 45° 8RM', 'Single-Leg Leg Press 45° 8RM', 'RFESS 45° 8RM', 'Back Squat Force–Velocity Profile', 'Trap Bar Squat Force–Velocity Profile']],
+  ['Hip', ['Run-Specific Hip Iso-Push', 'Hip Iso-Hold 20 s', 'RDL Force–Velocity Profile', 'Hip Thrust Force–Velocity Profile',
+    'Hamstring Bridge 30 cm 8RM', 'Nordic Hamstring Exercise', 'Supine Isometric 90°/90° Leg Curl Test', 'Standing Isometric 90°/20° Hamstring Test',
+    'Single-Leg Knee Flexion 8RM']],
+  ['Groin', ['Hip Adduction 0° (Long Lever)', 'Hip Abduction 0° (Long Lever)', 'Hip Adduction 45° (Short Lever)']],
+];
+export const ORDEN_GRUPOS_FUERZA = GRUPOS_FUERZA.map(([g]) => g);
+// Se busca por NOMBRE DE TEST, no por manifestación: el objetivo es precisamente juntar dos manifestaciones distintas. `mismoTest` normaliza acentos,
+// mayúsculas y las formas largas/cortas, así que da igual cómo esté escrito el test en el catálogo del usuario.
+export const grupoFuerza = (nombreTest) => GRUPOS_FUERZA.find(([, ts]) => ts.some((n) => mismoTest(n, nombreTest)))?.[0] ?? null;
+// Posición de un test dentro de su articulación: por el orden en que el usuario los listó. Lo que no esté clasificado, al final.
+export const ordenFuerza = (nombreTest) => {
+  for (const [gi, [, ts]] of GRUPOS_FUERZA.entries()) {
+    const i = ts.findIndex((n) => mismoTest(n, nombreTest));
+    if (i >= 0) return gi * 100 + i;
+  }
+  return 9999;
+};
+
 // 29/11/2026, pedido del usuario: estos dos grupos no son solo del menú. En «Asimetrías» y en «Déficits» los tests de NME salían cada uno en su
 // propio apartado —porque en el catálogo cada test de NME tiene una manifestación con su mismo nombre— y en el orden en que estuvieran creados, así
 // que Flexibility y Range of Motion aparecían mezclados. Estas dos funciones ponen el grupo y el orden en un SOLO sitio, para las tres pantallas.
