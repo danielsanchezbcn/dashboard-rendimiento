@@ -2233,6 +2233,32 @@ const server = http.createServer((req, res) => {
   const caps = await texts('details.plg-test:has(table.asim) > summary .plg-txt'); const filas = await texts('table.asim tbody th');
   check('Asimetrías: aparecen cmj, sl cmj y perímetros', ['cmj', 'sl cmj', 'perímetros'].every((n) => caps.includes(n)), caps.join('|'));
   check('Asimetrías: Nordic, torque y 100 ms fuera; las 5 asimetrías de CMJ dentro', !caps.some((c) => /nordic/i.test(c)) && !filas.some((f) => /torque|(force|rfd) at 100 ms/i.test(f)) && filas.filter((f) => /asym$/i.test(f)).length === 5, filas.join('|'));
+
+  // 10/12/2026 (pedido del usuario): en «Asimetrías» los dos bloques de fuerza se ven juntos y ordenados por articulación, y la página cierra con
+  // el cuadro «compensación o capacidad».
+  const bloq = await page.evaluate(() => {
+    // «Plegable» pone la clase en el SUMMARY, no en el details (componentes.js): el sub-apartado es «summary.asim-h-sub».
+    const t = [...document.querySelectorAll('summary.asim-h-sub .plg-txt')].map((x) => x.innerText.trim().split('\n')[0]);
+    // 10/12/2026: el cierre ya NO va al final de la página, sino dentro del sub-apartado donde están el CMJ y el SL CMJ.
+    const c = document.querySelector('.asim-cierre');
+    const sub = c?.closest('details.plg-sub');
+    const testsDelSub = sub ? [...sub.querySelectorAll('summary.asim-h-test .plg-txt')].map((x) => x.innerText.trim().split('\n')[0]) : [];
+    return { subs: t, cierre: !!c, tituloCierre: c?.querySelector('.sec-titulo')?.innerText.trim() ?? null,
+      dentroDeSub: !!sub, testsDelSub,
+      // «Lo cierra» = va DETRÁS de todos los tests del apartado, en orden de documento. Comparar con «el último hijo» no vale: entre medias hay
+      // nodos de texto vacíos que deja la plantilla.
+      trasLosTests: !!c && !!sub && [...sub.querySelectorAll('details.plg-test')].every((d) => d.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING) };
+  });
+  // La agrupación por articulación se comprueba a fondo en `prueba-agrupacion-fuerza`, con el catálogo REAL: aquí los datos sintéticos solo traen
+  // CMJ, SL CMJ y perímetros, así que puede no haber ningún test de fuerza que agrupar. Lo que sí se exige aquí es que la pantalla no vuelva a
+  // enseñar los dos apartados viejos y que, si aparece alguna articulación, lo haga en el orden pedido.
+  const arts = bloq.subs.filter((x) => ['Ankle', 'Knee', 'Hip', 'Groin'].includes(x));
+  check('Asimetrías: la pantalla dibuja sus sub-apartados', bloq.subs.length > 0, JSON.stringify(bloq.subs));
+  check('Asimetrías: las articulaciones salen en el orden Ankle · Knee · Hip · Groin', arts.join(' · ') === ['Ankle', 'Knee', 'Hip', 'Groin'].filter((g) => arts.includes(g)).join(' · '), arts.join(' · '));
+  check('Asimetrías: ya no se ven los apartados «Max Isometric» y «Heavy Dynamic» por separado', !bloq.subs.some((x) => /Max Iso|Heavy Dynamic/i.test(x)), JSON.stringify(bloq.subs));
+  check('Asimetrías: aparece el cuadro «Compensation or capacity?»', bloq.cierre && /Compensation or capacity/i.test(bloq.tituloCierre ?? ''), JSON.stringify(bloq));
+  check('Asimetrías: el cuadro va DENTRO del apartado del CMJ y el SL CMJ, no al final de la página', bloq.dentroDeSub && ['cmj', 'sl cmj'].every((n) => bloq.testsDelSub.includes(n)), JSON.stringify({ dentro: bloq.dentroDeSub, tests: bloq.testsDelSub }));
+  check('Asimetrías: y lo cierra, detrás de los dos tests', bloq.trasLosTests, JSON.stringify({ detras: bloq.trasLosTests, tests: bloq.testsDelSub }));
   // 3/12/2026: séptima columna, «Grado», con el grado de asimetría de Cohen que sustituye al percentil de asimetría.
   const centr = await page.evaluate(() => { const t = document.querySelector('table.asim'); const al = (e) => getComputedStyle(e).textAlign; return [...t.querySelectorAll('thead th')].slice(2).every((h) => al(h) === 'center') && [...t.querySelectorAll('tbody td.num')].every((d) => al(d) === 'center') && t.querySelectorAll('thead th').length === 7; });
   check('Asimetrías: 7 columnas y Asimetría · Valores · Grado · Comparación · Fecha centrados bajo su título', centr);
