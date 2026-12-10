@@ -11,14 +11,17 @@ import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominanci
 import { fmtDay } from './fechas.js';
 import * as RU from './ruido.js';
 import { MarcaRuido, MarcaCambio } from './ruido-ui.js';
-import { dn } from './nombres.js';
+import { dn, mismoTest } from './nombres.js';
 import { Desplegable, Plegable, BarraFija, useLoad } from './componentes.js';
 import { useApp } from './context.js';
 import { getSetting } from './db.js';
 import { withReferenceWeights } from './relaciones.js';
 import { asimetriaCohen, MIN_N_DEFAULT } from './percentiles.js';
 import { esTestDeCarga, esPorcentajeBW } from './isohold.js';
-import { grupoNme, ordenNme, ORDEN_GRUPOS_NME } from './catalogo-inicial.js';
+import { grupoNme, ordenNme, ORDEN_GRUPOS_NME, grupoFuerza, ordenFuerza, ORDEN_GRUPOS_FUERZA } from './catalogo-inicial.js';
+import { TablaCompensacionCapacidad, entradasCohenCmj } from './pages-cohen.js';
+import { perfilAsimetriasCmj } from './cohen.js';
+import { NOTA_COMPARACION } from './comparacion-saltos.js';
 
 // Variables de asimetría (VALD) del catálogo de un test en las que este jugador no tiene ningún valor.
 export const asimSinDatos = (test, catalog, tsess) => orderVars(candidatas(test, catalog).filter((v) => isAsymVariable(v) && isViewable(v) && !hasData(v, tsess)));
@@ -70,15 +73,32 @@ export function filasAsimetria(test, catalog, tsess, base) {
 // orden; en el resto de bloques, la manifestación del test, como siempre. 29/11/2026, pedido del usuario: en NME cada test tiene una manifestación con
 // su mismo nombre, así que salía un apartado por test y, además, mezclados —jurdan, hip, ely's, tobillo— en vez de los de flexibilidad seguidos.
 // La comparten «Asimetrías» y «Déficits» para que las dos pantallas enseñen lo mismo en el mismo orden.
+// 10/12/2026 — EL BLOQUE DE FUERZA, POR ARTICULACIÓN. «Max Isometric Strength» y «Heavy Dynamic Strength» dejan de salir como dos apartados y se
+// ven juntos, ordenados Ankle · Knee · Hip · Groin (pedido del usuario). Se hace AQUÍ porque esta función la comparten «Asimetrías» y «Déficits»:
+// un solo cambio vale para las dos pantallas, que es justo lo que el usuario pidió. Los tests de las demás manifestaciones del bloque —CMJ, SL CMJ,
+// Squat Jump, los hop y los drop jump— no se tocan: siguen en su apartado de siempre.
+// Los grupos de articulación ocupan los HUECOS donde ya salían esos tests, así que el resto del bloque no se mueve de sitio.
 export function agrupaPorSub(items, testDe, { key, mName, rank }) {
   const esNme = key === 'nme';
-  const sub = (x) => (esNme ? grupoNme(mName(testDe(x))) ?? mName(testDe(x)) : mName(testDe(x)));
-  const nombres = [...new Set(items.map(sub))];
+  const esFuerza = key === 'fuerza';
+  const sub = (x) => {
+    const t = testDe(x);
+    if (esNme) return grupoNme(mName(t)) ?? mName(t);
+    if (esFuerza) return grupoFuerza(t?.name) ?? mName(t);
+    return mName(t);
+  };
+  let nombres = [...new Set(items.map(sub))];
   if (esNme) nombres.sort((a, b) => (ORDEN_GRUPOS_NME.indexOf(a) + 1 || 99) - (ORDEN_GRUPOS_NME.indexOf(b) + 1 || 99));
+  if (esFuerza) {
+    const arts = nombres.filter((g) => ORDEN_GRUPOS_FUERZA.includes(g)).sort((a, b) => ORDEN_GRUPOS_FUERZA.indexOf(a) - ORDEN_GRUPOS_FUERZA.indexOf(b));
+    let k = 0;
+    nombres = nombres.map((g) => (ORDEN_GRUPOS_FUERZA.includes(g) ? arts[k++] : g));
+  }
+  const dentro = (x) => (esNme ? ordenNme(mName(testDe(x))) : esFuerza && grupoFuerza(testDe(x)?.name) ? ordenFuerza(testDe(x)?.name) : rank(testDe(x)));
   return nombres.map((g) => ({
     g,
     tests: items.filter((x) => sub(x) === g).map((x, i) => [x, i])
-      .sort((a, b) => (esNme ? ordenNme(mName(testDe(a[0]))) - ordenNme(mName(testDe(b[0]))) : rank(testDe(a[0])) - rank(testDe(b[0]))) || a[1] - b[1])
+      .sort((a, b) => (dentro(a[0]) - dentro(b[0])) || a[1] - b[1])
       .map(([x]) => x),
   }));
 }
@@ -174,6 +194,33 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador }) {
                   : '—'}</td>
               <td class="num muted asim-fecha">${base === 'last' ? fmtDay(r.date) : base === 'pb' ? `Personal Best · ${fmtDay(r.date)}` : `Personal Average · ${r.from === r.date ? fmtDay(r.date) : `${fmtDay(r.from)} – ${fmtDay(r.date)}`}`}</td></tr>`; })}</tbody></table>${falta.length ? html`<p class="muted asim-falta">Sin valores en este jugador: ${falta.map((v) => dn(v.name)).join(', ')}. Para verlas hay que importar esas columnas de VALD en su sesión.</p>` : null}</div>
           <//>`)}
-        <//>`)}<//>`)}`}
+          ${/* 10/12/2026 (pedido del usuario): el cuadro «compensación o capacidad» CIERRA el apartado donde están el CMJ y el SL CMJ, no la página
+               entera. Se ata al grupo que CONTIENE el CMJ y no al nombre «Fast Dynamic Strength»: el usuario puede renombrar una manifestación en el
+               catálogo, y entonces el cuadro se quedaría huérfano sin que nada avisara. */ ''}
+          ${g.tests.some(({ t }) => mismoTest(t.name, 'CMJ'))
+            ? html`<${CierreCompensacion} jugador=${jugador} catalog=${catalog} sessions=${sessions} plantilla=${plantilla} />`
+            : null}
+        <//>`)}
+      <//>`)}`}
+  </section>`;
+}
+
+// El cierre de la página: «compensación o capacidad». Solo aparece si el jugador tiene CMJ con asimetrías de VALD; si no, no se dibuja nada, porque
+// un bloque vacío al final de la página solo despista. Los datos de plantilla ya están cargados por el panel, así que esto no pide nada nuevo a la
+// base: únicamente arma el `refData` del CMJ con la forma que espera `entradasCohenCmj` (sus jugadores van en lista, no en diccionario).
+function CierreCompensacion({ jugador, catalog, sessions, plantilla }) {
+  const test = catalog.tests.find((t) => !t.archived && mismoTest(t.name, 'CMJ'));
+  if (!test || !plantilla) return null;
+  const mias = sessions.filter((x) => x.testId === test.id);
+  if (!mias.length) return null;
+  const refData = { sessions: plantilla.porTest.get(test.id) ?? [], players: Object.values(plantilla.players ?? {}), minN: plantilla.minN };
+  const entradas = entradasCohenCmj({ test, catalog, sessions: mias, refData });
+  if (!entradas.length) return null;
+  const perfil = perfilAsimetriasCmj({ entradas, minN: plantilla.minN });
+  if (!perfil.filas.length) return null;
+  return html`<section class="asim-cierre"><h4 class="sec-titulo">Compensation or capacity?</h4>
+    <p class="muted">La misma medida, en el salto a dos piernas y en el salto a una. El bilateral no puede separar las dos causas posibles de una
+      asimetría; el unilateral sí aporta la otra mitad. ${NOTA_COMPARACION}</p>
+    <${TablaCompensacionCapacidad} player=${jugador} perfil=${perfil} minN=${plantilla.minN} />
   </section>`;
 }

@@ -66,7 +66,7 @@ export function entradasCohenCmj({ test, catalog, sessions, refData }) {
 //
 // Carga sus propios datos. En la página de un test, `refData` solo trae las sesiones DE ESE TEST (useRefData consulta por testId), así que el SL CMJ
 // no está disponible aquí: hay que pedirlo aparte, como ya hace Load Monitoring con las sesiones de toda la plantilla.
-function TablaCompensacionCapacidad({ player, perfil, minN }) {
+export function TablaCompensacionCapacidad({ player, perfil, minN }) {
   const { db, version } = useApp();
   const { data } = useLoad(async () => {
     const catalog = await listCatalog(db);
