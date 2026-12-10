@@ -183,6 +183,19 @@ export function tendencia(medida, margen = TEND_MARGEN) {
   return d >= margen ? TEND.expl : d <= -margen ? TEND.prop : TEND.igual;
 }
 
+// Los tests que el COMPOSITE necesita cargar. NO se escriben a mano: se deducen de las propias cualidades (10/12/2026). El 10/12/2026 se añadieron
+// descriptores del Squat Jump y de los dos leg press y la lista de tests a cargar seguía escrita aparte, así que esas filas resolvían a NADA: salían
+// vacías y, lo que es peor, el 25 % del Squat Jump en Explosive / Snappy no se usaba y su peso se repartía en silencio entre las otras tres. Es el
+// error de siempre —un concepto escrito dos veces— y la cura es que haya un solo sitio donde se diga qué tests hacen falta.
+// Los Drop Jump no salen de aquí porque sus descriptores no nombran un test (`orz`: la altura la elige el propio jugador); van aparte.
+export function testsNecesarios(cualidades = CUALIDADES) {
+  const n = new Set();
+  const recoger = (d) => { if (!d.tipo && !d.orz && d.test) n.add(d.test); };
+  for (const c of cualidades) { for (const s of c.scores) { recoger(s); (s.interp ?? []).forEach(recoger); } c.interp.forEach(recoger); }
+  recoger(DESC_IMP100); recoger(DESC_CPP); // la comparación propulsivo / explosivo necesita los dos percentiles
+  return [...n];
+}
+
 export const claveDesc = (d) => (d.tipo ? `@${d.tipo}${d.id ? ':' + d.id : ''}` : `${d.orz ? '@orz' : d.test}|${d.variable}${d.rel ? '/BM' : ''}`);
 
 // Pesos guardados por el usuario (3.10): { [cualidad]: [pesos en el orden de los scores] }. Un peso inválido o negativo se ignora.

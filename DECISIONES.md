@@ -1874,3 +1874,44 @@ legítimo y explicado, no un fallo. La comprobación exigía grado en las cinco 
 
 Conviene recordarlo: **cualquier variable nueva en cualquier test mueve los datos sintéticos de toda la suite de navegador.** Una comprobación que
 dependa de un valor concreto de esa plantilla volverá a fallar sin que nada esté roto.
+
+## 195. Un fallo mío: descriptores que apuntaban a tests que nadie cargaba (10i-0.58.0)
+
+Lo encontró el usuario mirando su propia ficha: un jugador con Squat Jump registrado —su EUR estaba calculado, que lo demuestra— tenía la fila del
+Jump Height del Squat Jump vacía.
+
+### Qué pasaba
+
+El 10/12/2026 (entrega 0.56.0) se añadieron a las cualidades descriptores de tres tests nuevos: el Squat Jump (con un **25 % de peso** en
+Explosive / Snappy) y los dos leg press como interpretativas. Pero el COMPOSITE carga sus datos de una lista de tests **escrita aparte**
+(`[T.cmj, T.knee, T.hop, T.dj30, T.dj45]`), y esa lista no se tocó. Resultado: esos descriptores resolvían a nada.
+
+Las filas vacías eran lo de menos. Lo grave es que **Explosive / Snappy llevaba dos días puntuando sin el Squat Jump**, repartiendo su 25 % en
+silencio entre las otras tres variables. El número no estaba «mal» por un fallo de cuenta: estaba calculado con una fórmula que no es la que el
+usuario pidió, y nada lo decía.
+
+Es, otra vez, un concepto escrito dos veces: «qué tests necesita el COMPOSITE» vivía en las cualidades Y en una lista a mano.
+
+### El arreglo
+
+La lista de tests a cargar se DEDUCE ahora de las propias cualidades (`testsNecesarios`). Añadir una variable de un test nuevo basta para que ese
+test se cargue; no hay una segunda lista que actualizar. Los Drop Jump se añaden aparte porque sus descriptores no nombran un test (la altura la
+elige el jugador).
+
+Y, sobre todo, **la comprobación que faltaba**: ningún descriptor puede apuntar a un test que no esté en la lista. Es una prueba de cuatro líneas
+que habría impedido esto desde el principio. Se añade también la de que Explosive / Snappy sigue puntuando sin Squat Jump repartiendo su peso,
+que es lo que el usuario eligió.
+
+### De paso: el test al que pertenece cada fila
+
+El desglose enseñaba dos filas «JH (imp-mom)» —una del CMJ y otra del Squat Jump— imposibles de distinguir, y lo mismo pasaba con el Hop Test.
+Ahora, debajo del nombre de la variable, va el test en pequeño. `etiquetaVar` se queda devolviendo texto porque también se usa como CLAVE de cada
+fila; el nombre del test se añade solo al dibujar.
+
+### Una trampa de las pruebas que conviene recordar
+
+Al añadir ese rótulo, tres comprobaciones empezaron a leer «ECC DECEL RFD**cmj**», sin separación. La causa, comprobada y no supuesta: el desglose
+se lee con el `details` CERRADO, y en contenido no renderizado `innerText` se comporta como `textContent`, así que el salto de línea que da
+`display: block` no existe. Se verificó aparte, en una página aislada con la hoja de estilos real, que el rótulo sí es un bloque. La solución no
+fue recortar por el salto de línea —que allí no hay— sino **quitar el rótulo del test antes de leer el texto**, que funciona esté el bloque abierto
+o cerrado.
