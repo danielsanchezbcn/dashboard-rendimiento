@@ -53,11 +53,26 @@ check('percentil DSI pooled L+R (22 valores) con color de posición', ref.dsiL.n
 check('un solo P50 para ambas piernas', ref.dsiL.p50 === ref.dsiR.p50);
 check('ORZ sin Drop Jump de ningún jugador: oculta', ref.mine.orz.hidden === true);
 check('muestra mínima respetada', R.ratioReferences({ loc, sessions, anthropometry: anth, players, playerId: 6, minN: 30 }).dsiL.sufficient === false);
-// Orientación de fuerza (cortes 40/60; aviso de Knee Iso-Push < 40 solo en DSI bajo y EUR alto)
+// Orientación de fuerza. Normas del usuario del 10/12/2026 (documento COMPOSITE_10_12.pptx): cortes 0-35 / 35-65 / 65-100, la banda del medio pasa
+// a decir que el ratio no ayuda, y el tramo alto del EUR se llama «Non-SSC training orientation».
 const E = (p, ok = true) => ({ sufficient: ok, percentileStat: ok ? p : null });
-// Normas DEFINITIVAS del usuario (documento COMPOSITE.pptx, 15/11/2026).
-check('DSI 20 → SSC; 40 y 60 → Concurrent; 61 → Max isometric', R.strengthOrientation('dsi', E(20), []).text === 'SSC training orientation' && R.strengthOrientation('dsi', E(40), []).text === 'Concurrent strength training' && R.strengthOrientation('dsi', E(60), []).text === 'Concurrent strength training' && R.strengthOrientation('dsi', E(61), []).text === 'Max isometric strength training orientation');
-check('EUR 20 → SSC; 50 → Concurrent; 90 → sin SSC', R.strengthOrientation('eur', E(20), []).text === 'SSC training orientation' && R.strengthOrientation('eur', E(50), []).text === 'Concurrent strength training' && R.strengthOrientation('eur', E(90), [{ label: 'izquierda', ev: E(70) }]).text === 'Strength training orientation without SSC');
+const ori = (k, p, kn = []) => R.strengthOrientation(k, E(p), kn).text;
+check('DSI 20 → SSC; 50 → el ratio no ayuda; 80 → Max isometric', ori('dsi', 20) === 'SSC training orientation' && ori('dsi', 50) === 'Unhelpful ratio; see details' && ori('dsi', 80) === 'Max isometric strength training orientation');
+check('EUR 20 → SSC; 50 → el ratio no ayuda; 90 → Non-SSC', ori('eur', 20) === 'SSC training orientation' && ori('eur', 50) === 'Unhelpful ratio; see details' && ori('eur', 90, [{ label: 'izquierda', ev: E(70) }]) === 'Non-SSC training orientation');
+// Los bordes exactos van con la banda de FUERA, como en todo el dashboard: el 35 es banda baja y el 65 es banda alta.
+check('el percentil 35 exacto es banda baja y el 36 ya es la del medio', ori('eur', 35) === 'SSC training orientation' && ori('eur', 36) === 'Unhelpful ratio; see details');
+check('el percentil 65 exacto es banda alta y el 64 todavía es la del medio', ori('eur', 65) === 'Non-SSC training orientation' && ori('eur', 64) === 'Unhelpful ratio; see details');
+check('los cortes publicados son los que de verdad se usan', R.ORIENTATION_CUTS.join('/') === '35/65', R.ORIENTATION_CUTS.join('/'));
+// 10/12/2026: las ayudas de las tarjetas del DSI y del EUR repetían los cortes A MANO y se quedaron describiendo la norma vieja sin que nada lo
+// detectara. Ahora salen de `bandasOrientacion`, y esto comprueba que lo que se LEE en pantalla es lo que de verdad DECIDE.
+for (const k of ['dsi', 'eur']) {
+  const b3 = R.bandasOrientacion(k);
+  check(`${k}: la ayuda de la tarjeta describe tres bandas`, b3.length === 3, JSON.stringify(b3));
+  check(`${k}: la ayuda lleva los cortes que de verdad se aplican`, b3[0].startsWith('0–35 ') && b3[1].startsWith('35–65 ') && b3[2].startsWith('65–100 '), JSON.stringify(b3));
+  check(`${k}: el texto de cada banda es EL MISMO que devuelve la decisión`, b3[0].endsWith(ori(k, 10)) && b3[1].endsWith(ori(k, 50)) && b3[2].endsWith(ori(k, 90)), JSON.stringify(b3));
+}
+// Ningún texto de orientación se repite entre bandas: si alguna vez se copian mal, dos bandas distintas dirían lo mismo y nadie lo notaría.
+for (const k of ['dsi', 'eur']) check(`${k}: las tres bandas dicen cosas distintas`, new Set([ori(k, 10), ori(k, 50), ori(k, 90)]).size === 3);
 check('DSI con Knee en el percentil 0-35: la orientación es fuerza isométrica máxima y se explica por qué', R.strengthOrientation('dsi', E(10), [{ label: 'izquierda', ev: E(30) }]).text === R.ORIENT_ISO_MAX && /percentil 0–35/.test(R.strengthOrientation('dsi', E(10), [{ label: 'izquierda', ev: E(30) }]).kneeNote));
 check('el percentil 35 justo entra en esa banda; el 36 ya no', R.strengthOrientation('dsi', E(10), [{ label: 'izquierda', ev: E(35) }]).text === R.ORIENT_ISO_MAX && R.strengthOrientation('dsi', E(10), [{ label: 'izquierda', ev: E(36) }]).text === 'SSC training orientation');
 check('se acabaron los avisos por el percentil 40 del Knee Iso-Push', [R.strengthOrientation('dsi', E(10), [{ label: 'izquierda', ev: E(37) }]), R.strengthOrientation('dsi', E(10), [{ label: 'izquierda', ev: null }]), R.strengthOrientation('eur', E(90), [{ label: 'izquierda', ev: E(70) }, { label: 'derecha', ev: E(20) }])].every((o) => o.kneeNote === null));

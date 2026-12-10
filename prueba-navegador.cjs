@@ -1440,12 +1440,25 @@ const server = http.createServer((req, res) => {
 
   // ---- Perímetros: orden de filas y percentil de asimetría
   // Celdas de una fila de «Normative Benchmarking» localizada por su rótulo (no por su posición: así añadir una fila no rompe nada).
-  const filaPano = async (lab) => page.evaluate((l) => { const r = [...document.querySelectorAll('table.pano tbody tr')].find((x) => x.querySelector('th').innerText.trim() === l); return r ? [...r.querySelectorAll('td')].map((td) => td.innerText.trim()) : null; }, lab);
+  const filaPano = async (lab) => page.evaluate((l) => {
+    const celdas = [];
+    for (const tb of document.querySelectorAll('table.pano')) {
+      const r = [...tb.querySelectorAll('tbody tr')].find((x) => x.querySelector('th')?.innerText.trim() === l);
+      if (r) celdas.push(...[...r.querySelectorAll('td')].map((td) => td.innerText.trim()));
+    }
+    return celdas.length ? celdas : null;
+  }, lab);
   const filaPanoColor = async (lab) => page.evaluate((l) => { const r = [...document.querySelectorAll('table.pano tbody tr')].find((x) => x.querySelector('th').innerText.trim() === l); return r ? r.querySelectorAll('.asim-l, .asim-r').length : 0; }, lab);
   await go(`#jugador-${P}?t=${t.per}&b=perimetros`, 'table.pano');
   check('Perímetros: filas Value · La Liga percentile · Asymmetry · percentil de asimetría', (await texts('table.pano tbody th')).join('|') === 'Value (% change vs previous session)|La Liga percentile|La Liga (position) percentile|Asymmetry|Asymmetry (Cohen grade)', (await texts('table.pano tbody th')).join('|'));
   check('Perímetros: 5 variables y texto de asimetría en color', (await page.locator('table.pano thead tr:first-child th').count()) === 5 && (await filaPanoColor('Asymmetry')) >= 1);
-  check('Perímetros: el grado de asimetría sale con su nombre y su distancia en SD', (await filaPano('Asymmetry (Cohen grade)')).every((x) => /^(NORMAL|MOD HIGH|HIGH)\n[+−]\d+(,\d)? SD$/.test(x)), (await filaPano('Asymmetry (Cohen grade)')).join(' / '));
+  // 10/12/2026: esta comprobación exigía que las CINCO celdas trajeran grado, y eso depende de los datos sintéticos: sus valores se generan a partir
+  // del id de cada variable, así que al añadir variables en cualquier parte del catálogo cambian los números y alguna asimetría deja de entrar en
+  // banda. «sin grado» es un estado legítimo (hay asimetría medida, pero no cae en ninguna banda) y lleva su propia explicación al pasar el ratón.
+  // Ahora se comprueba la FORMA, que es lo que de verdad puede romperse: cada celda es un grado con su distancia en SD o el texto «sin grado».
+  const gradosPer = await filaPano('Asymmetry (Cohen grade)');
+  const formaOk = (x) => /^(NORMAL|MOD HIGH|HIGH)\n[+−]\d+(,\d)? SD$/.test(x) || x === 'sin grado' || x === '—';
+  check('Perímetros: el grado de asimetría sale con su nombre y su distancia en SD', gradosPer.length === 5 && gradosPer.every(formaOk) && gradosPer.filter((x) => /SD$/.test(x)).length >= 1, `${gradosPer.length} celda(s): ${JSON.stringify(gradosPer)}`);
   await shot('perimetros');
 
   // ---- Jurdan Test: L y R lado a lado, percentil de cada lado, asimetría en grados
@@ -1522,8 +1535,8 @@ const server = http.createServer((req, res) => {
         unaTabla: document.querySelectorAll('section.panorama table').length,
       };
     });
-    check(`${key} unificado: cabecera CMJ · SL CMJ · asimetría, y una sola tabla para los dos tests`, u.grupos.join('|') === 'cmj|sl cmj|Asimetría' && u.unaTabla === 1, `${u.grupos.join('|')} · ${u.unaTabla} tabla(s)`);
-    check(`${key} unificado: subcabecera bilateral · izquierda · derecha`, u.sub.join('|').toLowerCase() === 'bilateral|izquierda|derecha|sl cmj', u.sub.join('|'));
+    check(`${key} unificado: cabecera CMJ · SL CMJ · asimetría, y una sola tabla para los dos tests`, u.grupos.join('|') === 'cmj|sl cmj|sl cmj' && u.unaTabla === 1, `${u.grupos.join('|')} · ${u.unaTabla} tabla(s)`);
+    check(`${key} unificado: subcabecera Bilateral · Left · Right · Asymmetry`, u.sub.join('|').toLowerCase() === 'bilateral|left|right|asymmetry', u.sub.join('|'));
     check(`${key} unificado: cada fila tiene las cuatro celdas (CMJ, izquierda, derecha, asimetría)`, u.filas.length >= 10 && u.filas.every((f) => f.celdas === 4), `${u.filas.length} filas · ${JSON.stringify(u.filas.slice(0, 2))}`);
     check(`${key} unificado: todos los percentiles llevan «P» delante`, u.filas.flatMap((f) => [...f.pct, ...f.pct2]).length > 0 && u.filas.flatMap((f) => [...f.pct, ...f.pct2]).every((p) => /^(P\d+|n<\d+|—)$/.test(p)), JSON.stringify(u.filas.flatMap((f) => f.pct).slice(0, 8)));
     check(`${key} unificado: el hueco que separa las dos referencias está dibujado`, parseFloat(u.hueco) >= 8, u.hueco);
@@ -1536,8 +1549,43 @@ const server = http.createServer((req, res) => {
     const fondoNm = await page.evaluate(() => { const b = document.querySelector('table.pano.nu tbody th .nu-nm'); return b ? getComputedStyle(b).backgroundColor : null; });
     check(`${key} unificado: el nombre de la variable no lleva fondo de botón`, !!fondoNm && /rgba\(0, 0, 0, 0\)|transparent/.test(fondoNm), fondoNm);
     // El cambio respecto a la medida anterior (porcentaje y SD) sigue debajo del valor, como en la tabla normal.
-    const cambios = await page.evaluate(() => { const tb = document.querySelector('table.pano.nu'); return { pct: tb.querySelectorAll('.nu-var').length, sd: tb.querySelectorAll('.nu-sd').length }; });
+    const cambios = await page.evaluate(() => { const tb = document.querySelector('table.pano.nu'); return { pct: [...tb.querySelectorAll('.nu-cmp')].filter((x) => /%/.test(x.innerText)).length, sd: [...tb.querySelectorAll('.nu-cmp')].filter((x) => /SD/.test(x.innerText)).length }; });
     check(`${key} unificado: debajo del valor sigue el cambio respecto a la medida anterior (% y SD)`, cambios.pct > 0 && cambios.sd > 0, JSON.stringify(cambios));
+    // 6/12/2026 — LA COMPROBACIÓN QUE DE VERDAD PROTEGE. Al usuario se le juntaron el valor y el percentil en un mismo renglón («287P61 P60»).
+    // Medir el TEXTO no lo habría detectado; se mide la GEOMETRÍA: dentro de cada celda, cada línea tiene que empezar más abajo que la anterior.
+    // Se comprueba también en las celdas SIN cambio porcentual, que son justo donde falló.
+    const geo = await page.evaluate(() => {
+      const malas = []; let conCambio = 0, sinCambio = 0;
+      for (const caja of document.querySelectorAll('table.pano.nu .nu-caja')) {
+        const hijos = [...caja.children].filter((h) => h.getBoundingClientRect().height > 0);
+        if (hijos.length < 2) continue;
+        (caja.querySelector('.nu-cmp') ? (conCambio++, 0) : (sinCambio++, 0));
+        const tops = hijos.map((h) => Math.round(h.getBoundingClientRect().top));
+        for (let i = 1; i < tops.length; i++) if (tops[i] <= tops[i - 1]) malas.push(`${caja.closest('tr')?.querySelector('.nu-nm')?.innerText.trim()}: ${hijos.map((h) => h.className).join('>')} tops=${tops}`);
+      }
+      return { malas: malas.slice(0, 5), conCambio, sinCambio };
+    });
+    check(`${key} unificado: dentro de cada celda, cada línea va debajo de la anterior (nunca se funden)`, geo.malas.length === 0, geo.malas.join(' | '));
+    check(`${key} unificado: se han medido celdas CON y SIN cambio porcentual`, geo.conCambio > 0 && geo.sinCambio > 0, JSON.stringify({ con: geo.conCambio, sin: geo.sinCambio }));
+    // La variable medida por piernas dentro del salto bilateral enseña Left a la IZQUIERDA y Right a la DERECHA, no una encima de otra
+    // (6/12/2026, pedido del usuario). Se mide por geometría: misma altura, distinta posición horizontal.
+    const pier = await page.evaluate(() => {
+      const f = document.querySelector('table.pano.nu .nu-piernas-fila'); if (!f) return null;
+      const p = [...f.querySelectorAll('.nu-pierna')].map((e) => ({ lado: e.querySelector('abbr')?.innerText.trim(), top: Math.round(e.getBoundingClientRect().top), left: Math.round(e.getBoundingClientRect().left), lineas: [...(e.querySelector('.nu-caja')?.children ?? [])].length }));
+      return { p, n: f.querySelectorAll('.nu-pierna').length };
+    });
+    check(`${key} unificado: en la variable por piernas, Left va a la izquierda y Right a la derecha`, !!pier && pier.n === 2 && pier.p[0].lado === 'L' && pier.p[1].lado === 'R' && pier.p[0].top === pier.p[1].top && pier.p[0].left < pier.p[1].left, JSON.stringify(pier));
+    check(`${key} unificado: cada pierna trae su valor, su cambio y su percentil`, !!pier && pier.p.every((x) => x.lineas >= 3), JSON.stringify(pier?.p));
+    // La unidad va pegada a cada valor, no al nombre de la variable (6/12/2026, pedido del usuario).
+    const uni2 = await page.evaluate(() => ({ enValor: document.querySelectorAll('table.pano.nu .nu-val .nu-u').length, enRotulo: document.querySelectorAll('table.pano.nu tbody th small').length }));
+    check(`${key} unificado: la unidad acompaña al valor y ya no al nombre de la variable`, uni2.enValor > 0 && uni2.enRotulo === 0, JSON.stringify(uni2));
+    // «Left» y «Right» en los colores de lado de siempre (azul / naranja).
+    const cols2 = await page.evaluate(() => { const g = (s) => { const e = document.querySelector(s); return e ? { t: e.innerText.trim().toLowerCase(), c: getComputedStyle(e).color } : null; }; return { l: g('table.pano.nu tr.nu-sub th.nu-l'), r: g('table.pano.nu tr.nu-sub th.nu-r'), vl: getComputedStyle(document.documentElement).getPropertyValue('--side-l').trim(), vr: getComputedStyle(document.documentElement).getPropertyValue('--side-r').trim() }; });
+    const aRgb = (hex) => { const h = hex.replace('#', ''); return `rgb(${parseInt(h.slice(0, 2), 16)}, ${parseInt(h.slice(2, 4), 16)}, ${parseInt(h.slice(4, 6), 16)})`; };
+    check(`${key} unificado: las columnas se llaman Left y Right, en azul y naranja`, cols2.l?.t === 'left' && cols2.r?.t === 'right' && cols2.l.c === aRgb(cols2.vl) && cols2.r.c === aRgb(cols2.vr), JSON.stringify(cols2));
+    // El paréntesis dice CONTRA QUÉ se compara el porcentaje (antes lo decía el rótulo de la fila, que al girar la tabla desapareció).
+    const cmp = await page.evaluate(() => [...document.querySelectorAll('table.pano.nu .nu-cmp')].map((x) => x.innerText.trim()).filter((x) => /%/.test(x)).slice(0, 3));
+    check(`${key} unificado: el paréntesis dice contra qué se compara el %`, cmp.length > 0 && cmp.every((x) => /vs (prev|PA|PB)/.test(x)), cmp.join(' | '));
   }
   // El MISMO cuadro en los dos tests: mismas filas y mismos valores, se entre por CMJ o por SL CMJ.
   const filasPorTest = {};
@@ -1656,7 +1704,9 @@ const server = http.createServer((req, res) => {
   for (const key of ['cmj', 'sl', 'sj', 'hop', 'dj']) { // Squat Jump también tiene RSI MOD en el catálogo, así que también arranca en RSI
     await go(`#jugador-${P}?t=${t[key]}&b=fuerza`, '.evo');
     const sel = await nbSeleccionada();
-    check(`${key}: variable por defecto = RSI`, /\bRSI\b/i.test(sel), sel);
+    // 10/12/2026: el Squat Jump es la excepción, abre con el Jump Height; los demás de Fast Dynamic / Reactive Strength siguen con el RSI.
+    const esperada = key === 'sj' ? /jh \(imp-mom\)/i : /\bRSI\b/i;
+    check(`${key}: variable por defecto = ${key === 'sj' ? 'Jump Height' : 'RSI'}`, esperada.test(sel), sel);
   }
   // un test que no es Fast Dynamic ni Reactive Strength conserva su variable por defecto (la primera con datos)
   await go(`#jugador-${P}?t=${t.hip}&b=fuerza`, '.evo');
@@ -2007,7 +2057,7 @@ const server = http.createServer((req, res) => {
   check('COMPOSITE: Short GCT usa el Drop Jump y el Hop Test, los dos con dato y percentil', dGct.filas.some((f) => /^(30|45) cm · RSI/.test(f[0]) && filaConValor(f)) && dGct.filas.some((f) => /^MEAN RSI/.test(f[0]) && filaConValor(f)), JSON.stringify(dGct.filas.map((f) => f.slice(0, 3))));
   // Los textos de orientación que sustituyen al «No aplicable»: salen en la columna Orientation y, en Dynamic Strength, también en el título.
   // Textos del documento: los de las variables (v0.4), más los que ya traían el DSI, el EUR y el perfil carga-velocidad desde «Relaciones».
-  const ORIENTS = ['Prioritize max isometric strength', 'Prioritize LML isometric strength', 'Prioritize increase functional depth', 'Propulsive strategy', 'Snappy', 'Prioritize decrease contraction time', 'Prioritize foundational dynamic strength', 'Acceptable output', 'Prioritize Power', 'Prioritize Strength', 'Reactive strategy', 'Prioritize Dynamic strength / concentric emphasis', 'tendency', 'Iso maximal strength training orientation', 'Max isometric strength training orientation', 'SSC training orientation', 'Strength training orientation without SSC', 'Concurrent strength training', 'Force-deficit', 'Velocity-deficit', 'Well-balanced',
+  const ORIENTS = ['Prioritize max isometric strength', 'Prioritize LML isometric strength', 'Prioritize increase functional depth', 'Propulsive strategy', 'Snappy', 'Prioritize decrease contraction time', 'Prioritize foundational dynamic strength', 'Acceptable output', 'Prioritize Power', 'Prioritize Strength', 'Reactive strategy', 'Prioritize Dynamic strength / concentric emphasis', 'tendency', 'Iso maximal strength training orientation', 'Max isometric strength training orientation', 'SSC training orientation', 'Non-SSC training orientation', 'Unhelpful ratio; see details', 'Force-deficit', 'Velocity-deficit', 'Well-balanced',
     // 4/12/2026: las tres de Eccentric Deceleration, por debajo del percentil 65. Son textos del usuario, literales y sin punto final.
     'GPE: fase excéntrica brusca', 'GPE: TUT / Ecc Overload', 'SPE: Phase 0 stiff landing'];
   const textosOri = det.flatMap((d) => d.filas.map((f) => f[4])).filter((x) => x && x !== '—' && !/interpretativa|puntuación/.test(x));
@@ -2640,7 +2690,7 @@ const server = http.createServer((req, res) => {
     await go(`#jugador-${P}?t=${t.cmj}&b=fuerza`, 'table.pano');
     const sd = await page.evaluate(() => {
       const nu = document.querySelector('table.pano.nu');
-      if (nu) return { celdas: [...nu.querySelectorAll('tbody td.nu-c')].map((td) => td.innerText.replace(/\s+/g, ' ').trim()).filter((x) => x && x !== '—'), sds: nu.querySelectorAll('.nu-sd').length };
+      if (nu) return { celdas: [...nu.querySelectorAll('tbody td.nu-c')].map((td) => td.innerText.replace(/\s+/g, ' ').trim()).filter((x) => x && x !== '—'), sds: [...nu.querySelectorAll('.nu-cmp')].filter((x) => /SD/.test(x.innerText)).length };
       const r = [...document.querySelectorAll('table.pano tbody tr')].find((x) => /^Value/.test(x.querySelector('th')?.innerText ?? ''));
       return r ? { celdas: [...r.querySelectorAll('td')].map((td) => td.innerText.replace(/\s+/g, ' ').trim()), sds: r.querySelectorAll('small.var-sd').length } : null;
     });

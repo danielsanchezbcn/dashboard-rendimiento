@@ -31,8 +31,18 @@ export function orderVars(vars) {
 }
 // Variable por defecto: la primera (la relativa va antes que la absoluta) que tenga algún valor calculado; si la relativa no tiene ninguno
 // (p. ej. jugadores sin masa corporal ni peso de referencia), se muestra la absoluta en vez de una pantalla vacía.
-export const defaultVar = (vars, sessions, preferRsi = false) => {
+// Tests que enseñan POR DEFECTO una variable concreta, por encima de la regla del RSI. El Squat Jump está en Fast Dynamic Strength, así que la
+// regla general le ponía el RSI delante; el usuario quiere ver el Jump Height (10/12/2026). Se declara aquí, por nombre de test y de variable, para
+// que sea una excepción VISIBLE y no un «if» escondido en una pantalla: cualquier otro test que necesite lo mismo se añade a esta lista.
+export const DEFECTO_POR_TEST = { 'squat jump': 'jh (imp-mom)' };
+const limpia = (x) => String(x ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+export const variableDefectoDe = (test) => DEFECTO_POR_TEST[limpia(test?.name)] ?? null;
+
+export const defaultVar = (vars, sessions, preferRsi = false, nombrePreferido = null) => {
   const con = (v) => sessions.some((s) => s.values?.[v.id]);
+  // La excepción por test manda sobre el RSI, pero solo si esa variable existe y tiene datos: si no, se sigue con la regla de siempre antes que
+  // dejar la pantalla vacía.
+  if (nombrePreferido) { const p = vars.find((v) => limpia(v.name) === limpia(nombrePreferido) && con(v)); if (p) return p; }
   // Fast Dynamic Strength y Reactive Strength: si el test tiene RSI (y no es una asimetría), se muestra primero.
   if (preferRsi) { const rsi = vars.find((v) => /\bRSI\b/i.test(v.name) && !/asym|asimetr/i.test(v.name) && con(v)); if (rsi) return rsi; }
   return vars.find(con) ?? vars[0];

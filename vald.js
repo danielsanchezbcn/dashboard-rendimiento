@@ -81,7 +81,14 @@ const SL_DJ = [
   s('Active Stiffness [N/m]', 'ACTIVE STIFFNESS', 'N/m'),
   s('Drop Landing [s]', 'DROP LANDING', 's'),
 ];
-const SJ = [s('Jump Height (Imp-Mom) [cm]', 'JH (imp-mom)', 'cm'), s('RSI-modified (Imp-Mom) [m/s]', 'RSI MOD', 'm/s'), s('Concentric Impulse-100ms [N s]', 'CON IMPULSE 100ms', 'N s'), s('Concentric RFD - 100ms [N/s]', 'CON RFD 100ms', 'N/s')];
+// Squat Jump. 10/12/2026: la exportación nueva del usuario trae cuatro columnas más (potencia de pico relativa, impulso concéntrico bilateral y los
+// dos impulsos POR PIERNA). Se leen con los mismos nombres de variable que en el CMJ. «Countermovement Depth [cm]» viene en el fichero y NO se
+// importa a propósito: vale 0,0 en las 87 filas, porque un salto desde sentadilla no tiene contramovimiento.
+const SJ = [s('Jump Height (Imp-Mom) [cm]', 'JH (imp-mom)', 'cm'), s('RSI-modified (Imp-Mom) [m/s]', 'RSI MOD', 'm/s'),
+  s('Peak Power / BM [W/kg]', 'CON PEAK POWER/BM', 'W/kg'), s('Concentric Impulse [N s]', 'CON IMPULSE', 'N s'),
+  sLR('Concentric Impulse [N s]', 'CON IMPULSE PER LIMB', 'N s'),
+  s('Concentric Impulse-100ms [N s]', 'CON IMPULSE 100ms', 'N s'), sLR('Concentric Impulse-100ms [N s]', 'CON IMPULSE 100ms PER LIMB', 'N s'),
+  s('Concentric RFD - 100ms [N/s]', 'CON RFD 100ms', 'N/s')];
 
 // mode: 'LR' = un valor por lado (columnas «(L)» y «(R)», repeticiones por lado); 'S' = un único valor (columna «Reps»)
 export const VALD_PROFILES = {

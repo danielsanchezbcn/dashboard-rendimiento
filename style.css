@@ -1157,11 +1157,14 @@ table.fiabilidad td.num small { margin-inline-start: .25rem; }
 
 /* Normative Benchmarking UNIFICADO de CMJ + SL CMJ (6/12/2026, pedido del usuario): cada variable es una FILA y las columnas son
    CMJ bilateral · SL CMJ izquierda · SL CMJ derecha · asimetría. El fondo de cada celda es la banda del percentil elegido en «Referencia»;
-   el número siempre está escrito, el color nunca es el único canal. El hueco «nu-sep» separa dos referencias que no son comparables entre sí. */
+   el número siempre está escrito, el color nunca es el único canal. El hueco «nu-sep» separa dos referencias que no son comparables entre sí.
+   EL CONTENIDO DE CADA CELDA ES UNA COLUMNA FLEX, no texto apilado: los hijos de un contenedor flex ocupan una línea cada uno pase lo que pase
+   con su «display», así que las líneas NO pueden fundirse. Se hizo así porque al usuario se le juntaron el valor y el percentil en un mismo
+   renglón en las celdas que no tenían % de cambio, y la maquetación no debe depender de ganar una pelea de especificidad. */
 table.pano.nu { min-width: 0; table-layout: fixed; width: 100%; border-collapse: separate; border-spacing: 2px 2px; }
 table.pano.nu .nu-lab { width: 11.5rem; text-align: right; padding: .2rem .5rem .2rem .2rem; vertical-align: middle; }
-table.pano.nu th, table.pano.nu td { padding: .25rem .2rem; font-size: .78rem; vertical-align: middle; }
-table.pano.nu thead th { border-bottom: 0; padding: .2rem .2rem .35rem; }
+table.pano.nu th, table.pano.nu td { padding: .25rem .3rem; font-size: .78rem; vertical-align: middle; }
+table.pano.nu thead th { border-bottom: 0; padding: .2rem .3rem .35rem; }
 table.pano.nu tr.nu-grupo th { font-size: .8rem; font-weight: 700; letter-spacing: .02em; border-bottom: 2px solid var(--line); }
 table.pano.nu tr.nu-sub th { font-size: .72rem; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 table.pano.nu tr.nu-sub th.nu-l { color: var(--side-l); }
@@ -1170,26 +1173,38 @@ table.pano.nu .nu-sep { border-inline-start: .9rem solid transparent; }
 table.pano.nu .nu-nm { display: block; width: 100%; text-align: right; background: transparent; border: 0; padding: 0; color: var(--text); font: inherit; font-size: .78rem; font-weight: 650; line-height: 1.15; cursor: pointer; overflow-wrap: anywhere; border-radius: 4px; }
 table.pano.nu .nu-nm-fijo { cursor: default; color: var(--muted); }
 table.pano.nu .nu-nm:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-table.pano.nu .nu-lab small { display: block; font-size: .66rem; font-weight: 500; color: var(--muted); }
 table.pano.nu tbody tr + tr td, table.pano.nu tbody tr + tr th { border-top: 0; }
 table.pano.nu tr.sel .nu-nm { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 table.pano.nu td.nu-c { text-align: center; border-radius: 6px; line-height: 1.2; border: 1px solid transparent; }
 table.pano.nu td.nu-vacia { background: color-mix(in srgb, var(--muted) 10%, transparent); }
-table.pano.nu .nu-val { display: block; font-size: .92rem; }
-table.pano.nu .nu-var { font-size: .68rem; font-weight: 500; }
-table.pano.nu .nu-sd { display: block; font-size: .64rem; font-weight: 500; opacity: .75; }
-table.pano.nu .nu-p { display: block; font-size: .72rem; }
-table.pano.nu .nu-p2 { opacity: .7; font-weight: 500; }
-table.pano.nu .nu-pl { display: inline-block; margin-top: .1rem; font-size: .62rem; padding: .02rem .3rem; white-space: nowrap; }
-table.pano.nu td.nu-par { text-align: center; }
-table.pano.nu .nu-mini { display: block; font-size: .78rem; font-weight: 650; }
-table.pano.nu .nu-mini.nu-l { color: var(--side-l); }
-table.pano.nu .nu-mini.nu-r { color: var(--side-r); }
+/* Las tres líneas de una celda: valor + unidad · (cambio) · percentiles y Premier. */
+table.pano.nu .nu-caja { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .22rem; }
+table.pano.nu .nu-val { display: flex; align-items: baseline; justify-content: center; gap: .3rem; font-size: .92rem; font-weight: 700; }
+table.pano.nu .nu-u { font-size: .66rem; font-weight: 500; opacity: .8; }
+table.pano.nu .nu-cmp { font-size: .66rem; font-weight: 500; opacity: .8; white-space: nowrap; }
+/* Los dos percentiles y la banda de la Premier van en la MISMA línea, como le gustan al usuario, pero con hueco de verdad entre ellos. */
+table.pano.nu .nu-p { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .1rem .55rem; font-size: .74rem; }
+table.pano.nu .nu-p2 { opacity: .72; font-weight: 500; }
+table.pano.nu .nu-pl { font-size: .62rem; padding: .02rem .32rem; white-space: nowrap; }
+/* Variable medida POR PIERNAS dentro del salto bilateral: cada pierna lleva el mismo trío, con su marca de lado. */
+table.pano.nu td.nu-piernas { padding: .2rem; }
+/* Izquierda a la izquierda y derecha a la derecha, no una encima de otra (6/12/2026, pedido del usuario). */
+table.pano.nu .nu-piernas-fila { display: flex; gap: .3rem; align-items: stretch; }
+table.pano.nu .nu-pierna { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-start; justify-content: center; gap: .3rem; padding: .18rem .2rem; border-radius: 5px; }
+table.pano.nu .nu-pierna .nu-cmp { white-space: normal; }
+table.pano.nu .nu-pierna abbr { font-size: .72rem; font-weight: 800; text-decoration: none; line-height: 1.35; }
+table.pano.nu .nu-pierna abbr.nu-l { color: var(--side-l); }
+table.pano.nu .nu-pierna abbr.nu-r { color: var(--side-r); }
+/* Asimetría: porcentaje, grado de Cohen y cambio en SD, cada uno en su línea (iban pegados: «4,1 % LHIGH»). */
 table.pano.nu td.nu-asim { background: color-mix(in srgb, var(--muted) 8%, transparent); }
-table.pano.nu .nu-asim-t { display: block; font-size: .86rem; font-weight: 700; }
-table.pano.nu .grado-cohen small { display: block; font-size: .64rem; color: var(--muted); }
-table.pano.nu td.band-rojo { background: var(--b1); color: var(--b1t); } table.pano.nu td.band-naranja { background: var(--b2); color: var(--b2t); }
-table.pano.nu td.band-amarillo-suave { background: var(--b3); color: var(--b3t); } table.pano.nu td.band-amarillo { background: var(--b4); color: var(--b4t); }
-table.pano.nu td.band-verde-suave { background: var(--b5); color: var(--b5t); } table.pano.nu td.band-verde { background: var(--b6); color: var(--b6t); }
+table.pano.nu .nu-asim-t { font-size: .86rem; font-weight: 700; }
+table.pano.nu .grado-cohen { display: flex; flex-direction: column; align-items: center; gap: .14rem; }
+table.pano.nu .grado-cohen small { font-size: .64rem; color: var(--muted); }
+table.pano.nu td.band-rojo, table.pano.nu .nu-pierna.band-rojo { background: var(--b1); color: var(--b1t); }
+table.pano.nu td.band-naranja, table.pano.nu .nu-pierna.band-naranja { background: var(--b2); color: var(--b2t); }
+table.pano.nu td.band-amarillo-suave, table.pano.nu .nu-pierna.band-amarillo-suave { background: var(--b3); color: var(--b3t); }
+table.pano.nu td.band-amarillo, table.pano.nu .nu-pierna.band-amarillo { background: var(--b4); color: var(--b4t); }
+table.pano.nu td.band-verde-suave, table.pano.nu .nu-pierna.band-verde-suave { background: var(--b5); color: var(--b5t); }
+table.pano.nu td.band-verde, table.pano.nu .nu-pierna.band-verde { background: var(--b6); color: var(--b6t); }
 table.pano.nu td.nu-c[class*="band-"] { border-color: rgba(0, 0, 0, .25); }
-table.pano.nu td.nu-c[class*="band-"] .nu-var, table.pano.nu td.nu-c[class*="band-"] .nu-sd { color: inherit; }
+table.pano.nu td.nu-c[class*="band-"] .nu-u, table.pano.nu td.nu-c[class*="band-"] .nu-cmp { color: inherit; }

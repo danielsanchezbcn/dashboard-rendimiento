@@ -113,6 +113,22 @@ const sjGrid = mk(['Reps', 'Tags', 'Additional Load [kg]', 'Jump Height (Imp-Mom
   ['SINT X', 'e1', 'LSJ', '10/03/2026', '12:00 PM', '70', '3', '', '0', '25']]);
 const rs = V.parseValdGrid(sjGrid, cat);
 check('SJ: carga adicional > 0 y LSJ omitidos', rs.ok && rs.groups[0].rows.length === 1 && rs.stats.skipped === 2, rs.error);
+// 10/12/2026 — las columnas NUEVAS del Squat Jump (fichero «SQUAT JUMP.csv» del usuario). Se comprueba con las cabeceras EXACTAS del fichero y con
+// los dos impulsos por pierna, que llegan en columnas «(L)» y «(R)» dentro de una fila de valor único.
+const sjCols = ['Reps', 'Tags', 'Additional Load [kg]', 'Jump Height (Imp-Mom) [cm] ', 'RSI-modified (Imp-Mom) [m/s] ', 'Peak Power / BM [W/kg] ',
+  'Concentric Impulse [N s] ', 'Concentric Impulse [N s] (L)', 'Concentric Impulse [N s] (R)',
+  'Concentric Impulse-100ms [N s] ', 'Concentric Impulse-100ms [N s] (L)', 'Concentric Impulse-100ms [N s] (R)',
+  'Concentric RFD - 100ms [N/s] ', 'Countermovement Depth [cm] '];
+const sjGrid2 = mk(sjCols, [['SINT X', 'e1', 'SJ', '10/03/2026', '1:21 PM', '74.84', '2', '', '0', '33.1', '0.77', '51.4', '190.8', '255.7', '266.8', '8.1', '40.1', '41.3', '1710', '0.0']]);
+const rs2 = V.parseValdGrid(sjGrid2, cat);
+const vSj = (n) => cat.variables.find((v) => v.testId === rs2.groups[0].testId && v.name === n);
+const valSj = (n) => rs2.groups[0].rows[0].values[vSj(n)?.id];
+check('SJ: el fichero del usuario se lee sin errores', rs2.ok && rs2.groups.length === 1 && rs2.groups[0].rows.length === 1 && rs2.groups[0].rows[0].ok, rs2.error + JSON.stringify(rs2.groups?.[0]?.rows?.[0]?.errors ?? null));
+check('SJ: potencia de pico relativa e impulso concéntrico bilateral', valSj('CON PEAK POWER/BM')?.S === 51.4 && valSj('CON IMPULSE')?.S === 190.8, JSON.stringify([valSj('CON PEAK POWER/BM'), valSj('CON IMPULSE')]));
+check('SJ: el impulso concéntrico POR PIERNA, cada lado en el suyo', valSj('CON IMPULSE PER LIMB')?.L === 255.7 && valSj('CON IMPULSE PER LIMB')?.R === 266.8, JSON.stringify(valSj('CON IMPULSE PER LIMB')));
+check('SJ: el impulso de 100 ms, bilateral y por pierna, sin mezclarse', valSj('CON IMPULSE 100ms')?.S === 8.1 && valSj('CON IMPULSE 100ms PER LIMB')?.L === 40.1 && valSj('CON IMPULSE 100ms PER LIMB')?.R === 41.3, JSON.stringify([valSj('CON IMPULSE 100ms'), valSj('CON IMPULSE 100ms PER LIMB')]));
+check('SJ: «Countermovement Depth» NO se importa (vale cero en todas las filas del fichero)', !cat.variables.some((v) => v.testId === rs2.groups[0].testId && /depth/i.test(v.name)));
+check('SJ: el RFD de 100 ms sigue leyéndose como siempre', valSj('CON RFD 100ms')?.S === 1710, JSON.stringify(valSj('CON RFD 100ms')));
 // migración de unidades escritas a mano
 {
   const dbm = D.createDb('v-mig'); await D.initDb(dbm); await I.seedInitialCatalog(dbm);

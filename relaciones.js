@@ -236,17 +236,26 @@ export function quadrantSide(point, cutX, cutY) {
 }
 
 // ---- Orientación del entrenamiento de fuerza, según el percentil del DSI o del EUR frente a La Liga.
-// Normas DEFINITIVAS del usuario (documento COMPOSITE.pptx, 15/11/2026): cortes 0–40 / 40–60 / 60–100, que son suyos y no de la bibliografía.
-// Desaparece el aviso de «la orientación puede variar» con el Knee Iso-Push por debajo del percentil 40: lo sustituye la regla del percentil 35,
-// que ya no avisa, decide.
-export const ORIENTATION_CUTS = [40, 60];
+// Normas del usuario (documento COMPOSITE_10_12.pptx, 10/12/2026): cortes 0–35 / 35–65 / 65–100, que son suyos y no de la bibliografía. Sustituyen
+// a los 0–40 / 40–60 / 60–100 del 15/11/2026, y la banda del medio deja de llamarse «Concurrent strength training»: ahora dice que el ratio no
+// ayuda y que hay que mirar el detalle. El tramo alto del EUR pasa de «Strength training orientation without SSC» a «Non-SSC training orientation».
+// Desaparece el aviso de «la orientación puede variar» con el Knee Iso-Push bajo: lo sustituye la regla del percentil 35, que ya no avisa, decide.
+export const ORIENTATION_CUTS = [35, 65];
 const ORIENT = {
-  dsi: ['SSC training orientation', 'Concurrent strength training', 'Max isometric strength training orientation'],
-  eur: ['SSC training orientation', 'Concurrent strength training', 'Strength training orientation without SSC'],
+  dsi: ['SSC training orientation', 'Unhelpful ratio; see details', 'Max isometric strength training orientation'],
+  eur: ['SSC training orientation', 'Unhelpful ratio; see details', 'Non-SSC training orientation'],
 };
 // Banda del Knee Iso-Push (percentil 0–35, extremo incluido) en la que la orientación del DSI deja de depender del ratio.
 export const KNEE_ISO_CUT = 35;
 export const ORIENT_ISO_MAX = 'Iso maximal strength training orientation';
+
+// Las tres bandas escritas tal cual, para los textos de ayuda de las tarjetas del DSI y del EUR. Se generan DESDE la norma de arriba: hasta el
+// 10/12/2026 esas dos ayudas repetían los cortes a mano («0–40 · 40–60 · 60–100») y, al cambiar la norma, se quedaron mintiendo en pantalla sin que
+// ninguna prueba lo viera. Un concepto escrito dos veces acaba siendo dos conceptos distintos; ahora está escrito una sola vez.
+export function bandasOrientacion(kind) {
+  const [a, b] = ORIENTATION_CUTS;
+  return [`0–${a} ${ORIENT[kind][0]}`, `${a}–${b} ${ORIENT[kind][1]}`, `${b}–100 ${ORIENT[kind][2]}`];
+}
 
 export function strengthOrientation(kind, ev, kneeEvs = [], cut = KNEE_ISO_CUT) {
   if (!ev) return null;
@@ -262,6 +271,8 @@ export function strengthOrientation(kind, ev, kneeEvs = [], cut = KNEE_ISO_CUT) 
   }
   if (!ev.sufficient || ev.percentileStat === null) return { text: null, reason: 'Sin orientación: muestra insuficiente en La Liga.' };
   const p = ev.percentileStat;
-  const band = p < ORIENTATION_CUTS[0] ? 0 : p <= ORIENTATION_CUTS[1] ? 1 : 2;
+  // Los extremos van con la banda de FUERA, igual que en todo el dashboard («0-35» y «90-100» incluyen el extremo, composite.js). Así el percentil 35
+  // exacto es «SSC training orientation» y el 65 exacto es la banda alta, y coincide con la regla del Knee Iso-Push, que ya usaba «<= 35».
+  const band = p <= ORIENTATION_CUTS[0] ? 0 : p >= ORIENTATION_CUTS[1] ? 2 : 1;
   return { text: ORIENT[kind][band], band, kneeNote: null };
 }
