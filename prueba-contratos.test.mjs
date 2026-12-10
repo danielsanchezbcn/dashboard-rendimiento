@@ -635,7 +635,7 @@ const cuerpo = seed.replace(/\/\/.*$/gm, '');
 const piezas = [...cuerpo.matchAll(/v\('([^']+)',\s*'([^']*)'(?:,\s*'(\w+)')?\)|asym\('([^']+)'\)|\['([^']+)',\s*'([^']*)'\]/g)].map((m) => m.slice(1).join('|')).join(';');
 const { createHash } = await import('node:crypto');
 const huella = createHash('sha256').update(piezas).digest('hex').slice(0, 16);
-const HUELLA_ESPERADA = '400e0e0667e2cf19';
+const HUELLA_ESPERADA = 'aec7f6c6aee0cf5c';
 check('si el catálogo cambia, hay que subir CATALOG_SEED_VERSION y actualizar esta huella',
   huella === HUELLA_ESPERADA || version > VERSION_DE_ESA_HUELLA,
   huella === HUELLA_ESPERADA ? '' : `el catálogo ha cambiado (huella ${huella}, antes ${HUELLA_ESPERADA}) y CATALOG_SEED_VERSION sigue en ${version}: súbela a ${VERSION_DE_ESA_HUELLA + 1} y pon la huella nueva en esta prueba, o las bases que ya existen no recibirán el cambio`);

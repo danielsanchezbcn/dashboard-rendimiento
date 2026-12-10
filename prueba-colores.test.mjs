@@ -24,7 +24,7 @@ check('Premier: enlace tolerante («Hop Test», mayúsculas y espacios en el nom
 check('código de color: jugador blanco, Premier morado, La Liga amarillo, grises sin color', PAL.jugador === '#FFFFFF' && PAL.premier === '#B8A2C9' && PAL.laLiga === '#FEC900' && [PAL.gris1, PAL.gris2, PAL.gris3].every((h) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return r === g && g === b; }));
 import { defaultVar } from './relativos.js';
 check('variable por defecto: la relativa si tiene valores; la absoluta si no hay masa', defaultVar([vs[1], vs[0]], [{ values: { 2: { L: 3 } } }])?.id === 2 && defaultVar([vs[1], vs[0]], [{ values: { 1: { L: 2762 } } }])?.id === 1);
-import { prefiereRsi } from './relativos.js';
+import { prefiereRsi, variableDefectoDe } from './relativos.js';
 {
   const vr = [{ id: 1, name: 'JH (imp-mom)' }, { id: 2, name: 'RSI MOD' }, { id: 3, name: 'RSI ASYM' }];
   const ses = [{ values: { 1: { S: 30 }, 2: { S: 0.5 }, 3: { S: 2 } } }];
@@ -32,6 +32,14 @@ import { prefiereRsi } from './relativos.js';
   check('sin RSI con datos: cae a la variable de siempre', defaultVar([vr[0]], ses, true)?.id === 1 && defaultVar(vr, [{ values: { 1: { S: 3 } } }], true)?.id === 1);
   const cat = { manifestations: [{ id: 1, name: 'Fast Dynamic Strength' }, { id: 2, name: 'Reactive Strength' }, { id: 3, name: 'Max Isometric Strength' }] };
   check('prefiereRsi según la manifestación del test', prefiereRsi({ manifestationId: 1 }, cat) && prefiereRsi({ manifestationId: 2 }, cat) && !prefiereRsi({ manifestationId: 3 }, cat) && !prefiereRsi({ manifestationId: null }, cat));
+  // 10/12/2026 — EXCEPCIÓN POR TEST. El Squat Jump está en Fast Dynamic Strength, así que la regla general le ponía el RSI delante; el usuario
+  // quiere ver el Jump Height. La excepción manda sobre el RSI, pero NO deja la pantalla vacía si esa variable no tiene datos.
+  const vSj = [{ id: 10, name: 'JH (imp-mom)' }, { id: 11, name: 'RSI MOD' }];
+  const conJh = [{ values: { 10: { S: 30 }, 11: { S: 1 } } }];
+  check('Squat Jump: el Jump Height manda sobre el RSI', defaultVar(vSj, conJh, true, variableDefectoDe({ name: 'Squat Jump' }))?.id === 10);
+  check('el nombre del test se compara sin importar mayúsculas ni espacios', variableDefectoDe({ name: '  SQUAT   jump ' }) === 'jh (imp-mom)', String(variableDefectoDe({ name: '  SQUAT   jump ' })));
+  check('sin datos de Jump Height se vuelve a la regla del RSI, no a una pantalla vacía', defaultVar(vSj, [{ values: { 11: { S: 1 } } }], true, 'jh (imp-mom)')?.id === 11);
+  check('la excepción NO afecta al CMJ ni al SL CMJ: allí sigue mandando el RSI', variableDefectoDe({ name: 'CMJ' }) === null && variableDefectoDe({ name: 'SL CMJ' }) === null && defaultVar(vSj, conJh, true, variableDefectoDe({ name: 'CMJ' }))?.id === 11);
 }
 // Relleno del gráfico longitudinal (29/11/2026): el MISMO color de la pierna, translúcido. Tiene que ser translúcido y no un color sólido más claro:
 // la rejilla y la línea de la otra pierna se ven a través, y con un relleno opaco el gráfico se convierte en un mosaico.

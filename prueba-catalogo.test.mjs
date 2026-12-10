@@ -37,9 +37,9 @@ check('datos que faltan o inválidos devuelven null, nunca 0', C.asymmetryPct(nu
   check('esquema 9 con 22 tablas', db.verno === 9 && db.tables.length === 22);
   check('antes de sembrar no hay catálogo', (await db.tests.count()) === 0 && (await db.manifestations.count()) === 0);
   const r = await I.seedInitialCatalog(db);
-  check("siembra: 42 tests y 189 variables (186 + las 3 del 3/12/2026: el impulso de 100 ms por pierna del CMJ y dos nuevas del SL CMJ)", r.sembrado && r.tests === 42 && r.variables === 189, JSON.stringify(r));
+  check("siembra: 42 tests y 193 variables (189 + las 4 del 10/12/2026 en el Squat Jump)", r.sembrado && r.tests === 42 && r.variables === 193, JSON.stringify(r));
   const again = await I.seedInitialCatalog(db);
-  check('siembra idempotente', again.sembrado === false && (await db.tests.count()) === 42 && (await db.variables.count()) === 189);
+  check('siembra idempotente', again.sembrado === false && (await db.tests.count()) === 42 && (await db.variables.count()) === 193);
   const cat = await C.listCatalog(db);
   check('tres bloques; Perímetros con su único test de 5 variables por lado en cm (sin dirección); NME: Jurdan Test (4 variables), Toe-Touch Test (1, en cm), Hip (7), el dorsiflexión de tobillo (1, en cm) y el Passive Ely\'s (1, en cm, este sí con dirección)', cat.blocks.map((b) => b.key).join() === 'fuerza,perimetros,nme' && cat.tests.filter((t) => t.blockKey !== 'fuerza').map((t) => t.blockKey + ':' + t.name).join() === "perimetros:Perímetros,nme:Jurdan Test,nme:Toe-Touch Test,nme:Hip,nme:Weight Bearing Ankle Dorsiflexion,nme:Passive Ely's Test"
     && cat.variables.filter((v) => v.testId === cat.tests.find((t) => t.blockKey === 'perimetros').id).length === 5 && cat.variables.filter((v) => v.testId === cat.tests.find((t) => t.blockKey === 'perimetros').id).every((v) => v.unit === 'cm' && v.sides === 'LR' && v.direction === null)
@@ -57,7 +57,15 @@ check('datos que faltan o inválidos devuelven null, nunca 0', C.asymmetryPct(nu
   // exportación nueva del usuario trae en la misma fila el valor bilateral y los de cada pierna). Las demás siguen siendo de valor único.
   check('CMJ: 21 variables con unidad del PDF, dirección según las reglas confirmadas (D50 y 9/11) salvo asimetrías (%), sin fórmula', varsOf('CMJ').length === 21 && varsOf('CMJ').every((v) => v.unit !== null && v.direction === (v.unit === '%' ? null : I.LOWER_IS_BETTER.test(v.name) ? 'lower' : 'higher') && v.formula === null && v.sides === (/ PER LIMB$/.test(v.name) ? 'LR' : 'single')) && varsOf('CMJ').filter((v) => v.name.endsWith('ASYM')).every((v) => v.unit === '%') && varsOf('CMJ').find((v) => v.name === 'ECC PEAK VELOCITY').unit === 'm/s' && varsOf('CMJ').find((v) => v.name === 'ECC DECEL RFD').unit === 'N/s/kg');
   check('CMJ: el orden es el de la exportación del usuario (3/12/2026), con el impulso por pierna y su asimetría juntos', varsOf('CMJ').map((v) => v.name).join('|') === ['ECC DECEL PHASE DURATION', 'CONCENTRIC DURATION', 'CONTRACTION TIME', 'DEPTH', 'RSI MOD', 'COM STIFFNESS', 'ECC DECEL RFD', 'ECC DECEL RFD ASYM', 'CON IMPULSE 100ms', 'CON IMPULSE 100ms PER LIMB', 'CON IMPULSE 100ms ASYM', 'CON PEAK POWER/BM', 'CON IMPULSE', 'CON IMPULSE ASYM', 'JH (imp-mom)', 'FORCE AT 0 VELOCITY', 'ECC DECELERATION IMPULSE', 'ECC DECEL IMPULSE ASYM', 'ECC PEAK POWER/BM', 'PEAK LANDING FORCE ASYM', 'ECC PEAK VELOCITY'].join('|'), varsOf('CMJ').map((v) => v.name).join('|'));
-  check('SL CMJ: 18 variables por lado, sin asimetrías; Squat Jump: 4', varsOf('SL CMJ').length === 18 && varsOf('SL CMJ').every((v) => v.sides === 'LR' && v.unit && !v.name.includes('ASYM')) && varsOf('Squat Jump').map((v) => `${v.name}:${v.unit}`).join('|') === 'JH (imp-mom):cm|RSI MOD:m/s|CON IMPULSE 100ms:N s|CON RFD 100ms:N/s');
+  check('SL CMJ: 18 variables por lado, sin asimetrías', varsOf('SL CMJ').length === 18 && varsOf('SL CMJ').every((v) => v.sides === 'LR' && v.unit && !v.name.includes('ASYM')));
+  // 10/12/2026: el Squat Jump pasa de 4 a 8 variables con la exportación nueva del usuario. El Jump Height va PRIMERO porque es la que se muestra
+  // por defecto, y «Countermovement Depth» no está a propósito: vale 0,0 en todas las filas del fichero (un salto desde sentadilla no lo tiene).
+  check('Squat Jump: 8 variables, con el Jump Height la primera', varsOf('Squat Jump').map((v) => `${v.name}:${v.unit}`).join('|') === 'JH (imp-mom):cm|RSI MOD:m/s|CON PEAK POWER/BM:W/kg|CON IMPULSE:N s|CON IMPULSE PER LIMB:N s|CON IMPULSE 100ms:N s|CON IMPULSE 100ms PER LIMB:N s|CON RFD 100ms:N/s', varsOf('Squat Jump').map((v) => v.name).join('|'));
+  check('Squat Jump: los dos impulsos por pierna son de dos lados y el resto de valor único', varsOf('Squat Jump').filter((v) => v.sides === 'LR').map((v) => v.name).join('|') === 'CON IMPULSE PER LIMB|CON IMPULSE 100ms PER LIMB', varsOf('Squat Jump').map((v) => `${v.name}=${v.sides}`).join('|'));
+  check('Squat Jump: no se cuela «DEPTH», que en este test vale siempre cero', !varsOf('Squat Jump').some((v) => /depth/i.test(v.name)));
+  // Los nombres tienen que ser los MISMOS que en el CMJ: si se separan, los percentiles y COMPOSITE dejan de encontrarlas.
+  const nomCmj = new Set(varsOf('CMJ').map((v) => v.name));
+  check('Squat Jump: las variables compartidas se llaman igual que en el CMJ', ['CON PEAK POWER/BM', 'CON IMPULSE', 'CON IMPULSE 100ms', 'CON IMPULSE 100ms PER LIMB', 'JH (imp-mom)', 'RSI MOD'].every((n) => nomCmj.has(n) && varsOf('Squat Jump').some((v) => v.name === n)));
   check('SL CMJ: el orden es el de la exportación del usuario (3/12/2026) y entran CON IMPULSE y ECC DECELERATION IMPULSE', varsOf('SL CMJ').map((v) => v.name).join('|') === ['ECC DECEL PHASE DURATION', 'CONCENTRIC DURATION', 'CONTRACTION TIME', 'DEPTH', 'RSI MOD', 'COM STIFFNESS', 'ECC DECEL RFD', 'CON IMPULSE 100ms', 'CON PEAK POWER/BM', 'CON IMPULSE', 'CONCENTRIC PEAK FORCE / BM', 'JH (imp-mom)', 'FORCE AT 0 VELOCITY', 'ECC DECELERATION IMPULSE', 'ECC PEAK POWER/BM', 'ECC PEAK VELOCITY', 'PEAK LANDING FORCE / BM', 'TAKEOFF PEAK FORCE / BM'].join('|'), varsOf('SL CMJ').map((v) => v.name).join('|'));
   check('Hop 11 y Drop Jump 12 variables; contacto en ms (Hop) y en s (Drop Jump); RSI sin unidad', varsOf('Double-Leg Hop Test').length === 11 && varsOf('DL Drop Jump 30 cm').length === 12 && varsOf('DL Drop Jump 45 cm').length === 12 && varsOf('Double-Leg Hop Test').find((v) => v.name === 'MEAN CONTACT TIME').unit === 'ms' && varsOf('DL Drop Jump 30 cm').find((v) => v.name === 'CONTACT TIME').unit === 's' && varsOf('Double-Leg Hop Test')[0].unit === null && varsOf('DL Drop Jump 45 cm')[0].unit === null);
   const hip = varsOf('Run-Specific Hip Iso-Push');
@@ -129,7 +137,7 @@ check('RM: «Carga máxima (kg)»; Iso-Hold: «Carga externa (kg)» + MVIC, %PIM
   const cargaUpost = after.variables.find((x) => x.id === cargaU.id);
   check('migración de los RM: la carga del unilateral pasa a ser por pierna (sin datos que migrar)', cargaUpost.sides === 'LR' && r.rmPorPierna >= 1, `${cargaUpost.sides} / ${r.rmPorPierna}`);
   check('migración de los RM: los dos tests recuperan su %BW calculado', [lpD, lpU].every((t) => { const v = after.variables.find((x) => x.testId === t.id && x.name === '%BW'); return v && v.formula.op === 'LOAD_BW' && v.unit === '%'; }) && after.variables.find((x) => x.testId === lpU.id && x.name === '%BW').sides === 'LR');
-  check('migración: 42 tests y 189 variables otra vez', after.tests.length === 42 && after.variables.length === 189, `${after.tests.length}/${after.variables.length}`);
+  check('migración: 42 tests y 189 variables otra vez', after.tests.length === 42 && after.variables.length === 193, `${after.tests.length}/${after.variables.length}`);
   check('migración: Iso-Hold en Max Isometric, Ankle Iso-Hold visible y sin duplicado', ['Hip Iso-Hold 20 s', 'Knee Iso-Hold 20 s', 'Ankle Iso-Hold 20 s', 'Seated Calf Raise Iso-Hold 20 s'].every((n) => after.tests.find((t) => t.name === n)?.manifestationId === man) && after.tests.find((t) => t.name === 'Ankle Iso-Hold 20 s').archived === false && !after.tests.some((t) => t.name.startsWith('Run-Specific Ankle Iso-Hold')));
   const cmjVars = after.variables.filter((x) => x.testId === cmj.id);
   check('migración: unidades rellenadas, variable nueva y tipo de valor', cmjVars.length === 21 && cmjVars.every((x) => x.unit && x.sides === (/ PER LIMB$/.test(x.name) ? 'LR' : 'single')));
@@ -143,7 +151,7 @@ check('migración: alinea la unidad escrita a mano con la definitiva y lo deja e
   const again = await I.seedInitialCatalog(db);
   const seatV = after.variables.filter((x) => x.testId === (after.tests.find((t) => t.name === 'Seated Calf Raise Iso-Push')).id);
   check('migración: Seated Calf Raise recibe 5 variables, SW al 5 % y fórmulas versionadas', seatV.length === 5 && seatV[1].formula.params.factor === 0.05 && seatV[2].formula.operands[0] === seatV[0].id && (await db.formulaHistory.where('variableId').equals(seatV[1].id).count()) === 1);
-  check('migración: no se repite', again.sembrado === false && again.migrado === false && (await db.variables.count()) === 189);
+  check('migración: no se repite', again.sembrado === false && again.migrado === false && (await db.variables.count()) === 193);
   check('migración: queda en el registro de acciones', (await db.auditLog.toArray()).filter((a) => a.action === 'catalogo-inicial-actualizado').length === 1);
 }
 
@@ -241,7 +249,7 @@ check('migración: alinea la unidad escrita a mano con la definitiva y lo deja e
   const v2 = await B.validateBackup(db, old);
   check('copia del esquema 2: válida con aviso de tablas nuevas vacías', v2.ok === true && v2.warnings.length === 7, JSON.stringify(v2.errors));
   const r2 = await B.restoreBackup(db, old);
-  check('copia del esquema 2: tras restaurar se añade el catálogo inicial una sola vez', r2.verificado && r2.catalogoInicialAnadido === true && (await db.tests.count()) === 42 && (await db.variables.count()) === 189);
+  check('copia del esquema 2: tras restaurar se añade el catálogo inicial una sola vez', r2.verificado && r2.catalogoInicialAnadido === true && (await db.tests.count()) === 42 && (await db.variables.count()) === 193);
   const r3 = await I.seedInitialCatalog(db);
   check('y no se vuelve a sembrar', r3.sembrado === false && (await db.tests.count()) === 42);
 }

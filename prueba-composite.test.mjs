@@ -3,7 +3,7 @@
 // antiguo «No aplicable»: las 6 cualidades puntúan siempre que haya datos), la comparación propulsivo / explosivo, los datos que faltan,
 // la altura del Drop Jump y los impulsos relativizados a la masa. Los percentiles en sí los calcula el dashboard y ya tienen sus propias pruebas.
 import { strengthOrientation, ORIENT_ISO_MAX } from './relaciones.js';
-import { CUALIDADES, UMBRALES_DEFAULT, T, V, claveDesc, calcular, puntuarCualidad, referenciaPosicional, pesosDe, expandirImpulsos, alturaDropJump, IMPULSOS_REL, orientacionDe, tendencia, DESC_IMP100, DESC_CPP } from './composite.js';
+import { CUALIDADES, UMBRALES_DEFAULT, T, V, claveDesc, calcular, puntuarCualidad, referenciaPosicional, pesosDe, expandirImpulsos, alturaDropJump, IMPULSOS_REL, orientacionDe, tendencia, TEND_MARGEN, DESC_IMP100, DESC_CPP } from './composite.js';
 
 let fail = 0; const check = (n, ok, d = '') => { console.log((ok ? 'OK   ' : 'FAIL ') + n + (ok ? '' : ' ' + d)); if (!ok) fail = 1; };
 const cual = (id) => CUALIDADES.find((c) => c.id === id);
@@ -37,7 +37,7 @@ check('los nombres son los del documento', qs.map((q) => q.nombre).join(' · ') 
 const q = porId(qs);
 check('Isometric = el percentil del Knee Iso-Push (peso único)', q.isometric.score === 60, String(q.isometric.score));
 check('Propulsive / Dynamic Strength = 0,55×80 + 0,35×70 + 0,10×50 = 74', q.propulsive.score === 74, String(q.propulsive.score));
-check('Eccentric Deceleration = media de 30, 60 y 90 = 60', q.decel.score === 60, String(q.decel.score));
+check('Eccentric Deceleration = 30·0,33 + 60·0,33 + 90·0,30 + 30·0,04 = 59', q.decel.score === 59, String(q.decel.score));
 check('Energy Storage / Reactivity = 0,80×75 + 0,20×55 = 71', q.reactivity.score === 71, String(q.reactivity.score));
 check('Explosive / Snappy = 0,80×40 + 0,20×45 = 41', q.explosive.score === 41, String(q.explosive.score));
 check('Short GCT = media de Drop Jump (20) y Hop (40) = 30', q.shortgct.score === 30, String(q.shortgct.score));
@@ -57,8 +57,12 @@ check('las demás cualidades no tienen orientación de cualidad', ['isometric', 
 check('una cualidad sin datos no tiene orientación', porId(calcular({ medida: () => null })).propulsive.orientacion === null);
 
 // ---- 3. Textos de orientación de cada VARIABLE: la primera regla que se cumple, sobre su propio percentil. Las bandas INCLUYEN su extremo.
-const dKnee = cual('isometric').scores[0], dF0 = cual('isometric').interp[1];
-const dJhReact = cual('reactivity').interp[1], dDepth = cual('reactivity').interp[2], dCtReact = cual('reactivity').interp[3], dCtProp = cual('propulsive').interp[1];
+// 10/12/2026: antes se buscaban por POSICIÓN en la lista (`interp[1]`, `interp[4]`…) y cualquier interpretativa nueva que el usuario añadiera
+// rompía media docena de comprobaciones sin que nada estuviera mal. Ahora se buscan por lo que SON.
+const porVar = (id, v, test = T.cmj) => cual(id).interp.find((x) => x.variable === v && x.test === test);
+const porTipo = (id, t, sub = null) => cual(id).interp.find((x) => x.tipo === t && (sub === null || x.id === sub));
+const dKnee = cual('isometric').scores[0], dF0 = porVar('isometric', V.f0);
+const dJhReact = porVar('reactivity', V.jh), dDepth = porVar('reactivity', V.depth), dCtReact = porVar('reactivity', V.ct), dCtProp = porVar('propulsive', V.ct);
 check('Knee Iso-Push p30 (< p35) → «Prioritize max isometric strength»', orientacionDe(dKnee, 30) === 'Prioritize max isometric strength');
 check('Knee Iso-Push p60: sin texto', orientacionDe(dKnee, 60) === null, String(orientacionDe(dKnee, 60)));
 check('force at 0 velocity p35 (banda 0-35) → «Prioritize LML isometric strength»', orientacionDe(dF0, 35) === 'Prioritize LML isometric strength' && orientacionDe(dF0, 36) === null);
@@ -72,7 +76,10 @@ check('force at 0 velocity p35 (banda 0-35) → «Prioritize LML isometric stren
     [/^ECC DECELERATION IMPULSE/i, 'GPE: TUT / Ecc Overload'],
     [/^ECC DECEL RFD/i, 'SPE: Phase 0 stiff landing'],
   ];
-  check('Eccentric Deceleration tiene exactamente tres variables con peso', decel.scores.length === 3, String(decel.scores.length));
+  // 10/12/2026: pasan a ser CUATRO (33 / 33 / 30 / 4), con la duración de la fase excéntrica puntuando y SIN texto de aviso.
+  check('Eccentric Deceleration tiene exactamente cuatro variables con peso', decel.scores.length === 4, String(decel.scores.length));
+  check('sus pesos son 33 / 33 / 30 / 4 y suman 100', decel.scores.map((x) => Math.round(x.peso * 100)).join('/') === '33/33/30/4', decel.scores.map((x) => x.peso).join('/'));
+  check('la duración de la fase excéntrica puntúa pero no lleva aviso', decel.scores[3].variable === V.eccDur && !decel.scores[3].orient);
   for (const [re, texto] of esperado) {
     const d = porVar(re);
     check(`${d?.variable}: por debajo del percentil 65 dice «${texto}»`, orientacionDe(d, 64) === texto && orientacionDe(d, 0) === texto, String(orientacionDe(d, 64)));
@@ -82,7 +89,7 @@ check('force at 0 velocity p35 (banda 0-35) → «Prioritize LML isometric stren
   }
   // Cada variable dice LO SUYO: cruzarlas sería tan silencioso como inútil.
   const textos = decel.scores.map((d) => orientacionDe(d, 10));
-  check('las tres dicen textos DISTINTOS, uno por variable', new Set(textos).size === 3, JSON.stringify(textos));
+  check('las tres con aviso dicen textos DISTINTOS, uno por variable', new Set(textos.filter(Boolean)).size === 3, JSON.stringify(textos));
   check('ninguno lleva punto final, como el resto de orientaciones del dashboard', textos.every((t) => !/\.$/.test(t)), JSON.stringify(textos));
   // Reutilizan el p65 que YA existe y es editable en Ajustes: si el usuario lo cambia, estas tres lo siguen. No se ha añadido ningún umbral nuevo.
   check('no se ha inventado un umbral nuevo: siguen siendo p35, p65 y p90', Object.keys(UMBRALES_DEFAULT).sort().join(',') === 'p35,p65,p90', Object.keys(UMBRALES_DEFAULT).join(','));
@@ -104,7 +111,7 @@ check('contraction time 0-35 → «… , improve SSC utilization» en las tres c
 // Los mismos textos en TODOS los bloques donde aparece la variable.
 const depthEn = ['propulsive', 'reactivity', 'explosive'].map((id) => [...cual(id).scores.flatMap((x) => x.interp ?? []), ...cual(id).interp].find((x) => x.variable === V.depth));
 check('depth lleva los mismos textos en las tres cualidades donde aparece', depthEn.every((d) => d && orientacionDe(d, 95) === 'Prioritize increase functional depth' && orientacionDe(d, 10) === 'Propulsive strategy'), JSON.stringify(depthEn.map((d) => !!d)));
-const jhEn = ['reactivity', 'explosive'].map((id) => cual(id).interp.find((x) => x.variable === V.jh));
+const jhEn = ['reactivity', 'explosive'].map((id) => cual(id).interp.find((x) => x.variable === V.jh && x.test === T.cmj));
 check('jump height lleva los mismos textos en Energy Storage y en Explosive', jhEn.every((d) => d && orientacionDe(d, 10) === 'Prioritize foundational dynamic strength' && orientacionDe(d, 80) === 'Acceptable output'));
 check('sin percentil no hay texto', orientacionDe(dDepth, null) === null && orientacionDe(dDepth, undefined) === null);
 // 4/12/2026: esta comprobación usaba `decel.scores[0]` justo PORQUE no tenía reglas, y desde hoy sí las tiene. Se apunta a un descriptor pelado,
@@ -112,10 +119,10 @@ check('sin percentil no hay texto', orientacionDe(dDepth, null) === null && orie
 check('una variable sin reglas no tiene texto', orientacionDe({ test: 'CMJ', variable: 'SIN REGLAS' }, 5) === null && orientacionDe({ test: 'CMJ', variable: 'SIN REGLAS', orient: [] }, 5) === null);
 check('los umbrales se pueden configurar en Ajustes', orientacionDe(dJhReact, 30, { ...UMBRALES_DEFAULT, p35: 20 }) === 'Acceptable output' && orientacionDe(dDepth, 80, { ...UMBRALES_DEFAULT, p90: 75 }) === 'Prioritize increase functional depth');
 // Interpretativas nuevas del documento, sin texto: solo muestran su percentil.
-check('Eccentric Deceleration incluye ecc decel phase duration como interpretativa', cual('decel').interp.some((d) => d.variable === V.eccDur && !d.orient));
+check('ecc decel phase duration ya no es interpretativa: ahora puntúa', !cual('decel').interp.some((d) => d.variable === V.eccDur) && cual('decel').scores.some((d) => d.variable === V.eccDur));
 check('Energy Storage / Reactivity incluye ecc decel RFD como interpretativa', cual('reactivity').interp.some((d) => d.variable === V.eccRfd && !d.orient));
 // Interpretativas que miran la puntuación de OTRA cualidad (se miran entre sí: hace falta calcular las dos antes de resolverlas).
-const dCualProp = cual('reactivity').interp[4], dCualReact = cual('propulsive').interp[2];
+const dCualProp = porTipo('reactivity', 'cualidad', 'propulsive'), dCualReact = porTipo('propulsive', 'cualidad', 'reactivity');
 // 16/11/2026: cada cualidad lee la puntuación de la otra en las dos bandas, no solo en una.
 check('Energy Storage lee Propulsive: 0-35 → «Poor propulsive characteristics…»', dCualProp.id === 'propulsive' && orientacionDe(dCualProp, 35) === 'Poor propulsive characteristics. Prioritize Dynamic strength / concentric emphasis', String(orientacionDe(dCualProp, 35)));
 check('Energy Storage lee Propulsive: 65-100 → «Good propulsive characteristics»', orientacionDe(dCualProp, 65) === 'Good propulsive characteristics' && orientacionDe(dCualProp, 50) === null);
@@ -131,6 +138,16 @@ check('con impulse 100 ms p90 > con peak power p70 → «Explosive tendency»', 
 check('el mismo texto en las dos cualidades: ya no hay variante larga', cual('propulsive').scores[1].tendencia === cual('explosive').scores[0].tendencia);
 check('percentiles iguales → se dice que están igualados', tendencia(medidaDe({ ...TODO, [claveDesc(DESC_IMP100)]: 70 })) === 'Explosive = Propulsive tendency');
 check('sin uno de los dos percentiles no hay tendencia', tendencia(medidaDe(sin(TODO, claveDesc(DESC_CPP)))) === null);
+// 10/12/2026 — EL MARGEN DE 10 PUNTOS. El documento del usuario pedía la etiqueta con 10 puntos de diferencia en un bloque y sin margen en el otro;
+// preguntado, eligió los 10 puntos en los dos. Una diferencia de uno o dos percentiles es ruido de medida, no una tendencia.
+const tend = (imp100, cpp) => tendencia(medidaDe({ ...TODO, [claveDesc(DESC_IMP100)]: imp100, [claveDesc(DESC_CPP)]: cpp }));
+check('el margen publicado es de 10 puntos', TEND_MARGEN === 10, String(TEND_MARGEN));
+check('9 puntos de diferencia NO son tendencia, ni hacia un lado ni hacia el otro', tend(69, 60) === 'Explosive = Propulsive tendency' && tend(60, 69) === 'Explosive = Propulsive tendency');
+check('10 puntos justos YA son tendencia, en los dos sentidos', tend(70, 60) === 'Explosive tendency' && tend(60, 70) === 'Propulsive tendency');
+check('un punto de diferencia ya no marca tendencia (antes sí lo hacía)', tend(71, 70) === 'Explosive = Propulsive tendency');
+// La regla está escrita UNA sola vez: las dos cualidades donde sale la comparten, así que no pueden separarse nunca.
+check('Propulsive y Explosive usan la MISMA regla, no una copia cada una', cual('propulsive').scores.find((x) => x.tendencia)?.tendencia === cual('explosive').scores.find((x) => x.tendencia)?.tendencia);
+check('el margen se puede ajustar sin tocar la lógica', tendencia(medidaDe({ ...TODO, [claveDesc(DESC_IMP100)]: 65, [claveDesc(DESC_CPP)]: 60 }), 5) === 'Explosive tendency');
 check('la tendencia no cambia ninguna puntuación', porId(calcular({ medida: medidaDe({ ...TODO, [claveDesc(DESC_IMP100)]: 70 }) })).propulsive.score === 74);
 check('la comparación va en la fila de peak power (Propulsive) y en la del impulso a 100 ms (Explosive)', !!cual('propulsive').scores[1].tendencia && cual('propulsive').scores[1].variable === V.cpp && !!cual('explosive').scores[0].tendencia);
 check('la comparación usa CON IMPULSE 100ms/BM y CON PEAK POWER/BM del CMJ', claveDesc(DESC_IMP100) === claveDesc({ test: T.cmj, variable: V.conImp100, rel: true }) && claveDesc(DESC_CPP) === claveDesc({ test: T.cmj, variable: V.cpp }));
@@ -139,15 +156,15 @@ check('la comparación usa CON IMPULSE 100ms/BM y CON PEAK POWER/BM del CMJ', cl
 const evP = (p) => ({ sufficient: true, percentileStat: p, percentilePerf: p, n: 14 });
 const txt = (kind, p) => strengthOrientation(kind, evP(p), [{ label: 'izquierda', ev: evP(70) }]).text;
 check('DSI 0-40 → «SSC training orientation»', txt('dsi', 20) === 'SSC training orientation', txt('dsi', 20));
-check('DSI 40-60 → «Concurrent strength training»', txt('dsi', 50) === 'Concurrent strength training' && txt('dsi', 40) === 'Concurrent strength training' && txt('dsi', 60) === 'Concurrent strength training');
+check('DSI 35-65 → «Unhelpful ratio; see details»', txt('dsi', 50) === 'Unhelpful ratio; see details' && txt('dsi', 36) === 'Unhelpful ratio; see details' && txt('dsi', 64) === 'Unhelpful ratio; see details');
 check('DSI 60-100 → «Max isometric strength training orientation»', txt('dsi', 80) === 'Max isometric strength training orientation', txt('dsi', 80));
 check('EUR 0-40 → «SSC training orientation»', txt('eur', 20) === 'SSC training orientation');
-check('EUR 40-60 → «Concurrent strength training»', txt('eur', 50) === 'Concurrent strength training');
-check('EUR 60-100 → «Strength training orientation without SSC»', txt('eur', 80) === 'Strength training orientation without SSC', txt('eur', 80));
+check('EUR 35-65 → «Unhelpful ratio; see details»', txt('eur', 50) === 'Unhelpful ratio; see details');
+check('EUR 65-100 → «Non-SSC training orientation»', txt('eur', 80) === 'Non-SSC training orientation', txt('eur', 80));
 check('Knee Iso-Push en el percentil 0-35: el DSI dice «Iso maximal strength training orientation», sea cual sea el ratio', [10, 50, 90].every((dsi) => strengthOrientation('dsi', evP(dsi), [{ label: 'izquierda', ev: evP(30) }]).text === ORIENT_ISO_MAX) && ORIENT_ISO_MAX === 'Iso maximal strength training orientation');
 check('el percentil 35 justo entra en la banda del Knee Iso-Push', strengthOrientation('dsi', evP(90), [{ label: 'izquierda', ev: evP(35) }]).text === ORIENT_ISO_MAX);
 check('Knee p60: la orientación vuelve a salir del ratio del DSI', strengthOrientation('dsi', evP(10), [{ label: 'izquierda', ev: evP(60) }]).text !== ORIENT_ISO_MAX);
-check('la regla solo afecta al DSI, no al EUR', strengthOrientation('eur', evP(90), [{ label: 'izquierda', ev: evP(10) }]).text === 'Strength training orientation without SSC');
+check('la regla solo afecta al DSI, no al EUR', strengthOrientation('eur', evP(90), [{ label: 'izquierda', ev: evP(10) }]).text === 'Non-SSC training orientation');
 check('ya no se avisa de «la orientación puede variar» por el percentil 40 del Knee Iso-Push', [strengthOrientation('dsi', evP(20), [{ label: 'izquierda', ev: evP(39) }]), strengthOrientation('eur', evP(90), [{ label: 'izquierda', ev: evP(39) }])].every((o) => o.kneeNote === null), JSON.stringify(strengthOrientation('eur', evP(90), [{ label: 'izquierda', ev: evP(39) }])));
 const knee70 = porId(calcular({ medida: medidaDe({ ...TODO, [claveDesc({ test: T.knee, variable: V.kneeRel })]: 70 }) }));
 check('Knee p70: Isometric Strength puntúa 70', knee70.isometric.score === 70 && knee70.isometric.estado === 'ok');
@@ -167,8 +184,12 @@ check('una interpretativa sin dato no cambia la puntuación', sinDepth.estado ==
 
 // ---- 6. Pesos editables en Ajustes (3.10).
 check('los pesos del documento son los de partida', pesosDe(cual('propulsive'), {}).join() === '0.55,0.35,0.1', pesosDe(cual('propulsive'), {}).join());
-check('Energy Storage 80 / 20 y Explosive 80 / 20, como el documento', pesosDe(cual('reactivity'), {}).join() === '0.8,0.2' && pesosDe(cual('explosive'), {}).join() === '0.8,0.2');
-check('Eccentric Deceleration reparte en tres tercios', pesosDe(cual('decel'), {}).every((x) => Math.abs(x - 1 / 3) < 1e-9));
+check('Energy Storage 80 / 20, como el documento', pesosDe(cual('reactivity'), {}).join() === '0.8,0.2');
+// 10/12/2026: Explosive pasa a cuatro variables (60 / 7,5 / 7,5 / 25) y entra el Squat Jump.
+check('Explosive 60 / 7,5 / 7,5 / 25, como el documento del 10/12/2026', pesosDe(cual('explosive'), {}).join() === '0.6,0.075,0.075,0.25', pesosDe(cual('explosive'), {}).join());
+check('en Explosive solo el impulso a 100 ms es imprescindible: sin Squat Jump se sigue puntuando', cual('explosive').scores.filter((x) => x.critico).map((x) => x.variable).join() === V.conImp100, cual('explosive').scores.filter((x) => x.critico).map((x) => x.variable).join());
+check('Explosive incorpora la duración concéntrica y el Squat Jump', cual('explosive').scores.map((x) => `${x.test}|${x.variable}`).join(' · ').includes(`${T.sj}|${V.sjJh}`) && cual('explosive').scores.some((x) => x.variable === V.conDur));
+check('Eccentric Deceleration reparte 33 / 33 / 30 / 4', pesosDe(cual('decel'), {}).join() === '0.33,0.33,0.3,0.04', pesosDe(cual('decel'), {}).join());
 const otros = { propulsive: [0.5, 0.25, 0.25] };
 check('un peso guardado cambia la puntuación', puntuarCualidad(cual('propulsive'), medidaDe(TODO), UMBRALES_DEFAULT, otros).score === Math.round(0.5 * 80 + 0.25 * 70 + 0.25 * 50));
 check('un peso inválido no rompe nada: se usa el del documento', pesosDe(cual('propulsive'), { propulsive: ['x', -3, 0.1] }).join() === '0.55,0.35,0.1');

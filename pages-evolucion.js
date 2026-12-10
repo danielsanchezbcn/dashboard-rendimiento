@@ -19,7 +19,7 @@ import { Migas, KEEP, NotaRelativa } from './pages-test.js';
 import { RelacionTest, OrzTest, RatioTest } from './pages-relaciones.js';
 import { PanelPerimetros, PanelRatioIso } from './pages-isoperim.js';
 import { esIsoConPerimetros } from './iso-perimetros.js';
-import { expandRelative, isViewable, hasData, orderVars, isRelative, defaultVar, prefiereRsi } from './relativos.js';
+import { expandRelative, isViewable, hasData, orderVars, isRelative, defaultVar, prefiereRsi, variableDefectoDe } from './relativos.js';
 import { PercentilesPanel, useRefData, refContext } from './pages-percentiles.js';
 import { positionOnDate } from './posiciones.js';
 import { withReferenceWeights } from './relaciones.js';
@@ -277,7 +277,7 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
   const vars = orderVars(catalog.variables.filter((v) => v.testId === test.id && isViewable(v) && hasData(v, sessions)));
   const proto = q.p ?? 'all';
   const from = q.from ?? '', to = q.to ?? '';
-  const variable = vars.find((v) => String(v.id) === String(q.v)) ?? defaultVar(vars, sessions, prefiereRsi(test, catalog));
+  const variable = vars.find((v) => String(v.id) === String(q.v)) ?? defaultVar(vars, sessions, prefiereRsi(test, catalog), variableDefectoDe(test));
   if (!variable) return html`<p class="muted">Este test no tiene variables con datos.</p>`;
   const varOpts = vars.map((v) => ({ id: v.id, label: varLabel(v) }));
   const protocolId = proto === 'all' ? undefined : proto === 'none' ? null : Number(proto);

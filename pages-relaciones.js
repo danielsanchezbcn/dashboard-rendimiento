@@ -6,7 +6,7 @@ import { useLoad } from './componentes.js';
 import { getSetting } from './db.js';
 import { listCatalog } from './catalogo.js';
 import { MIN_N_DEFAULT } from './percentiles.js';
-import { locate, ratioReferences, G, withReferenceWeights, strengthOrientation, componentQuadrants, quadrantSide, DSI_TESTS, EUR_TESTS, ANKLE_TESTS, HIP_TESTS, DJ_TESTS } from './relaciones.js';
+import { locate, ratioReferences, G, withReferenceWeights, strengthOrientation, bandasOrientacion, componentQuadrants, quadrantSide, DSI_TESTS, EUR_TESTS, ANKLE_TESTS, HIP_TESTS, DJ_TESTS } from './relaciones.js';
 import { Copiable } from './copiar.js';
 import { playerLabel } from './jugadores.js';
 import { PAL } from './colores.js';
@@ -100,7 +100,7 @@ function RelacionTestCarga({ player, isDsi }) {
     
       <details class="notas"><summary>Cómo se calcula y cómo se interpreta</summary>
         <p class="muted">SL CMJ «CONCENTRIC PEAK FORCE / BM» (N/kg ÷ ${nf(G, 5)}, en múltiplos del peso) ÷ Knee Iso-Push Peak Force relativo al peso corporal (BW, con la masa medida más cercana a cada sesión o, si no hay ninguna, el peso de referencia). Usa toda la historia del jugador (Personal Average de cada término). Sin unidad; orientativo. El percentil compara cada pierna con las dos piernas de todos los jugadores (un único P50 para ambas); el color indica la posición en La Liga, no «mejor/peor».</p>
-        <p class="muted">Orientación según el percentil del DSI: 0–40 SSC training orientation · 40–60 Concurrent strength training · 60–100 Max isometric strength training orientation. Los cortes son los del usuario, no umbrales de la bibliografía. Por encima de todo esto: si el Knee Iso-Push de esa pierna está en el percentil 0–35 de La Liga, la orientación es «Iso maximal strength training orientation», sea cual sea el ratio.</p></details>
+        <p class="muted">Orientación según el percentil del DSI: ${bandasOrientacion('dsi').join(' · ')}. Los cortes son los del usuario, no umbrales de la bibliografía. Por encima de todo esto: si el Knee Iso-Push de esa pierna está en el percentil 0–35 de La Liga, la orientación es «Iso maximal strength training orientation», sea cual sea el ratio.</p></details>
     </section>`;
   }
   const e = m.eur;
@@ -116,7 +116,7 @@ function RelacionTestCarga({ player, isDsi }) {
   
     <details class="notas"><summary>Cómo se calcula y cómo se interpreta</summary>
       <p class="muted">CMJ Jump Height (JH imp-mom), Personal Average ÷ Squat Jump Jump Height (JH imp-mom), Personal Best. Dividir una media entre un mejor valor sesga el cociente a la baja y no es comparable con los valores de la bibliografía. El color del percentil indica la posición en La Liga, no «mejor/peor».</p>
-      <p class="muted">Orientación según el percentil del EUR: 0–40 SSC training orientation · 40–60 Concurrent strength training · 60–100 Strength training orientation without SSC. Los cortes son los del usuario, no umbrales de la bibliografía. El EUR no tiene la regla del Knee Iso-Push: esa solo existe en el DSI.</p></details>
+      <p class="muted">Orientación según el percentil del EUR: ${bandasOrientacion('eur').join(' · ')}. Los cortes son los del usuario, no umbrales de la bibliografía. El EUR no tiene la regla del Knee Iso-Push: esa solo existe en el DSI.</p></details>
     </section>`;
 }
 
