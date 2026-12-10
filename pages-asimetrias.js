@@ -18,7 +18,7 @@ import { getSetting } from './db.js';
 import { withReferenceWeights } from './relaciones.js';
 import { asimetriaCohen, MIN_N_DEFAULT } from './percentiles.js';
 import { esTestDeCarga, esPorcentajeBW } from './isohold.js';
-import { grupoNme, ordenNme, ORDEN_GRUPOS_NME, grupoFuerza, ordenFuerza, ORDEN_GRUPOS_FUERZA } from './catalogo-inicial.js';
+import { grupoNme, ordenNme, ORDEN_GRUPOS_NME, grupoFuerza, ordenFuerza, ORDEN_GRUPOS_FUERZA, MANIFESTACIONES_UNIDAS } from './catalogo-inicial.js';
 import { TablaCompensacionCapacidad, entradasCohenCmj } from './pages-cohen.js';
 import { perfilAsimetriasCmj } from './cohen.js';
 import { NOTA_COMPARACION } from './comparacion-saltos.js';
@@ -90,9 +90,17 @@ export function agrupaPorSub(items, testDe, { key, mName, rank }) {
   let nombres = [...new Set(items.map(sub))];
   if (esNme) nombres.sort((a, b) => (ORDEN_GRUPOS_NME.indexOf(a) + 1 || 99) - (ORDEN_GRUPOS_NME.indexOf(b) + 1 || 99));
   if (esFuerza) {
-    const arts = nombres.filter((g) => ORDEN_GRUPOS_FUERZA.includes(g)).sort((a, b) => ORDEN_GRUPOS_FUERZA.indexOf(a) - ORDEN_GRUPOS_FUERZA.indexOf(b));
-    let k = 0;
-    nombres = nombres.map((g) => (ORDEN_GRUPOS_FUERZA.includes(g) ? arts[k++] : g));
+    // 10/12/2026 (corregido a petición del usuario): PRIMERO las cuatro articulaciones, en su orden, y detrás lo que quede de las dos
+    // manifestaciones unidas —hoy el «ratio knee ÷ ankle», que es un pseudo-test de Max Isometric Strength y no se clasifica por articulación—.
+    // Después, el resto del bloque (Fast Dynamic Strength, Reactive Strength…) en su orden de siempre. Así todo lo que viene de las dos
+    // manifestaciones unidas queda junto, que es lo que el usuario pidió, en vez de aparecer el resto al final de la lista.
+    const esArt = (g) => ORDEN_GRUPOS_FUERZA.includes(g);
+    const esRestoUnido = (g) => MANIFESTACIONES_UNIDAS.some((m) => m.toLowerCase() === String(g ?? '').trim().toLowerCase());
+    nombres = [
+      ...nombres.filter(esArt).sort((a, b) => ORDEN_GRUPOS_FUERZA.indexOf(a) - ORDEN_GRUPOS_FUERZA.indexOf(b)),
+      ...nombres.filter(esRestoUnido),
+      ...nombres.filter((g) => !esArt(g) && !esRestoUnido(g)),
+    ];
   }
   const dentro = (x) => (esNme ? ordenNme(mName(testDe(x))) : esFuerza && grupoFuerza(testDe(x)?.name) ? ordenFuerza(testDe(x)?.name) : rank(testDe(x)));
   return nombres.map((g) => ({
@@ -112,7 +120,11 @@ function Barra({ pct, lim }) {
   </svg>`;
 }
 
-export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador }) {
+// OJO con los dos nombres parecidos: `jugador` es el RÓTULO del jugador (una cadena, para la barra de arriba) y `player` es el jugador de verdad,
+// con su id. El 10/12/2026 se le pasó `jugador` al cuadro «compensación o capacidad», que filtra las sesiones del SL CMJ por `player.id`: con una
+// cadena, el id era `undefined`, no encontraba ninguna sesión y el cuadro decía que el jugador no tenía SL CMJ cuando sí lo tenía. En la página del
+// CMJ el mismo cuadro sí lo encontraba, así que las dos pantallas se contradecían.
+export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador, player }) {
   const base = BASES.some(([k]) => k === q.am) ? q.am : 'last';
   // 3/12/2026: para graduar cada asimetría con el método de Cohen hace falta la plantilla entera, no solo este jugador. Se carga aquí, igual que hace
   // Déficits, en vez de pedírsela a quien dibuja la ficha: así el panel sigue siendo autónomo.
@@ -198,7 +210,7 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador }) {
                entera. Se ata al grupo que CONTIENE el CMJ y no al nombre «Fast Dynamic Strength»: el usuario puede renombrar una manifestación en el
                catálogo, y entonces el cuadro se quedaría huérfano sin que nada avisara. */ ''}
           ${g.tests.some(({ t }) => mismoTest(t.name, 'CMJ'))
-            ? html`<${CierreCompensacion} jugador=${jugador} catalog=${catalog} sessions=${sessions} plantilla=${plantilla} />`
+            ? html`<${CierreCompensacion} player=${player} catalog=${catalog} sessions=${sessions} plantilla=${plantilla} />`
             : null}
         <//>`)}
       <//>`)}`}
@@ -208,9 +220,11 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador }) {
 // El cierre de la página: «compensación o capacidad». Solo aparece si el jugador tiene CMJ con asimetrías de VALD; si no, no se dibuja nada, porque
 // un bloque vacío al final de la página solo despista. Los datos de plantilla ya están cargados por el panel, así que esto no pide nada nuevo a la
 // base: únicamente arma el `refData` del CMJ con la forma que espera `entradasCohenCmj` (sus jugadores van en lista, no en diccionario).
-function CierreCompensacion({ jugador, catalog, sessions, plantilla }) {
+function CierreCompensacion({ player, catalog, sessions, plantilla }) {
   const test = catalog.tests.find((t) => !t.archived && mismoTest(t.name, 'CMJ'));
-  if (!test || !plantilla) return null;
+  // Sin un jugador de verdad no se dibuja NADA. Antes se recibía aquí el rótulo del jugador en vez del jugador, y el cuadro no fallaba: enseñaba
+  // «este jugador no tiene SL CMJ», que es peor que no enseñar nada porque parece un dato.
+  if (!test || !plantilla || !player?.id) return null;
   const mias = sessions.filter((x) => x.testId === test.id);
   if (!mias.length) return null;
   const refData = { sessions: plantilla.porTest.get(test.id) ?? [], players: Object.values(plantilla.players ?? {}), minN: plantilla.minN };
@@ -221,6 +235,6 @@ function CierreCompensacion({ jugador, catalog, sessions, plantilla }) {
   return html`<section class="asim-cierre"><h4 class="sec-titulo">Compensation or capacity?</h4>
     <p class="muted">La misma medida, en el salto a dos piernas y en el salto a una. El bilateral no puede separar las dos causas posibles de una
       asimetría; el unilateral sí aporta la otra mitad. ${NOTA_COMPARACION}</p>
-    <${TablaCompensacionCapacidad} player=${jugador} perfil=${perfil} minN=${plantilla.minN} />
+    <${TablaCompensacionCapacidad} player=${player} perfil=${perfil} minN=${plantilla.minN} />
   </section>`;
 }

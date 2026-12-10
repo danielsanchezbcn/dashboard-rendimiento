@@ -48,6 +48,16 @@ const nombres = grupos.map((g) => g.g);
 check('el bloque ya NO enseña «Max Isometric Strength» ni «Heavy Dynamic Strength»', !nombres.some((n) => LAS_DOS.includes(n)), nombres.join(' · '));
 check('enseña las cuatro articulaciones', ORDEN_GRUPOS_FUERZA.every((g) => nombres.includes(g)), nombres.join(' · '));
 check('y en el orden pedido', nombres.filter((n) => ORDEN_GRUPOS_FUERZA.includes(n)).join(' · ') === 'Ankle · Knee · Hip · Groin', nombres.join(' · '));
+// 10/12/2026 (corregido por el usuario): lo que queda de las dos manifestaciones unidas —el «ratio knee ÷ ankle», que es un pseudo-test sin
+// articulación— va PEGADO a las articulaciones, entre Groin y Fast Dynamic Strength, no al final del bloque.
+{
+  const conRatio = [...items, { t: { id: 9999, name: 'ratio knee ÷ ankle', manifestationId: cat.tests.find((t) => t.name === 'Run-Specific Knee Iso-Push').manifestationId } }];
+  const n2 = agrupaPorSub(conRatio, (x) => x.t, { key: 'fuerza', mName, rank: (t) => t.id }).map((g) => g.g);
+  const iGroin = n2.indexOf('Groin'), iMax = n2.indexOf('Max Isometric Strength'), iFast = n2.indexOf('Fast Dynamic Strength');
+  check('un test sin articulación conserva el nombre de su manifestación', iMax >= 0, n2.join(' · '));
+  check('y sale entre Groin y Fast Dynamic Strength', iGroin >= 0 && iFast >= 0 && iGroin < iMax && iMax < iFast, n2.join(' · '));
+  check('las cuatro articulaciones siguen delante de todo', n2.slice(0, 4).join(' · ') === 'Ankle · Knee · Hip · Groin', n2.join(' · '));
+}
 check('las demás manifestaciones del bloque siguen intactas', nombres.includes('Fast Dynamic Strength') && nombres.includes('Reactive Strength'), nombres.join(' · '));
 check('ningún test se pierde ni se duplica al agrupar', grupos.reduce((a, g) => a + g.tests.length, 0) === items.length && new Set(grupos.flatMap((g) => g.tests.map((x) => x.t.id))).size === items.length);
 const knee = grupos.find((g) => g.g === 'Knee').tests.map((x) => x.t.name);
