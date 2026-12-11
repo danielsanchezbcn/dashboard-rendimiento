@@ -29,14 +29,14 @@ const BASIS = { pa: 'Personal Average', last: 'Latest' };
 export function Banda({ ev }) {
   if (!ev || ev.band === null) return null;
   const b = BANDS[ev.band];
-  return html`<span class=${'band band-' + b.key} title=${`${b.name} (P${b.range})${ev.positional ? ' · color según la posición en La Liga: la variable no tiene dirección «mejor/peor»' : ''}`}>${nf(ev.percentilePerf, 0)}</span>`;
+  return html`<span class=${'band band-' + b.key} title=${`${b.name} (P${b.range})${ev.positional ? ' · colour from the position in La Liga: the variable has no better/worse direction' : ''}`}>${nf(ev.percentilePerf, 0)}</span>`;
 }
 
 // Resultado de un percentil para una celda: número siempre visible (el color nunca es el único canal).
 export function CeldaPercentil({ ev }) {
   if (!ev) return '—';
   if (!ev.sufficient || ev.percentileStat === null) return html`<span class="muted">${ev.reason}</span>`;
-  return html`<span>${ev.band !== null ? html`<${Banda} ev=${ev} />` : html`<span class="muted" title=${ev.reason}>P${nf(ev.percentileStat, 0)} estadístico (sin color)</span>`}</span>`;
+  return html`<span>${ev.band !== null ? html`<${Banda} ev=${ev} />` : html`<span class="muted" title=${ev.reason}>P${nf(ev.percentileStat, 0)} statistical (no colour)</span>`}</span>`;
 }
 
 // G4 completo (aspecto de los informes del usuario: fondo oscuro, azul = izquierda, naranja = derecha): escala MIN–MAX de la referencia de La Liga con las marcas
@@ -80,7 +80,7 @@ function EscalaG4({ filas, refs, unit }) {
     <line x1=${x(m.v)} x2=${x(m.v)} y1=${y0 - 24 - m.level * 36} y2=${y0} stroke=${m.color} stroke-width="2" ${m.dash ? 'stroke-dasharray="4 3"' : ''} />
     <image href=${m.icon} x=${x(m.v) - 13} y=${y0 - 56 - m.level * 36} width="26" height="30" preserveAspectRatio="xMidYMid meet" />
     ${m.txt ? html`<text x=${x(m.v) + 16} y=${y0 - 36 - m.level * 36} font-size="12" font-weight="700" fill=${m.color}>${m.txt}</text>` : null}</g>`;
-  return html`<${Copiable} nombre="percentiles-escala"><div class="doc-panel"><svg viewBox=${`0 0 ${W} ${Hs}`} width="100%" role="img" style="display:block" aria-label=${`Escala de ${nfv(min)} a ${nfv(max)} ${unit ?? ''}: referencias elegidas y valores del jugador`}>
+  return html`<${Copiable} nombre="percentiles-escala"><div class="doc-panel"><svg viewBox=${`0 0 ${W} ${Hs}`} width="100%" role="img" style="display:block" aria-label=${`Scale from ${nfv(min)} to ${nfv(max)} ${unit ?? ''}: chosen references and the player's values`}>
     <rect width=${W} height=${Hs} fill=${PAL.fondo} />
     <line x1=${L} x2=${W - R} y1=${y0} y2=${y0} stroke=${T} stroke-opacity="0.5" stroke-width="3" />
     ${marks.map(marker)}
@@ -92,7 +92,7 @@ function EscalaG4({ filas, refs, unit }) {
         <text x=${f.cx[i] + (f.close ? (f.cx[i] === Math.min(...f.cx) ? 4 : -4) : 0)} y=${yb + 56} text-anchor=${f.close ? (f.cx[i] === Math.min(...f.cx) ? 'end' : 'start') : 'middle'} font-size="12" fill=${T}>${nfv(r.value)}</text></g>`)}
       ${f.asym != null && f.rows.length === 2 ? html`<g><path d=${`M ${f.cx[0]} ${yb + 72} v 6 H ${f.cx[1]} v -6`} fill="none" stroke=${T} stroke-opacity="0.6" /><text x=${Math.min(W - 90, Math.max(90, (f.cx[0] + f.cx[1]) / 2))} y=${yb + 94} text-anchor="middle" font-size="12" fill=${T}>Asymmetry <tspan class=${asimClase(f.asym) || null}>${asymText(f.asym)}</tspan></text></g>` : null}</g></g>`; })}
     <text x=${L} y=${Hs - 6} text-anchor="start" font-size="11" fill=${T}>${nfv(min)} ${unit ?? ''}</text><text x=${W - R} y=${Hs - 6} text-anchor="end" font-size="11" fill=${T}>${nfv(max)} ${unit ?? ''}</text>
-  </svg></div><//>${out ? html`<p class="muted">Algún valor queda fuera del rango de la referencia de La Liga: la escala se ha ampliado para mostrarlo.</p>` : null}`;
+  </svg></div><//>${out ? html`<p class="muted">Some value falls outside the range of the La Liga reference: the scale has been widened to show it.</p>` : null}`;
 }
 
 // Datos de la referencia (todos los jugadores del test), cargados una vez por test y compartidos por el gráfico y el cuadro.
@@ -158,7 +158,7 @@ export function PercentilesPanel({ player, test, variable, mine, q, setQ, filter
   const own = (basis, sd) => {
     if (basis === 'last') { const c = current?.[sd]; return c ? { value: c.value, tip: fmtDay(c.date) } : null; }
     if (basis === 'pb') { const b = stats?.[sd]?.pb; return b?.defined ? { value: b.value, tip: `${b.viaCriterion ? `Sesión con mejor ${b.criterionName} · ` : ''}${fmtDay(b.date)}${b.tied ? (b.sameDayTie ? ', empate el mismo día' : ', empate: se muestra la más reciente') : ''}` } : { value: null, tip: b?.reason ?? '' }; }
-    const a = stats?.[sd]?.pa; return a?.defined ? { value: a.value, tip: `${fmtDay(a.from)} a ${fmtDay(a.to)}, ${a.sessions} sesión(es)${a.reps !== null ? `, ${a.reps} rep.` : ', sin repeticiones en alguna sesión: pesa 1'}` } : null;
+    const a = stats?.[sd]?.pa; return a?.defined ? { value: a.value, tip: `${fmtDay(a.from)} to ${fmtDay(a.to)}, ${a.sessions} session(s)${a.reps !== null ? `, ${a.reps} reps` : ', some session has no reps: it weighs 1'}` } : null;
   };
   // referencia agrupada por base (ambos lados juntos) y evaluación
   const pooled = {};
@@ -168,7 +168,7 @@ export function PercentilesPanel({ player, test, variable, mine, q, setQ, filter
     const o = own(b, sd);
     cell[b + sd] = o && o.value != null ? { ...o, ev: evaluate(pooled[b], { playerId: player.id, value: o.value, direction: variable.direction, minN }), pl: plRef ? placeAgainstPremier(plRef, o.value) : null } : { ...(o ?? {}), value: null };
   }
-  if (!BASES.some(([b]) => sides.some((sd) => cell[b + sd].value != null))) return html`<p class="muted">Sin sesiones válidas para calcular percentiles en este periodo.</p>`;
+  if (!BASES.some(([b]) => sides.some((sd) => cell[b + sd].value != null))) return html`<p class="muted">No valid sessions to compute percentiles in this period.</p>`;
   // Escala: bases del jugador (Latest, Personal Best, Personal Average) y marcas de referencia, todas opcionales. Por defecto: Latest, P50 La Liga y P50 Premier League (16/11/2026: «Latest» es la base por defecto en todo el dashboard).
   const nat = findNatera(test, variable); // referencias de Natera (solo Iso-Push): tres marcas opcionales y una columna en el cuadro
   const diasActual = [...new Set(sides.map((sd) => current?.[sd]?.date).filter(Boolean))];
@@ -189,13 +189,13 @@ export function PercentilesPanel({ player, test, variable, mine, q, setQ, filter
   const insuf = filas.some((f) => f.rows.some((r) => r.ev.n && !r.ev.sufficient));
   // Filtros en cuatro filas (13/11/2026): medidas del jugador, La Liga, Premier League y Natera. El orden y el reparto los decide `agruparFiltros`, compartido con el radar y el gráfico longitudinal.
   const filtros = [
-    ...BASES.map(([b, n]) => ({ key: b, label: b === 'last' ? etiquetaActual : n, off: baseOff(b), why: baseOff(b) ? 'Sin sesiones válidas en el periodo.' : '' })),
-    ...REFS.map(([k, n]) => ({ key: k, label: n, off: refOff(k), why: refOff(k) ? (k.startsWith('premier') ? 'Esta variable no figura en las tablas de la Premier League.' : k.endsWith('pos') && posJugador == null ? 'El jugador no tiene posición principal.' : `Sin muestra suficiente (mínimo ${minN} jugadores).`) : '' })),
+    ...BASES.map(([b, n]) => ({ key: b, label: b === 'last' ? etiquetaActual : n, off: baseOff(b), why: baseOff(b) ? 'No valid sessions in the period.' : '' })),
+    ...REFS.map(([k, n]) => ({ key: k, label: n, off: refOff(k), why: refOff(k) ? (k.startsWith('premier') ? 'This variable is not in the Premier League tables.' : k.endsWith('pos') && posJugador == null ? 'The player has no main position.' : `Insufficient sample (minimum ${minN} players).`) : '' })),
   ];
   const escala = html`<section class="refs"><fieldset class="modes filas"><legend class="sec-titulo">Benchmark-Contextualized Positioning</legend>
       ${vars.length > 1 ? html`<${SelectorVariable} vars=${vars} value=${variable.id} onChange=${(v) => setQ({ v })} ancla="escala" />` : null}
       ${agruparFiltros(filtros).map((fila, i) => html`<div class="ref-fila" key=${'f' + i}>${fila.map((o) => html`<label class="check" key=${o.key} title=${o.why}><input type="checkbox" disabled=${o.off} checked=${!o.off && chosenSm.includes(o.key)} onChange=${(e) => toggleSm(o.key, e.target.checked)} /> ${o.label}</label>`)}</div>`)}</fieldset>
-    ${filas.length ? html`<${EscalaG4} filas=${filas} refs=${refsSel} unit=${unit} />` : html`<p class="muted">Marca al menos un marcador del jugador (Latest, Personal Best o Personal Average) para ver la escala.</p>`}
-    ${insuf ? html`<p class="status warn">Muestra insuficiente para clasificar: no se dibuja la mediana ni se colorea (N inferior a ${minN}).</p>` : null}</section>`;
+    ${filas.length ? html`<${EscalaG4} filas=${filas} refs=${refsSel} unit=${unit} />` : html`<p class="muted">Check at least one player marker (Latest, Personal Best or Personal Average) to see the scale.</p>`}
+    ${insuf ? html`<p class="status warn">Insufficient sample to classify: no median is drawn and no colour is applied (N below ${minN}).</p>` : null}</section>`;
   return escala;
 }

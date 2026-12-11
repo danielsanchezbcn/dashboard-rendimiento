@@ -72,7 +72,7 @@ check('force at 0 velocity p35 (banda 0-35) → «Prioritize LML isometric stren
   const decel = CUALIDADES.find((c) => c.id === 'decel');
   const porVar = (re) => decel.scores.find((x) => re.test(x.variable));
   const esperado = [
-    [/^ECC PEAK POWER/i, 'GPE: fase excéntrica brusca'],
+    [/^ECC PEAK POWER/i, 'GPE: abrupt eccentric phase'],
     [/^ECC DECELERATION IMPULSE/i, 'GPE: TUT / Ecc Overload'],
     [/^ECC DECEL RFD/i, 'SPE: Phase 0 stiff landing'],
   ];

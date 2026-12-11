@@ -27,7 +27,7 @@ import { NOTA_COMPARACION } from './comparacion-saltos.js';
 
 // Variables de asimetría (VALD) del catálogo de un test en las que este jugador no tiene ningún valor.
 export const asimSinDatos = (test, catalog, tsess) => orderVars(candidatas(test, catalog).filter((v) => isAsymVariable(v) && isViewable(v) && !hasData(v, tsess)));
-export const BLOQUES_ASIM = [['fuerza', 'Manifestaciones de la fuerza'], ['perimetros', 'Datos antropométricos'], ['nme', 'NME']];
+export const BLOQUES_ASIM = [['fuerza', 'Strength manifestations'], ['perimetros', 'Anthropometrics'], ['nme', 'NME']];
 const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']];
 const nf = (n, d = 1) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
 
@@ -181,17 +181,17 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador, player })
   const limUni = Object.fromEntries(unidades.map((u) => [u, Math.max(u === 'puntos' ? 1 : 5, Math.ceil(Math.max(0, ...todas.filter((r) => r.deg && r.uni === u).map((r) => Math.abs(r.pct))) / (u === 'puntos' ? 1 : 5)) * (u === 'puntos' ? 1 : 5))]));
   const limDe = (r) => (r.deg ? limUni[r.uni] ?? 5 : limPct);
   const hayDeg = unidades.length > 0;
-  return html`<section class="asimetrias" aria-label="Asimetrías del jugador">
+  return html`<section class="asimetrias" aria-label="Player asymmetries">
     <${BarraFija} jugador=${jugador}>
-      <fieldset class="modes"><legend>Valor mostrado</legend>${BASES.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="asim-base" checked=${base === k} onChange=${() => setQ({ am: k })} /> ${n}</label>`)}</fieldset>
+      <fieldset class="modes"><legend>Value shown</legend>${BASES.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="asim-base" checked=${base === k} onChange=${() => setQ({ am: k })} /> ${n}</label>`)}</fieldset>
     <//>
-    ${!bloques.length ? html`<p class="muted">Este jugador aún no tiene asimetrías calculables (hacen falta tests con valores por lado —izquierda y derecha— o variables de asimetría de VALD).</p>` : html`
-      <${Desplegable} titulo="Cómo leer las barras"><p class="muted">Barra hacia la izquierda y <span class="asim-l">azul</span>: domina Left. Hacia la derecha y <span class="asim-r">naranja</span>: domina Right. Escala común de ±${limPct} % (la barra llena = ese valor o más)${hayDeg ? `; los tests que se miden en diferencia absoluta (${unidades.join(', ')}) usan su propia escala: ${unidades.map((u) => `±${limUni[u]} ${u}`).join(', ')}` : ''}. Asimetría = |R − L| ÷ máx × 100 con el valor del lado más alto. ${NOTA_DOMINANCIA} La columna «${rotuloComp(base)}» compara, en cada lado, el valor de la última sesión con la base elegida (con «Latest», con la sesión válida anterior): es la misma comparación que muestra el cuadro «Normative Benchmarking» de cada test.</p><//>
+    ${!bloques.length ? html`<p class="muted">This player has no calculable asymmetries yet (tests with per-side values — left and right — or VALD asymmetry variables are required).</p>` : html`
+      <${Desplegable} titulo="How to read the bars"><p class="muted">Barra hacia la izquierda y <span class="asim-l">azul</span>: domina Left. Hacia la derecha y <span class="asim-r">naranja</span>: domina Right. Escala común de ±${limPct} % (la barra llena = ese valor o más)${hayDeg ? `; los tests que se miden en diferencia absoluta (${unidades.join(', ')}) usan su propia escala: ${unidades.map((u) => `±${limUni[u]} ${u}`).join(', ')}` : ''}. Asimetría = |R − L| ÷ máx × 100 con el valor del lado más alto. ${NOTA_DOMINANCIA} La columna «${rotuloComp(base)}» compara, en cada lado, el valor de la última sesión con la base elegida (con «Latest», con la sesión válida anterior): es la misma comparación que muestra el cuadro «Normative Benchmarking» de cada test.</p><//>
       ${bloques.map((b) => html`<${Plegable} key=${b.key} nivel="bloque" clase="asim-h-bloque" titulo=${b.nombre} extra=${`${b.grupos.reduce((n, g) => n + g.tests.length, 0)} test(s)`}>
-        ${b.grupos.map((g) => html`<${Plegable} key=${g.g ?? '-'} nivel="sub" clase="asim-h-sub" titulo=${g.g ?? 'Sin manifestación'}>
+        ${b.grupos.map((g) => html`<${Plegable} key=${g.g ?? '-'} nivel="sub" clase="asim-h-sub" titulo=${g.g ?? 'No manifestation'}>
           ${g.tests.map(({ t, rows, falta }) => html`<${Plegable} key=${t.id} nivel="test" clase="asim-h-test" titulo=${html`<strong>${dn(t.name)}</strong>${zName(t) ? html` <span class="muted">· ${zName(t)}</span>` : null}`}>
             <div class="table-wrap asim-test"><table class="asim">
-            <thead><tr><th scope="col">Variable</th><th scope="col" class="asim-th-barra"><span class="asim-l">◄ Left</span> <span class="asim-r">Right ►</span></th><th scope="col">Asimetría</th><th scope="col">Valores</th><th scope="col" title="Grado de Daniel Cohen: NORMAL hasta la media + 0,5 SD de la plantilla en esta misma variable, MOD HIGH hasta media + 1 SD, HIGH por encima. Debajo, a cuántas desviaciones típicas de esa media está: es la magnitud de la asimetría RELATIVA a tu plantilla.">Grado</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">${base === 'last' ? 'Fecha' : base === 'pa' ? 'Periodo' : 'Sesión'}</th></tr></thead>
+            <thead><tr><th scope="col">Variable</th><th scope="col" class="asim-th-barra"><span class="asim-l">◄ Left</span> <span class="asim-r">Right ►</span></th><th scope="col">Asymmetry</th><th scope="col">Values</th><th scope="col" title="Daniel Cohen grade: NORMAL up to squad mean + 0.5 SD for this same variable, MOD HIGH up to mean + 1 SD, HIGH above that. Below it, how many standard deviations from that mean: the magnitude of the asymmetry RELATIVE to your squad.">Grade</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">${base === 'last' ? 'Date' : base === 'pa' ? 'Period' : 'Session'}</th></tr></thead>
             <tbody>${rows.map((r) => { const rn = ruidoDe(r); return html`<tr key=${r.v.id} title=${fmtDay(r.date)} class=${rn?.dentro ? 'fila-en-ruido' : undefined}>
               <th scope="row">${dn(r.v.name)}</th>
               <td class="asim-barra"><${Barra} pct=${r.dom} lim=${limDe(r)} /></td>
@@ -199,14 +199,14 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador, player })
               <td class="num" title=${r.invertida ? NOTA_DOMINANCIA : undefined}>${r.deg ? html`<${AsimTexto} pct=${r.dom} texto=${Math.abs(r.dom) < 0.05 ? `0 ${r.uni}` : `${nf(Math.abs(r.dom))} ${r.uni} ${r.dom > 0 ? 'R' : 'L'}`} />` : html`<${AsimTexto} pct=${r.dom} />`}<${MarcaRuido} ruido=${rn} /></td>
               <td class="num muted">${r.vald ? 'VALD' : html`<span class="asim-l">L ${nf(r.L, 2)}</span> · <span class="asim-r">R ${nf(r.R, 2)}</span>${r.v.unit ? ' ' + r.v.unit : ''}`}</td>
               <td class="num asim-grado"><${GradoCohen} ev=${gradoDe(t, r)} /></td>
-              <td class="num muted asim-comp" title=${r.vald ? 'La variable de asimetría de VALD ya es un porcentaje: su cambio se da en puntos porcentuales.' : TIP_COMP[base]}>${/* 5/12/2026 — El cambio contra la sesión anterior también se mide contra el baile del aparato: un cambio menor que el «cambio detectable»
+              <td class="num muted asim-comp" title=${r.vald ? 'The VALD asymmetry variable is already a percentage: its change is given in percentage points.' : TIP_COMP[base]}>${/* 5/12/2026 — El cambio contra la sesión anterior también se mide contra el baile del aparato: un cambio menor que el «cambio detectable»
                    no se distingue de que el test se haya movido solo. Es la mitad «evolución» del suelo de ruido. */ ''}
               ${r.vald
                 ? html`${fmtPuntos(r.variPuntos) ?? '—'}<${MarcaCambio} ruido=${rn} real=${RU.cambioReal(0, r.variPuntos, rn?.te)} />`
                 : fmtVar(r.variL) || fmtVar(r.variR)
                   ? html`<span class="asim-l">L ${fmtVar(r.variL) ?? '—'}</span> · <span class="asim-r">R ${fmtVar(r.variR) ?? '—'}</span>`
                   : '—'}</td>
-              <td class="num muted asim-fecha">${base === 'last' ? fmtDay(r.date) : base === 'pb' ? `Personal Best · ${fmtDay(r.date)}` : `Personal Average · ${r.from === r.date ? fmtDay(r.date) : `${fmtDay(r.from)} – ${fmtDay(r.date)}`}`}</td></tr>`; })}</tbody></table>${falta.length ? html`<p class="muted asim-falta">Sin valores en este jugador: ${falta.map((v) => dn(v.name)).join(', ')}. Para verlas hay que importar esas columnas de VALD en su sesión.</p>` : null}</div>
+              <td class="num muted asim-fecha">${base === 'last' ? fmtDay(r.date) : base === 'pb' ? `Personal Best · ${fmtDay(r.date)}` : `Personal Average · ${r.from === r.date ? fmtDay(r.date) : `${fmtDay(r.from)} – ${fmtDay(r.date)}`}`}</td></tr>`; })}</tbody></table>${falta.length ? html`<p class="muted asim-falta">No values for this player: ${falta.map((v) => dn(v.name)).join(', ')}. Those VALD columns must be imported into the session to see them.</p>` : null}</div>
           <//>
           ${/* 10/12/2026 (pedido del usuario): «Strength vs. Perimeters» sale también aquí, justo DEBAJO del Knee Iso-Push y del Ankle Iso-Push,
                dentro de su propio grupo. Es el MISMO componente de la página del test, reutilizado entero: si las cuentas se duplicaran, las dos
@@ -240,8 +240,8 @@ function CierreCompensacion({ player, catalog, sessions, plantilla }) {
   const perfil = perfilAsimetriasCmj({ entradas, minN: plantilla.minN });
   if (!perfil.filas.length) return null;
   return html`<section class="asim-cierre"><h4 class="sec-titulo">Compensation or capacity?</h4>
-    <p class="muted">La misma medida, en el salto a dos piernas y en el salto a una. El bilateral no puede separar las dos causas posibles de una
-      asimetría; el unilateral sí aporta la otra mitad. ${NOTA_COMPARACION}</p>
+    <p class="muted">The same measure in the bilateral jump and in the single-leg jump. The bilateral jump cannot separate the two possible causes of an
+      asymmetry; the unilateral one supplies the other half. ${NOTA_COMPARACION}</p>
     <${TablaCompensacionCapacidad} player=${player} perfil=${perfil} minN=${plantilla.minN} />
   </section>`;
 }

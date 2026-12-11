@@ -17,7 +17,7 @@ check('Personal Average sin Reps: pesa 1 y se avisa', E.personalAverage([{ value
 const pbH = E.personalBest(L.valid, 'higher');
 check('Personal Best (más alto): empate 120 → la más reciente (D22)', pbH.defined && pbH.value === 120 && pbH.date === '2026-04-10' && pbH.tied && !pbH.sameDayTie);
 check('Personal Best (más bajo)', E.personalBest(L.valid, 'lower').value === 100);
-check('Personal Best sin dirección o con rango objetivo: no definido', !E.personalBest(L.valid, null).defined && /catálogo/.test(E.personalBest(L.valid, null).reason) && !E.personalBest(L.valid, 'target').defined && /D23/.test(E.personalBest(L.valid, 'target').reason));
+check('Personal Best sin dirección o con rango objetivo: no definido', !E.personalBest(L.valid, null).defined && /catalogue/.test(E.personalBest(L.valid, null).reason) && !E.personalBest(L.valid, 'target').defined && /D23/.test(E.personalBest(L.valid, 'target').reason));
 check('las excluidas no cuentan en el Personal Best', E.personalBest(E.buildSeries([S(5, '2026-05-01', 500, 500, 3, 3, { status: 'excluded' }), ...sessions], 9, 'L').valid, 'higher').value === 120);
 check('sin sesiones: no definido', !E.personalAverage([]).defined && !E.personalBest([], 'higher').defined);
 const as = E.asymmetrySeries(sessions, 9);
@@ -35,7 +35,7 @@ check('excluir es reversible y guarda el motivo', (await db.sessions.get(a)).sta
 await E.setSessionExcluded(db, a, false);
 check('reincorporar limpia estado y motivo', (await db.sessions.get(a)).status === 'valid' && (await db.sessions.get(a)).excludedReason === '');
 let err = ''; try { await E.deleteSessionPermanently(db, a, { playerName: 'otro', date: '2026-01-10' }); } catch (e) { err = e.message; }
-check('eliminar exige jugador y fecha exactos', /no coincide/.test(err) && (await db.sessions.count()) === 2);
+check('eliminar exige jugador y fecha exactos', /does not match/.test(err) && (await db.sessions.count()) === 2);
 await E.deleteSessionPermanently(db, a, { playerName: 'Jugador X', date: '2026-01-10' });
 check('eliminar borra solo esa sesión', !(await db.sessions.get(a)) && !!(await db.sessions.get(b)));
 // Borrado masivo de las sesiones de un test (todos los jugadores), para volver a importar desde cero
@@ -50,13 +50,13 @@ check('eliminar borra solo esa sesión', !(await db.sessions.get(a)) && !!(await
   const res = await E.testSessionsSummary(dbx, t1);
   check('resumen por fecha: dos fechas, dos jugadores cada una', res.total === 4 && res.jugadores === 2 && res.fechas.map((f) => `${f.date}:${f.sesiones}:${f.jugadores}`).join('|') === '2026-11-05:2:2|2026-11-12:2:2' && res.fechas[0].origenes === 'Excel');
   let e1 = ''; try { await E.deleteTestSessions(dbx, t1, { confirmText: 'ankle inversion' }); } catch (e) { e1 = e.message; }
-  check('borrado masivo: exige el nombre exacto del test', /nombre del test/.test(e1) && (await dbx.sessions.count()) === 6);
+  check('borrado masivo: exige el nombre exacto del test', /test name/.test(e1) && (await dbx.sessions.count()) === 6);
   const r1 = await E.deleteTestSessions(dbx, t1, { confirmText: '  supine isometric ANKLE inversion ', date: '2026-11-12' });
   check('borrado de una sola fecha: solo esas sesiones', r1.eliminadas === 2 && r1.jugadores === 2 && (await dbx.sessions.count()) === 4 && !(await dbx.sessions.toArray()).some((x) => x.date === '2026-11-12'));
   const r2 = await E.deleteTestSessions(dbx, t1, { confirmText: 'Supine Isometric Ankle Inversion' });
   check('borrado de todas las fechas: no toca el otro test', r2.eliminadas === 2 && (await dbx.sessions.toArray()).every((x) => x.testId === t2));
   let e2 = ''; try { await E.deleteTestSessions(dbx, t1, { confirmText: 'Supine Isometric Ankle Inversion' }); } catch (e) { e2 = e.message; }
-  check('borrado sin sesiones: avisa y no rompe', /No hay sesiones/.test(e2));
+  check('borrado sin sesiones: avisa y no rompe', /no saved sessions/.test(e2));
   const lg = await dbx.auditLog.toArray();
   check('auditoría del borrado masivo: cantidad y fechas, sin valores', lg.filter((l) => l.action === 'sesiones-test-eliminadas').length === 2 && !JSON.stringify(lg).includes('"L":10'));
 }

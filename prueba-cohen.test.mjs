@@ -51,12 +51,12 @@ check('el límite exacto calculado a mano también cae en NORMAL', bandaDe(limit
 // ---- Muestra insuficiente: no hay banda y se dice por qué. Nunca una banda inventada.
 const b9 = bandasDe({ valores: diez.slice(0, 9), minN: 10 });
 check('con N = 9 y mínimo 10 no hay bandas', b9.suficiente === false && b9.limite05 === null && b9.limite1 === null);
-check('y se explica el motivo con los dos números', /N = 9/.test(b9.razon) && /mínimo 10/.test(b9.razon), b9.razon);
+check('y se explica el motivo con los dos números', /N = 9/.test(b9.razon) && /minimum 10/.test(b9.razon), b9.razon);
 check('sin bandas, ninguna magnitud recibe banda', bandaDe(50, b9) === null && bandaDe(0, b9) === null);
 check('el N mínimo es el configurable, no uno fijo: con mínimo 5, nueve valores bastan', bandasDe({ valores: diez.slice(0, 9), minN: 5 }).suficiente === true);
-check('un solo jugador: no hay SD y se dice', bandasDe({ valores: [5], minN: 1 }).suficiente === false && /desviación típica/.test(bandasDe({ valores: [5], minN: 1 }).razon));
+check('un solo jugador: no hay SD y se dice', bandasDe({ valores: [5], minN: 1 }).suficiente === false && /standard deviation/.test(bandasDe({ valores: [5], minN: 1 }).razon));
 const bIgual = bandasDe({ valores: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3], minN: 10 });
-check('plantilla sin ninguna variabilidad: no se trazan bandas', bIgual.suficiente === false && /idénticas/.test(bIgual.razon), bIgual.razon);
+check('plantilla sin ninguna variabilidad: no se trazan bandas', bIgual.suficiente === false && /identical/.test(bIgual.razon), bIgual.razon);
 check('sin valores no hay bandas', bandasDe({ valores: [], minN: 10 }).suficiente === false);
 
 // ---- Las tres bandas y las fases están bien definidas.
@@ -83,9 +83,9 @@ check('las dos medidas ECC DECEL están en la DECELERACIÓN, el último tramo de
 // 3/12/2026: los nombres de las fases van en INGLÉS, como en los documentos de VALD y los ficheros que importa el usuario.
 check('la fase excéntrica no se llama «braking»: el frenado es solo uno de sus tramos', !FASES_SALTO.some((f) => /^braking$/i.test(f.titulo)) && /^Eccentric\b/.test(FASES_SALTO[0].titulo), FASES_SALTO.map((f) => f.titulo).join(' | '));
 check('los nombres de las fases están en inglés y sin acentos', FASES_SALTO.every((f) => !/[áéíóúñ]/i.test(f.titulo)), FASES_SALTO.map((f) => f.titulo).join(' | '));
-check('la explicación de cada fase sigue en español', FASES_SALTO.every((f) => /\b(la|el|de|que|una|hasta|desde)\b/i.test(f.descripcion)), FASES_SALTO.map((f) => f.descripcion.slice(0, 30)).join(' | '));
+check('cada fase lleva su explicación escrita (en inglés desde el 11/12/2026)', FASES_SALTO.every((f) => /\b(the|of|from|until|this)\b/i.test(f.descripcion)), FASES_SALTO.map((f) => f.descripcion.slice(0, 30)).join(' | '));
 check('la concéntrica va partida en P1 y P1 + P2', /P1/.test(FASES_SALTO[1].titulo) && /P1 \+ P2/.test(FASES_SALTO[2].titulo));
-check('se explica dónde empieza y dónde acaba la deceleración', /vuelve a igualar al peso corporal/.test(FASES_SALTO[0].descripcion) && /pico que marca el inicio de la concéntrica/.test(FASES_SALTO[0].descripcion), FASES_SALTO[0].descripcion);
+check('se explica dónde empieza y dónde acaba la deceleración', /returns to body mass/.test(FASES_SALTO[0].descripcion) && /peak that marks the start of the concentric/.test(FASES_SALTO[0].descripcion), FASES_SALTO[0].descripcion);
 check('la fuerza de aterrizaje está en la fase de aterrizaje', defAsimetriaCmj({ name: 'PEAK LANDING FORCE ASYM' }).fase === 'aterrizaje');
 
 // ---- Perfil de un jugador: clasificación y orden.
@@ -112,20 +112,20 @@ check('prácticamente cero: sin lado', perfilAsimetriasCmj({ entradas: [entrada(
 const fila = (clave, banda, lado) => ({ def: ASIMETRIAS_CMJ.find((d) => d.clave === clave), fase: FASES_SALTO.find((f) => f.clave === ASIMETRIAS_CMJ.find((d) => d.clave === clave).fase), banda, lado, magnitud: 5 });
 const dUnaAlta = discrepancias([fila('ecc-decel-rfd', 'alta', 'R'), fila('con-impulso', 'normal', 'R')]);
 check('una sola HIGH ya marca', dUnaAlta.marcado === true);
-check('y el motivo «alta» aparece con el nombre de la variable', dUnaAlta.motivos.some((m) => m.clave === 'alta' && /deceleración/i.test(m.texto)), JSON.stringify(dUnaAlta.motivos));
+check('y el motivo «alta» aparece con el nombre de la variable', dUnaAlta.motivos.some((m) => m.clave === 'alta' && /deceleration/i.test(m.texto)), JSON.stringify(dUnaAlta.motivos));
 check('con una HIGH y una NORMAL también sale el motivo de fase', dUnaAlta.motivos.some((m) => m.clave === 'fase'));
 const dTodoNormal = discrepancias([fila('ecc-decel-rfd', 'normal', 'R'), fila('con-impulso', 'normal', 'L')]);
 check('todo NORMAL no marca, aunque los lados sean distintos (dos asimetrías diminutas opuestas son ruido)', dTodoNormal.marcado === false, JSON.stringify(dTodoNormal.motivos));
 check('y entonces no hay ningún motivo', dTodoNormal.motivos.length === 0);
 const dLados = discrepancias([fila('ecc-decel-rfd', 'mod-alta', 'R'), fila('con-impulso', 'mod-alta', 'L')]);
 check('dos MOD HIGH hacia piernas distintas marcan, sin ninguna HIGH', dLados.marcado === true && dLados.altas === 0);
-check('y el motivo «lado» nombra las dos piernas', dLados.motivos.some((m) => m.clave === 'lado' && /izquierda/.test(m.texto) && /derecha/.test(m.texto)), JSON.stringify(dLados.motivos));
+check('y el motivo «lado» nombra las dos piernas', dLados.motivos.some((m) => m.clave === 'lado' && /left/.test(m.texto) && /right/.test(m.texto)), JSON.stringify(dLados.motivos));
 const dMismoLado = discrepancias([fila('ecc-decel-rfd', 'mod-alta', 'R'), fila('con-impulso', 'mod-alta', 'R')]);
 check('dos MOD HIGH hacia la MISMA pierna no marcan', dMismoLado.marcado === false);
 check('las filas sin banda no cuentan para el marcado', discrepancias([fila('ecc-decel-rfd', null, 'R'), fila('con-impulso', null, 'L')]).marcado === false);
 check('se cuenta cuántas están clasificadas y cuántas medidas', dUnaAlta.clasificadas === 2 && dUnaAlta.altas === 1 && dUnaAlta.normales === 1);
-check('la recomendación de Cohen distingue déficit de capacidad de estrategia compensatoria', /CAPACIDAD/.test(RECOMENDACION_COHEN) && /COMPENSATORIA/.test(RECOMENDACION_COHEN) && /unilateral/.test(RECOMENDACION_COHEN));
-check('la nota de la banda avisa de que el jugador entra en su propia media', /SÍ entra/.test(NOTA_BANDA_COHEN) && /plantilla/.test(NOTA_BANDA_COHEN));
+check('la recomendación de Cohen distingue déficit de capacidad de estrategia compensatoria', /CAPACITY DEFICIT/.test(RECOMENDACION_COHEN) && /COMPENSATORY STRATEGY/.test(RECOMENDACION_COHEN) && /unilateral/.test(RECOMENDACION_COHEN));
+check('la nota de la banda avisa de que el jugador entra en su propia media', /DOES count/.test(NOTA_BANDA_COHEN) && /squad/.test(NOTA_BANDA_COHEN));
 
 // ---- Orientación del perfil de salto. 3/12/2026: se calcula sobre las PUNTUACIONES de las cualidades del Composite del usuario, no sobre una media
 // plana de percentiles. El usuario se dio cuenta de que la versión anterior duplicaba su Composite, y tenía razón.
@@ -146,19 +146,19 @@ check('la diferencia EXACTA de 15 puntos ya es un perfil, no equilibrio', orient
 check('14 puntos de diferencia siguen siendo equilibrio', orientacionCualidades({ reactiva: cual('R', 59), propulsiva: cual('P', 45) }).clave === 'equilibrado');
 check('las dos por encima de la mediana: no hay prioridad, aunque la diferencia sea grande', orientacionCualidades({ reactiva: cual('R', 95), propulsiva: cual('P', 55) }).clave === 'ambas-altas');
 check('las dos por debajo: se dice que la lectura no orienta', orientacionCualidades({ reactiva: cual('R', 40), propulsiva: cual('P', 10) }).clave === 'ambas-bajas');
-check('y en ese caso el texto lo dice con esas palabras', /no orienta/.test(orientacionCualidades({ reactiva: cual('R', 40), propulsiva: cual('P', 10) }).texto));
+check('y en ese caso el texto lo dice con esas palabras', /gives no direction/.test(orientacionCualidades({ reactiva: cual('R', 40), propulsiva: cual('P', 10) }).texto));
 check('el percentil 50 EXACTO cuenta como «en la media o por encima»', orientacionCualidades({ reactiva: cual('R', 50), propulsiva: cual('P', 50) }).clave === 'ambas-altas');
 check('la separación se puede cambiar desde fuera', orientacionCualidades({ reactiva: cual('R', 60), propulsiva: cual('P', 45), separacion: 20 }).clave === 'equilibrado');
 check('sin una de las dos cualidades no se inventa nada, y se dice cuál falta', orientacionCualidades({ reactiva: cual('Energy Storage', null), propulsiva: cual('P', 50) }).clave === 'sin-datos'
   && /Energy Storage/.test(orientacionCualidades({ reactiva: cual('Energy Storage', null), propulsiva: cual('P', 50) }).texto));
-check('sin ninguna de las dos tampoco', orientacionCualidades({}).clave === 'sin-datos' && /las dos/.test(orientacionCualidades({}).texto));
+check('sin ninguna de las dos tampoco', orientacionCualidades({}).clave === 'sin-datos' && /both/.test(orientacionCualidades({}).texto));
 
 // ---- Corroboración con el Drop Jump: contacto largo con buena altura apunta en el mismo sentido.
 const dj = (c, a, dir = true) => corroboracionDropJump({ contacto: { percentil: c, direccionDefinida: dir }, altura: { percentil: a, direccionDefinida: dir } });
 check('contacto lento (percentil bajo) y altura buena → corrobora', dj(20, 70).corrobora === true && dj(20, 70).clave === 'lento-y-alto');
 check('contacto rápido y altura buena → no corrobora', dj(80, 70).corrobora === false && dj(80, 70).clave === 'rapido-y-alto');
 check('altura por debajo de la mediana → no reproduce el patrón', dj(20, 30).corrobora === false && dj(20, 30).clave === 'otro');
-check('el texto avisa de que un percentil bajo de contacto es un contacto largo', /percentil bajo de contacto es un contacto largo/i.test(dj(20, 70).texto), dj(20, 70).texto);
+check('el texto avisa de que un percentil bajo de contacto es un contacto largo', /low contact percentile means a long contact/i.test(dj(20, 70).texto), dj(20, 70).texto);
 check('y ese aviso no se repite cuando el patrón no se da', !/contacto largo\.$/.test(dj(80, 70).texto), dj(80, 70).texto);
 check('sin dirección definida no se pronuncia', dj(20, 70, false).corrobora === null && dj(20, 70, false).clave === 'sin-datos');
 check('sin datos no se pronuncia', corroboracionDropJump({}).corrobora === null);
@@ -217,7 +217,7 @@ check('un jugador plano no es discordante', discordanciaQuintiles([3, 3, 3]).dis
 check('con una sola variable no hay discordancia que medir', discordanciaQuintiles([1]).discordante === false && discordanciaQuintiles([1]).n === 1);
 check('sin variables tampoco', discordanciaQuintiles([]).discordante === false && discordanciaQuintiles(null).discordante === false);
 check('los huecos no cuentan como quintil', discordanciaQuintiles([1, null, undefined, 5]).n === 2 && discordanciaQuintiles([1, null, 5]).discordante === true);
-check('se explica por qué el percentil medio esconde la discordancia', /percentil medio/.test(TEXTO_DISCORDANCIA) && /promedia/.test(TEXTO_DISCORDANCIA));
+check('se explica por qué el percentil medio esconde la discordancia', /mean percentile/.test(TEXTO_DISCORDANCIA) && /averaging/.test(TEXTO_DISCORDANCIA));
 
 // ---- Cambio longitudinal en desviaciones típicas del grupo.
 const grupo = [10, 12, 14, 16, 18];                      // media 14, SD con n−1 = √10 ≈ 3,162
@@ -234,15 +234,15 @@ check('sin valor no hay texto', textoSd(null) === null && textoSd(NaN) === null)
 {
   const fila = (clave, banda, lado) => ({ def: { clave, titulo: clave }, banda, lado });
   const r1 = resumenSinMarca({ filas: [fila('a', 'normal', 'L'), fila('b', 'normal', 'R'), fila('c', 'normal', 'L')] });
-  check('sin marca: si todas son NORMAL, lo dice y no habla de piernas', /las 3 asimetrías/.test(r1) && /por debajo de \+ 0,5 SD/.test(r1) && !/pierna/.test(r1), r1);
+  check('sin marca: si todas son NORMAL, lo dice y no habla de piernas', /the 3 graded asymmetries/.test(r1) && /below \+ 0\.5 SD/.test(r1) && !/leg/.test(r1), r1);
   const r2 = resumenSinMarca({ filas: [fila('a', 'normal', 'L'), fila('b', 'mod-alta', 'R')] });
-  check('sin marca con UNA sola apreciable: no afirma que «todas apuntan a la misma pierna»', /solo una \(b\) pasa de \+ 0,5 SD/.test(r2) && !/misma pierna/.test(r2), r2);
+  check('sin marca con UNA sola apreciable: no afirma que «todas apuntan a la misma pierna»', /only one \(b\) exceeds \+ 0\.5 SD/.test(r2) && !/same leg/.test(r2), r2);
   const r3 = resumenSinMarca({ filas: [fila('a', 'mod-alta', 'R'), fila('b', 'mod-alta', 'R'), fila('c', 'normal', 'L')] });
-  check('sin marca con dos apreciables del mismo lado: ahí sí lo dice, porque lo ha comprobado', /las 2 que pasan de \+ 0,5 SD apuntan a la misma pierna/.test(r3), r3);
+  check('sin marca con dos apreciables del mismo lado: ahí sí lo dice, porque lo ha comprobado', /the 2 that exceed \+ 0\.5 SD point to the same leg/.test(r3), r3);
   const r4 = resumenSinMarca({ filas: [fila('a', 'mod-alta', 'R'), fila('b', 'mod-alta', 'L')] });
-  check('sin marca con dos apreciables de lados distintos: lo dice en lugar de callarlo', /no apuntan todas a la misma pierna/.test(r4), r4);
-  check('sin marca: siempre termina diciendo que el criterio no marca', [r1, r2, r3, r4].every((x) => /el criterio de Cohen no marca a este jugador\.$/.test(x)));
-  check('sin marca: las filas sin banda no se cuentan', /las 1 asimetrías|la 1 asimetría|las 1 /.test(resumenSinMarca({ filas: [fila('a', 'normal', 'L'), fila('b', null, null)] })) || /de las 1/.test(resumenSinMarca({ filas: [fila('a', 'normal', 'L'), fila('b', null, null)] })), resumenSinMarca({ filas: [fila('a', 'normal', 'L'), fila('b', null, null)] }));
+  check('sin marca con dos apreciables de lados distintos: lo dice en lugar de callarlo', /do not all point to the same leg/.test(r4), r4);
+  check('sin marca: siempre termina diciendo que el criterio no marca', [r1, r2, r3, r4].every((x) => /the Cohen criterion does not flag this player\.$/.test(x)));
+  check('sin marca: las filas sin banda no se cuentan', /the 1 graded asymmetries/.test(resumenSinMarca({ filas: [fila('a', 'normal', 'L'), fila('b', null, null)] })) || /of the 1/.test(resumenSinMarca({ filas: [fila('a', 'normal', 'L'), fila('b', null, null)] })), resumenSinMarca({ filas: [fila('a', 'normal', 'L'), fila('b', null, null)] }));
 }
 
 console.log(failed ? `\n${failed} comprobaciones FALLIDAS` : '\nTodo correcto');

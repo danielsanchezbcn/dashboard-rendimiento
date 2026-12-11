@@ -35,7 +35,7 @@ import { ratioIso, esHallazgoRatio, tramoDeRatio, ladoDelTramo, textoTramosRatio
 
 const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']]; // «Latest» primero y por defecto en todas las pantallas (16/11/2026)
 const nf = (n, d = 2) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
-const LADO = { L: 'Izquierda', R: 'Derecha', S: '' };
+const LADO = { L: 'Left', R: 'Right', S: '' };
 
 // Déficits de un jugador: una fila por variable y lado cuyo percentil de rendimiento de La Liga sea ≤ umbral, más las asimetrías con percentil bajo
 // (en asimetría, percentil bajo = asimetría grande). Lógica pura sobre lo ya calculado: no vuelve a decidir cómo se calcula un percentil.
@@ -104,7 +104,7 @@ const Circulo = ({ ev = null, banda = null, titulo = null, texto = null }) => (e
 // en una sola tabla, vengan del criterio que vengan. El criterio de cada fila se lee en su círculo y en el desplegable del final.
 function TablaDeficits({ filas, base }) {
   return html`<div class="table-wrap asim-test"><table class="deficits">
-    <thead><tr><th scope="col" title="Percentil de La Liga en las filas de valor; grado de asimetría de Cohen en las filas de asimetría.">Percentil / Grado</th><th scope="col">Variable</th><th scope="col">Lado</th><th scope="col">Valor</th><th scope="col">Asimetría</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">Fecha</th></tr></thead>
+    <thead><tr><th scope="col" title="La Liga percentile in value rows; Cohen asymmetry grade in asymmetry rows.">Percentile / Grade</th><th scope="col">Variable</th><th scope="col">Side</th><th scope="col">Value</th><th scope="col">Asymmetry</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">Date</th></tr></thead>
     <tbody>${filas.map((f) => html`<tr key=${f.key} class=${`fila-crit-${f.crit ?? 'percentil'}${f.grupoIni ? ' grupo-ini' : ''}`}>
       <td><${Circulo} ev=${f.ev ?? null} banda=${f.banda ?? null} titulo=${f.tituloBanda ?? null} texto=${f.textoBanda ?? null} /></td>
       <td>${f.variable ?? null}</td>
@@ -131,11 +131,11 @@ function filasPercentil(grupos) {
       banda: asim ? defBanda(f.ev?.banda)?.banda ?? null : null,
       textoBanda: asim ? defBanda(f.ev?.banda)?.titulo ?? null : null,
       tituloBanda: asim && f.ev?.suficiente
-        ? `${defBanda(f.ev.banda).titulo}: ${defBanda(f.ev.banda).rango}. En esta plantilla (N = ${f.ev.n}) la media de esta asimetría es ${nf(f.ev.bandas.media, 1)} y los límites están en ${nf(f.ev.bandas.limite05, 1)} y ${nf(f.ev.bandas.limite1, 1)}. Esta asimetría está a ${nf(f.ev.sd, 1)} SD de la media.`
+        ? `${defBanda(f.ev.banda).titulo}: ${defBanda(f.ev.banda).rango}. In this squad (N = ${f.ev.n}) the mean of this asymmetry is ${nf(f.ev.bandas.media, 1)} and the thresholds are ${nf(f.ev.bandas.limite05, 1)} and ${nf(f.ev.bandas.limite1, 1)}. This asymmetry is ${nf(f.ev.sd, 1)} SD from the mean.`
         : undefined,
       variable: i === 0 ? dn(f.variable.name) : null,
       crit: 'percentil',
-      lado: asim ? 'Asimetría' : (LADO[f.side] || '—'),
+      lado: asim ? 'Asymmetry' : (LADO[f.side] || '—'),
       ladoClase: asim ? '' : claseLado(f.side),
       valorClase: asim ? '' : claseLado(f.side),
       valor: asim
@@ -144,9 +144,9 @@ function filasPercentil(grupos) {
           : '—')
         : `${nf(f.value)}${f.unit ? ` ${f.unit}` : ''}`,
       asimetria: asim ? html`<${AsimTexto} pct=${dom} />` : null,
-      tituloAsim: asim ? (dominanciaInvertida(f.variable) ? NOTA_DOMINANCIA : 'La letra y el color son los del lado dominante.') : undefined,
+      tituloAsim: asim ? (dominanciaInvertida(f.variable) ? NOTA_DOMINANCIA : 'The letter and the colour are those of the dominant side.') : undefined,
       vari: asim ? fmtPuntos(f.variPuntos) : html`${fmtVar(f.vari) ?? '—'}${textoSd(f.variSd) ? html`<small class="var-sd">${textoSd(f.variSd)}</small>` : null}`,
-      tituloVari: asim ? 'El cambio de una asimetría se da en puntos de su propia unidad, no en porcentaje de variación.' : undefined,
+      tituloVari: asim ? 'The change of an asymmetry is given in points of its own unit, not as a percentage change.' : undefined,
       fecha: fechaTexto(f),
     };
   }));
@@ -159,14 +159,14 @@ function filasHip({ def, fecha }) {
     const dif = Number.isFinite(f.previo) ? f.valor - f.previo : null;
     return {
       key: `hip-${f.variable.id}-${f.side}`, banda, crit: 'hip',
-      tituloBanda: `${f.tipo === 'impingement' ? 'Impingement positivo' : f.etiqueta}${f.origen ? ` · ${f.origen}` : ''} · hallazgo por criterio clínico, sin percentil de La Liga`,
+      tituloBanda: `${f.tipo === 'impingement' ? 'Positive impingement' : f.etiqueta}${f.origen ? ` · ${f.origen}` : ''} · finding by clinical criterion, no La Liga percentile`,
       variable: dn(f.variable.name),
       lado: LADO[f.side] || 'Bilateral', ladoClase: claseLado(f.side), valorClase: claseLado(f.side),
-      valor: f.tipo === 'impingement' ? 'Impingement positivo' : f.etiqueta,
+      valor: f.tipo === 'impingement' ? 'Positive impingement' : f.etiqueta,
       tituloValor: f.origen ?? undefined,
       asimetria: null,
       vari: dif === null ? null : `${dif > 0 ? '+' : dif < 0 ? '−' : ''}${Math.abs(dif)} ${Math.abs(dif) === 1 ? 'punto' : 'puntos'}`,
-      tituloVari: dif === null ? 'No hay una valoración anterior con esta medida.' : 'Diferencia de grado respecto a la valoración anterior (más grado = más limitación).',
+      tituloVari: dif === null ? 'There is no previous assessment with this measure.' : 'Grade difference against the previous assessment (higher grade = more restriction).',
       fecha: fecha ? fmtDay(fecha) : '—',
     };
   });
@@ -177,13 +177,13 @@ function filasTobillo({ def, fecha, variable }) {
   return def.filas.map((f) => {
     const dif = Number.isFinite(f.previo) ? f.cm - f.previo : null;
     return {
-      key: `tob-${f.tipo}-${f.side}`, crit: 'tobillo', banda: f.banda, tituloBanda: `${f.detalle} · hallazgo por criterio, sin percentil de La Liga`,
+      key: `tob-${f.tipo}-${f.side}`, crit: 'tobillo', banda: f.banda, tituloBanda: `${f.detalle} · finding by criterion, no La Liga percentile`,
       variable: variable ? dn(variable.name) : 'Weight Bearing Ankle Dorsiflexion',
       lado: LADO[f.side] || '—', ladoClase: claseLado(f.side), valorClase: claseLado(f.side),
       valor: f.etiqueta, tituloValor: f.detalle,
       asimetria: null,
       vari: dif === null ? null : `${dif > 0 ? '+' : '−'}${redondeaCm(Math.abs(dif))} cm`,
-      tituloVari: dif === null ? 'No hay una valoración anterior con esta medida.' : 'Diferencia en centímetros respecto a la valoración anterior.',
+      tituloVari: dif === null ? 'There is no previous assessment with this measure.' : 'Difference in centimetres against the previous assessment.',
       fecha: fecha ? fmtDay(fecha) : '—',
     };
   });
@@ -198,15 +198,15 @@ function filasAsimNme(b) {
     const uni = b.def.unidad === 'puntos' ? ' puntos' : ` ${b.def.unidad}`;
     return {
       key: `asimnme-${f.variable.id}`, banda: null, crit: 'asim',
-      tituloBanda: `Hallazgo por diferencia entre piernas (${b.def.umbral} ${b.def.unidad} o más): no tiene percentil de La Liga.`,
+      tituloBanda: `Finding by between-leg difference (${b.def.umbral} ${b.def.unidad} or more): no La Liga percentile.`,
       variable: dn(f.variable.name),
-      lado: 'Asimetría', ladoClase: '',
+      lado: 'Asymmetry', ladoClase: '',
       valor: html`<span class="asim-l">L ${textoValorLado(f.L)}</span> · <span class="asim-r">R ${textoValorLado(f.R)}</span>${b.def.unidad === 'puntos' ? '' : ` ${b.def.unidad}`}`,
       tituloValor: f.motivo ?? undefined,
       asimetria: html`<span class=${asimClase(dom) || null}>${textoDiferencia(f)}${letra}</span>`,
-      tituloAsim: `${textoMayor(f)}. ${dominanciaInvertida(f.variable) ? NOTA_DOMINANCIA : 'La letra y el color son los del lado dominante.'}`,
+      tituloAsim: `${textoMayor(f)}. ${dominanciaInvertida(f.variable) ? NOTA_DOMINANCIA : 'The letter and the colour are those of the dominant side.'}`,
       vari: !Number.isFinite(f.variacion) ? null : `${f.variacion > 0 ? '+' : f.variacion < 0 ? '−' : ''}${redondeaCm(Math.abs(f.variacion))}${uni}`,
-      tituloVari: !Number.isFinite(f.variacion) ? 'No hay una valoración anterior con las dos piernas medidas.' : 'Cambio de la MAGNITUD de la diferencia respecto a la valoración anterior: positivo = más asimetría.',
+      tituloVari: !Number.isFinite(f.variacion) ? 'There is no previous assessment with both legs measured.' : 'Change in the MAGNITUDE of the difference against the previous assessment: positive = more asymmetry.',
       fecha: b.fecha ? fmtDay(b.fecha) : '—',
     };
   });
@@ -220,14 +220,14 @@ function filasRatio({ ratio, fecha }) {
     const lado = ladoDelTramo(x.value);
     return {
       key: `ratio-${sd}`, crit: 'ratio', banda: t?.banda ?? null,
-      tituloBanda: `Ratio ${nf(x.value)} · ${t ? t.texto : ''} (${t?.banda ?? ''}) · criterio del usuario, no un valor normativo publicado`,
+      tituloBanda: `Ratio ${nf(x.value)} · ${t ? t.texto : ''} (${t?.banda ?? ''}) · user criterion, not a published normative value`,
       grupoIni: i === 0, variable: i === 0 ? 'knee ÷ ankle' : null,
       lado: LADO[sd], ladoClase: claseLado(sd), valorClase: claseLado(sd),
       valor: html`${nf(x.value)}<small class="muted"> · knee ${nf(x.knee)} ÷ ankle ${nf(x.ankle)} BW</small>`,
-      tituloValor: `Medida relativa (BW) de cada test, con su Personal Average. Zona de equilibrio: ${nf(RATIO_VERDE.min)}–${nf(RATIO_VERDE.max)}.`,
+      tituloValor: `Relative (BW) measure of each test, with its Personal Average. Balance zone: ${nf(RATIO_VERDE.min)}–${nf(RATIO_VERDE.max)}.`,
       asimetria: null,
-      vari: lado === 'bajo' ? 'por debajo de la zona' : lado === 'alto' ? 'por encima de la zona' : null,
-      tituloVari: 'El ratio no se compara con la sesión anterior: se calcula con el Personal Average de los dos tests.',
+      vari: lado === 'bajo' ? 'below the zone' : lado === 'alto' ? 'above the zone' : null,
+      tituloVari: 'The ratio is not compared with the previous session: it is computed from the Personal Average of both tests.',
       fecha: fecha ? fmtDay(fecha) : '—',
     };
   });
@@ -270,7 +270,7 @@ export function Deficits({ player }) {
     return { catalog, refs, minN, hip, hipSesion, hipPrevia, tob, tobSesion, tobPrevia, asimNme };
   }, [db, player.id, version]);
   if (error) return html`<p class="status fail">${error}</p>`;
-  if (!data) return html`<p>Calculando déficits…</p>`;
+  if (!data) return html`<p>Computing deficits…</p>`;
   const { catalog, refs, minN, hip, hipSesion, hipPrevia, tob, tobSesion, tobPrevia, asimNme } = data;
   const nAsimNme = (asimNme ?? []).reduce((n, b) => n + b.filas.length, 0);
   const tobDef = tob?.porClave?.tobillo ? deficitsTobillo({ variable: tob.porClave.tobillo, sesion: tobSesion, previa: tobPrevia }) : { fecha: null, nota: '', filas: [], asimetria: { defined: false } };
@@ -305,7 +305,7 @@ export function Deficits({ player }) {
     const fza = porLado(isoTest, isoVar, base);
     const perimetros = perim.variables.map((v) => { const m = porLado(perim.test, v, base); return { etiqueta: dn(v.name), L: { valor: m?.L?.value ?? null }, R: { valor: m?.R?.value ?? null } }; });
     const c = concordanciaSegmento({ fuerza: { L: { valor: fza?.L?.value ?? null }, R: { valor: fza?.R?.value ?? null } }, perimetros });
-    const texto = textoConcordancia(c, clave === 'knee' ? 'del muslo' : 'del gemelo');
+    const texto = textoConcordancia(c, clave === 'knee' ? 'thigh' : 'calf');
     return texto ? { clave, testId: perim.test.id, texto } : null;
   }).filter(Boolean);
 
@@ -332,7 +332,7 @@ export function Deficits({ player }) {
   const testRatio = hallazgosRatio.length && kneeTest
     ? { id: 'ratio-knee-ankle', name: 'Ratio knee ÷ ankle', blockKey: kneeTest.blockKey ?? 'fuerza', manifestationId: kneeTest.manifestationId, zoneId: null }
     : null;
-  // El enlace «ver test» del ratio lleva al knee iso-push, que es la pantalla donde vive su cuadro con la orientación.
+  // El enlace «view test» del ratio lleva al knee iso-push, que es la pantalla donde vive su cuadro con la orientación.
   const conRatio = testRatio ? [...testsConFilas, { test: testRatio, grupos: [], ratio: hallazgosRatio, href: buildHash(`jugador-${player.id}`, { b: kneeTest.blockKey ?? 'fuerza', t: kneeTest.id }) }] : testsConFilas;
   const bloques = BLOQUES_ASIM.filter(([key]) => key !== 'nme').map(([key, nombre]) => {
     const tests = conRatio.filter((x) => (x.test.blockKey ?? 'fuerza') === key);
@@ -357,10 +357,10 @@ export function Deficits({ player }) {
   const nNme = seccionesNme.reduce((n, s) => n + s.n, 0);
   const href = (f) => buildHash(`jugador-${player.id}`, { b: f.test.blockKey ?? 'fuerza', t: f.test.id, v: f.variable.id, pn: base });
   const hrefTest = (t) => buildHash(`jugador-${player.id}`, { b: t.blockKey ?? 'nme', t: t.id });
-  const bloqueNme = !nNme ? null : html`<${Plegable} key="nme" nivel="bloque" clase="asim-h-bloque" titulo="NME" extra=${`${nNme} hallazgo(s)`}>
-    ${gruposNme.map((g) => html`<${Plegable} key=${g.g ?? '-'} nivel="sub" clase="asim-h-sub" titulo=${g.g ?? 'Sin grupo'}>
+  const bloqueNme = !nNme ? null : html`<${Plegable} key="nme" nivel="bloque" clase="asim-h-bloque" titulo="NME" extra=${`${nNme} finding(s)`}>
+    ${gruposNme.map((g) => html`<${Plegable} key=${g.g ?? '-'} nivel="sub" clase="asim-h-sub" titulo=${g.g ?? 'No group'}>
       ${g.tests.map((s) => html`<${Plegable} key=${s.test.id} nivel="test" clase="asim-h-test"
-        titulo=${html`<strong>${dn(s.test.name)}</strong><span class="muted"> · ${s.n} hallazgo(s)</span>`}
+        titulo=${html`<strong>${dn(s.test.name)}</strong><span class="muted"> · ${s.n} finding(s)</span>`}
         extra=${html`<a href=${hrefTest(s.test)} onClick=${(e) => e.stopPropagation()}>ver test</a>`}>
         ${/* 30/11/2026, pedido del usuario: todos los hallazgos del test seguidos, en UNA tabla. Los criterios dejaron de escribirse encima de cada
              tabla —ensuciaban la lectura— y se listan juntos en el desplegable del final. */ ''}
@@ -370,20 +370,20 @@ export function Deficits({ player }) {
           ...(s.tob ? filasTobillo({ def: s.tob, fecha: s.tob.fecha, variable: tob?.porClave?.tobillo ?? null }) : []),
           ...(s.asim ? filasAsimNme(s.asim) : []),
         ]} />
-        ${s.hip?.nota ? html`<p class="hip-nota"><strong>Anotación de la valoración:</strong> ${s.hip.nota}</p>` : null}
-        ${s.tob?.nota ? html`<p class="hip-nota"><strong>Anotación de la valoración:</strong> ${s.tob.nota}</p>` : null}
+        ${s.hip?.nota ? html`<p class="hip-nota"><strong>Assessment note:</strong> ${s.hip.nota}</p>` : null}
+        ${s.tob?.nota ? html`<p class="hip-nota"><strong>Assessment note:</strong> ${s.tob.nota}</p>` : null}
       <//>`)}
     <//>`)}
   <//>`;
-  return html`<${Card} titulo=${`Déficits (${filas.length + hipDef.filas.length + tobDef.filas.length + nAsimNme})`}>
+  return html`<${Card} titulo=${`Deficits (${filas.length + hipDef.filas.length + tobDef.filas.length + nAsimNme})`}>
     <${BarraFija} jugador=${playerLabel(player)}>
-      <fieldset class="modes"><legend>Valor usado</legend>${BASES.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="def-base" checked=${base === k} onChange=${() => setBase(k)} /> ${n}</label>`)}</fieldset>
-      <label>Percentil La Liga igual o inferior a <input type="number" min="1" max="99" step="1" value=${umbral} onInput=${(e) => setUmbral(e.target.value)} /></label>
+      <fieldset class="modes"><legend>Value used</legend>${BASES.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="def-base" checked=${base === k} onChange=${() => setBase(k)} /> ${n}</label>`)}</fieldset>
+      <label>La Liga percentile at or below <input type="number" min="1" max="99" step="1" value=${umbral} onInput=${(e) => setUmbral(e.target.value)} /></label>
     <//>
     ${!bloques.length && !nNme
-      ? html`<p class="muted">Ninguna variable de este jugador tiene un percentil de La Liga igual o inferior a ${u} con esta base, y tampoco hay hallazgos de NME por criterio clínico ni por diferencia entre piernas. Solo se miran las variables con dirección «mejor/peor» y con al menos ${minN} jugadores en la referencia.</p>`
+      ? html`<p class="muted">No variable of this player has a La Liga percentile at or below ${u} with this base, and there are no NME findings by clinical criterion or by between-leg difference. Only variables with a better/worse direction and with at least ${minN} players in the reference are considered.</p>`
       : bloques.map((b) => html`<${Plegable} key=${b.key} nivel="bloque" clase="asim-h-bloque" titulo=${b.nombre} extra=${`${b.grupos.reduce((n, g) => n + g.tests.length, 0)} test(s)`}>
-        ${b.grupos.map((g) => html`<${Plegable} key=${g.g ?? '-'} nivel="sub" clase="asim-h-sub" titulo=${g.g ?? 'Sin manifestación'}>
+        ${b.grupos.map((g) => html`<${Plegable} key=${g.g ?? '-'} nivel="sub" clase="asim-h-sub" titulo=${g.g ?? 'No manifestation'}>
           ${g.tests.map((x) => html`<${Plegable} key=${x.test.id} nivel="test" clase="asim-h-test"
             titulo=${html`<strong>${dn(x.test.name)}</strong>${zName(x.test) ? html` <span class="muted">· ${zName(x.test)}</span>` : null}`}
             extra=${html`<a href=${x.href ?? href({ test: x.test, variable: x.grupos[0][0].variable })} onClick=${(e) => e.stopPropagation()}>ver test</a>`}>
@@ -396,7 +396,7 @@ export function Deficits({ player }) {
     ${bloqueNme}
     ${/* 30/11/2026, pedido del usuario: «es un bloque únicamente de déficits, lo que está bien no se menciona». Lo que se exploró y salió bien se
          cuenta en el desplegable del final, no en el cuerpo de la lista. */ ''}
-    <${Desplegable} titulo="Qué entra en esta lista y qué no">
+    <${Desplegable} titulo="What goes into this list and what does not">
       ${/* 30/11/2026, pedido del usuario: los criterios, todos juntos aquí y no repetidos encima de cada tabla. */ ''}
       <p class="muted"><strong>Criterios que se aplican:</strong></p>
       <ul class="deficit-criterios">

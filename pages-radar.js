@@ -157,8 +157,8 @@ function toPng(svgEl, name) {
   const xml = new XMLSerializer().serializeToString(svgEl).replace('width="100%"', `width="${W * 2}" height="${HH * 2}"`);
   const img = new Image();
   return new Promise((ok, no) => {
-    img.onload = () => { const c = document.createElement('canvas'); c.width = W * 2; c.height = HH * 2; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); c.toBlob((b) => (b ? (downloadBlob(b, name), ok()) : no(new Error('No se pudo crear la imagen.'))), 'image/png'); };
-    img.onerror = () => no(new Error('No se pudo crear la imagen.'));
+    img.onload = () => { const c = document.createElement('canvas'); c.width = W * 2; c.height = HH * 2; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); c.toBlob((b) => (b ? (downloadBlob(b, name), ok()) : no(new Error('The image could not be created.'))), 'image/png'); };
+    img.onerror = () => no(new Error('The image could not be created.'));
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
   });
 }
@@ -240,7 +240,7 @@ export function RadarPanel({ player, testName }) {
     ${editing ? html`<${RadarEditor} cfg=${{ test: profile.test, variables: profile.axes.map((a) => a.variable) }} tests=${data.pickable} variables=${data.variables} onSaved=${() => { setEditing(false); setTick((t) => t + 1); }} onCancel=${() => setEditing(false)} />` : null}
     <div class="filters">
       <label>Position for the by-position references <select value=${rp} onChange=${(e) => setRp(e.target.value)}><option value="all">None (no by-position references)</option>${data.positions.map((p) => html`<option key=${p.id} value=${p.id}>${p.name}</option>`)}</select></label>
-      <label class="check" title="El radio deja de empezar en cero y se ajusta al rango de lo dibujado. Útil cuando todas las líneas se superponen (Hop Test, Drop Jump).">
+      <label class="check" title="The radius stops starting at zero and fits the range of what is drawn. Useful when all the lines overlap (Hop Test, Drop Jump).">
         <input type="checkbox" checked=${zoom} onChange=${(e) => toggleZoom(e.target.checked)} /> Zoom the radius to the data range</label>
     </div>
     ${/* Los filtros con fecha (primera y última medida) también van cronológicamente, la más antigua a la izquierda: es la misma lista que la leyenda (26/11/2026). */ ''}

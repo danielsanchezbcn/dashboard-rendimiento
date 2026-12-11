@@ -20,7 +20,7 @@ check('el 2,5 se rechaza por no ser entero', !validarValorEscala(ESCALA_ROM, 2.5
 check('el −1 se rechaza', !validarValorEscala(ESCALA_ROM, -1).ok);
 check('el texto se rechaza', !validarValorEscala(ESCALA_ROM, NaN).ok);
 check('el impingement solo admite 0 y 1', validarValorEscala(ESCALA_IMPINGEMENT, 1).ok && validarValorEscala(ESCALA_IMPINGEMENT, 0).ok && !validarValorEscala(ESCALA_IMPINGEMENT, 2).ok);
-check('cada grado se enseña con su texto', etiquetaValor(ESCALA_ROM, 2) === '2 · Limitación moderada' && etiquetaValor(ESCALA_IMPINGEMENT, 1) === 'Positivo (+)' && etiquetaValor(ESCALA_IMPINGEMENT, 0) === 'Negativo (✓)');
+check('cada grado se enseña con su texto', etiquetaValor(ESCALA_ROM, 2) === '2 · Moderate restriction' && etiquetaValor(ESCALA_IMPINGEMENT, 1) === 'Positive (+)' && etiquetaValor(ESCALA_IMPINGEMENT, 0) === 'Negative (✓)');
 
 // ---- Lectura de celdas: «+» positivo, «✓» negativo, vacío = no explorado.
 check('«+» es impingement positivo', valorDeCelda('+', ESCALA_IMPINGEMENT).valor === 1);
@@ -32,7 +32,7 @@ check('la coma decimal no cuela un medio punto', /enteros/.test(valorDeCelda('1,
 
 // ---- Postura y origen: SOLO las rotaciones llevan anotación (decisión del usuario).
 const vFalsa = (name) => ({ name, testId: 1, sides: 'LR' });
-check('rotación en supino → compromiso articular', /articular/.test(origenDeficit(vFalsa('HIP INTERNAL ROTATION · SUPINE POSITION')) ?? ''));
+check('rotación en supino → compromiso articular', /joint restriction/.test(origenDeficit(vFalsa('HIP INTERNAL ROTATION · SUPINE POSITION')) ?? ''));
 check('rotación en prono → origen muscular', /muscular/.test(origenDeficit(vFalsa('HIP EXTERNAL ROTATION · PRONE POSITION')) ?? ''));
 check('la flexión de cadera NO lleva anotación de origen', origenDeficit(vFalsa('HIP FLEXION')) === null && posturaDe(vFalsa('HIP FLEXION')) === null);
 check('el Bent Knee Over NO lleva anotación de origen', origenDeficit(vFalsa('BENT KNEE OVER')) === null);
@@ -75,11 +75,11 @@ check('entra todo rango articular ≥ 2 y nada por debajo',
   d.filas.filter((f) => f.tipo === 'rom').map(clavesDe).join() === 'HIP INTERNAL ROTATION · SUPINE POSITION|R,HIP INTERNAL ROTATION · PRONE POSITION|L,HIP FLEXION|L,BENT KNEE OVER|S',
   d.filas.filter((f) => f.tipo === 'rom').map(clavesDe).join());
 check('el grado 1 no es déficit', !d.filas.some((f) => f.valor === 1 && f.tipo === 'rom'));
-check('el supino del déficit se anota como articular', /articular/.test(d.filas.find((f) => /SUPINE/.test(f.variable.name)).origen));
+check('el supino del déficit se anota como articular', /joint restriction/.test(d.filas.find((f) => /SUPINE/.test(f.variable.name)).origen));
 check('el prono del déficit se anota como muscular', /muscular/.test(d.filas.find((f) => /PRONE/.test(f.variable.name)).origen));
 check('la flexión y el Bent Knee Over salen sin anotación de origen', d.filas.filter((f) => /FLEXION|BENT KNEE/.test(f.variable.name)).every((f) => f.origen === null));
 check('el Bent Knee Over sale como bilateral, sin lado', d.filas.find((f) => /BENT KNEE/.test(f.variable.name)).side === 'S');
-check('cada fila lleva el grado escrito', d.filas.every((f) => /Limitación|Positivo/.test(f.etiqueta)));
+check('cada fila lleva el grado escrito', d.filas.every((f) => /restriction|Positive|No deficit/i.test(f.etiqueta)));
 check('la valoración lleva su fecha y su anotación', d.fecha === '2026-11-20' && /pinchazo/.test(d.nota));
 check(`el umbral es ${UMBRAL_ROM}`, UMBRAL_ROM === 2);
 check('una pierna sin explorar no cuenta como 0', !d.filas.some((f) => /EXTERNAL ROTATION · PRONE/.test(f.variable.name)));

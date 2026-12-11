@@ -22,7 +22,7 @@ const jug = (playerId, puntos) => ({ playerId, puntos: puntos.map(([fecha, valor
   const r = G.primeroUltimo(jugadores);
   check('primero-último: toma el primero y el último POR FECHA, no por el orden de llegada', r.pares[0].antes === 50 && r.pares[0].despues === 52, JSON.stringify(r.pares[0]));
   check('primero-último: entran los 3 jugadores con dos o más fechas', r.n === 3, String(r.n));
-  check('primero-último: los demás quedan fuera y se dice por qué', r.fuera.length === 2 && /una sola medición/.test(r.fuera[0].motivo) && /sin datos/.test(r.fuera[1].motivo), JSON.stringify(r.fuera));
+  check('primero-último: los demás quedan fuera y se dice por qué', r.fuera.length === 2 && /only one measurement/.test(r.fuera[0].motivo) && /no data/.test(r.fuera[1].motivo), JSON.stringify(r.fuera));
   check('primero-último: el cambio medio es el de los que entran', cerca(r.cambio, (2 + 3 - 2) / 3), String(r.cambio));
   check('primero-último: medias inicial y final', cerca(r.inicial, (50 + 60 + 44) / 3) && cerca(r.final, (52 + 63 + 42) / 3), `${r.inicial} → ${r.final}`);
   check('primero-último: cuenta cuántos suben y cuántos bajan', r.suben === 2 && r.bajan === 1);
@@ -39,7 +39,7 @@ const jug = (playerId, puntos) => ({ playerId, puntos: puntos.map(([fecha, valor
     jug(5, [['2026-01-01', 50], ['2026-01-20', 51], ['2026-02-05', 52]])];   // 3 fechas pero 35 días: fuera
   const r = G.pendientesIndividuales(jugadores);
   check('pendientes: solo entran los jugadores con 3 o más fechas Y 90 días de seguimiento', r.n === 5, String(r.n));
-  check('pendientes: se dice por qué queda fuera cada uno', r.fuera.length === 2 && /2 fecha\(s\)/.test(r.fuera[0].motivo) && /días de seguimiento/.test(r.fuera[1].motivo), JSON.stringify(r.fuera));
+  check('pendientes: se dice por qué queda fuera cada uno', r.fuera.length === 2 && /2 date\(s\)/.test(r.fuera[0].motivo) && /days of follow-up/.test(r.fuera[1].motivo), JSON.stringify(r.fuera));
   // 3 incrementos de k cada 100 días = 300 días = 0,8213 años → pendiente = 3k/0,8213 = 3,6525k por año
   check('pendientes: la pendiente va POR AÑO, no por medición', cerca(r.pendientes[0].pendiente, 3.6525, 0.001), String(r.pendientes[0].pendiente));
   check('pendientes: todas suben, y la mediana es la del de en medio', r.positivas === 5 && cerca(r.mediana, r.pendientes.map((x) => x.pendiente).sort((a, b) => a - b)[2], 1e-12), String(r.mediana));
@@ -83,10 +83,10 @@ const jug = (playerId, puntos) => ({ playerId, puntos: puntos.map(([fecha, valor
   ]);
   const t0 = G.lecturaFila(r.filas[0]), t1 = G.lecturaFila(r.filas[1]), t2 = G.lecturaFila(r.filas[2]);
   check('lectura: nunca usa la palabra «mejora» (depende de la dirección de la variable, y eso lo dice el color)', ![t0, t1, t2].some((t) => /mejor/i.test(t)), [t0, t1, t2].join(' | '));
-  check('lectura: la que sube lo dice y dice que aguanta la corrección', /sube/.test(t0) && /aguanta la corrección/.test(t0) && !/NO aguanta/.test(t0), t0);
-  check('lectura: la plana avisa de que el contraste no aguanta', /NO aguanta/.test(t1), t1);
-  check('lectura: con un solo jugador no contrasta nada y lo dice', /hacen falta más/.test(t2), t2);
-  check('lectura: siempre habla de la tendencia aparte del cambio', [t0, t1].every((t) => /tendencia/.test(t)));
+  check('lectura: la que sube lo dice y dice que aguanta la corrección', /goes up/.test(t0) && /survives the correction/.test(t0) && !/does NOT survive/.test(t0), t0);
+  check('lectura: la plana avisa de que el contraste no aguanta', /does NOT survive/.test(t1), t1);
+  check('lectura: con un solo jugador no contrasta nada y lo dice', /more are needed/.test(t2), t2);
+  check('lectura: siempre habla de la tendencia aparte del cambio', [t0, t1].every((t) => /trend/.test(t)));
 }
 
 // ---------- Los avisos que acompañan a todo esto

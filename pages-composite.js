@@ -195,14 +195,14 @@ export function medidasNormales({ player, catalog, tests, djTests, base: b }) {
 // No repite ninguna variable: lee las dos puntuaciones que la tabla de arriba acaba de enseñar y dice cuál va por detrás. Lo único que añade sobre el
 // Composite es la FRASE —qué priorizar y con qué números— y la comprobación en el Drop Jump, que es la observación de Cohen sobre Yan Couto.
 const ConclusionCohen = ({ orientacion: o, dj }) => html`<section class="cohen-conclusion">
-  <h4 class="sec-titulo">Conclusión del perfil de salto (método Cohen)</h4>
+  <h4 class="sec-titulo">Jump profile conclusion (Cohen method)</h4>
   <div class=${'cohen-veredicto v-' + o.clave} role="status">
     <p class="cohen-veredicto-t">${o.titulo}</p>
     <p>${o.texto}</p>
-    ${Number.isFinite(o.dif) ? html`<p class="muted">Diferencia entre las dos cualidades: ${Math.abs(Math.round(o.dif))} puntos (la separación mínima para hablar de un perfil es ${o.separacion}).</p>` : null}
+    ${Number.isFinite(o.dif) ? html`<p class="muted">Difference between the two qualities: ${Math.abs(Math.round(o.dif))} points (the minimum gap to speak of a profile is ${o.separacion}).</p>` : null}
     ${dj?.corrobora !== null ? html`<p class=${dj.corrobora ? 'cohen-dj si' : 'cohen-dj'}><strong>Drop Jump:</strong> ${dj.texto}</p>` : null}
   </div>
-  <${Desplegable} titulo="Criterios de esta conclusión">
+  <${Desplegable} titulo="Criteria for this conclusion">
     <ul class="deficit-criterios">
       <li>Compara las puntuaciones de <strong>Energy Storage / Reactivity</strong> y <strong>Propulsive / Dynamic Strength</strong> tal como las calcula este mismo cuadro, <strong>con tus pesos</strong>. No se recalcula nada por separado: una sola definición de cada cualidad en todo el dashboard.</li>
       <li><strong>En la media o por encima</strong> significa ${UMBRAL_MEDIA} o más. El ${UMBRAL_MEDIA} exacto cuenta como por encima.</li>
@@ -252,7 +252,7 @@ export function CompositeProfile({ player, positionId = null }) {
     return { catalog, tests, minN, rel, mias, fv, fvFecha: perfiles[0]?.date ?? null, posActual, positions, cfg: cfg ?? {}, nJugadores: players.filter((p) => !p.synthetic).length };
   }, [db, player.id, version]);
   if (error) return html`<p class="status fail">${error}</p>`;
-  if (!data) return html`<p>Calculando el perfil…</p>`;
+  if (!data) return html`<p>Computing the profile…</p>`;
   const { catalog, tests, minN, rel, mias, fv, fvFecha, posActual, positions, cfg } = data;
   const umbrales = { ...UMBRALES_DEFAULT, ...(cfg.umbrales ?? {}) };
   const pesos = cfg.pesos ?? {};
@@ -280,9 +280,9 @@ export function CompositeProfile({ player, positionId = null }) {
   const hayDj = (n) => !!tests[n] && tests[n].refData.sessions.some((s) => s.playerId === player.id);
   const dj = alturaDropJump({ orz: mias.orz, hay30: hayDj(T.dj30), hay45: hayDj(T.dj45) });
   const djTests = dj.alturas.map((h) => (h === 30 ? T.dj30 : T.dj45));
-  const orzNota = dj.motivo === 'orz' ? `ORZ: ${dj.alturas[0]} cm (mayor RSI de Personal Average)`
-    : dj.motivo === 'empate' ? 'Empate exacto de RSI entre 30 y 45 cm: no hay ORZ, se usa la media de los percentiles de las dos alturas'
-    : dj.motivo === 'unica' ? `Solo hay una altura testada (${dj.alturas[0]} cm): se usa esa` : 'Sin sesiones de Drop Jump';
+  const orzNota = dj.motivo === 'orz' ? `ORZ: ${dj.alturas[0]} cm (highest Personal Average RSI)`
+    : dj.motivo === 'empate' ? 'Exact RSI tie between 30 and 45 cm: no ORZ, the mean of the percentiles of both heights is used'
+    : dj.motivo === 'unica' ? `Only one height tested (${dj.alturas[0]} cm): that one is used` : 'No Drop Jump sessions';
 
   // ---- Un perfil completo calculado con UNA base. Desde el 16/11/2026 el radar puede dibujar Latest, PA y PB a la vez, así que esto se calcula
   // una vez por base pedida (la de «Valor» para la tabla y el desglose, y una por cada capa marcada del radar); cada una se guarda en `perfiles`
@@ -311,7 +311,7 @@ export function CompositeProfile({ player, positionId = null }) {
       const e = mias.eur;
       return { tipo: 'eur', defined: e.defined, value: e.defined ? e.value : null, ev: rel.eur, etiqueta: strengthOrientation('eur', rel.eur)?.text ?? null, razon: e.defined ? null : e.reason };
     }
-    if (d.tipo === 'fv') return { tipo: 'fv', etiqueta: fv && fv.ok ? classText(fv.class) : null, fecha: fvFecha, razon: !fv ? 'Sin datos' : fv.ok ? null : fv.reason };
+    if (d.tipo === 'fv') return { tipo: 'fv', etiqueta: fv && fv.ok ? classText(fv.class) : null, fecha: fvFecha, razon: !fv ? 'No data' : fv.ok ? null : fv.reason };
     // Interpretativa que mira la puntuación de OTRA cualidad (Reactivity lee Dynamic Strength; Propulsive lee Reactivity): el número ya está calculado.
     if (d.tipo === 'cualidad') { const q = porId[d.id]; return q && q.score !== null ? { tipo: 'cualidad', pct: q.score } : null; }
     return null;
@@ -390,7 +390,7 @@ export function CompositeProfile({ player, positionId = null }) {
   const etiquetaVarHtml = (d, med) => { const t = nombreTest(d); const txt = etiquetaVar(d, med); return t ? html`${txt}<small class="muted var-test">${t}</small>` : txt; };
 
   // Una fila del desglose: las SEIS columnas pedidas el 14/11/2026 más la comparación con la base, que va justo al lado del valor (14/11/2026, tarde).
-  // Variable | Percentil La Liga | Valor | % … | Orientation | Fecha | Peso / etiqueta
+  // Variable | La Liga percentile | Value | % … | Orientation | Date | Weight / label
   const fila = (k, { variable, percentil, valor, comp = null, orientacion, nota = null, fecha, peso }) => html`<tr key=${k}>
     <th scope="row">${variable}</th>
     <td>${percentil ?? html`<span class="muted">${SIN_DATOS}</span>`}</td>
@@ -419,10 +419,10 @@ export function CompositeProfile({ player, positionId = null }) {
     });
     if (d.tipo === 'cualidad') return fila('q' + d.id, {
       variable: etiquetaVar(d), percentil: med && Number.isFinite(med.pct) ? pc(med.pct) : null, valor: null,
-      orientacion: orientacionDe(d, med?.pct, umbrales), fecha: null, peso: html`<span class="muted">puntuación de la cualidad</span>`,
+      orientacion: orientacionDe(d, med?.pct, umbrales), fecha: null, peso: html`<span class="muted">quality score</span>`,
     });
     const u = med?.v?.unit ? ` ${med.v.unit}` : '';
-    if (!med) return fila(etiquetaVar(d, med), { variable: etiquetaVarHtml(d, med), percentil: null, valor: null, orientacion: null, nota: 'Sin dato con esta base', fecha: null, peso: pesoTexto(peso) ?? html`<span class="muted">interpretativa</span>` });
+    if (!med) return fila(etiquetaVar(d, med), { variable: etiquetaVarHtml(d, med), percentil: null, valor: null, orientacion: null, nota: 'No data with this base', fecha: null, peso: pesoTexto(peso) ?? html`<span class="muted">interpretativa</span>` });
     return med.partes.map((p, i) => fila(etiquetaVar(d, med) + p.sd, {
       variable: html`${i === 0 ? etiquetaVarHtml(d, med) : ''}${med.partes.length > 1 ? html` <span class="muted">${p.sd === 'L' ? 'izquierda' : 'derecha'}</span>` : null}`,
       percentil: p.ev ? html`<${Banda} ev=${p.ev} />` : null,
@@ -441,13 +441,13 @@ export function CompositeProfile({ player, positionId = null }) {
     const sumaP = ps.reduce((a, b) => a + b, 0) || 1;
     return html`<div class="composite-desglose">
       ${q.orientacion ? html`<p class="status" role="status">${q.nombre}: ${q.orientacion}</p>` : null}
-      ${q.estado !== 'sin-datos' && q.usadas < q.total ? html`<p class="muted">Calculado con ${q.usadas} de ${q.total} variables de puntuación: el peso se reparte entre las que hay.</p>` : null}
-      ${q.faltaCritica ? html`<p class="muted">Falta la variable principal de esta cualidad, así que no se puntúa (${SIN_DATOS}).</p>` : null}
+      ${q.estado !== 'sin-datos' && q.usadas < q.total ? html`<p class="muted">Computed with ${q.usadas} of ${q.total} scoring variables: the weight is shared out among those available.</p>` : null}
+      ${q.faltaCritica ? html`<p class="muted">The main variable of this quality is missing, so it is not scored (${SIN_DATOS}).</p>` : null}
       ${q.id === 'shortgct' ? html`<p class="muted">${orzNota}.</p>` : null}
       ${/* Por qué está ahí cada imagen. En la tabla la condición se lee pasando el ratón; aquí se escribe, que es donde se viene a entender el número. */ ''}
       ${(metaforas[q.id] ?? []).length ? html`<p class="muted metafora-pie"><strong>Visual metaphor:</strong> ${(metaforas[q.id] ?? []).map((mm, i) => html`${i ? ' · ' : ''}<span key=${mm.clave}>«${mm.titulo}» — ${porQue(mm)}</span>`)}. ${NOTA_METAFORAS}</p>` : null}
       <div class="table-wrap"><table class="composite-det">
-        <thead><tr><th scope="col">Variable</th><th scope="col">Percentil La Liga</th><th scope="col">Valor</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">Orientation</th><th scope="col">Fecha</th><th scope="col">Peso / etiqueta</th></tr></thead>
+        <thead><tr><th scope="col">Variable</th><th scope="col">La Liga percentile</th><th scope="col">Value</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">Orientation</th><th scope="col">Date</th><th scope="col">Weight / label</th></tr></thead>
         <tbody>
           ${cual.scores.flatMap((s, i) => [filaMedida(s, q.scores[i].med, ps[i] / sumaP), ...(s.interp ?? []).map((it) => filaMedida(it, medida(it), null))])}
           ${cual.interp.map((it) => filaMedida(it, medida(it), null))}
@@ -462,7 +462,7 @@ export function CompositeProfile({ player, positionId = null }) {
     const mio = q.estado === 'ok' && Number.isFinite(q.score) ? q.score : null;
     if (mio === null) return html`${v}`;
     const d = Math.round(v - mio);
-    return html`${v} <span class=${'ref-dif ' + (d < 0 ? 'ref-dif-abajo' : d > 0 ? 'ref-dif-arriba' : '')} title=${`La referencia está ${d === 0 ? 'al mismo nivel que' : d < 0 ? `${Math.abs(d)} punto(s) por debajo de` : `${d} punto(s) por encima de`} la puntuación del jugador (${mio}).`}>(${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d)})</span>`;
+    return html`${v} <span class=${'ref-dif ' + (d < 0 ? 'ref-dif-abajo' : d > 0 ? 'ref-dif-arriba' : '')} title=${`The reference is ${d === 0 ? 'at the same level as' : d < 0 ? `${Math.abs(d)} point(s) below` : `${d} point(s) above`} the player's score (${mio}).`}>(${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d)})</span>`;
   };
 
   // Conclusión de Cohen: enfrenta las dos cualidades del propio usuario, con sus pesos, y corrobora con el Drop Jump que ya está cargado.
@@ -473,18 +473,18 @@ export function CompositeProfile({ player, positionId = null }) {
 
   return html`<${Card} titulo="COMPOSITE PROFILE SCORE">
     <${BarraFija} jugador=${playerLabel(player)}>
-      <fieldset class="modes"><legend>Valor</legend>${BASES.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="cps-base" checked=${base === k} onChange=${() => setBase(k)} /> ${n}</label>`)}</fieldset>
+      <fieldset class="modes"><legend>Value</legend>${BASES.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="cps-base" checked=${base === k} onChange=${() => setBase(k)} /> ${n}</label>`)}</fieldset>
     <//>
     <div class="filters">
-      <fieldset class="modes"><legend>Capas del radar</legend>${CAPAS.map(([k, n]) => { const sola = capas.length === 1 && capas.includes(k); return html`<label class="check" key=${k} title=${sola ? 'Tiene que quedar al menos una capa marcada.' : ''}><input type="checkbox" name="cps-capa" disabled=${sola} checked=${capas.includes(k)} onChange=${() => toggleCapa(k)} /> ${n}</label>`; })}</fieldset>
-      <fieldset class="modes"><legend>Referencia posicional de La Liga (radar)</legend>${REFS.map((k) => { const off = posActual == null; return html`<label class="check" key=${k} title=${off ? 'El jugador no tiene posición principal.' : ''}><input type="checkbox" disabled=${off} checked=${!off && refs.includes(k)} onChange=${() => toggleRef(k)} /> ${etiquetaRefPos(k, posNombre(positions, posActual))}</label>`; })}
-        ${posActual == null ? html`<p class="muted" data-ancla="sin-posicion">Sin posición principal no hay referencia: asígnasela en su ficha.</p>` : null}</fieldset>
+      <fieldset class="modes"><legend>Radar layers</legend>${CAPAS.map(([k, n]) => { const sola = capas.length === 1 && capas.includes(k); return html`<label class="check" key=${k} title=${sola ? 'At least one layer has to stay checked.' : ''}><input type="checkbox" name="cps-capa" disabled=${sola} checked=${capas.includes(k)} onChange=${() => toggleCapa(k)} /> ${n}</label>`; })}</fieldset>
+      <fieldset class="modes"><legend>La Liga positional reference (radar)</legend>${REFS.map((k) => { const off = posActual == null; return html`<label class="check" key=${k} title=${off ? 'El jugador no tiene posición principal.' : ''}><input type="checkbox" disabled=${off} checked=${!off && refs.includes(k)} onChange=${() => toggleRef(k)} /> ${etiquetaRefPos(k, posNombre(positions, posActual))}</label>`; })}
+        ${posActual == null ? html`<p class="muted" data-ancla="sin-posicion">Without a main position there is no reference: assign it on their profile.</p>` : null}</fieldset>
     </div>
     ${/* Las metáforas se calculan con la MISMA base que muestra la tabla, para que la imagen y el número que tiene al lado hablen de lo mismo. */ ''}
     <${BotonesImagen} rotulo="Tabla" obtener=${() => refTabla.current} nombre=${`composite-${player.id}`} titulo=${`COMPOSITE PROFILE SCORE · ${playerLabel(player)}`} />
-    <p class="muted">Clic en el nombre de una cualidad para desplegar su desglose.</p>
-    <div ref=${refTabla}><div class="table-wrap"><table class="composite">
-      <thead><tr><th scope="col">Cualidad</th><th scope="col">${BASES.find(([k]) => k === base)[1]}</th>${referencias.map((r) => html`<th scope="col" key=${r.clave}>${r.nombre}</th>`)}</tr></thead>
+    <p class="muted">Click a quality name to open its breakdown.</p>
+    <div ref=${refTabla} class="exportable"><div class="table-wrap"><table class="composite">
+      <thead><tr><th scope="col">Quality</th><th scope="col">${BASES.find(([k]) => k === base)[1]}</th>${referencias.map((r) => html`<th scope="col" key=${r.clave}>${r.nombre}</th>`)}</tr></thead>
       <tbody>${qs.flatMap((q, i) => {
         const abierta = abiertas.includes(q.id);
         return [
@@ -496,7 +496,7 @@ export function CompositeProfile({ player, positionId = null }) {
         ];
       })}</tbody>
     </table></div>
-    <p class="muted">Percentiles sobre N = ${nTexto} jugadores de la base.</p></div>
+    <p class="muted">Percentiles over N = ${nTexto} players in the database.</p></div>
     ${/* 3/12/2026 (observación del usuario): la conclusión de Cohen vive AQUÍ, sobre las puntuaciones de sus propias cualidades, y no en una pestaña
          aparte que repetía las mismas variables con una media plana. Va fuera de `refTabla` para que la tabla que se exporta como imagen siga siendo
          solo la tabla. */ ''}
@@ -512,7 +512,7 @@ export function CompositeProfile({ player, positionId = null }) {
 
 const posNombre = (positions, id) => (id == null ? null : positions.find((p) => p.id === id)?.name ?? null); // null → la etiqueta cae en «(by position)»
 
-const NotaMetodo = ({ umbrales, minN }) => html`<${Desplegable} titulo="Cómo se calcula">
+const NotaMetodo = ({ umbrales, minN }) => html`<${Desplegable} titulo="How it is computed">
   <p class="muted">Cada cualidad es la media ponderada de los percentiles de rendimiento de La Liga de sus variables de puntuación, redondeada a entero. Los percentiles son los mismos que muestra «Normative Benchmarking» de cada test: la referencia excluye al propio jugador y a los sintéticos, y hace falta un mínimo de ${minN} jugadores. Las variables interpretativas nunca puntúan: están para leer el número.</p>
   <p class="muted">Las 6 cualidades puntúan siempre que haya datos: ninguna regla anula una cualidad; el texto de la columna «Orientation» dice qué hacer con ese número. Jump height de p${umbrales.p35} para abajo → «Prioritize foundational dynamic strength», por encima → «Acceptable output»; depth de p${umbrales.p90} para arriba → «Prioritize increase functional depth», y de p${umbrales.p35} para abajo → «Propulsive strategy»; contraction time de p${umbrales.p65} para arriba → «Snappy», y de p${umbrales.p35} para abajo → «Prioritize decrease contraction time, improve SSC utilization»; cada una de las dos cualidades propulsiva y reactiva lee la puntuación de la otra y dice si esa característica está bien o mal; Propulsive / Dynamic Strength por encima de p${umbrales.p65} → «Prioritize Power», y por debajo de p${umbrales.p35} → «Prioritize Strength». En Propulsive y en Explosive / Snappy se compara además el percentil de con impulse 100 ms con el de con peak power: hacen falta ${TEND_MARGEN} puntos de diferencia para hablar de tendencia (por debajo de eso es ruido de medida), y entonces se dice explosiva si manda el primero y propulsiva si manda el segundo. Con el Knee Iso-Push en el percentil 0–${umbrales.p35} de La Liga, la orientación del DSI es siempre «Iso maximal strength training orientation», sea cual sea el ratio. «${SIN_DATOS}» significa que no hay datos suficientes para puntuar, y nunca se muestra como 0.</p>
   <p class="muted">Los impulsos (con impulse, con impulse 100 ms y ecc deceleration impulse) llegan de VALD en N·s absolutos y aquí se usan divididos por la masa corporal (N·s/kg), también en la referencia de La Liga: comparar un valor relativo con una referencia absoluta sería un error. La masa es la medida más cercana a la fecha de la sesión (la misma regla que el resto del dashboard); sin masa utilizable, esa sesión no tiene impulso relativo. En el Drop Jump se usa la altura de la ORZ, y las interpretativas son de esa misma altura. Los tests de Groin, Hip y Ankle no entran en este bloque.</p>

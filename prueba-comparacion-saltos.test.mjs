@@ -39,11 +39,11 @@ const cerca = (a, b, tol = 1e-9) => Number.isFinite(a) && Math.abs(a - b) <= tol
   const arriba = C.nivelPiernaBaja({ L: 62, R: 70, valores: plantilla, direccion: 'higher' });
   check('pierna baja: las dos piernas por encima de la plantilla se marcan como «alto»', arriba.clave === 'alto' && arriba.lado === 'L', JSON.stringify({ clave: arriba.clave, z: arriba.z }));
   const sinDir = C.nivelPiernaBaja({ L: 36, R: 60, valores: plantilla, direccion: null });
-  check('pierna baja: sin dirección en el catálogo NO se decide cuál es la baja, y se dice por qué', sinDir.clave === null && /dirección/.test(sinDir.razon ?? ''), JSON.stringify(sinDir.razon));
+  check('pierna baja: sin dirección en el catálogo NO se decide cuál es la baja, y se dice por qué', sinDir.clave === null && /direction/.test(sinDir.razon ?? ''), JSON.stringify(sinDir.razon));
   const pocos = C.nivelPiernaBaja({ L: 36, R: 60, valores: [50], direccion: 'higher' });
-  check('pierna baja: con un solo valor de plantilla no hay SD, y se dice', pocos.clave === null && /desviación típica/.test(pocos.razon ?? ''));
+  check('pierna baja: con un solo valor de plantilla no hay SD, y se dice', pocos.clave === null && /standard deviation/.test(pocos.razon ?? ''));
   const planos = C.nivelPiernaBaja({ L: 36, R: 60, valores: [50, 50, 50], direccion: 'higher' });
-  check('pierna baja: con la plantilla toda igual la SD es 0 y no se clasifica', planos.clave === null && /desviación típica es 0/.test(planos.razon ?? ''));
+  check('pierna baja: con la plantilla toda igual la SD es 0 y no se clasifica', planos.clave === null && /standard deviation is 0/.test(planos.razon ?? ''));
   check('pierna baja: sin una de las dos piernas no se clasifica', C.nivelPiernaBaja({ L: 36, R: null, valores: plantilla }).clave === null);
 }
 
@@ -53,36 +53,36 @@ const cerca = (a, b, tol = 1e-9) => Number.isFinite(a) && Math.abs(a - b) <= tol
   const v = (cmj, sl, nivel) => C.veredictoMedida({ cmj, sl, nivel });
 
   const ninguna = v({ pct: 3, banda: 'normal', lado: 'R' }, { pct: 4, banda: 'normal', lado: 'R' }, n('medio'));
-  check('veredicto: sin nada apreciable en ninguna prueba → «sin asimetría apreciable»', ninguna.clave === 'ninguna' && /no hay asimetría que interpretar/.test(ninguna.lectura), ninguna.clave);
+  check('veredicto: sin nada apreciable en ninguna prueba → «sin asimetría apreciable»', ninguna.clave === 'ninguna' && /no asymmetry to interpret/.test(ninguna.lectura), ninguna.clave);
 
   const comp = v({ pct: 24, banda: 'alta', lado: 'L' }, { pct: 3, banda: 'normal', lado: 'R' }, n('medio'));
   check('veredicto: apreciable SOLO en el CMJ → «posible compensación»', comp.clave === 'compensacion', comp.clave);
-  check('veredicto: la lectura de compensación explica el mecanismo y nombra la pierna', /produciría cuando se la mide sola/.test(comp.lectura) && /izquierda/.test(comp.lectura), comp.lectura);
-  check('veredicto: el mecanismo se escribe en condicional, no como un hecho observado', /produciría/.test(comp.lectura) && !/\bproduce cuando\b/.test(comp.lectura), comp.lectura);
+  check('veredicto: la lectura de compensación explica el mecanismo y nombra la pierna', /produces when measured alone/.test(comp.lectura) && /left/.test(comp.lectura), comp.lectura);
+  check('veredicto: el mecanismo se escribe en condicional, no como un hecho observado', /Consistent with/.test(comp.lectura) && !/\bThis is a compensation\b/.test(comp.lectura), comp.lectura);
 
   const cap = v({ pct: 3, banda: 'normal', lado: 'R' }, { pct: 22, banda: 'alta', lado: 'L' }, n('bajo', 'L'));
   check('veredicto: apreciable SOLO en el SL CMJ y con la pierna baja por debajo de la plantilla → «posible déficit de capacidad»', cap.clave === 'capacidad', cap.clave);
-  check('veredicto: la lectura de capacidad dice que el bilateral lo enmascara', /enmascara/.test(cap.lectura), cap.lectura);
+  check('veredicto: la lectura de capacidad dice que el bilateral lo enmascara', /masks/.test(cap.lectura), cap.lectura);
 
   // ESTA es la casilla que el esquema original no nombraba y que la objeción de Orishimo obliga a separar.
   const dom = v({ pct: 3, banda: 'normal', lado: 'R' }, { pct: 22, banda: 'alta', lado: 'L' }, n('alto', 'L'));
   check('veredicto: la misma asimetría unilateral, pero con la pierna baja POR ENCIMA de la plantilla → dominancia, NO déficit', dom.clave === 'dominancia', dom.clave);
-  check('veredicto: la lectura de dominancia dice expresamente que no es un déficit', /y no un déficit/.test(dom.lectura) && /no queda por debajo de la plantilla/.test(dom.lectura), dom.lectura);
+  check('veredicto: la lectura de dominancia dice expresamente que no es un déficit', /and not a deficit/.test(dom.lectura) && /the low leg is not below the squad/.test(dom.lectura), dom.lectura);
   check('veredicto: capacidad y dominancia se distinguen SOLO por el nivel de la pierna baja', cap.clave !== dom.clave, `${cap.clave} vs ${dom.clave}`);
 
   const sinNivel = v({ pct: 3, banda: 'normal', lado: 'R' }, { pct: 22, banda: 'alta', lado: 'L' }, { clave: null, razon: 'Hace falta más de un valor de plantilla.' });
-  check('veredicto: si no se puede situar la pierna baja, NO se elige entre déficit y dominancia', sinNivel.clave === 'solo-unilateral' && /no se distingue/.test(sinNivel.lectura), sinNivel.lectura);
+  check('veredicto: si no se puede situar la pierna baja, NO se elige entre déficit y dominancia', sinNivel.clave === 'solo-unilateral' && /cannot be told apart/.test(sinNivel.lectura), sinNivel.lectura);
 
   const cons = v({ pct: 20, banda: 'alta', lado: 'L' }, { pct: 18, banda: 'alta', lado: 'L' }, n('bajo', 'L'));
   check('veredicto: apreciable en las DOS y misma pierna → «asimetría consistente»', cons.clave === 'consistente', cons.clave);
-  check('veredicto: la lectura consistente nombra la pierna y dice que es el patrón más consistente', /izquierda/.test(cons.lectura) && /más consistente/.test(cons.lectura), cons.lectura);
+  check('veredicto: la lectura consistente nombra la pierna y dice que es el patrón más consistente', /left/.test(cons.lectura) && /most consistent/.test(cons.lectura), cons.lectura);
 
   const disc = v({ pct: 20, banda: 'alta', lado: 'L' }, { pct: -18, banda: 'alta', lado: 'R' }, n('bajo', 'R'));
   check('veredicto: apreciable en las dos pero piernas DISTINTAS → «discrepante»', disc.clave === 'discrepante', disc.clave);
-  check('veredicto: lo discrepante NO se interpreta, y se pide repetir las medidas', /No se interpreta/.test(disc.lectura) && /repetir/.test(disc.lectura), disc.lectura);
+  check('veredicto: lo discrepante NO se interpreta, y se pide repetir las medidas', /Not interpreted/.test(disc.lectura) && /repeated/.test(disc.lectura), disc.lectura);
 
   const sinSl = v({ pct: 20, banda: 'alta', lado: 'L' }, { pct: null, banda: null }, null);
-  check('veredicto: sin SL CMJ no se concluye nada y se dice por qué', sinSl.clave === 'sin-sl' && /no se puede separar/.test(sinSl.lectura), sinSl.lectura);
+  check('veredicto: sin SL CMJ no se concluye nada y se dice por qué', sinSl.clave === 'sin-sl' && /cannot be separated/.test(sinSl.lectura), sinSl.lectura);
 
   // MOD HIGH ya cuenta como apreciable: el umbral es media + 0,5 SD, no media + 1 SD.
   // La trampa que destaparon los datos reales del usuario: 13 % en el CMJ y 15,8 % en el SL CMJ se clasificaba (bien) como «compensación», porque
@@ -90,12 +90,12 @@ const cerca = (a, b, tol = 1e-9) => Number.isFinite(a) && Math.abs(a - b) <= tol
   // menor. Ahora, cuando el bruto va al revés que la clasificación, se dice expresamente.
   const trampa = v({ pct: 13, banda: 'mod-alta', lado: 'R' }, { pct: 15.8, banda: 'normal', lado: 'R' }, n('bajo', 'L'));
   check('veredicto: la clasificación por bandas NO cambia aunque el bruto del unilateral sea mayor', trampa.clave === 'compensacion', trampa.clave);
-  check('veredicto: pero la lectura avisa de que en bruto el unilateral no es el menor, con los dos números', /en porcentaje bruto el unilateral no es el menor/.test(trampa.lectura) && /13 %/.test(trampa.lectura) && /15,8 %/.test(trampa.lectura), trampa.lectura);
-  check('veredicto: y explica por qué los brutos de las dos pruebas no son comparables', /no son comparables entre sí/.test(trampa.lectura));
+  check('veredicto: pero la lectura avisa de que en bruto el unilateral no es el menor, con los dos números', /in raw percentage the unilateral is not the smaller one/.test(trampa.lectura) && /13 %/.test(trampa.lectura) && /15,8 %/.test(trampa.lectura), trampa.lectura);
+  check('veredicto: y explica por qué los brutos de las dos pruebas no son comparables', /are not comparable/.test(trampa.lectura));
   const limpia = v({ pct: 24, banda: 'alta', lado: 'L' }, { pct: 3, banda: 'normal', lado: 'L' }, n('medio'));
-  check('veredicto: cuando el bruto SÍ acompaña a la clasificación, no se añade ningún aviso', limpia.clave === 'compensacion' && !/Ojo/.test(limpia.lectura), limpia.lectura);
+  check('veredicto: cuando el bruto SÍ acompaña a la clasificación, no se añade ningún aviso', limpia.clave === 'compensacion' && !/Note:/.test(limpia.lectura), limpia.lectura);
   const trampaCap = v({ pct: 16, banda: 'normal', lado: 'R' }, { pct: 12, banda: 'alta', lado: 'L' }, n('bajo', 'L'));
-  check('veredicto: el mismo aviso existe al revés, para el déficit de capacidad', trampaCap.clave === 'capacidad' && /en porcentaje bruto el unilateral no es el menor/.test(trampaCap.lectura), trampaCap.lectura);
+  check('veredicto: el mismo aviso existe al revés, para el déficit de capacidad', trampaCap.clave === 'capacidad' && /in raw percentage the unilateral is not the smaller one/.test(trampaCap.lectura), trampaCap.lectura);
 
   const mod = v({ pct: 9, banda: 'mod-alta', lado: 'R' }, { pct: 3, banda: 'normal', lado: 'R' }, n('medio'));
   check('veredicto: MOD HIGH ya cuenta como apreciable (el umbral es +0,5 SD, no +1 SD)', mod.clave === 'compensacion', mod.clave);
@@ -110,7 +110,7 @@ const cerca = (a, b, tol = 1e-9) => Number.isFinite(a) && Math.abs(a - b) <= tol
   check('están las ocho salidas posibles, sin repetir', new Set(claves).size === claves.length && claves.length === 8, claves.join(','));
   const condicional = ['compensacion', 'capacidad'];
   for (const c of condicional) {
-    check(`el veredicto «${c}» se titula en condicional («posible»)`, /^posible/i.test(C.defVeredicto(c).titulo), C.defVeredicto(c).titulo);
+    check(`el veredicto «${c}» se titula en condicional («posible»)`, /^possible/i.test(C.defVeredicto(c).titulo), C.defVeredicto(c).titulo);
   }
   check('cada veredicto tiene color salvo el de «sin dato», y el título siempre se escribe', C.VEREDICTOS.every((v) => typeof v.titulo === 'string' && v.titulo.length > 3) && C.defVeredicto('sin-sl').banda === null);
   check('los colores van de mejor a peor: verde para «sin asimetría», rojo para los dos patrones fuertes', C.defVeredicto('ninguna').banda === 'verde' && C.defVeredicto('capacidad').banda === 'rojo' && C.defVeredicto('consistente').banda === 'rojo');
@@ -133,14 +133,14 @@ const cerca = (a, b, tol = 1e-9) => Number.isFinite(a) && Math.abs(a - b) <= tol
   check('cuadro: cuenta cuántas medidas tienen SL CMJ con el que comparar', r.conSl === 6, String(r.conSl));
   check('cuadro: cada fila lleva el nivel de la pierna baja calculado', r.filas.every((x) => x.nivel && 'clave' in x.nivel));
   const res = C.resumenComparacion(r);
-  check('resumen: nombra los patrones encontrados y cuántos hay de cada uno', /déficit de capacidad/.test(res) && /compensación/.test(res) && /piernas distintas/.test(res) && /6 medidas/.test(res), res);
-  check('resumen: no usa el indicativo («es un déficit»), sino «compatible»', !/\bes un déficit\b/.test(res));
+  check('resumen: nombra los patrones encontrados y cuántos hay de cada uno', /capacity deficit/.test(res) && /compensation/.test(res) && /different legs/.test(res) && /6 measures/.test(res), res);
+  check('resumen: no usa el indicativo («es un déficit»), sino «compatible»', !/\bis a deficit\b/.test(res));
 
   const sinNada = C.compararSaltos({ filas: [fila('f', { pct: 2, banda: 'normal', lado: 'R' }, 50, 51)] });
-  check('resumen: si no hay nada apreciable lo dice sin adornos', /Ninguna de las 1 medidas/.test(C.resumenComparacion(sinNada)), C.resumenComparacion(sinNada));
+  check('resumen: si no hay nada apreciable lo dice sin adornos', /None of the 1 measures/.test(C.resumenComparacion(sinNada)), C.resumenComparacion(sinNada));
   const sinSl = C.compararSaltos({ filas: [{ clave: 'a', cmj: { pct: 24, banda: 'alta', lado: 'L' }, sl: {}, valoresPlantillaSl: [], direccion: 'higher' }] });
-  check('resumen: sin SL CMJ lo dice y no concluye', sinSl.conSl === 0 && /no tiene SL CMJ/.test(C.resumenComparacion(sinSl)), C.resumenComparacion(sinSl));
-  check('resumen: sin filas no revienta', C.resumenComparacion({ filas: [] }) === 'No hay medidas que comparar.' && C.resumenComparacion(null) === 'No hay medidas que comparar.');
+  check('resumen: sin SL CMJ lo dice y no concluye', sinSl.conSl === 0 && /has no SL CMJ/.test(C.resumenComparacion(sinSl)), C.resumenComparacion(sinSl));
+  check('resumen: sin filas no revienta', C.resumenComparacion({ filas: [] }) === 'No measures to compare.' && C.resumenComparacion(null) === 'No measures to compare.');
 }
 
 // ---------- Emparejar las dos sesiones
@@ -154,20 +154,20 @@ const cerca = (a, b, tol = 1e-9) => Number.isFinite(a) && Math.abs(a - b) <= tol
   check('emparejar: a 3 días no se avisa de nada', e.dentro === true && !e.lejos && e.aviso === null);
   const lejos = C.emparejarConCmj({ fechaCmj: '2026-12-20', sesionesSl: [s('2026-11-02')] });
   check('emparejar: a más de 30 días se compara y se marca como lejano', lejos.dentro === true && lejos.lejos === true && lejos.dias === 48, JSON.stringify({ dias: lejos.dias, lejos: lejos.lejos }));
-  check('emparejar: el aviso dice los días', /48 días/.test(lejos.aviso ?? ''), lejos.aviso);
+  check('emparejar: el aviso dice los días', /48 days/.test(lejos.aviso ?? ''), lejos.aviso);
   // Lo que antes se descartaba: a 709 días AHORA SE COMPARA.
   const lejisimos = C.emparejarConCmj({ fechaCmj: '2026-12-20', sesionesSl: [s('2025-01-10')] });
   check('emparejar: a 709 días SE COMPARA igualmente (ya no hay tope)', lejisimos.sesion?.date === '2025-01-10' && lejisimos.dentro === true && lejisimos.dias === 709, JSON.stringify({ sesion: lejisimos.sesion?.date, dias: lejisimos.dias }));
-  check('emparejar: pero avisa, y con la distancia en años porque 709 días no se leen', /709 días/.test(lejisimos.aviso ?? '') && /años/.test(lejisimos.aviso ?? ''), lejisimos.aviso);
-  check('emparejar: el aviso NO dice que la comparación no valga, dice que lo valore el usuario', /se muestra igualmente/.test(lejisimos.aviso ?? '') && /lo valoras tú/.test(lejisimos.aviso ?? ''), lejisimos.aviso);
+  check('emparejar: pero avisa, y con la distancia en años porque 709 días no se leen', /709 days/.test(lejisimos.aviso ?? '') && /years/.test(lejisimos.aviso ?? ''), lejisimos.aviso);
+  check('emparejar: el aviso NO dice que la comparación no valga, dice que lo valore el usuario', /shown anyway/.test(lejisimos.aviso ?? '') && /yours to weigh/.test(lejisimos.aviso ?? ''), lejisimos.aviso);
   // La escala del aviso: días, meses o años según cuánto sea.
-  check('aviso: por debajo de 60 días habla en días', /\b45 días\b/.test(C.avisoDistancia(45)) && !/meses|años/.test(C.avisoDistancia(45)), C.avisoDistancia(45));
-  check('aviso: entre 60 y 365 días habla en meses', /meses/.test(C.avisoDistancia(120)) && !/años/.test(C.avisoDistancia(120)), C.avisoDistancia(120));
-  check('aviso: a partir de un año habla en años', /años/.test(C.avisoDistancia(400)), C.avisoDistancia(400));
+  check('aviso: por debajo de 60 días habla en días', /\b45 days\b/.test(C.avisoDistancia(45)) && !/months|years/.test(C.avisoDistancia(45)), C.avisoDistancia(45));
+  check('aviso: entre 60 y 365 días habla en meses', /months/.test(C.avisoDistancia(120)) && !/years/.test(C.avisoDistancia(120)), C.avisoDistancia(120));
+  check('aviso: a partir de un año habla en años', /years/.test(C.avisoDistancia(400)), C.avisoDistancia(400));
   check('aviso: sin días no inventa nada', C.avisoDistancia(null) === null && C.avisoDistancia(undefined) === null);
   const nada = C.emparejarConCmj({ fechaCmj: '2026-12-20', sesionesSl: [] });
-  check('emparejar: lo ÚNICO que impide comparar es que no haya sesiones de SL CMJ', nada.sesion === null && /no tiene sesiones de SL CMJ/.test(nada.razon), nada.razon);
-  check('emparejar: sin fecha del CMJ tampoco se puede, y se dice', C.emparejarConCmj({ fechaCmj: null, sesionesSl: ses }).razon === 'No hay fecha del CMJ.');
+  check('emparejar: lo ÚNICO que impide comparar es que no haya sesiones de SL CMJ', nada.sesion === null && /has no SL CMJ sessions/.test(nada.razon), nada.razon);
+  check('emparejar: sin fecha del CMJ tampoco se puede, y se dice', C.emparejarConCmj({ fechaCmj: null, sesionesSl: ses }).razon === 'No CMJ date.');
   check('emparejar: una sesión sin fecha no se elige', C.emparejarConCmj({ fechaCmj: '2026-12-20', sesionesSl: [{ date: null }] }).sesion === null);
   check('emparejar: con dos sesiones a la misma distancia la elección es estable (la más antigua)', C.emparejarConCmj({ fechaCmj: '2026-11-10', sesionesSl: [s('2026-11-15'), s('2026-11-05')] }).sesion.date === '2026-11-05');
   check('emparejar: el umbral del aviso se puede cambiar desde fuera', C.emparejarConCmj({ fechaCmj: '2026-11-10', sesionesSl: [s('2026-11-05')], diasAviso: 2 }).lejos === true);
@@ -215,8 +215,8 @@ const cerca = (a, b, tol = 1e-9) => Number.isFinite(a) && Math.abs(a - b) <= tol
 
 // ---------- Los avisos y las fuentes que acompañan al cuadro
 {
-  check('está la advertencia de que las dos pruebas no son intercambiables, con el Kappa medido', /no son intercambiables/.test(C.NOTA_COMPARACION) && /Kappa/.test(C.NOTA_COMPARACION));
-  check('la advertencia dice que los veredictos van en condicional', /condicional/.test(C.NOTA_COMPARACION) && /no la demuestra/.test(C.NOTA_COMPARACION));
+  check('está la advertencia de que las dos pruebas no son intercambiables, con el Kappa medido', /not interchangeable/.test(C.NOTA_COMPARACION) && /Kappa/.test(C.NOTA_COMPARACION));
+  check('la advertencia dice que los veredictos van en condicional', /conditional/.test(C.NOTA_COMPARACION) && /does not prove it/.test(C.NOTA_COMPARACION));
   check('están las cuatro fuentes, cada una con su DOI', C.FUENTES_COMPARACION.length === 4 && C.FUENTES_COMPARACION.every((f) => /^10\.\d{4,}\//.test(f.doi) && f.texto.length > 40), JSON.stringify(C.FUENTES_COMPARACION.map((f) => f.doi)));
   check('entre las fuentes está la que respalda mirar las dos pruebas juntas (Cabarkapa 2025)', C.FUENTES_COMPARACION.some((f) => /Cabarkapa/.test(f.texto) && /bilateral vs\. unilateral/.test(f.texto)));
   check('y la que obliga a no leer una asimetría unilateral como déficit sin más (Orishimo 2025)', C.FUENTES_COMPARACION.some((f) => /Orishimo/.test(f.texto) && /independent of quadriceps weakness/.test(f.texto)));

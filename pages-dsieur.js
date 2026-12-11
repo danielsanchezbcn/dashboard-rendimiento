@@ -22,7 +22,7 @@ const Chip = ({ ev }) => {
   if (!ev) return html`<span class="muted">—</span>`;
   if (!ev.sufficient || ev.percentileStat === null) return html`<span class="muted" title=${ev.reason ?? ''}>N = ${ev.n}</span>`;
   const b = BANDS[ev.band];
-  const tip = `Percentil ${nf(ev.percentileStat, 0)} de ${ev.n} valores de La Liga (mediana ${nf(ev.p50)}). El color indica la posición, no «mejor/peor».`;
+  const tip = `Percentile ${nf(ev.percentileStat, 0)} of ${ev.n} La Liga values (median ${nf(ev.p50)}). The colour shows the position, not better/worse.`;
   return html`<span class=${'band band-' + b.key} title=${tip} aria-label=${tip}>${nf(ev.percentileStat, 0)}</span>`;
 };
 
@@ -44,16 +44,16 @@ export function DsiEurTodos({ query = {} }) {
     return { ...r, minN, porId };
   }, [db, version]);
   if (error) return html`<p class="status fail">${error}</p>`;
-  if (!data) return html`<p>Calculando DSI y EUR de todos los jugadores…</p>`;
+  if (!data) return html`<p>Computing DSI and EUR for all players…</p>`;
   const orden = ORDENES.some(([k]) => k === query.o) ? query.o : 'jugador';
   const origen = query.j ? Number(query.j) : null;
   const nombre = (f) => playerLabel(f.player);
   const filas = ordenar(data.filas, orden, nombre);
   const crumbs = [{ label: 'Players', href: '#jugadores' },
     ...(origen && data.porId[origen] ? [{ label: playerLabel(data.porId[origen]), href: buildHash(`jugador-${origen}`, { b: 'fuerza' }) }] : []),
-    { label: 'DSI y EUR · todos los jugadores' }];
+    { label: 'DSI and EUR · all players' }];
   const exportCsv = () => {
-    const header = ['Jugador', 'DSI izquierda', 'Percentil DSI izquierda', 'Orientación izquierda', 'DSI derecha', 'Percentil DSI derecha', 'Orientación derecha', 'EUR', 'Percentil EUR', 'Orientación EUR'];
+    const header = ['Player', 'DSI left', 'DSI left percentile', 'Left orientation', 'DSI right', 'DSI right percentile', 'Right orientation', 'EUR', 'EUR percentile', 'EUR orientation'];
     const pct = (ev) => (ev?.sufficient ? ev.percentileStat ?? '' : '');
     const rows = filas.map((f) => [nombre(f),
       f.dsi.L.defined ? f.dsi.L.value : '', pct(f.dsi.L.ev), f.dsi.L.orientacion?.text ?? '',
@@ -63,22 +63,22 @@ export function DsiEurTodos({ query = {} }) {
   };
   const conDsi = filas.filter((f) => f.dsi.L.defined || f.dsi.R.defined).length;
   const conEur = filas.filter((f) => f.eur.defined).length;
-  return html`<${Card} titulo="DSI y EUR · todos los jugadores">
+  return html`<${Card} titulo="DSI and EUR · all players">
     <${Migas} items=${crumbs} />
-    <p class="muted">El DSI y el EUR de toda la plantilla, con el percentil de La Liga y la orientación de fuerza. Son los mismos números y las mismas etiquetas que aparecen en la ficha de cada jugador: usan toda la historia (Personal Average de cada término) y no dependen de ninguna base elegida. El color del percentil indica la posición en La Liga, no «mejor o peor»: ni el DSI ni el EUR tienen dirección de rendimiento.</p>
+    <p class="muted">The DSI and the EUR of the whole squad, with the La Liga percentile and the strength orientation. They are the same numbers and the same labels that appear on each player's profile: they use the whole history (Personal Average of each term) and do not depend on any chosen base. The colour of the percentile shows the position in La Liga, not better or worse: neither the DSI nor the EUR has a performance direction.</p>
     <div class="filters">
-      <label>Ordenar por <select value=${orden} onChange=${(e) => replaceQuery('dsi-eur', { ...query, o: e.target.value })}>${ORDENES.map(([k, n]) => html`<option key=${k} value=${k}>${n}</option>`)}</select></label>
+      <label>Sort by <select value=${orden} onChange=${(e) => replaceQuery('dsi-eur', { ...query, o: e.target.value })}>${ORDENES.map(([k, n]) => html`<option key=${k} value=${k}>${n}</option>`)}</select></label>
     </div>
-    <p>${filas.length} jugador(es) · ${conDsi} con DSI · ${conEur} con EUR. <button type="button" class="secondary" disabled=${!filas.length} onClick=${exportCsv}>Exportar CSV</button></p>
-    ${!filas.length ? html`<p class="muted">No hay jugadores con datos.</p>` : html`<div class="table-wrap"><table class="dsieur">
-      <thead><tr><th scope="col">Jugador</th><th scope="col">DSI izquierda</th><th scope="col">DSI derecha</th><th scope="col">EUR</th></tr></thead>
+    <p>${filas.length} player(s) · ${conDsi} with DSI · ${conEur} with EUR. <button type="button" class="secondary" disabled=${!filas.length} onClick=${exportCsv}>Export CSV</button></p>
+    ${!filas.length ? html`<p class="muted">No players with data.</p>` : html`<div class="table-wrap"><table class="dsieur">
+      <thead><tr><th scope="col">Player</th><th scope="col">DSI left</th><th scope="col">DSI right</th><th scope="col">EUR</th></tr></thead>
       <tbody>${filas.map((f) => html`<tr key=${f.playerId}>
         <th scope="row"><a href=${buildHash(`jugador-${f.playerId}`, { b: 'fuerza' })}>${nombre(f)}</a></th>
         <td><${Celda} d=${f.dsi.L} /></td>
         <td><${Celda} d=${f.dsi.R} /></td>
         <td><${Celda} d=${f.eur} /></td></tr>`)}</tbody>
     </table></div>`}
-    <${Desplegable} titulo="Cómo se calculan">
+    <${Desplegable} titulo="How they are computed">
       <p class="muted">DSI = SL CMJ Peak Force (BW) ÷ Knee Iso-Push Peak Force (BW), una pierna contra la misma pierna. EUR = CMJ (JH imp-mom, Personal Average) ÷ Squat Jump (JH imp-mom, Personal Best). El percentil compara con La Liga sin datos sintéticos y sin el propio jugador, con un mínimo de ${data.minN} jugadores; en el DSI las dos piernas de todos los jugadores forman una única referencia, así que el mismo valor da el mismo percentil en las dos piernas.</p>
       <p class="muted">La orientación de fuerza sale de la misma regla que en la ficha y en el COMPOSITE: con el Knee Iso-Push de esa pierna en el percentil 0–35 de La Liga, la orientación del DSI es siempre «Iso maximal strength training orientation», sea cual sea el ratio.</p>
     <//>

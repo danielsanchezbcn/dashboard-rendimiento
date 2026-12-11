@@ -28,7 +28,7 @@ import { downloadBlob } from './io.js';
 import { dn } from './nombres.js';
 
 const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']];
-const ORDENES = [['alta', 'Puntuación (la más alta primero)'], ['baja', 'Puntuación (la más baja primero)'], ['jugador', 'Jugador (A–Z)']];
+const ORDENES = [['alta', 'Score (highest first)'], ['baja', 'Score (lowest first)'], ['jugador', 'Player (A–Z)']];
 const RUTA = 'composite-cualidad';
 const nf = (n, d = 0) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
 
@@ -92,7 +92,7 @@ export function CualidadTodos({ query = {} }) {
     return { filas, porId, minN, tests, posDe, nombrePos, nTests: Object.keys(tests).length };
   }, [db, version, cualidad.id, base]);
   if (error) return html`<p class="status fail">${error}</p>`;
-  if (!data) return html`<p>Calculando la cualidad en toda la plantilla…</p>`;
+  if (!data) return html`<p>Computing the quality across the squad…</p>`;
   const orden = ORDENES.some(([k]) => k === query.o) ? query.o : 'alta';
   const origen = query.j ? Number(query.j) : null;
   const nombre = (f) => playerLabel(f.player);
@@ -103,9 +103,9 @@ export function CualidadTodos({ query = {} }) {
   const evDe = (f) => (f.score === null ? null : evaluate(entradas, { playerId: f.playerId, value: f.score, direction: 'higher', minN: data.minN }));
   const crumbs = [{ label: 'Players', href: '#jugadores' },
     ...(origen && data.porId[origen] ? [{ label: playerLabel(data.porId[origen]), href: buildHash(`jugador-${origen}`, { b: 'composite' }) }] : []),
-    { label: `${cualidad.nombre} · todos los jugadores` }];
+    { label: `${cualidad.nombre} · all players` }];
   const exportCsv = () => {
-    const header = ['Jugador', 'Posición', 'Puntuación', 'Percentil en la plantilla', 'Puesto', 'Estado'];
+    const header = ['Player', 'Position', 'Score', 'Squad percentile', 'Rank', 'Status'];
     const rows = filas.map((f) => [nombre(f), data.nombrePos(data.posDe(f.playerId)) ?? '', f.score ?? '', evDe(f)?.sufficient ? Math.round(evDe(f).percentilePerf) : '', puestoDe(f.playerId) ?? '', f.estado]);
     downloadBlob(new Blob([buildCsv(header, rows)], { type: 'text/csv;charset=utf-8' }), `composite_${cualidad.id}_${base}_${orden}.csv`);
   };
@@ -117,29 +117,29 @@ export function CualidadTodos({ query = {} }) {
   const celdaPct = (f) => {
     const ev = evDe(f);
     if (!ev) return html`<td class="muted">—</td>`;
-    if (!ev.sufficient) return html`<td class="muted" title=${ev.reason ?? ''}>muestra insuficiente</td>`;
+    if (!ev.sufficient) return html`<td class="muted" title=${ev.reason ?? ''}>insufficient sample</td>`;
     const b = ev.band === null ? null : BANDS[ev.band];
-    return html`<td title=${`Percentil ${nf(ev.percentilePerf)} de ${ev.n} jugadores de la plantilla`}>${b ? html`<span class=${'band band-' + b.key}>${nf(ev.percentilePerf)}</span>` : html`<span class="muted">—</span>`}</td>`;
+    return html`<td title=${`Percentile ${nf(ev.percentilePerf)} of ${ev.n} players in the squad`}>${b ? html`<span class=${'band band-' + b.key}>${nf(ev.percentilePerf)}</span>` : html`<span class="muted">—</span>`}</td>`;
   };
-  return html`<${Card} titulo=${`${cualidad.nombre} · todos los jugadores`}>
+  return html`<${Card} titulo=${`${cualidad.nombre} · all players`}>
     <${Migas} items=${crumbs} />
-    <p class="muted">Puntuación de <strong>${cualidad.nombre}</strong> en toda la plantilla, calculada con las mismas funciones que la ficha de cada jugador: ${cualidad.scores.map((sc) => `${dn(sc.variable)}${sc.rel ? ' (relativa a la masa)' : ''} (peso ${nf(sc.peso, 2)})`).join(' · ')}.</p>
+    <p class="muted">Score for <strong>${cualidad.nombre}</strong> across the squad, computed with the same functions as each player's profile: ${cualidad.scores.map((sc) => `${dn(sc.variable)}${sc.rel ? ' (relative to mass)' : ''} (weight ${nf(sc.peso, 2)})`).join(' · ')}.</p>
     <div class="filters">
-      <label>Cualidad <select value=${cualidad.id} onChange=${(e) => replaceQuery(RUTA, { ...query, c: e.target.value })}>${CUALIDADES.map((c) => html`<option key=${c.id} value=${c.id}>${c.nombre}</option>`)}</select></label>
-      <label>Valor <select value=${base} onChange=${(e) => replaceQuery(RUTA, { ...query, b: e.target.value })}>${BASES.map(([k, n]) => html`<option key=${k} value=${k}>${n}</option>`)}</select></label>
-      <label>Ordenar por <select value=${orden} onChange=${(e) => replaceQuery(RUTA, { ...query, o: e.target.value })}>${ORDENES.map(([k, n]) => html`<option key=${k} value=${k}>${n}</option>`)}</select></label>
+      <label>Quality <select value=${cualidad.id} onChange=${(e) => replaceQuery(RUTA, { ...query, c: e.target.value })}>${CUALIDADES.map((c) => html`<option key=${c.id} value=${c.id}>${c.nombre}</option>`)}</select></label>
+      <label>Value <select value=${base} onChange=${(e) => replaceQuery(RUTA, { ...query, b: e.target.value })}>${BASES.map(([k, n]) => html`<option key=${k} value=${k}>${n}</option>`)}</select></label>
+      <label>Sort by <select value=${orden} onChange=${(e) => replaceQuery(RUTA, { ...query, o: e.target.value })}>${ORDENES.map(([k, n]) => html`<option key=${k} value=${k}>${n}</option>`)}</select></label>
     </div>
-    <p>${total} jugador(es) con puntuación de ${filas.length} con datos. <button type="button" class="secondary" disabled=${!total} onClick=${exportCsv}>Exportar CSV</button></p>
-    ${!filas.length ? html`<p class="muted">Ningún jugador tiene datos de los tests que puntúan esta cualidad.</p>` : html`<div class="table-wrap"><table class="dsieur">
-      <thead><tr><th scope="col">Jugador</th><th scope="col">Posición</th><th scope="col">Puntuación</th><th scope="col">Percentil en la plantilla</th><th scope="col">Puesto</th></tr></thead>
+    <p>${total} player(s) with a score, ${filas.length} with data. <button type="button" class="secondary" disabled=${!total} onClick=${exportCsv}>Export CSV</button></p>
+    ${!filas.length ? html`<p class="muted">No player has data from the tests that score this quality.</p>` : html`<div class="table-wrap"><table class="dsieur">
+      <thead><tr><th scope="col">Player</th><th scope="col">Position</th><th scope="col">Score</th><th scope="col">Squad percentile</th><th scope="col">Rank</th></tr></thead>
       <tbody>${filas.map((f) => html`<tr key=${f.playerId}>
-        <th scope="row"><a href=${buildHash(`jugador-${f.playerId}`, { b: 'composite' })}>${nombre(f)}</a>${f.player.synthetic ? html` <span class="muted">(sintético)</span>` : null}</th>
+        <th scope="row"><a href=${buildHash(`jugador-${f.playerId}`, { b: 'composite' })}>${nombre(f)}</a>${f.player.synthetic ? html` <span class="muted">(synthetic)</span>` : null}</th>
         <td class="muted">${data.nombrePos(data.posDe(f.playerId)) ?? '—'}</td>
         ${celdaScore(f)}
         ${celdaPct(f)}
-        <td class="num muted">${puestoDe(f.playerId) ? `${puestoDe(f.playerId)} de ${total}` : '—'}</td></tr>`)}</tbody>
+        <td class="num muted">${puestoDe(f.playerId) ? `${puestoDe(f.playerId)} of ${total}` : '—'}</td></tr>`)}</tbody>
     </table></div>`}
-    <${Desplegable} titulo="Cómo se calcula y qué significa cada columna">
+    <${Desplegable} titulo="How it is computed and what each column means">
       <p class="muted">La <strong>puntuación</strong> es la media ponderada de los percentiles de La Liga de las variables que puntúan la cualidad, con los pesos del Composite y la base que elijas arriba. Es exactamente el número que enseña el cuadro «COMPOSITE PROFILE SCORE» de ese jugador con esa misma base: sale de las mismas funciones, no de una copia. Si una variable <strong>crítica</strong> no tiene dato, la cualidad no puntúa y la fila sale con una raya.</p>
       <p class="muted">El <strong>percentil en la plantilla</strong> no es lo mismo que la puntuación. La puntuación ya dice dónde cae el jugador frente a la base en cada variable; esta columna dice dónde cae <strong>esa puntuación</strong> entre sus compañeros, con las reglas de siempre: sin datos sintéticos en la referencia, sin el propio jugador y con un mínimo de ${data.minN} jugadores. Por eso un jugador puede tener 55 de puntuación y estar en el percentil 80 de la plantilla: 55 es su posición frente a La Liga, 80 es su posición frente a los suyos.</p>
       <p class="muted">El <strong>puesto</strong> ordena por puntuación de mayor a menor; los empates comparten número. En esta lista <strong>sí aparecen los jugadores sintéticos</strong>, marcados como tales: es la lista de la plantilla, no una referencia estadística (de la referencia sí quedan fuera, como en todo el dashboard).</p>

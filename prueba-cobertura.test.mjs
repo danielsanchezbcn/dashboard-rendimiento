@@ -15,9 +15,9 @@ const inexistentes = [...pkg.scripts.test.matchAll(/node (prueba-[\w.-]+\.mjs)/g
 check('«npm test» no apunta a archivos que no existen', inexistentes.length === 0, inexistentes.join(', '));
 // 2
 const csp = (f) => /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(readFileSync(f, 'utf8'))?.[1];
-check('index.html: CSP exacta (sin unsafe-inline ni unsafe-eval, connect-src none)', csp('index.html') === "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; frame-src 'self'; base-uri 'none'; form-action 'none'", csp('index.html'));
-check('angulos.html: CSP sin cambios (marco aparte, con modelo local y workers propios)', csp('angulos.html') === "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'", csp('angulos.html'));
-check('angulos-pruebas.html: CSP sin cambios', csp('angulos-pruebas.html') === "default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'", csp('angulos-pruebas.html'));
+check('index.html: CSP exacta (sin unsafe-inline ni unsafe-eval, connect-src none)', csp('index.html') === "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'self'; base-uri 'none'; form-action 'none'", csp('index.html'));
+check('angulos.html: CSP sin cambios (marco aparte, con modelo local y workers propios)', csp('angulos.html') === "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'", csp('angulos.html'));
+check('angulos-pruebas.html: CSP sin cambios', csp('angulos-pruebas.html') === "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'", csp('angulos-pruebas.html'));
 check('index.html no carga nada externo', !/(src|href)="https?:\/\//.test(readFileSync('index.html', 'utf8')));
 // 3: código propio = todo menos librerías y motores de terceros
 const TERCEROS = new Set(['libs.js', 'libs-fuente.js', 'fflate-sync.js', 'ocr-core.js', 'ocr-worker.js', 'ocr-tesseract.js', 'vision_wasm_internal.js', 'vision_wasm_nosimd_internal.js']);

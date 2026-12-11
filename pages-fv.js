@@ -44,14 +44,14 @@ export function fvChartConfig({ series, reference, name, marcadores = true }) {
     const col = s.principal ? BLANCO : FV_SERIE_COLORES[(i - 1) % FV_SERIE_COLORES.length];
     return [
       { label: s.label, data: s.fit.points.map((p) => ({ x: p.load, y: p.velocity })), borderColor: col, backgroundColor: col, pointBackgroundColor: col, pointBorderColor: col, pointRadius: s.principal ? 5 : 4, borderWidth: s.principal ? 2.5 : 2, tension: 0.3 },
-      { label: `${s.label} · regresión`, data: recta(s.fit), borderColor: col, borderWidth: s.principal ? 2 : 1.5, pointRadius: 0, tension: 0, borderDash: [3, 4] },
+      { label: `${s.label} · regression`, data: recta(s.fit), borderColor: col, borderWidth: s.principal ? 2 : 1.5, pointRadius: 0, tension: 0, borderDash: [3, 4] },
     ];
   };
   const marcas = !marcadores || !fit.ok ? [] : [
     // 1RM estimado: la carga que la recta predice a la velocidad mínima del 1RM. Se dibuja con una línea de puntos hasta ella para que se vea que es
     // una extrapolación y no una carga medida.
     { label: `1RM est. ${nf(fit.rm1, 1)} kg`, data: [{ x: fit.points[fit.points.length - 1].load, y: fit.a * fit.points[fit.points.length - 1].load + fit.b }, { x: fit.rm1, y: fit.mvt }], borderColor: ROJO_1RM, borderWidth: 2, borderDash: [6, 4], pointRadius: [0, 7], pointBackgroundColor: ROJO_1RM, pointBorderColor: ROJO_1RM, tension: 0 },
-    { label: `Potencia óptima · ${nf(fit.pmaxLoad, 1)} kg`, data: [{ x: fit.pmaxLoad, y: fit.pmaxVel }], borderColor: VERDE_PMAX, backgroundColor: VERDE_PMAX, pointBackgroundColor: VERDE_PMAX, pointBorderColor: VERDE_PMAX, pointRadius: 8, pointStyle: 'rectRot', showLine: false },
+    { label: `Optimal power · ${nf(fit.pmaxLoad, 1)} kg`, data: [{ x: fit.pmaxLoad, y: fit.pmaxVel }], borderColor: VERDE_PMAX, backgroundColor: VERDE_PMAX, pointBackgroundColor: VERDE_PMAX, pointBorderColor: VERDE_PMAX, pointRadius: 8, pointStyle: 'rectRot', showLine: false },
   ];
   return {
     type: 'line',
@@ -61,7 +61,7 @@ export function fvChartConfig({ series, reference, name, marcadores = true }) {
     ] },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false,
-      plugins: { legend: { labels: { color: BLANCO, usePointStyle: true, filter: (it) => !/· regresión$/.test(it.text) } },
+      plugins: { legend: { labels: { color: BLANCO, usePointStyle: true, filter: (it) => !/· regression$/.test(it.text) } },
         tooltip: { callbacks: { label: (it) => `${it.dataset.label}: ${nf(it.parsed.x, 1)} kg · ${nf(it.parsed.y, 2)} m/s` } } },
       scales: { x: { type: 'linear', ...axis('Load (kg)', (v) => `${v}kg`, Math.floor(x0 / 10) * 10 - 10), max: Math.ceil(x1 / 10) * 10 + 10 }, y: { type: 'linear', ...axis('Mean Propulsive Velocity (m/s)', (v) => Number(v).toFixed(2), Math.floor(yMin * 20) / 20) } },
     },
@@ -90,30 +90,30 @@ function FvForm({ player, test, editing, initial, onDone, setInitial }) {
   const save = run(async () => {
     if (editing) await updateFvProfile(db, editing, input()); else await addFvProfile(db, input());
     setRows(emptyRows()); setBlocks(null); onDone();
-  }, editing ? 'Corrección guardada.' : 'Perfil guardado.');
+  }, editing ? 'Correction saved.' : 'Profile saved.');
   const fromFile = (e) => { const file = e.target.files?.[0]; return loadFile(file).finally(() => { e.target.value = ''; }); };
   const loadFile = (file) => run(async () => {
     const g = await readFileGrid(file);
     const found = g.sheets.flatMap((s) => parseFvGrid(s.rows).map((b) => ({ ...b, sheet: s.name })));
-    if (!found.length) throw new Error('No he encontrado filas «CARGA» y «VMP» (una debajo de la otra) en el fichero.');
+    if (!found.length) throw new Error('I could not find «CARGA» and «VMP» rows (one under the other) in the file.');
     setBlocks(found); setRows(rowsOf(found[0].points.slice(0, FV_MAX_POINTS)));
   })();
-  return html`<form class="inline-form" onSubmit=${save} aria-label=${editing ? 'Corregir perfil carga-velocidad' : 'Nuevo perfil carga-velocidad'}>
-    <h4>${editing ? 'Corregir este perfil' : 'Nuevo perfil (manual o desde tu Excel)'}</h4>
+  return html`<form class="inline-form" onSubmit=${save} aria-label=${editing ? 'Correct load-velocity profile' : 'New load-velocity profile'}>
+    <h4>${editing ? 'Correct this profile' : 'New profile (manual or from your Excel)'}</h4>
     <div class="filters">
-      <label>Fecha <input type="date" value=${f.date} onInput=${(e) => setF({ ...f, date: e.target.value })} required /></label>
-      <label>Ejercicio (opcional) <input value=${f.exercise} onInput=${(e) => setF({ ...f, exercise: e.target.value })} placeholder="p. ej. sentadilla" /></label>
-      <label>Velocidad de la FDM (m/s) <input inputmode="decimal" value=${f.fdm} onInput=${(e) => setF({ ...f, fdm: e.target.value })} /></label>
-      ${editing ? null : html`<label>Cargar desde Excel o CSV <input type="file" accept=".xlsx,.csv,.txt" onChange=${fromFile} /></label>`}
+      <label>Date <input type="date" value=${f.date} onInput=${(e) => setF({ ...f, date: e.target.value })} required /></label>
+      <label>Exercise (optional) <input value=${f.exercise} onInput=${(e) => setF({ ...f, exercise: e.target.value })} placeholder="e.g. squat" /></label>
+      <label>MVT velocity (m/s) <input inputmode="decimal" value=${f.fdm} onInput=${(e) => setF({ ...f, fdm: e.target.value })} /></label>
+      ${editing ? null : html`<label>Load from Excel or CSV <input type="file" accept=".xlsx,.csv,.txt" onChange=${fromFile} /></label>`}
     </div>
-    ${blocks && blocks.length > 1 ? html`<label>Bloque encontrado <select onChange=${(e) => setRows(rowsOf(blocks[Number(e.target.value)].points.slice(0, FV_MAX_POINTS)))}>${blocks.map((b, i) => html`<option key=${i} value=${i}>Hoja «${b.sheet}», fila ${b.row} (${b.points.length} cargas)</option>`)}</select></label>` : null}
-    <div class="table-wrap"><table><caption>Cargas y velocidad media propulsiva (la carga en kg, la velocidad en m/s)</caption>
-      <thead><tr><th>Carga</th><th>Carga (kg)</th><th>VMP (m/s)</th></tr></thead>
-      <tbody>${rows.map((r, i) => html`<tr key=${i}><th scope="row">${i + 1}</th><td><input aria-label=${`Carga ${i + 1} (kg)`} inputmode="decimal" value=${r.load} onInput=${setRow(i, 'load')} /></td><td><input aria-label=${`Velocidad ${i + 1} (m/s)`} inputmode="decimal" value=${r.velocity} onInput=${setRow(i, 'velocity')} /></td></tr>`)}</tbody></table></div>
-    <p class="muted">Se necesitan al menos 3 cargas distintas con su velocidad. Las filas vacías se ignoran.</p>
-    <button type="button" class="secondary" disabled=${rows.length >= FV_MAX_POINTS} onClick=${() => setRows(rows.concat([{ load: '', velocity: '' }]))}>Añadir carga</button>
-    <button type="submit" disabled=${busy}>${editing ? 'Guardar corrección' : 'Guardar perfil'}</button>
-    ${editing ? html` <button type="button" class="secondary" onClick=${() => { setInitial(null); onDone(); }}>Cancelar</button>` : null}<${Msg} msg=${msg} /></form>`;
+    ${blocks && blocks.length > 1 ? html`<label>Block found <select onChange=${(e) => setRows(rowsOf(blocks[Number(e.target.value)].points.slice(0, FV_MAX_POINTS)))}>${blocks.map((b, i) => html`<option key=${i} value=${i}>Sheet «${b.sheet}», row ${b.row} (${b.points.length} loads)</option>`)}</select></label>` : null}
+    <div class="table-wrap"><table><caption>Loads and mean propulsive velocity (load in kg, velocity in m/s)</caption>
+      <thead><tr><th>Load</th><th>Load (kg)</th><th>MPV (m/s)</th></tr></thead>
+      <tbody>${rows.map((r, i) => html`<tr key=${i}><th scope="row">${i + 1}</th><td><input aria-label=${`Load ${i + 1} (kg)`} inputmode="decimal" value=${r.load} onInput=${setRow(i, 'load')} /></td><td><input aria-label=${`Velocity ${i + 1} (m/s)`} inputmode="decimal" value=${r.velocity} onInput=${setRow(i, 'velocity')} /></td></tr>`)}</tbody></table></div>
+    <p class="muted">At least 3 different loads with their velocity are needed. Empty rows are ignored.</p>
+    <button type="button" class="secondary" disabled=${rows.length >= FV_MAX_POINTS} onClick=${() => setRows(rows.concat([{ load: '', velocity: '' }]))}>Add load</button>
+    <button type="submit" disabled=${busy}>${editing ? 'Save correction' : 'Save profile'}</button>
+    ${editing ? html` <button type="button" class="secondary" onClick=${() => { setInitial(null); onDone(); }}>Cancel</button>` : null}<${Msg} msg=${msg} /></form>`;
 }
 
 function ReferenceEditor({ reference, onDone }) {
@@ -124,12 +124,12 @@ function ReferenceEditor({ reference, onDone }) {
   const save = run(async () => {
     const pts = rows.map((r) => ({ load: r.load, velocity: r.velocity })).filter((r) => r.load !== '' || r.velocity !== '');
     const clean = referenceFrom(pts.map((r) => ({ load: Number(String(r.load).replace(',', '.')), velocity: Number(String(r.velocity).replace(',', '.')) })));
-    if (clean === FV_REFERENCE_DEFAULT && pts.length) throw new Error('La referencia necesita al menos 2 puntos válidos (carga y velocidad > 0).');
+    if (clean === FV_REFERENCE_DEFAULT && pts.length) throw new Error('The reference needs at least 2 valid points (load and velocity > 0).');
     await setSetting(db, 'fvReference', clean); onDone();
-  }, 'Referencia guardada.');
-  return html`<details><summary>Línea de referencia «Balanced» (la de tu Excel por defecto)</summary>
-    <div class="table-wrap"><table><caption>Puntos de la referencia</caption><thead><tr><th>Carga (kg)</th><th>VMP (m/s)</th></tr></thead>
-      <tbody>${rows.map((r, i) => html`<tr key=${i}><td><input aria-label=${`Referencia carga ${i + 1}`} inputmode="decimal" value=${r.load} onInput=${setRow(i, 'load')} /></td><td><input aria-label=${`Referencia velocidad ${i + 1}`} inputmode="decimal" value=${r.velocity} onInput=${setRow(i, 'velocity')} /></td></tr>`)}</tbody></table></div>
+  }, 'Reference saved.');
+  return html`<details><summary>«Balanced» reference line (the one from your Excel by default)</summary>
+    <div class="table-wrap"><table><caption>Reference points</caption><thead><tr><th>Load (kg)</th><th>MPV (m/s)</th></tr></thead>
+      <tbody>${rows.map((r, i) => html`<tr key=${i}><td><input aria-label=${`Reference load ${i + 1}`} inputmode="decimal" value=${r.load} onInput=${setRow(i, 'load')} /></td><td><input aria-label=${`Reference velocity ${i + 1}`} inputmode="decimal" value=${r.velocity} onInput=${setRow(i, 'velocity')} /></td></tr>`)}</tbody></table></div>
     <p class="muted">Es una referencia fija, igual para todos los jugadores (como en tu Excel); no depende de la masa corporal.</p>
     <button type="button" class="secondary" disabled=${rows.length >= FV_MAX_POINTS} onClick=${() => setRows(rows.concat([{ load: '', velocity: '' }]))}>Añadir punto</button>
     <button type="button" disabled=${busy} onClick=${save}>Guardar referencia</button>
@@ -141,11 +141,11 @@ function ReferenceEditor({ reference, onDone }) {
 function EjercicioRefEditor({ ejer, onDone }) {
   const { db } = useApp();
   const { msg, busy, run } = useRunner();
-  const elegir = run(async (clave) => { await setSetting(db, 'fvEjercicioRef', clave); onDone(); }, 'Ejercicio de referencia guardado.');
-  return html`<details class="notas"><summary>Ejercicio de referencia · ahora <strong>${ejer.label}</strong> (MVT ${nf(ejer.mvt, 2)} m/s)</summary>
+  const elegir = run(async (clave) => { await setSetting(db, 'fvEjercicioRef', clave); onDone(); }, 'Reference exercise saved.');
+  return html`<details class="notas"><summary>Reference exercise · now <strong>${ejer.label}</strong> (MVT ${nf(ejer.mvt, 2)} m/s)</summary>
     <p class="muted">La <strong>MVT</strong> es la velocidad a la que se mueve el 1RM de un ejercicio: la carga que la recta del jugador predice a esa velocidad es su <strong>1RM estimado</strong>. La <strong>ecuación</strong> hace lo contrario: dice a qué %1RM corresponde cada velocidad según una muestra publicada. Las dos son específicas del ejercicio y de su profundidad, y <strong>elegir mal aquí es el error más caro de esta pantalla</strong>: comparar una media sentadilla con la referencia de una sentadilla profunda inventa un «déficit con cargas ligeras» que no existe.</p>
     <div class="table-wrap"><table><caption>Referencias publicadas, con velocidad media propulsiva (VMP), que es la que guarda este dashboard</caption>
-      <thead><tr><th>Ejercicio</th><th class="num">MVT (m/s)</th><th>Ecuación %1RM ← VMP</th><th>Protocolo del estudio</th><th></th></tr></thead>
+      <thead><tr><th>Exercise</th><th class="num">MVT (m/s)</th><th>%1RM ← MPV equation</th><th>Study protocol</th><th></th></tr></thead>
       <tbody>${EJERCICIOS_REF.map((r) => html`<tr key=${r.clave} class=${r.clave === ejer.clave ? 'grupo-ini' : ''}>
         <th scope="row">${r.label}</th>
         <td class="num">${nf(r.mvt, 2)} <span class="muted">± ${nf(r.sd, 2)}</span></td>
@@ -165,32 +165,32 @@ function SegundoMetodo({ fit, ejer }) {
   const dif = fit.rm1 - r.media;
   const difPct = (dif / r.media) * 100;
   const grande = Math.abs(difPct) > 10;
-  return html`<div class="table-wrap"><table><caption>1RM estimado por la ecuación de grupo de «${ejer.label}» (${ejer.fuente}), carga a carga</caption>
-    <thead><tr><th>Carga (kg)</th><th class="num">VMP (m/s)</th><th class="num">%1RM según la ecuación</th><th class="num">1RM que implica</th></tr></thead>
+  return html`<div class="table-wrap"><table><caption>1RM estimated by the group equation for «${ejer.label}» (${ejer.fuente}), load by load</caption>
+    <thead><tr><th>Load (kg)</th><th class="num">MPV (m/s)</th><th class="num">%1RM per the equation</th><th class="num">1RM it implies</th></tr></thead>
     <tbody>${r.filas.map((f) => html`<tr key=${f.load} class=${f.fuera ? 'excluded' : ''}>
       <th scope="row">${nf(f.load, 1)}</th><td class="num">${nf(f.velocity, 3)}</td>
-      <td class="num">${f.pct === null ? '—' : `${nf(f.pct, 1)} %`}${f.fuera ? html` <span class="muted">fuera del rango de la ecuación</span>` : null}</td>
+      <td class="num">${f.pct === null ? '—' : `${nf(f.pct, 1)} %`}${f.fuera ? html` <span class="muted">outside the range of the equation</span>` : null}</td>
       <td class="num">${f.rm1 === null || f.fuera ? '—' : `${nf(f.rm1, 1)} kg`}</td></tr>`)}</tbody></table></div>
     <dl class="stats">
-      <div><dt>1RM por la recta del jugador</dt><dd>${nf(fit.rm1, 1)} kg <span class="muted">a ${nf(fit.mvt, 2)} m/s, solo con sus datos</span></dd></div>
-      <div><dt>1RM por la ecuación de grupo</dt><dd>${nf(r.media, 1)} kg <span class="muted">media de ${r.n} carga(s) · mediana ${nf(r.mediana, 1)} · entre ${nf(r.min, 1)} y ${nf(r.max, 1)}</span></dd></div>
-      <div><dt>Diferencia entre los dos</dt><dd>${dif >= 0 ? '+' : '−'}${nf(Math.abs(dif), 1)} kg <span class="muted">${nf(Math.abs(difPct), 1)} %</span></dd></div>
-      <div><dt>Acuerdo entre cargas</dt><dd>${nf(r.dispersion, 1)} kg <span class="muted">entre la carga que más y la que menos 1RM implica</span></dd></div>
+      <div><dt>1RM from the player's own line</dt><dd>${nf(fit.rm1, 1)} kg <span class="muted">at ${nf(fit.mvt, 2)} m/s, from their data alone</span></dd></div>
+      <div><dt>1RM from the group equation</dt><dd>${nf(r.media, 1)} kg <span class="muted">mean of ${r.n} load(s) · median ${nf(r.mediana, 1)} · entre ${nf(r.min, 1)} y ${nf(r.max, 1)}</span></dd></div>
+      <div><dt>Difference between the two</dt><dd>${dif >= 0 ? '+' : '−'}${nf(Math.abs(dif), 1)} kg <span class="muted">${nf(Math.abs(difPct), 1)} %</span></dd></div>
+      <div><dt>Agreement across loads</dt><dd>${nf(r.dispersion, 1)} kg <span class="muted">between the load implying the highest and the lowest 1RM</span></dd></div>
     </dl>
     <p class=${grande ? 'status warn' : 'muted'} role=${grande ? 'status' : undefined}>${grande
-      ? `Los dos métodos se separan un ${nf(Math.abs(difPct), 0)} %. Eso no es un fallo de cálculo: significa que la forma de la curva de este jugador no se parece a la de la muestra de referencia. Antes de interpretarlo como un déficit, comprueba que el ejercicio de referencia elegido es de verdad el que hacéis (profundidad y pausa incluidas).`
-      : `Los dos métodos concuerdan dentro de un ${nf(Math.abs(difPct), 0)} %, y las ${r.n} cargas se ponen de acuerdo en un margen de ${nf(r.dispersion, 1)} kg. Es lo que se espera cuando el ejercicio de referencia es el correcto.`}</p>`;
+      ? `The two methods differ by ${nf(Math.abs(difPct), 0)} %. That is not a computation error: it means the shape of this player's curve does not resemble that of the reference sample. Before reading it as a deficit, check that the reference exercise chosen really is the one you do (depth and pause included).`
+      : `The two methods agree within ${nf(Math.abs(difPct), 0)} %, and the ${r.n} loads agree within a margin of ${nf(r.dispersion, 1)} kg. That is what to expect when the reference exercise is the right one.`}</p>`;
 }
 
 function Comparacion({ data, cur, player }) {
   const rows = compareWithSquad({ profiles: data.allProfiles, players: data.players, anthropometry: data.allAnthro, playerId: player.id, current: cur, minN: data.minN, mvt: data.ejer.mvt });
   const d = (v, dec) => nf(v, Number.isFinite(dec) ? dec : Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2);
-  return html`<div class="table-wrap"><table><caption>Frente a La Liga (tu base): un valor por jugador, su perfil válido más reciente del mismo ejercicio${cur.exercise ? ` («${cur.exercise}»)` : ' (sin ejercicio indicado)'}</caption>
-    <thead><tr><th>Métrica</th><th class="num">Jugador</th><th class="num">P50 La Liga (N)</th><th>Percentil</th></tr></thead>
+  return html`<div class="table-wrap"><table><caption>Against La Liga (your database): one value per player, their most recent valid profile of the same exercise${cur.exercise ? ` («${cur.exercise}»)` : ' (no exercise stated)'}</caption>
+    <thead><tr><th>Metric</th><th class="num">Player</th><th class="num">La Liga P50 (N)</th><th>Percentile</th></tr></thead>
     <tbody>${rows.map((r) => html`<tr key=${r.key}><th scope="row">${r.label}${r.unit ? html` <small class="cell-date">${r.unit}</small>` : null}</th>
       <td class="num">${r.value === null ? '—' : d(r.value, r.dec)}</td><td class="num">${r.ev && r.ev.p50 !== null ? `${d(r.ev.p50, r.dec)} (${r.ev.n})` : r.ev ? `— (${r.ev.n})` : '—'}</td>
-      <td>${!r.ev ? html`<span class="muted">Sin dato</span>` : r.ev.band !== null ? html`<span class=${'band band-' + BANDS[r.ev.band].key} title=${`${BANDS[r.ev.band].name} (P${BANDS[r.ev.band].range})${r.ev.positional ? ' · color según la posición en La Liga (sin dirección «mejor/peor»)' : ''}`}>${nf(r.ev.percentilePerf, 0)}</span>` : r.ev.percentileStat !== null ? html`<span title=${r.direction === null ? 'La pendiente no tiene «mejor» o «peor»: solo percentil estadístico, sin color' : ''}>P${nf(r.ev.percentileStat, 0)} estadístico (sin color)</span>` : html`<span class="muted">${r.ev.reason}</span>`}</td></tr>`)}</tbody></table></div>
-    <details class="notas"><summary>Cómo se calcula el percentil</summary><p class="muted">Percentil por rango medio, sin el propio jugador, mínimo de muestra el de tus ajustes de percentiles. Las cuatro métricas llevan color, con «más alto es mejor». El <strong>1RM estimado</strong> se calcula para todos los jugadores con la <strong>misma velocidad mínima (MVT)</strong>: si cada perfil usara la suya, el percentil compararía peras con manzanas. La pendiente ya no entra aquí (30/11/2026): no tiene «mejor» ni «peor» y, al ser Vo ÷ Fo, un jugador más fuerte la tiene menor sin ser «más de fuerza».</p></details>`;
+      <td>${!r.ev ? html`<span class="muted">No data</span>` : r.ev.band !== null ? html`<span class=${'band band-' + BANDS[r.ev.band].key} title=${`${BANDS[r.ev.band].name} (P${BANDS[r.ev.band].range})${r.ev.positional ? ' · colour from the position in La Liga (no better/worse direction)' : ''}`}>${nf(r.ev.percentilePerf, 0)}</span>` : r.ev.percentileStat !== null ? html`<span title=${r.direction === null ? 'The slope has no «better» or «worse»: statistical percentile only, no colour' : ''}>P${nf(r.ev.percentileStat, 0)} statistical (no colour)</span>` : html`<span class="muted">${r.ev.reason}</span>`}</td></tr>`)}</tbody></table></div>
+    <details class="notas"><summary>How the percentile is computed</summary><p class="muted">Percentil por rango medio, sin el propio jugador, mínimo de muestra el de tus ajustes de percentiles. Las cuatro métricas llevan color, con «más alto es mejor». El <strong>1RM estimado</strong> se calcula para todos los jugadores con la <strong>misma velocidad mínima (MVT)</strong>: si cada perfil usara la suya, el percentil compararía peras con manzanas. La pendiente ya no entra aquí (30/11/2026): no tiene «mejor» ni «peor» y, al ser Vo ÷ Fo, un jugador más fuerte la tiene menor sin ser «más de fuerza».</p></details>`;
 }
 
 export function FvPanel({ player, test = null }) {
@@ -225,48 +225,48 @@ export function FvPanel({ player, test = null }) {
     .concat(profiles.filter((p) => p.id !== cur.id && sobre.includes(p.id)).map((p) => ({ fit: fitDe(p), label: fmtDay(p.date), principal: false })).filter((x) => x.fit.points?.length)) : [];
   const avisos = fit ? avisosFv(fit) : [];
   const done = () => { setEditId(null); reload(); };
-  return html`<${Card} titulo="Perfil carga-velocidad (VBT)" id="fv">
-    ${sinTest.length ? html`<p class="status warn" role="status">${sinTest.length === 1 ? 'Hay un perfil guardado sin test asignado' : `Hay ${sinTest.length} perfiles guardados sin test asignado`} (se guardaron antes de poder elegir test). No se muestra en ningún test hasta que digas a cuál pertenece.${sinTest.map((p) => html` <button type="button" class="secondary" key=${p.id} onClick=${async () => { try { await asignarFvProfile(db, p.id, test.id); setSel(p.id); reload(); } catch (e) { setMsg({ level: 'fail', text: e.message }); } }}>Asignar el del ${fmtDay(p.date)}${p.exercise ? ` (${p.exercise})` : ''} a «${dn(test.name)}»</button>`)}</p>` : null}
+  return html`<${Card} titulo="Load-velocity profile (VBT)" id="fv">
+    ${sinTest.length ? html`<p class="status warn" role="status">${sinTest.length === 1 ? 'There is one saved profile with no test assigned' : `There are ${sinTest.length} saved profiles with no test assigned`} (they were saved before a test could be chosen). It is not shown in any test until you say which one it belongs to.${sinTest.map((p) => html` <button type="button" class="secondary" key=${p.id} onClick=${async () => { try { await asignarFvProfile(db, p.id, test.id); setSel(p.id); reload(); } catch (e) { setMsg({ level: 'fail', text: e.message }); } }}>Assign the one from ${fmtDay(p.date)}${p.exercise ? ` (${p.exercise})` : ''} to «${dn(test.name)}»</button>`)}</p>` : null}
     ${cur ? html`
       ${profiles.length > 1 ? html`<label>Perfil <select value=${cur.id} onChange=${(e) => { setSel(Number(e.target.value)); setConfirmDel(null); }}>${profiles.map((p) => html`<option key=${p.id} value=${p.id}>${fmtDay(p.date)}${p.exercise ? ` · ${p.exercise}` : ''}</option>`)}</select></label>` : null}
       ${/* 30/11/2026, pedido del usuario: superponer en el mismo gráfico las curvas de varias fechas del mismo jugador, cada una con su fecha. El
            perfil elegido va siempre el primero y en blanco; los marcadores de 1RM y potencia óptima solo se dibujan para ese, porque con varias
            fechas a la vez el gráfico se llena de puntos y deja de leerse. */ ''}
-      ${profiles.length > 1 ? html`<fieldset class="modes"><legend>Superponer otras fechas</legend>
+      ${profiles.length > 1 ? html`<fieldset class="modes"><legend>Overlay other dates</legend>
         ${profiles.filter((p) => p.id !== cur.id).map((p) => html`<label class="check" key=${p.id}><input type="checkbox" checked=${sobre.includes(p.id)}
           onChange=${(e) => setSobre(e.target.checked ? sobre.concat([p.id]) : sobre.filter((x) => x !== p.id))} /> ${fmtDay(p.date)}${p.exercise ? ` · ${p.exercise}` : ''}</label>`)}
-        ${sobre.length ? html`<button type="button" class="secondary" onClick=${() => setSobre([])}>Quitar todas</button>` : null}
+        ${sobre.length ? html`<button type="button" class="secondary" onClick=${() => setSobre([])}>Clear all</button>` : null}
       </fieldset>` : null}
       ${fit.points?.length ? html`<${FvChart} canvasRef=${canvasRef} config=${fvChartConfig({ series, reference, name: `${playerLabel(player)}${cur.exercise ? ' · ' + cur.exercise : ''}` })} label=${`Relación carga-velocidad de ${playerLabel(player)} el ${fmtDay(cur.date)}: ${fit.points.map((p) => `${p.load} kg ${nf(p.velocity)} m/s`).join(', ')}`} />
-        <div class="actions"><button type="button" class="secondary" onClick=${() => canvasRef.current?.toBlob((b) => (b ? downloadBlob(b, `perfil-carga-velocidad-${playerLabel(player)}-${cur.date}.png`.replace(/[^\w.-]+/g, '_')) : setMsg({ level: 'fail', text: 'No se pudo crear la imagen.' })))}>Descargar imagen (PNG)</button></div>` : null}
-      <p class=${'fv-conclusion' + (fit.ok ? '' : ' sint')} role="status" title="Umbrales de tu Excel; la pendiente depende también del nivel de fuerza, así que no es una clasificación validada"><span class="fv-conclusion-rot">Conclusión del perfil</span><strong>${classText(fit.class)}</strong> <span class="muted">(clasificación de tu Excel, no validada)</span></p>
+        <div class="actions"><button type="button" class="secondary" onClick=${() => canvasRef.current?.toBlob((b) => (b ? downloadBlob(b, `perfil-carga-velocidad-${playerLabel(player)}-${cur.date}.png`.replace(/[^\w.-]+/g, '_')) : setMsg({ level: 'fail', text: 'The image could not be created.' })))}>Download image (PNG)</button></div>` : null}
+      <p class=${'fv-conclusion' + (fit.ok ? '' : ' sint')} role="status" title="Thresholds from your Excel; the slope also depends on the strength level, so this is not a validated classification"><span class="fv-conclusion-rot">Profile conclusion</span><strong>${classText(fit.class)}</strong> <span class="muted">(classification from your Excel, not validated)</span></p>
       ${fit.ok ? null : html`<p class="status fail" role="status">${fit.reason}</p>`}
       ${avisos.map((a, i) => html`<p class="status warn" role="status" key=${i}>${a}</p>`)}
       ${Number.isFinite(fit.fo) ? html`<dl class="stats">
         ${/* 30/11/2026, pedido del usuario: el 1RM estimado al frente, y Fo y Vo con la glosa que le gustaba del otro dashboard (L0 y V0). */ ''}
-        <div><dt>1RM estimado (kg)</dt><dd>${nf(fit.rm1, 1)} <span class="muted">a ${nf(fit.mvt, 2)} m/s (MVT)${fit.rm1EsFdm ? ' · es el mismo número que la FDM, porque usan la misma velocidad' : ''}</span></dd></div>
-        <div><dt>Fo (kg)</dt><dd>${nf(fit.fo, 1)} <span class="muted">carga teórica a 0 m/s</span></dd></div>
-        <div><dt>Vo (m/s)</dt><dd>${nf(fit.vo, 3)} <span class="muted">velocidad teórica sin carga</span></dd></div>
-        <div><dt>Pendiente (−a × 1000)</dt><dd>${nf(fit.slope, 2)}</dd></div>
+        <div><dt>1RM estimated (kg)</dt><dd>${nf(fit.rm1, 1)} <span class="muted">at ${nf(fit.mvt, 2)} m/s (MVT)${fit.rm1EsFdm ? ' · it is the same number as the MVT, because they use the same velocity' : ''}</span></dd></div>
+        <div><dt>Fo (kg)</dt><dd>${nf(fit.fo, 1)} <span class="muted">theoretical load at 0 m/s</span></dd></div>
+        <div><dt>Vo (m/s)</dt><dd>${nf(fit.vo, 3)} <span class="muted">theoretical velocity with no load</span></dd></div>
+        <div><dt>Slope (−a × 1000)</dt><dd>${nf(fit.slope, 2)}</dd></div>
         <div><dt>FDM (${nf(fit.fdmVelocity, 2)} m/s) (kg)</dt><dd>${nf(fit.fdm, 1)}</dd></div>
-        <div><dt>Fuerza relativa (Fo ÷ masa)</dt><dd>${fit.relativeForce === null ? '—' : nf(fit.relativeForce, 2)} <span class="muted">${mass ? (mass.reference ? `(peso de referencia ${nf(mass.kg, 1)} kg)` : `(${nf(mass.kg, 1)} kg medidos el ${fmtDay(mass.date)}${mass.daysAway ? `, a ${mass.daysAway} días` : ''})`) : '(sin masa del jugador: añade una medición o su peso de referencia)'}</span></dd></div>
+        <div><dt>Relative force (Fo ÷ mass)</dt><dd>${fit.relativeForce === null ? '—' : nf(fit.relativeForce, 2)} <span class="muted">${mass ? (mass.reference ? `(reference weight ${nf(mass.kg, 1)} kg)` : `(${nf(mass.kg, 1)} kg measured on ${fmtDay(mass.date)}${mass.daysAway ? `, ${mass.daysAway} days away` : ''})`) : '(no player mass: add a measurement or their reference weight)'}</span></dd></div>
         ${/* La unidad faltaba y se leía como kilos: 80,9 NO es una carga, es una potencia (kg·m/s). La carga a la que ocurre es Fo ÷ 2. */ ''}
-        <div><dt>Potencia óptima (Fo × Vo ÷ 4)</dt><dd>${nf(fit.pmax, 1)} <span class="muted">kg·m/s = ${nf(fit.pmaxW, 0)} W · con ${nf(fit.pmaxLoad, 1)} kg a ${nf(fit.pmaxVel, 2)} m/s</span></dd></div>
-        <div><dt>Carga más pesada probada</dt><dd>${nf(fit.cargaPesada, 1)} kg <span class="muted">${nf(fit.velPesada, 2)} m/s · ${nf(fit.pctPesada, 0)} % del 1RM estimado</span></dd></div>
-        <div><dt>Extrapolación de Fo</dt><dd>${nf(fit.extrapolacionFo, 0)} % <span class="muted">sobre la mayor carga probada (${nf(fit.cargaPesada, 0)} kg)</span></dd></div>
-        <div><dt>R² · cargas</dt><dd>${nf(fit.r2, 3)} · ${fit.n}</dd></div></dl>` : null}
+        <div><dt>Optimal power (Fo × Vo ÷ 4)</dt><dd>${nf(fit.pmax, 1)} <span class="muted">kg·m/s = ${nf(fit.pmaxW, 0)} W · with ${nf(fit.pmaxLoad, 1)} kg a ${nf(fit.pmaxVel, 2)} m/s</span></dd></div>
+        <div><dt>Heaviest load tested</dt><dd>${nf(fit.cargaPesada, 1)} kg <span class="muted">${nf(fit.velPesada, 2)} m/s · ${nf(fit.pctPesada, 0)} % of the estimated 1RM</span></dd></div>
+        <div><dt>Fo extrapolation</dt><dd>${nf(fit.extrapolacionFo, 0)} % <span class="muted">over the heaviest load tested (${nf(fit.cargaPesada, 0)} kg)</span></dd></div>
+        <div><dt>R² · loads</dt><dd>${nf(fit.r2, 3)} · ${fit.n}</dd></div></dl>` : null}
       ${fit.ok ? html`<${SegundoMetodo} fit=${fit} ejer=${data.ejer} />` : null}
       ${fit.ok ? html`<${Comparacion} data=${data} cur=${cur} player=${player} />` : null}
-      <div class="table-wrap"><table><caption>Cargas del perfil del ${fmtDay(cur.date)}${cur.exercise ? ` (${cur.exercise})` : ''}</caption><thead><tr><th>Carga (kg)</th><th class="num">VMP (m/s)</th><th class="num">Potencia externa (W)</th></tr></thead>
+      <div class="table-wrap"><table><caption>Loads of the profile from ${fmtDay(cur.date)}${cur.exercise ? ` (${cur.exercise})` : ''}</caption><thead><tr><th>Load (kg)</th><th class="num">MPV (m/s)</th><th class="num">Potencia externa (W)</th></tr></thead>
         <tbody>${fit.points.map((p) => html`<tr key=${p.load}><th scope="row">${nf(p.load, 1)}</th><td class="num">${nf(p.velocity, 3)}</td><td class="num">${nf(p.load * 9.81 * p.velocity, 1)}</td></tr>`)}</tbody></table></div>
-      <p class="actions"><button type="button" class="secondary" onClick=${() => { setEditId(cur.id); setConfirmDel(null); }}>Corregir este perfil…</button>
-        ${confirmDel === cur.id ? html` <button type="button" class="danger" onClick=${async () => { try { await deleteFvProfile(db, cur.id); setSel(null); setConfirmDel(null); reload(); } catch (e) { setMsg({ level: 'fail', text: e.message }); } }}>Confirmar: eliminar este perfil</button> <button type="button" class="secondary" onClick=${() => setConfirmDel(null)}>Cancelar</button>` : html` <button type="button" class="secondary" onClick=${() => setConfirmDel(cur.id)}>Eliminar…</button>`}</p><${Msg} msg=${msg} />
-      ${profiles.length > 1 ? html`<div class="table-wrap"><table><caption>Historial de perfiles</caption><thead><tr><th>Fecha</th><th>Ejercicio</th><th class="num">Fo (kg)</th><th class="num">Pendiente</th><th>Perfil</th></tr></thead>
+      <p class="actions"><button type="button" class="secondary" onClick=${() => { setEditId(cur.id); setConfirmDel(null); }}>Correct this profile…</button>
+        ${confirmDel === cur.id ? html` <button type="button" class="danger" onClick=${async () => { try { await deleteFvProfile(db, cur.id); setSel(null); setConfirmDel(null); reload(); } catch (e) { setMsg({ level: 'fail', text: e.message }); } }}>Confirm: delete this profile</button> <button type="button" class="secondary" onClick=${() => setConfirmDel(null)}>Cancel</button>` : html` <button type="button" class="secondary" onClick=${() => setConfirmDel(cur.id)}>Delete…</button>`}</p><${Msg} msg=${msg} />
+      ${profiles.length > 1 ? html`<div class="table-wrap"><table><caption>Profile history</caption><thead><tr><th>Date</th><th>Exercise</th><th class="num">Fo (kg)</th><th class="num">Slope</th><th>Profile</th></tr></thead>
         <tbody>${profiles.map((p) => { const x = fitLoadVelocity(p.points, { fdmVelocity: p.fdmVelocity }); return html`<tr key=${p.id}><th scope="row">${fmtDay(p.date)}</th><td>${p.exercise || '—'}</td><td class="num">${nf(x.fo, 1)}</td><td class="num">${nf(x.slope, 2)}</td><td>${classText(x.class)}</td></tr>`; })}</tbody></table></div>` : null}`
-      : html`<p class="muted">Este jugador aún no tiene perfiles carga-velocidad en este test. Introduce uno a mano o cárgalo desde tu Excel (filas «CARGA» y «VMP»).</p>`}
+      : html`<p class="muted">This player has no load-velocity profiles for this test yet. Enter one by hand or load it from your Excel («CARGA» and «VMP» rows).</p>`}
     ${editId !== null && editing ? html`<${FvForm} key=${'e' + editId} player=${player} test=${test} editing=${editId} initial=${editing} setInitial=${() => {}} onDone=${done} />` : html`<${FvForm} key=${'n' + profiles.length} player=${player} test=${test} editing=${null} initial=${null} setInitial=${() => {}} onDone=${() => { setSel(null); reload(); }} />`}
     <${ReferenceEditor} key=${'r' + tick} reference=${reference} onDone=${reload} />
     <${EjercicioRefEditor} key=${'m' + tick} ejer=${data.ejer} onDone=${reload} />
-    <details class="notas"><summary>Método</summary><p class="muted"><strong>Método:</strong> recta de mínimos cuadrados velocidad = a × carga + b con ≥ 3 cargas distintas; Fo = −b/a (kg), Vo = b (m/s), pendiente = −a × 1000, FDM = carga con la que la velocidad llega a la velocidad de la FDM, potencia óptima = Fo × Vo ÷ 4. Los umbrales del perfil (pendiente ≥ 13,1 Moderate VELOCITY; ≥ 11,1 Slight VELOCITY; ≥ 9 BALANCED; ≥ 7 Slight FORCE; ≥ 1 Moderate FORCE) y la línea Balanced son los de tu Excel; no están contrastados con una fuente publicada. La pendiente es V0 ÷ L0, así que depende del nivel de fuerza además de la orientación: un jugador más fuerte tiene una pendiente menor sin ser «más de fuerza». Fo y Vo son extrapolaciones; cuanto más lejos de las cargas probadas, menos fiables. Tu Excel calcula «Vo» como a + b (velocidad con 1 kg); aquí es el intercepto, y la diferencia con Ansu es de un 0,7 %.</p><p class="muted"><strong>1RM estimado (30/11/2026):</strong> es la carga que esta misma recta predice a la <strong>velocidad mínima del 1RM (MVT)</strong>, la velocidad a la que se mueve un 1RM en ese ejercicio. Con la MVT por defecto (0,33 m/s, media sentadilla) coincide con la FDM, porque es la misma cuenta con la misma velocidad. No usa ninguna ecuación de grupo: sale solo de las cargas de este jugador, así que no depende de que se parezca a ninguna muestra. A cambio, es una <strong>extrapolación</strong>: cuanto más lejos quede la carga más pesada probada de la MVT, menos fiable. Por eso se enseña a qué %1RM llegó el test y se avisa si no pasa del 85 %.</p><p class="muted"><strong>Potencia óptima:</strong> Fo × Vo ÷ 4 está en <strong>kg·m/s</strong>, no en kilos; en vatios son esos kg·m/s × 9,81. La <strong>carga</strong> a la que se alcanza es Fo ÷ 2, y la velocidad Vo ÷ 2. Son tres números distintos y antes solo se enseñaba el primero, sin unidad.</p></details>
+    <details class="notas"><summary>Method</summary><p class="muted"><strong>Método:</strong> recta de mínimos cuadrados velocidad = a × carga + b con ≥ 3 cargas distintas; Fo = −b/a (kg), Vo = b (m/s), pendiente = −a × 1000, FDM = carga con la que la velocidad llega a la velocidad de la FDM, potencia óptima = Fo × Vo ÷ 4. Los umbrales del perfil (pendiente ≥ 13,1 Moderate VELOCITY; ≥ 11,1 Slight VELOCITY; ≥ 9 BALANCED; ≥ 7 Slight FORCE; ≥ 1 Moderate FORCE) y la línea Balanced son los de tu Excel; no están contrastados con una fuente publicada. La pendiente es V0 ÷ L0, así que depende del nivel de fuerza además de la orientación: un jugador más fuerte tiene una pendiente menor sin ser «más de fuerza». Fo y Vo son extrapolaciones; cuanto más lejos de las cargas probadas, menos fiables. Tu Excel calcula «Vo» como a + b (velocidad con 1 kg); aquí es el intercepto, y la diferencia con Ansu es de un 0,7 %.</p><p class="muted"><strong>1RM estimado (30/11/2026):</strong> es la carga que esta misma recta predice a la <strong>velocidad mínima del 1RM (MVT)</strong>, la velocidad a la que se mueve un 1RM en ese ejercicio. Con la MVT por defecto (0,33 m/s, media sentadilla) coincide con la FDM, porque es la misma cuenta con la misma velocidad. No usa ninguna ecuación de grupo: sale solo de las cargas de este jugador, así que no depende de que se parezca a ninguna muestra. A cambio, es una <strong>extrapolación</strong>: cuanto más lejos quede la carga más pesada probada de la MVT, menos fiable. Por eso se enseña a qué %1RM llegó el test y se avisa si no pasa del 85 %.</p><p class="muted"><strong>Potencia óptima:</strong> Fo × Vo ÷ 4 está en <strong>kg·m/s</strong>, no en kilos; en vatios son esos kg·m/s × 9,81. La <strong>carga</strong> a la que se alcanza es Fo ÷ 2, y la velocidad Vo ÷ 2. Son tres números distintos y antes solo se enseñaba el primero, sin unidad.</p></details>
   <//>`;
 }

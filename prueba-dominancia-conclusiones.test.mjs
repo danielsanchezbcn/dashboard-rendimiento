@@ -46,17 +46,17 @@ check('se puede preguntar si una variable lleva la dominancia invertida, para ex
 // ---- Orientación del ratio knee ÷ ankle -----------------------------------------------------------------------------------------------------
 const ori = (ratio, k, a) => orientacionRatio({ ratio, pctKnee: k, pctAnkle: a });
 check(`los dos por debajo de P${PCT_NIVEL_MIN}: subir los dos`, ori(1.14, 20, 25).clave === 'ambos' && /KNEE \+ ANKLE/.test(ori(1.14, 20, 25).titulo));
-check('con los dos bajos se dice por qué el ratio no vale todavía', /un cociente «bueno» entre dos valores bajos|dice poco/.test(ori(1.14, 20, 25).texto));
+check('con los dos bajos se dice por qué el ratio no vale todavía', /a “good” ratio between two low values|says little/.test(ori(1.14, 20, 25).texto));
 check('knee bajo y ankle alto: manda el déficit absoluto del knee', ori(1.14, 20, 60).clave === 'knee' && ori(1.14, 20, 60).mixto === true);
 check('ankle bajo y knee alto: manda el déficit absoluto del ankle', ori(1.9, 60, 20).clave === 'ankle' && /Max ANKLE/.test(ori(1.9, 60, 20).titulo));
 check('el caso mixto se marca como tal (uno por debajo y otro por encima de P35)', ori(1.14, 20, 60).mixto === true && ori(1.14, 20, 25).mixto !== true);
 check(`los dos por encima de P${PCT_NIVEL_MIN} y ratio corto: subir el knee, que es el numerador`, ori(1.14, 60, 70).clave === 'knee' && !/ANKLE/.test(ori(1.14, 60, 70).titulo));
 // 30/11/2026: la zona buena tiene techo, así que pasarse también es estar fuera, y entonces el que se queda atrás es el ANKLE.
 check('pasarse por arriba de la zona manda subir el ankle, no bajar el knee',
-  ori(1.62, 60, 70).clave === 'ankle' && /Max ANKLE/.test(ori(1.62, 60, 70).titulo) && /no se baja el knee/.test(ori(1.62, 60, 70).texto));
+  ori(1.62, 60, 70).clave === 'ankle' && /Max ANKLE/.test(ori(1.62, 60, 70).titulo) && /do not lower the knee/.test(ori(1.62, 60, 70).texto));
 check(`dentro de la zona ${RATIO_VERDE.min}–${RATIO_VERDE.max} con los dos niveles bien: mantener`,
   ori(1.3, 60, 70).clave === 'mantener' && ori(1.5, 60, 70).clave === 'mantener' && ori(1.39, 60, 70).clave === 'mantener');
-check('al mantener se señala el de percentil más bajo como margen de mejora', /en el ankle/.test(ori(1.42, 80, 60).texto) && /en el knee/.test(ori(1.42, 60, 80).texto));
+check('al mantener se señala el de percentil más bajo como margen de mejora', /in the ankle/.test(ori(1.42, 80, 60).texto) && /in the knee/.test(ori(1.42, 60, 80).texto));
 // El P35 clavado no puede quedarse sin rama: es «por encima», igual que el 1,34 del criterio del ratio cae en naranja.
 check('un P35 clavado cuenta como nivel alcanzado, no se queda sin respuesta', ori(1.2, 35, 35).clave === 'knee' && ori(1.4, 35, 35).clave === 'mantener');
 check('sin percentil no se inventa una orientación', ori(1.2, null, 50).clave === 'sin-dato' && ori(1.2, 50, null).clave === 'sin-dato' && ori(1.2, null, null).titulo === null);
@@ -70,7 +70,7 @@ const fzaConc = { L: lado2(2.2), R: lado2(2.5) };
 const tresPerim = [{ etiqueta: 'middle thight', L: lado2(46), R: lado2(49) }, { etiqueta: '10 cm above', L: lado2(43), R: lado2(42) }, { etiqueta: '5 cm above', L: lado2(38), R: lado2(40) }];
 const c3 = concordanciaSegmento({ fuerza: fzaConc, perimetros: tresPerim });
 check('en el muslo, 2 de 3 perímetros coinciden con la pierna menos fuerte: eso es mayoría', c3.lado === 'L' && c3.n === 2 && c3.total === 3 && c3.mayoria === true);
-check('el texto dice cuántos de cuántos y nombra los que coinciden', /2 de 3 perímetros del muslo/.test(textoConcordancia(c3, 'del muslo')) && /middle thight, 5 cm above/.test(textoConcordancia(c3, 'del muslo')));
+check('el texto dice cuántos de cuántos y nombra los que coinciden', /2 of 3 thigh perimeters/.test(textoConcordancia(c3, 'thigh')) && /middle thight, 5 cm above/.test(textoConcordancia(c3, 'thigh')));
 check('con un solo perímetro (gemelo) la mayoría es ese uno', concordanciaSegmento({ fuerza: fzaConc, perimetros: [{ etiqueta: 'max calf', L: lado2(32), R: lado2(34) }] }).mayoria === true);
 check('1 de 2 es empate, no mayoría: no se dice nada', concordanciaSegmento({ fuerza: fzaConc, perimetros: [tresPerim[0], tresPerim[1]] }).mayoria === false);
 check('si solo coincide 1 de 3, no hay mayoría y no se dice nada',
@@ -85,18 +85,18 @@ const fza = { L: lado(2.52, 17), R: lado(2.48, 15), asim: -1.6, asimBanda: 'norm
 const per = { L: lado(35.8, 21), R: lado(36.8, 36), asim: 2.7, asimBanda: 'alta' };
 const c1 = conclusionPerimetro({ fuerza: fza, perimetro: per });
 check('la pierna con menos fuerza es la derecha y la de menos perímetro la izquierda: no coinciden', c1.lineas[0].clave === 'discrepan' && c1.clave === 'discrepan');
-check('el resumen corto cabe en una celda y dice lo esencial', c1.resumen === 'La pierna menos fuerte NO es la de menor perímetro' && c1.resumen.length < 60);
+check('el resumen corto cabe en una celda y dice lo esencial', c1.resumen === 'Weaker leg is NOT the one with the smaller perimeter' && c1.resumen.length < 60);
 check('el aviso de nivel va aparte, corto y con su pierna (y dice cuál, para poder pintarlo de su color)',
-  c1.avisos.length === 1 && c1.avisos[0].lado === 'L' && c1.avisos[0].texto === 'Izquierda: fuerza y perímetro bajos');
-check('el detalle completo sigue disponible para el título emergente', /NORMAL para la plantilla/.test(c1.detalle) && c1.detalle.length > c1.resumen.length);
-check('cada asimetría se relativiza con su grado de Cohen, no con un percentil', /NORMAL para la plantilla/.test(c1.lineas[0].texto) && /HIGH: por encima de media \+ 1 SD/.test(c1.lineas[0].texto) && !/P\d+ de asimetría/.test(c1.lineas[0].texto), c1.lineas[0].texto);
-check('sin grado (muestra insuficiente) se dice, en lugar de callarlo', /sin grado: muestra insuficiente/.test(conclusionPerimetro({ fuerza: { ...fza, asimBanda: null }, perimetro: per }).lineas[0].texto));
+  c1.avisos.length === 1 && c1.avisos[0].lado === 'L' && c1.avisos[0].texto === 'Left: low strength and low perimeter');
+check('el detalle completo sigue disponible para el título emergente', /NORMAL for the squad/.test(c1.detalle) && c1.detalle.length > c1.resumen.length);
+check('cada asimetría se relativiza con su grado de Cohen, no con un percentil', /NORMAL for the squad/.test(c1.lineas[0].texto) && /HIGH: above squad mean \+ 1 SD/.test(c1.lineas[0].texto) && !/P\d+ de asimetría/.test(c1.lineas[0].texto), c1.lineas[0].texto);
+check('sin grado (muestra insuficiente) se dice, en lugar de callarlo', /no grade: insufficient sample/.test(conclusionPerimetro({ fuerza: { ...fza, asimBanda: null }, perimetro: per }).lineas[0].texto));
 check('con fuerza baja y perímetro bajo en la misma pierna, se dice', c1.lineas.some((l) => l.clave === 'bajo-bajo' && l.lado === 'L'));
-check('no se llama correlación a una concordancia de lado', c1.lineas.every((l) => !/correlacion(an|a)\b/i.test(l.texto)) && /no hay correlación que calcular|Mirar primero/.test(c1.lineas.map((l) => l.texto).join(' ')));
+check('no se llama correlación a una concordancia de lado', c1.lineas.every((l) => !/correlacion(an|a)\b/i.test(l.texto)) && /no correlation to compute|Look first/.test(c1.lineas.map((l) => l.texto).join(' ')));
 
 const mismoLado = conclusionPerimetro({ fuerza: { L: lado(2.4, 20), R: lado(2.9, 60), asim: 17, asimBanda: 'mod-alta' }, perimetro: { L: lado(34, 25), R: lado(37, 55), asim: 8, asimBanda: 'mod-alta' } });
-check('cuando coinciden, se dice que coinciden y que eso no es una correlación', mismoLado.lineas[0].clave === 'coinciden' && /no es lo mismo que estar correlacionadas/.test(mismoLado.lineas[0].texto));
-check('y el resumen corto lo dice en afirmativo', mismoLado.resumen === 'La pierna menos fuerte es la de menor perímetro');
+check('cuando coinciden, se dice que coinciden y que eso no es una correlación', mismoLado.lineas[0].clave === 'coinciden' && /not the same as being correlated/.test(mismoLado.lineas[0].texto));
+check('y el resumen corto lo dice en afirmativo', mismoLado.resumen === 'Weaker leg is the one with the smaller perimeter');
 const altoBajo = conclusionPerimetro({ fuerza: { L: lado(2.0, 15), R: lado(2.9, 70), asim: 30, asimBanda: 'alta' }, perimetro: { L: lado(40, 80), R: lado(39, 75), asim: 2, asimBanda: 'normal' } });
 check(`fuerza baja con perímetro alto (P${PCT_NIVEL_ALTO} o más) se señala aparte`, altoBajo.lineas.some((l) => l.clave === 'bajo-alto' && l.lado === 'L'));
 check('sin una de las dos piernas no se concluye nada', conclusionPerimetro({ fuerza: { L: lado(2, 20), R: lado(null, null) }, perimetro: per }).lineas[0].clave === 'sin-dato');

@@ -31,10 +31,10 @@ check('…y la CARGA a la que se alcanza es Fo ÷ 2 = 107,5 kg, a Vo ÷ 2 = 0,75
 // ---- Avisos de fiabilidad
 check('la carga más pesada es el 71 % del 1RM estimado', cerca(fit.pctPesada, 71.5, 0.5), String(fit.pctPesada));
 check(`se avisa de que no se llega al ${PCT_CARGA_PESADA_MIN} %`, avisosFv(fit).some((a) => /85–90 %/.test(a)));
-check('se avisa de que Fo es una extrapolación larga (79 % sobre la carga máxima)', cerca(fit.extrapolacionFo, 79, 0.5) && avisosFv(fit).some((a) => /extrapolaciones, no medidas/.test(a)));
+check('se avisa de que Fo es una extrapolación larga (79 % sobre la carga máxima)', cerca(fit.extrapolacionFo, 79, 0.5) && avisosFv(fit).some((a) => /extrapolations, not measurements/.test(a)));
 check('un perfil que sí llega a lo pesado no genera ese aviso',
   (() => { const f = fitLoadVelocity([[100, 0.9], [130, 0.6], [160, 0.35]].map(([load, velocity]) => ({ load, velocity }))); return !avisosFv(f).some((a) => /85–90 %/.test(a)); })());
-check('un ajuste flojo se avisa', avisosFv(fitLoadVelocity([[50, 1.1], [60, 1.15], [70, 0.8], [80, 1.0], [90, 0.6]].map(([load, velocity]) => ({ load, velocity })))).some((a) => /ajuste es flojo/.test(a)));
+check('un ajuste flojo se avisa', avisosFv(fitLoadVelocity([[50, 1.1], [60, 1.15], [70, 0.8], [80, 1.0], [90, 0.6]].map(([load, velocity]) => ({ load, velocity })))).some((a) => /fit is weak/.test(a)));
 check('un perfil inválido no genera avisos (ya tiene su propio error)', avisosFv({ ok: false }).length === 0);
 
 // ---- Ecuaciones de grupo, copiadas del artículo

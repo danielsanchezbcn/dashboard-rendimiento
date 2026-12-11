@@ -103,9 +103,9 @@ export function filasUnificadas({ variables, colsBil, colsUni, posBil = null, po
 // (6/12/2026, pedido del usuario). Si la muestra no llega al mínimo, se escribe «n<10» en vez de dejarlo en blanco.
 function textoPercentil(ev) {
   if (!ev) return null;
-  if (!ev.sufficient || ev.percentileStat === null) return { txt: 'n<' + ev.minN, banda: null, tip: `Muestra insuficiente: ${ev.n ?? 0} jugador(es), mínimo ${ev.minN}.` };
+  if (!ev.sufficient || ev.percentileStat === null) return { txt: 'n<' + ev.minN, banda: null, tip: `Insufficient sample: ${ev.n ?? 0} player(s), minimum ${ev.minN}.` };
   const p = ev.band !== null ? ev.percentilePerf : ev.percentileStat;
-  return { txt: 'P' + nf(p, 0), banda: ev.band === null ? null : BANDS[ev.band]?.key ?? null, tip: ev.band === null ? 'Percentil estadístico, sin color de rendimiento.' : null };
+  return { txt: 'P' + nf(p, 0), banda: ev.band === null ? null : BANDS[ev.band]?.key ?? null, tip: ev.band === null ? 'Statistical percentile, no performance colour.' : null };
 }
 
 export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesionesUni, refDataBil, refDataUni, testActual, q, setQ, selectedId, posJugador = null }) {
@@ -135,7 +135,7 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
   const posBil = posJugador == null ? null : calc(bil, sesionesBil, refDataBil, varsBil, posJugador);
   const posUni = posJugador == null ? null : calc(uni, sesionesUni, refDataUni, varsUni, posJugador);
   const filas = filasUnificadas({ variables, colsBil, colsUni, posBil, posUni });
-  const nombrePos = posJugador == null ? null : (positions.find((p) => p.id === posJugador)?.name ?? 'posición eliminada');
+  const nombrePos = posJugador == null ? null : (positions.find((p) => p.id === posJugador)?.name ?? 'deleted position');
   const todasCols = [...colsBil, ...colsUni];
   const tienePl = todasCols.some((c) => c.hayPl);
   // Fechas de los rótulos de las bases. Se dan SEPARADAS POR TEST (6/12/2026): el CMJ y el SL CMJ casi nunca se miden el mismo día, y con una sola
@@ -178,19 +178,19 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
       banda: manda?.banda ?? null,
       cuerpo: html`<span class="nu-caja">
         <span class="nu-val" title=${tipVal(col, sd)}><strong>${nf(l.x.value)}</strong>${col.v.unit ? html`<span class="nu-u">${col.v.unit}</span>` : null}</span>
-        ${pct || sdTxt ? html`<span class="nu-cmp" title=${`El cambio de la última sesión respecto a ${base === 'last' ? 'la sesión anterior' : base === 'pa' ? 'su Personal Average' : 'su Personal Best'}. En SD: el mismo cambio en desviaciones típicas de la plantilla, para poder compararlo entre variables distintas.`}>(${[pct ? `${pct} ${CONTRA[base]}` : null, sdTxt].filter(Boolean).join(' · ')})</span>` : null}
+        ${pct || sdTxt ? html`<span class="nu-cmp" title=${`The change of the latest session against ${base === 'last' ? 'the previous session' : base === 'pa' ? 'their Personal Average' : 'their Personal Best'}. In SD: the same change in standard deviations of the squad, so it can be compared across different variables.`}>(${[pct ? `${pct} ${CONTRA[base]}` : null, sdTxt].filter(Boolean).join(' · ')})</span>` : null}
         <span class="nu-p">
-          ${manda ? html`<strong title=${manda.tip ?? `Percentil La Liga · ${refPos ? nombrePos : 'todas las posiciones'}`}>${manda.txt}</strong>` : html`<strong class="muted">—</strong>`}
-          ${otro ? html`<span class="nu-p2" title=${otro.tip ?? `Percentil La Liga · ${refPos ? 'todas las posiciones' : nombrePos ?? 'posición'}`}>${otro.txt}</span>` : null}
-          ${l.pl?.placed ? html`<span class=${'badge band-' + l.pl.band + ' nu-pl'} title=${'Premier League ' + PREMIER_SEASON + (col.est ? ' (estimada)' : '')}>${l.pl.text}${col.est ? '*' : ''}</span>` : col.hayPl ? html`<span class="nu-pl muted">sin ubicar</span>` : null}
+          ${manda ? html`<strong title=${manda.tip ?? `La Liga percentile · ${refPos ? nombrePos : 'all positions'}`}>${manda.txt}</strong>` : html`<strong class="muted">—</strong>`}
+          ${otro ? html`<span class="nu-p2" title=${otro.tip ?? `La Liga percentile · ${refPos ? 'all positions' : nombrePos ?? 'position'}`}>${otro.txt}</span>` : null}
+          ${l.pl?.placed ? html`<span class=${'badge band-' + l.pl.band + ' nu-pl'} title=${'Premier League ' + PREMIER_SEASON + (col.est ? ' (estimated)' : '')}>${l.pl.text}${col.est ? '*' : ''}</span>` : col.hayPl ? html`<span class="nu-pl muted">not placed</span>` : null}
         </span>
       </span>`,
     };
   };
   const vacia = (clase, tip) => html`<td class=${'nu-c nu-vacia ' + clase}><span class="muted" title=${tip}>—</span></td>`;
   const celda = (col, colPos, sd, clase) => {
-    if (!col || !col.lado[sd]) return vacia(clase, 'Esta variable no existe en este test');
-    if (!col.lado[sd].x) return vacia(clase, col.lado[sd].pbReason ?? 'Sin dato para esta base');
+    if (!col || !col.lado[sd]) return vacia(clase, 'This variable does not exist in this test');
+    if (!col.lado[sd].x) return vacia(clase, col.lado[sd].pbReason ?? 'No data for this base');
     const t = trio(col, colPos, sd);
     return html`<td class=${'nu-c ' + clase + (t.banda ? ' band-' + t.banda : '')}>${t.cuerpo}</td>`;
   };
@@ -214,7 +214,7 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
     </span></td>`;
   };
 
-  const tabla = html`<div class="table-wrap pano-wrap"><table class="pano nu"><caption class="sr">${dn(bil.name)} y ${dn(uni.name)}: valor y percentiles de cada variable (${etq(base, '')})</caption>
+  const tabla = html`<div class="table-wrap pano-wrap"><table class="pano nu"><caption class="sr">${dn(bil.name)} and ${dn(uni.name)}: value and percentiles of each variable (${etq(base, '')})</caption>
     <thead>
       <tr class="nu-grupo"><td class="nu-lab"></td><th scope="col">${dn(bil.name)}</th><th scope="colgroup" colSpan="2" class="nu-sep">${dn(uni.name)}</th><th scope="col">${dn(uni.name)}</th></tr>
       <tr class="nu-sub"><td class="nu-lab">Variable</td><th scope="col">Bilateral</th><th scope="col" class="nu-sep nu-l">Left</th><th scope="col" class="nu-r">Right</th><th scope="col">Asymmetry</th></tr>
@@ -226,8 +226,8 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
         const asimCol = fi.uni ?? (fi.bil?.sides.length === 2 ? fi.bil : null);
         return html`<tr key=${fi.clave} class=${esSel ? 'sel' : null}>
           <th scope="row" class="nu-lab">${vSel
-            ? html`<button type="button" class="nu-nm" aria-pressed=${!!esSel} title="Mostrar el gráfico longitudinal y el resto del análisis de esta variable" onClick=${() => pick(vSel.id)}>${fi.nombre}</button>`
-            : html`<span class="nu-nm nu-nm-fijo" title=${`Esta variable solo existe en ${dn(fi.vBil ? bil.name : uni.name)}`}>${fi.nombre}</span>`}</th>
+            ? html`<button type="button" class="nu-nm" aria-pressed=${!!esSel} title="Show the longitudinal chart and the rest of the analysis for this variable" onClick=${() => pick(vSel.id)}>${fi.nombre}</button>`
+            : html`<span class="nu-nm nu-nm-fijo" title=${`This variable only exists in ${dn(fi.vBil ? bil.name : uni.name)}`}>${fi.nombre}</span>`}</th>
           ${fi.bil && fi.bil.sides.length === 2 ? celdaPorPiernas(fi.bil, fi.bilPos, 'nu-bil') : celda(fi.bil, fi.bilPos, 'S', 'nu-bil')}
           ${celda(fi.uni, fi.uniPos, 'L', 'nu-sep nu-izq')}
           ${celda(fi.uni, fi.uniPos, 'R', 'nu-der')}
@@ -241,16 +241,16 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
     <h4 class="sec-titulo">Normative Benchmarking · ${dn(bil.name)} + ${dn(uni.name)}</h4>
     <div class="filters">
       <fieldset class="modes"><legend>Value shown</legend>${bases.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="nu-base" checked=${base === k} onChange=${() => setQ({ pn: k })} /> ${etq(k, n)}</label>`)}</fieldset>
-      <label>Referencia <select class="nu-ref" value=${refPos ? 'pos' : 'todas'} onChange=${(e) => setQ({ nr: e.target.value })}>
-        <option value="todas">La Liga · todas las posiciones</option>
+      <label>Reference <select class="nu-ref" value=${refPos ? 'pos' : 'todas'} onChange=${(e) => setQ({ nr: e.target.value })}>
+        <option value="todas">La Liga · all positions</option>
         ${posJugador == null ? null : html`<option value="pos">La Liga · ${nombrePos}</option>`}
       </select></label>
     </div>
     <${BotonesImagen} obtener=${() => refTabla.current} nombre=${`normative-benchmarking_${dn(bil.name)}-${dn(uni.name)}_${base}`} titulo=${`${playerLabel(player)} · ${dn(bil.name)} + ${dn(uni.name)} · Normative Benchmarking · ${etq(base, '')}`} />
-    <div ref=${refTabla} class="pano-todas nu-todas">${tabla}</div>
-    ${posJugador == null ? html`<p class="muted">Este jugador no tiene posición principal asignada: se le asigna en su ficha. Mientras tanto, cada celda enseña un solo percentil (La Liga, todas las posiciones).</p>` : null}
+    <div ref=${refTabla} class="pano-todas nu-todas exportable">${tabla}</div>
+    ${posJugador == null ? html`<p class="muted">This player has no main position assigned: it is set on their profile. In the meantime each cell shows a single percentile (La Liga, all positions).</p>` : null}
     ${sinPB.length ? html`<p class="muted">${sinPB.join(' · ')}</p>` : null}
-    <${Desplegable} titulo="Cómo se lee este cuadro">
+    <${Desplegable} titulo="How to read this table">
       <p class="muted"><strong>Por qué hay un hueco entre el CMJ y el SL CMJ.</strong> El percentil del CMJ se calcula contra la distribución de valores bilaterales de La Liga y el del SL CMJ contra la de piernas sueltas (las dos piernas de todos los jugadores juntas). Son dos referencias distintas: los colores de un lado y del otro no se pueden comparar entre sí, y el hueco lo recuerda a la vista.</p>
       <p class="muted"><strong>Qué hay en cada celda.</strong> Arriba el valor y, entre paréntesis, el cambio respecto a la referencia de la base elegida; debajo, en desviaciones típicas de la plantilla. Después los dos percentiles de La Liga: en negrita el que manda (el elegido en «Referencia»), detrás y atenuado el otro. Abajo, la banda de la Premier League.</p>
       <p class="muted"><strong>El filtro «Referencia» solo cambia la lectura, no los datos.</strong> Decide cuál de los dos percentiles va en negrita y pinta el fondo de la celda: contra toda La Liga o contra la posición principal del jugador${nombrePos ? ` (${nombrePos})` : ''}. Los dos números siguen viéndose siempre.</p>

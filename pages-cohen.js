@@ -28,13 +28,13 @@ const nf = (n, d = 1) => (n === null || n === undefined || !Number.isFinite(Numb
 const colorDeBanda = (clave) => BANDA_HEX[defBanda(clave)?.banda] ?? PAL.gris3;
 // 3/12/2026: el troceado de las fases es el de la guía de fuerza-plataformas de VALD —que es la que define lo que miden las variables importadas—, y el
 // esquema de la curva, el de Cohen y Kennedy, que es el que cita Cohen en sus informes. Se acreditan los dos.
-const FUENTE_FASES = 'Fases según la guía de fuerza-plataformas de VALD; esquema de la curva adaptado de Cohen y Kennedy, «Essentials of Sports Science» (NSCA, 2021), citado por Cohen en sus propios informes.';
+const FUENTE_FASES = 'Phases from VALD’s force-plate guide; curve schematic adapted from Cohen and Kennedy, “Essentials of Sports Science” (NSCA, 2021), cited by Cohen in his own reports.';
 
 // Etiqueta de la banda, con su nombre y el rango que representa en el título. El nombre siempre se escribe: el color nunca es el único canal.
 const EtiquetaBanda = ({ clave, bandas }) => {
   const d = defBanda(clave);
   if (!d) return html`<span class="muted">—</span>`;
-  const limites = bandas?.suficiente ? ` · en esta plantilla: 0,5 SD = ${nf(bandas.limite05)} %, 1 SD = ${nf(bandas.limite1)} %` : '';
+  const limites = bandas?.suficiente ? ` · in this squad: 0.5 SD = ${nf(bandas.limite05)} %, 1 SD = ${nf(bandas.limite1)} %` : '';
   return html`<span class=${'band band-' + d.banda} title=${`${d.titulo} (${d.rango})${limites}`}>${d.titulo}</span>`;
 };
 
@@ -75,8 +75,8 @@ export function TablaCompensacionCapacidad({ player, perfil, minN }) {
     const [sesiones, players] = await Promise.all([db.sessions.where('testId').equals(test.id).toArray(), db.players.toArray()]);
     return { test, sesiones, variables: catalog.variables.filter((v) => v.testId === test.id), players };
   }, [db, player.id, version]);
-  if (!data) return html`<p class="muted">Cargando el SL CMJ…</p>`;
-  if (!data.test) return html`<p class="status warn">No hay un test «SL CMJ» en el catálogo, así que no se puede comparar el salto bilateral con el unilateral.</p>`;
+  if (!data) return html`<p class="muted">Loading the SL CMJ…</p>`;
+  if (!data.test) return html`<p class="status warn">There is no “SL CMJ” test in the catalogue, so the bilateral jump cannot be compared with the unilateral one.</p>`;
 
   const playersById = Object.fromEntries((data.players ?? []).filter((p) => !p.synthetic).map((p) => [p.id, p]));
   const mias = (data.sesiones ?? []).filter((s) => s.playerId === player.id);
@@ -108,31 +108,31 @@ export function TablaCompensacionCapacidad({ player, perfil, minN }) {
 
   const Nivel = ({ n }) => {
     if (!n?.clave) return html`<span class="muted" title=${n?.razon ?? 'Sin dato'}>—</span>`;
-    const t = { bajo: 'Por debajo', medio: 'En la media', alto: 'Por encima' }[n.clave];
+    const t = { bajo: 'Below', medio: 'At the mean', alto: 'Above' }[n.clave];
     const banda = { bajo: 'rojo', medio: 'amarillo', alto: 'verde' }[n.clave];
     // El título dice también QUÉ DIRECCIÓN se ha usado para decidir cuál es la pierna baja: con «más alto es mejor» la baja es la del número
     // menor, y al revés. Sin eso, la celda no se puede auditar, y la dirección sale del catálogo, donde el usuario puede cambiarla.
-    const dir = n.direccion === 'lower' ? 'en esta variable más bajo es mejor, así que la pierna baja es la del número mayor' : 'en esta variable más alto es mejor, así que la pierna baja es la del número menor';
-    return html`<span class=${'band band-' + banda} title=${`Pierna ${n.lado === 'L' ? 'izquierda' : 'derecha'}: ${nf(n.valor, 1)}. Plantilla: media ${nf(n.media, 1)}, desviación ${nf(n.sd, 1)} sobre ${n.n} piernas. Son ${nf(Math.abs(n.z), 1)} SD ${n.z < 0 ? 'por debajo' : 'por encima'}. Según el catálogo, ${dir}.`}>${t}</span>`;
+    const dir = n.direccion === 'lower' ? 'lower is better for this variable, so the low leg is the one with the higher number' : 'higher is better for this variable, so the low leg is the one with the lower number';
+    return html`<span class=${'band band-' + banda} title=${`${n.lado === 'L' ? 'Left' : 'Right'} leg: ${nf(n.valor, 1)}. Squad: mean ${nf(n.media, 1)}, SD ${nf(n.sd, 1)} over ${n.n} legs. That is ${nf(Math.abs(n.z), 1)} SD ${n.z < 0 ? 'below' : 'above'}. Per the catalogue, ${dir}.`}>${t}</span>`;
   };
   const Asim = ({ d }) => (!Number.isFinite(d.pct)
-    ? html`<span class="muted">sin dato</span>`
-    : html`<strong class=${asimClase(d.pct) || null}>${asymText(d.pct, 1)}</strong> ${d.banda ? html`<${EtiquetaBanda} clave=${d.banda} bandas=${d.bandas} />` : html`<span class="muted" title=${d.bandas?.razon ?? ''}>sin banda</span>`}`);
+    ? html`<span class="muted">no data</span>`
+    : html`<strong class=${asimClase(d.pct) || null}>${asymText(d.pct, 1)}</strong> ${d.banda ? html`<${EtiquetaBanda} clave=${d.banda} bandas=${d.bandas} />` : html`<span class="muted" title=${d.bandas?.razon ?? ''}>no band</span>`}`);
 
   return html`<div class="comparacion">
     <p class="muted">${par.sesion
-      ? html`CMJ del ${fmtDay(fechaCmj)} frente al SL CMJ del ${fmtDay(par.sesion.date)}${par.dias ? html` · <strong>${par.dias} día${par.dias === 1 ? '' : 's'}</strong> entre los dos` : ' · el mismo día'}.`
+      ? html`CMJ of ${fmtDay(fechaCmj)} vs SL CMJ of ${fmtDay(par.sesion.date)}${par.dias ? html` · <strong>${par.dias} day${par.dias === 1 ? '' : 's'}</strong> apart` : ' · same day'}.`
       : html`<span class="status warn">${par.razon}</span>`}</p>
     ${par.aviso ? html`<p class="status warn">${par.aviso}</p>` : null}
     <div class="table-wrap cohen"><table class="cohen-comparacion compacta">
       <thead><tr>
-        <th scope="col">Medida</th><th scope="col">CMJ (bilateral)</th><th scope="col">SL CMJ (unilateral)</th>
-        <th scope="col">Pierna baja vs plantilla</th><th scope="col">Lectura</th>
+        <th scope="col">Measure</th><th scope="col">CMJ (bilateral)</th><th scope="col">SL CMJ (unilateral)</th>
+        <th scope="col">Low leg vs squad</th><th scope="col">Reading</th>
       </tr></thead>
       <tbody>${r.filas.map((x) => html`<tr key=${x.variable.id} class=${'fila-cohen fila-v-' + x.clave}>
         <th scope="row"><span class="cohen-fase-n">${x.def.orden}</span> ${dn(x.variable.name)}<small class="muted">${x.def.titulo}</small></th>
         <td><${Asim} d=${x.cmj} /></td>
-        <td>${x.variableSl ? html`<${Asim} d=${x.sl} />` : html`<span class="muted" title=${`No importas «${parejaSlDe(x.clave)?.nombre ?? '—'}» en el SL CMJ`}>no importada</span>`}</td>
+        <td>${x.variableSl ? html`<${Asim} d=${x.sl} />` : html`<span class="muted" title=${`“${parejaSlDe(x.clave)?.nombre ?? '—'}” is not imported in the SL CMJ`}>not imported</span>`}</td>
         <td><${Nivel} n=${x.nivel} /></td>
         <td><span class=${x.def_veredicto?.banda ? 'band band-' + x.def_veredicto.banda : 'muted'}>${x.def_veredicto?.titulo ?? '—'}</span><small class="muted">${x.lectura}</small></td>
       </tr>`)}</tbody>
@@ -185,7 +185,7 @@ function MapaFases({ perfil }) {
   const curva = CURVA.map(([t, f]) => `${X(t)},${Y(f)}`).join(' ');
   return html`<${Copiable} nombre="mapa-fases-cmj"><div class="doc-panel">
     <svg viewBox=${`0 0 ${W} ${H}`} width="100%" role="img" style="display:block"
-      aria-label=${`Esquema de la curva fuerza-tiempo del CMJ con las ${filas.length} asimetrías situadas en su fase: ${filas.map((x) => `${dn(x.variable.name)}, ${x.magnitud === null ? 'sin dato' : asymText(x.pct, 1)}`).join('; ')}`}>
+      aria-label=${`Schematic of the CMJ force–time curve with the ${filas.length} asymmetries placed in their phase: ${filas.map((x) => `${dn(x.variable.name)}, ${x.magnitud === null ? 'no data' : asymText(x.pct, 1)}`).join('; ')}`}>
       <rect width=${W} height=${H} fill=${PAL.fondo} />
       ${/* Los dos grandes bloques del salto, por encima de todo: la excéntrica (descarga, frenado y deceleración) y la concéntrica (P1 y P2). */ ''}
       ${BLOQUES.map((b) => html`<g key=${b.titulo}>
@@ -219,8 +219,8 @@ function MapaFases({ perfil }) {
         <circle cx=${X(t)} cy=${cy} r="10" fill=${x.banda ? colorDeBanda(x.banda) : PAL.fondo} stroke=${PAL.texto} stroke-width="1.6" />
         <text x=${X(t)} y=${cy + 4} text-anchor="middle" font-size="11" font-weight="700" fill=${x.banda === 'mod-alta' ? '#1a202c' : PAL.texto}>${x.def.orden}</text>
         <text class="marca-valor" x=${X(t)} y=${ety} text-anchor="middle" font-size="10.5" font-weight="700" fill=${x.banda ? colorDeBanda(x.banda) : PAL.texto}
-          paint-order="stroke" stroke=${PAL.fondo} stroke-width="3" stroke-linejoin="round">${x.magnitud === null ? 'sin dato' : asymText(x.pct, 1)}</text>
-        <title>${dn(x.variable.name)} · ${x.def.titulo}: ${x.magnitud === null ? 'sin dato' : asymText(x.pct, 1)}${x.banda ? ` · ${defBanda(x.banda).titulo}` : ''}</title>
+          paint-order="stroke" stroke=${PAL.fondo} stroke-width="3" stroke-linejoin="round">${x.magnitud === null ? 'no data' : asymText(x.pct, 1)}</text>
+        <title>${dn(x.variable.name)} · ${x.def.titulo}: ${x.magnitud === null ? 'no data' : asymText(x.pct, 1)}${x.banda ? ` · ${defBanda(x.banda).titulo}` : ''}</title>
       </g>`; })}
       ${/* Leyenda: número, qué mide y la asimetría medida. Va dentro del dibujo para que la imagen copiada se entienda sola.
            3/12/2026 (petición del usuario): la leyenda nombra cada medida con el NOMBRE DE LA VARIABLE de VALD —«ecc decel rfd asym»—, el mismo que
@@ -231,9 +231,9 @@ function MapaFases({ perfil }) {
       ${filas.map((x, i) => { const py = leyendaY + i * paso; return html`<g key=${'lg' + x.variable.id}>
         <circle cx=${L + 8} cy=${py - 4} r="7" fill=${x.banda ? colorDeBanda(x.banda) : PAL.fondo} stroke=${PAL.texto} stroke-width="1.2" />
         <text x=${L + 8} y=${py - 1} text-anchor="middle" font-size="9" font-weight="700" fill=${x.banda === 'mod-alta' ? '#1a202c' : PAL.texto}>${x.def.orden}</text>
-        <text x=${L + 22} y=${py} font-size="11" fill=${PAL.texto}>${dn(x.variable.name)}: <tspan font-weight="700">${x.magnitud === null ? 'sin dato' : asymText(x.pct, 1)}</tspan>${x.banda ? ` · ${defBanda(x.banda).titulo}` : ''}</text>
+        <text x=${L + 22} y=${py} font-size="11" fill=${PAL.texto}>${dn(x.variable.name)}: <tspan font-weight="700">${x.magnitud === null ? 'no data' : asymText(x.pct, 1)}</tspan>${x.banda ? ` · ${defBanda(x.banda).titulo}` : ''}</text>
       </g>`; })}
-      <text x=${L} y=${H - 7} font-size="9.5" fill=${PAL.texto} fill-opacity="0.6">Curva esquemática, no la de este salto. Fases según la guía de fuerza-plataformas de VALD y Cohen y Kennedy (NSCA, 2021).</text>
+      <text x=${L} y=${H - 7} font-size="9.5" fill=${PAL.texto} fill-opacity="0.6">Schematic curve, not this jump's. Phases from VALD's force-plate guide and Cohen and Kennedy (NSCA, 2021).</text>
     </svg>
   </div><//>`;
 }
@@ -261,20 +261,20 @@ export function BloquesCohenCmj({ player, test, catalog, sessions, refData }) {
          tabla compacta solo con la referencia contra la que se compara: media de la plantilla, los dos límites y con cuántos jugadores.
          Dentro de la página de un test las secciones son <section> con un h4, no tarjetas con h2: así no canta como un injerto al final del CMJ. */ ''}
     <section id="cohen-asimetrias"><h4 class="sec-titulo">CMJ asymmetries by jump phase</h4>
-      <p class="muted">Las asimetrías que ya trae el fichero de VALD, situadas en el momento del salto en el que ocurren y clasificadas
-        por su <strong>magnitud</strong> con las bandas de Daniel Cohen: <strong>NORMAL</strong> de 0 a la media + 0,5 SD de la plantilla, <strong>MOD HIGH</strong> entre 0,5 y 1 SD,
-        y <strong>HIGH</strong> por encima de 1 SD. Más asimetría es peor, en las tres.
-        Una asimetría en la deceleración y otra en el empuje no significan lo mismo: la primera es cuánta carga absorbe cada pierna para frenar la
-        bajada, la segunda cuánta produce para subir. El valor del jugador es el de su última medición${fechas.length ? ` (${fechas.map(fmtDay).join(', ')})` : ''};
-        la media y la desviación típica se calculan con el Personal Average de la plantilla.</p>
-      ${sinMuestra ? html`<p class="status warn">${sinMuestra.razon} Sin bandas no se clasifica nada: ${conBanda} de ${perfil.filas.length} asimetrías tienen banda.</p>` : null}
+      <p class="muted">The asymmetries the VALD file already provides, placed at the moment of the jump where they occur and classified
+        by <strong>magnitude</strong> with Daniel Cohen's bands: <strong>NORMAL</strong> from 0 to squad mean + 0.5 SD, <strong>MOD HIGH</strong> between 0.5 and 1 SD,
+        and <strong>HIGH</strong> above 1 SD. More asymmetry is worse, in all three.
+        An asymmetry in deceleration and one in the push are not the same thing: the first is how much load each leg absorbs to brake the
+        descent, the second how much it produces to rise. The player's value is the one from their latest measurement${fechas.length ? ` (${fechas.map(fmtDay).join(', ')})` : ''};
+        the mean and the standard deviation are computed from the squad's Personal Average.</p>
+      ${sinMuestra ? html`<p class="status warn">${sinMuestra.razon} Without bands nothing is classified: ${conBanda} of ${perfil.filas.length} asymmetries have a band.</p>` : null}
       <${MapaFases} perfil=${perfil} />
       ${perfil.marcado
         ? html`<div class="cohen-marca" role="status">
-            <p><strong>Jugador marcado por el criterio de Cohen.</strong></p>
+            <p><strong>Player flagged by the Cohen criterion.</strong></p>
             <ul class="deficit-criterios">${perfil.motivos.map((m) => html`<li key=${m.clave}>${m.texto}</li>`)}</ul>
             <p>${RECOMENDACION_COHEN}</p>
-            ${enlaces.length ? html`<p class="muted">Tests de este jugador para esa comprobación: ${enlaces
+            ${enlaces.length ? html`<p class="muted">Tests of this player for that check: ${enlaces
               .map((t) => html`<a key=${t.id} href=${`#jugador-${player.id}?b=fuerza&t=${t.id}`}>${dn(t.name)}</a>`)
               .flatMap((x, i) => (i ? [' · ', x] : [x]))}.</p>` : null}
           </div>`
@@ -282,10 +282,10 @@ export function BloquesCohenCmj({ player, test, catalog, sessions, refData }) {
           ? html`<p class="status ok" role="status">${resumenSinMarca(perfil)}</p>`
           : null}
       <h5 class="sec-sub">Compensation or capacity?</h5>
-      <p class="muted">La misma medida, en el salto a dos piernas y en el salto a una. El bilateral no puede separar las dos causas posibles de una
-        asimetría; el unilateral sí aporta la otra mitad. ${NOTA_COMPARACION}</p>
+      <p class="muted">The same measure, in the two-leg jump and in the single-leg jump. The bilateral jump cannot separate the two possible causes
+        of an asymmetry; the unilateral one supplies the other half. ${NOTA_COMPARACION}</p>
       <${TablaCompensacionCapacidad} player=${player} perfil=${perfil} minN=${minN} />
-      <${Desplegable} titulo="Cómo se decide cada lectura, y qué no demuestra">
+      <${Desplegable} titulo="How each reading is decided, and what it does not prove">
         <ul class="deficit-criterios">
           <li><strong>Apreciable = por encima de media + 0,5 SD de la plantilla</strong> (MOD HIGH o HIGH), en cada prueba con SU propia plantilla. Por debajo de ahí la asimetría no se distingue del error de medida de la propia prueba, que en estas pruebas va del 3,7 % al 13,7 % de CV.</li>
           <li><strong>Posible compensación:</strong> apreciable en el CMJ y no en el SL CMJ. La pierna sí produce cuando se la mide sola, pero no se usa igual en el salto a dos piernas.</li>
@@ -299,14 +299,14 @@ export function BloquesCohenCmj({ player, test, catalog, sessions, refData }) {
           ${FUENTES_COMPARACION.map((f) => html`<li key=${f.doi} class="muted">${f.texto} <a href=${`https://doi.org/${f.doi}`} target="_blank" rel="noreferrer noopener">doi:${f.doi}</a></li>`)}
         </ul>
       <//>
-      <${Desplegable} titulo="Las fases del salto y qué se decide en cada una">
+      <${Desplegable} titulo="The jump phases and what each one decides">
         <p class="muted">La <strong>fase excéntrica</strong> va de la descarga al pico de fuerza de despegue, pasando por el frenado y la
           deceleración; ese pico, que debe coincidir con velocidad cero, abre la <strong>fase concéntrica</strong> (P1 y P2). La curva del dibujo es
           un <strong>esquema</strong>, no la de este salto: el dashboard guarda los valores agregados de cada sesión, no la curva fuerza-tiempo.</p>
         <ul class="deficit-criterios">${FASES_SALTO.map((f) => html`<li key=${f.clave}><strong>${f.titulo}:</strong> ${f.descripcion}</li>`)}
           <li class="muted">${FUENTE_FASES}</li></ul>
       <//>
-      <${Desplegable} titulo="Criterios y límites de este bloque">
+      <${Desplegable} titulo="Criteria and limits of this block">
         <ul class="deficit-criterios">
           <li><strong>Las bandas miden la MAGNITUD de la asimetría, no al jugador.</strong> NORMAL es poca asimetría y HIGH es mucha, así que verde → amarillo → rojo va de mejor a peor. «HIGH» no significa «alto» en el sentido de bueno.</li>
           <li><strong>Banda NORMAL:</strong> de 0 a la media + 0,5 SD de la plantilla, inclusive. El valor que cae exactamente en el límite se queda en la banda mejor.</li>

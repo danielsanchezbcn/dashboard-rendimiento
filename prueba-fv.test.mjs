@@ -14,7 +14,7 @@ check('potencia óptima = Fo·Vo/4 y fuerza relativa = Fo ÷ 69 kg', close(r.pma
 check('clasificación BALANCED (pendiente 9,03 ≥ 9)', r.ok && r.class === 'BALANCED profile');
 const cls = (s) => fitLoadVelocity([[50, 1], [100, 1 - s * 0.05]].concat([[75, 1 - s * 0.025]]).map(([load, velocity]) => ({ load, velocity }))).class;
 check('umbrales: 14 velocity, 12 slight velocity, 8 slight force, 3 moderate force', cls(14) === 'Moderate VELOCITY profile' && cls(12) === 'Slight VELOCITY profile' && cls(8) === 'Slight FORCE profile' && cls(3) === 'Moderate FORCE profile', [14, 12, 8, 3].map(cls).join('|'));
-check('menos de 3 cargas distintas → INVALID con motivo', (() => { const x = fitLoadVelocity(ansu.slice(0, 2)); return !x.ok && x.class === 'INVALID data' && /al menos 3/.test(x.reason); })());
+check('menos de 3 cargas distintas → INVALID con motivo', (() => { const x = fitLoadVelocity(ansu.slice(0, 2)); return !x.ok && x.class === 'INVALID data' && /At least 3/.test(x.reason); })());
 check('velocidad que sube con la carga → INVALID', fitLoadVelocity([[50, .5], [60, .6], [70, .7]].map(([load, velocity]) => ({ load, velocity }))).class === 'INVALID data');
 check('puntos con vacíos o texto se ignoran; coma decimal admitida', cleanPoints([{ load: '50', velocity: '0,9' }, { load: 60, velocity: null }, { load: 'x', velocity: 1 }, { load: 0, velocity: 1 }]).length === 1);
 check('sin masa: fuerza relativa nula', fitLoadVelocity(ansu).relativeForce === null);
@@ -37,10 +37,10 @@ await updateFvProfile(db, id, { date: '2026-11-08', exercise: 'Press', points: a
 row = await db.fvProfiles.get(id);
 check('corrección: sustituye fecha, ejercicio, puntos y FDM en la misma fila', row.date === '2026-11-08' && row.points.length === 4 && row.fdmVelocity === 0.3 && !!row.correctedAt && (await db.fvProfiles.count()) === 2);
 await deleteFvProfile(db, id);
-check('baja', (await db.fvProfiles.get(id)) === undefined && /no existe/.test(await rejects(() => deleteFvProfile(db, id))));
+check('baja', (await db.fvProfiles.get(id)) === undefined && /does not exist/.test(await rejects(() => deleteFvProfile(db, id))));
 const au = (await db.auditLog.toArray()).filter((a) => a.action.startsWith('perfil-fv'));
 check('auditoría sin valores de carga ni velocidad', au.length === 4 && !/0\.905|0,905|"load"/.test(JSON.stringify(au.map((a) => a.scope))));
-check('alias: Force → déficit de fuerza con cargas ligeras; Velocity → con cargas elevadas; Balanced sin alias', classText('Slight FORCE profile').includes('cargas ligeras') && classText('Moderate FORCE profile').includes('cargas ligeras') && classText('Slight VELOCITY profile').includes('cargas elevadas') && classText('Moderate VELOCITY profile').includes('cargas elevadas') && classText('BALANCED profile') === 'BALANCED profile');
+check('alias: Force → déficit de fuerza con cargas ligeras; Velocity → con cargas elevadas; Balanced sin alias', classText('Slight FORCE profile').includes('light loads') && classText('Moderate FORCE profile').includes('light loads') && classText('Slight VELOCITY profile').includes('heavy loads') && classText('Moderate VELOCITY profile').includes('heavy loads') && classText('BALANCED profile') === 'BALANCED profile');
 // Comparación con La Liga: 12 jugadores con perfil, el evaluado es el 13.º; uno sintético y otro de otro ejercicio no cuentan
 const sq = {}; const profs = []; const an = [];
 for (let i = 1; i <= 13; i++) { sq[i] = { id: i, jerseyName: 'J' + i }; an.push({ playerId: i, date: '2026-01-01', bodyMass: { value: 70, unit: 'kg' } });
@@ -56,7 +56,7 @@ check('las métricas con percentil son exactamente las cuatro pedidas', cmp.map(
 check('las cuatro llevan color y dirección «más alto es mejor»', cmp.every((r) => r.direction === 'higher' && r.ev.band !== null), JSON.stringify(cmp.map((r) => [r.key, r.direction, r.ev?.band])));
 check('la pendiente ya no se compara con la plantilla', !cmp.some((r) => r.key === 'slope'));
 const few = compareWithSquad({ profiles: profs.slice(0, 5), players: sq, anthropometry: an, playerId: 5, current: profs[4], minN: 10 });
-check('muestra insuficiente: sin percentil y con el motivo', few[0].ev.percentileStat === null && /insuficiente/.test(few[0].ev.reason));
+check('muestra insuficiente: sin percentil y con el motivo', few[0].ev.percentileStat === null && /Insufficient/.test(few[0].ev.reason));
 const noMass = compareWithSquad({ profiles: profs, players: sq, anthropometry: [], playerId: 13, current: cur, minN: 10 });
 check('sin masa de nadie: Fo ÷ masa sin valor; Vo sí', noMass.find((r) => r.key === 'rel').value === null && noMass.find((r) => r.key === 'vo').value !== null);
 process.exit(fail);
