@@ -43,14 +43,14 @@ export const MVT_DEFAULT = 0.33;
 //   load(%1RM) = −5,961 · VMP² − 50,71 · VMP + 117,0   (R² = 0,954; SEE = 4,02 %).  V1RM = 0,32 ± 0,03 m/s (velocidad media).
 //   Los autores recomiendan usarla solo con VMP ≤ ~1,25 m/s y avisan de no trasladarla a otras poblaciones.
 export const EJERCICIOS_REF = [
-  { clave: 'media-sentadilla', label: 'Media sentadilla (rodilla 90°)', mvt: 0.33, sd: 0.04, lin: [-80.372, 125.19], r2: 0.96, vmax: 1.35,
-    fuente: 'Conceição et al. 2016', doi: '10.1080/02640414.2015.1090010', protocolo: 'máquina Smith, rodilla a 90°, con pausa de 3–4 s · n = 15' },
-  { clave: 'sentadilla-115', label: 'Sentadilla completa (rodilla 115°)', mvt: 0.30, sd: 0.04, lin: [-71.684, 121.03], r2: 0.95, vmax: 1.45,
-    fuente: 'Conceição et al. 2016', doi: '10.1080/02640414.2015.1090010', protocolo: 'máquina Smith, rodilla a 115°, con pausa de 3–4 s · n = 15' },
-  { clave: 'prensa', label: 'Prensa de piernas', mvt: 0.21, sd: 0.04, lin: [-55.509, 109.29], r2: 0.96, vmax: 1.66,
-    fuente: 'Conceição et al. 2016', doi: '10.1080/02640414.2015.1090010', protocolo: 'máquina de prensa a 45°, rodilla a 115°, con pausa de 3–4 s · n = 15' },
-  { clave: 'sentadilla-profunda', label: 'Sentadilla profunda (muslo bajo la horizontal)', mvt: 0.32, sd: 0.03, cuad: [-5.961, -50.71, 117.0], r2: 0.954, vmax: 1.25,
-    fuente: 'Sánchez-Medina et al. 2017', doi: '10.1055/s-0043-102933', protocolo: 'máquina Smith, muslo por debajo de la horizontal, sin pausa · n = 80' },
+  { clave: 'media-sentadilla', label: 'Half squat (knee 90°)', mvt: 0.33, sd: 0.04, lin: [-80.372, 125.19], r2: 0.96, vmax: 1.35,
+    fuente: 'Conceição et al. 2016', doi: '10.1080/02640414.2015.1090010', protocolo: 'Smith machine, knee at 90°, with a 3–4 s pause · n = 15' },
+  { clave: 'sentadilla-115', label: 'Full squat (knee 115°)', mvt: 0.30, sd: 0.04, lin: [-71.684, 121.03], r2: 0.95, vmax: 1.45,
+    fuente: 'Conceição et al. 2016', doi: '10.1080/02640414.2015.1090010', protocolo: 'Smith machine, knee at 115°, with a 3–4 s pause · n = 15' },
+  { clave: 'prensa', label: 'Leg press', mvt: 0.21, sd: 0.04, lin: [-55.509, 109.29], r2: 0.96, vmax: 1.66,
+    fuente: 'Conceição et al. 2016', doi: '10.1080/02640414.2015.1090010', protocolo: '45° leg-press machine, knee at 115°, with a 3–4 s pause · n = 15' },
+  { clave: 'sentadilla-profunda', label: 'Deep squat (thigh below horizontal)', mvt: 0.32, sd: 0.03, cuad: [-5.961, -50.71, 117.0], r2: 0.954, vmax: 1.25,
+    fuente: 'Sánchez-Medina et al. 2017', doi: '10.1055/s-0043-102933', protocolo: 'Smith machine, thigh below horizontal, no pause · n = 80' },
 ];
 export const EJERCICIO_REF_DEFAULT = 'media-sentadilla';
 export const ejercicioRef = (clave) => EJERCICIOS_REF.find((e) => e.clave === clave) ?? EJERCICIOS_REF.find((e) => e.clave === EJERCICIO_REF_DEFAULT);
@@ -92,7 +92,7 @@ export const FV_CLASSES = [
 ];
 export const FV_INVALID = 'INVALID data';
 // Nombres alternativos que el usuario quiere ver junto a cada perfil (8/11/2026): «Force profile» = déficit de fuerza con cargas ligeras; «Velocity profile» = déficit de fuerza con cargas elevadas.
-export const FV_ALIASES = { 'Moderate VELOCITY profile': 'déficit de fuerza con cargas elevadas', 'Slight VELOCITY profile': 'déficit de fuerza con cargas elevadas', 'Slight FORCE profile': 'déficit de fuerza con cargas ligeras', 'Moderate FORCE profile': 'déficit de fuerza con cargas ligeras' };
+export const FV_ALIASES = { 'Moderate VELOCITY profile': 'strength deficit with heavy loads', 'Slight VELOCITY profile': 'strength deficit with heavy loads', 'Slight FORCE profile': 'strength deficit with light loads', 'Moderate FORCE profile': 'strength deficit with light loads' };
 export const classText = (label) => (FV_ALIASES[label] ? `${label} (${FV_ALIASES[label]})` : label);
 // Línea de referencia «Balanced» del Excel (8 cargas con su velocidad); editable en la aplicación.
 export const FV_REFERENCE_DEFAULT = [[50, 1.1], [60, 1], [70, 0.9], [80, 0.8], [90, 0.7], [100, 0.6], [110, 0.5], [120, 0.4]].map(([load, velocity]) => ({ load, velocity }));
@@ -107,7 +107,7 @@ export function fitLoadVelocity(points, { fdmVelocity = FDM_VELOCITY_DEFAULT, ma
   const pts = cleanPoints(points);
   const n = pts.length; const distinct = new Set(pts.map((p) => p.load)).size;
   const bad = (reason) => ({ ok: false, reason, n, class: FV_INVALID });
-  if (n < FV_MIN_POINTS || distinct < FV_MIN_POINTS) return bad(`Hacen falta al menos ${FV_MIN_POINTS} cargas distintas con su velocidad (hay ${distinct}).`);
+  if (n < FV_MIN_POINTS || distinct < FV_MIN_POINTS) return bad(`At least ${FV_MIN_POINTS} different loads with their velocity are needed (there are ${distinct}).`);
   const mx = pts.reduce((s, p) => s + p.load, 0) / n; const my = pts.reduce((s, p) => s + p.velocity, 0) / n;
   const sxx = pts.reduce((s, p) => s + (p.load - mx) ** 2, 0); const sxy = pts.reduce((s, p) => s + (p.load - mx) * (p.velocity - my), 0); const syy = pts.reduce((s, p) => s + (p.velocity - my) ** 2, 0);
   const a = sxy / sxx; const b = my - a * mx;
@@ -128,7 +128,7 @@ export function fitLoadVelocity(points, { fdmVelocity = FDM_VELOCITY_DEFAULT, ma
     extrapolacionFo: ((fo - pesada.load) / pesada.load) * 100, extrapolacionRm1: ((rm1 - pesada.load) / pesada.load) * 100,
     relativeForce: finite(mass) && mass > 0 ? fo / mass : null, mass: finite(mass) ? mass : null, points: pts,
   };
-  if (!(a < 0) || !(fo > 0) || !(vo > 0)) return { ...res, ok: false, reason: 'La velocidad no baja al subir la carga: la recta no da un perfil válido.', class: FV_INVALID };
+  if (!(a < 0) || !(fo > 0) || !(vo > 0)) return { ...res, ok: false, reason: 'Velocity does not fall as the load rises: the line does not give a valid profile.', class: FV_INVALID };
   return { ...res, ok: true, class: (FV_CLASSES.find((c) => slope >= c.min) ?? { label: FV_INVALID }).label };
 }
 
@@ -137,13 +137,13 @@ export function avisosFv(fit) {
   const out = [];
   if (!fit?.ok) return out;
   if (finite(fit.pctPesada) && fit.pctPesada < PCT_CARGA_PESADA_MIN) {
-    out.push(`La carga más pesada del test (${fit.cargaPesada} kg a ${fit.velPesada} m/s) es el ${Math.round(fit.pctPesada)} % del 1RM estimado. Para estimar el 1RM por velocidad conviene llegar al ${PCT_CARGA_PESADA_MIN}–90 %: por debajo de ahí, el 1RM es una extrapolación larga.`);
+    out.push(`The heaviest load in the test (${fit.cargaPesada} kg at ${fit.velPesada} m/s) is ${Math.round(fit.pctPesada)} % of the estimated 1RM. To estimate the 1RM from velocity it is best to reach ${PCT_CARGA_PESADA_MIN}–90 %: below that, the 1RM is a long extrapolation.`);
   }
   if (finite(fit.extrapolacionFo) && fit.extrapolacionFo > 40) {
-    out.push(`Fo está un ${Math.round(fit.extrapolacionFo)} % por encima de la carga más pesada probada. Fo y la potencia óptima son extrapolaciones, no medidas.`);
+    out.push(`Fo is ${Math.round(fit.extrapolacionFo)} % above the heaviest load tested. Fo and the optimal power are extrapolations, not measurements.`);
   }
-  if (fit.n < 4) out.push('Con menos de 4 cargas la recta se apoya en muy pocos puntos.');
-  if (finite(fit.r2) && fit.r2 < 0.95) out.push(`El ajuste es flojo (R² = ${fit.r2.toFixed(3)}): con R² bajo, todo lo que se extrapola se mueve mucho.`);
+  if (fit.n < 4) out.push('With fewer than 4 loads the line rests on very few points.');
+  if (finite(fit.r2) && fit.r2 < 0.95) out.push(`The fit is weak (R² = ${fit.r2.toFixed(3)}): with a low R², everything extrapolated moves a lot.`);
   return out;
 }
 
@@ -175,29 +175,29 @@ export const referenceFrom = (setting) => { const r = parseRef(setting); return 
 // ---- Altas, correcciones y bajas (auditoría sin valores) ----
 function validate({ date, exercise, points, fdmVelocity }) {
   const d = String(date ?? '').trim();
-  if (!isIsoDay(d)) throw new Error('La fecha no es válida (AAAA-MM-DD).');
+  if (!isIsoDay(d)) throw new Error('The date is not valid (YYYY-MM-DD).');
   const pts = cleanPoints(points);
-  if (pts.length < FV_MIN_POINTS || new Set(pts.map((p) => p.load)).size < FV_MIN_POINTS) throw new Error(`Hacen falta al menos ${FV_MIN_POINTS} cargas distintas, cada una con su velocidad (> 0).`);
-  if (pts.length > FV_MAX_POINTS) throw new Error(`Máximo ${FV_MAX_POINTS} cargas.`);
-  if (pts.length !== new Set(pts.map((p) => p.load)).size) throw new Error('Hay cargas repetidas: usa una sola velocidad por carga.');
-  if (pts.some((p) => p.load > 1000 || p.velocity > 10)) throw new Error('Valores fuera de rango (carga hasta 1000 kg, velocidad hasta 10 m/s).');
+  if (pts.length < FV_MIN_POINTS || new Set(pts.map((p) => p.load)).size < FV_MIN_POINTS) throw new Error(`At least ${FV_MIN_POINTS} different loads are needed, each with its velocity (> 0).`);
+  if (pts.length > FV_MAX_POINTS) throw new Error(`At most ${FV_MAX_POINTS} loads.`);
+  if (pts.length !== new Set(pts.map((p) => p.load)).size) throw new Error('There are repeated loads: use a single velocity per load.');
+  if (pts.some((p) => p.load > 1000 || p.velocity > 10)) throw new Error('Values out of range (load up to 1000 kg, velocity up to 10 m/s).');
   const fv = fdmVelocity === undefined || fdmVelocity === null || fdmVelocity === '' ? FDM_VELOCITY_DEFAULT : toNum(fdmVelocity);
-  if (fv === null || fv <= 0 || fv > 3) throw new Error('La velocidad de la FDM debe estar entre 0 y 3 m/s.');
+  if (fv === null || fv <= 0 || fv > 3) throw new Error('The MVT velocity must be between 0 and 3 m/s.');
   return { date: d, exercise: String(exercise ?? '').trim().slice(0, 80), points: pts, fdmVelocity: fv };
 }
 // Test de perfil F–V al que pertenece el perfil. Los perfiles guardados antes de 9n no lo tienen (null = sin asignar) y se muestran en todos los tests de perfil F–V hasta que el usuario los asigne.
 export const fvTestId = (x) => (Number.isInteger(Number(x)) && Number(x) > 0 ? Number(x) : null);
 export async function asignarFvProfile(db, id, testId) {
   const cur = await db.fvProfiles.get(id);
-  if (!cur) throw new Error('El perfil no existe.');
+  if (!cur) throw new Error('The profile does not exist.');
   const t = fvTestId(testId);
-  if (t === null) throw new Error('Elige un test.');
+  if (t === null) throw new Error('Pick a test.');
   await db.fvProfiles.update(id, { testId: t });
   await audit(db, 'perfil-fv-asignado', { id, playerId: cur.playerId, testId: t });
 }
 export async function addFvProfile(db, input) {
   const player = await db.players.get(input.playerId);
-  if (!player) throw new Error('Elige un jugador.');
+  if (!player) throw new Error('Pick a player.');
   const v = validate(input);
   const id = await db.fvProfiles.add({ playerId: input.playerId, ...v, testId: fvTestId(input.testId), source: input.source ?? 'manual', createdAt: new Date().toISOString(), ...(player.synthetic ? { synthetic: 1 } : {}) });
   await audit(db, 'perfil-fv-alta', { id, playerId: input.playerId, date: v.date, puntos: v.points.length });
@@ -205,14 +205,14 @@ export async function addFvProfile(db, input) {
 }
 export async function updateFvProfile(db, id, input) {
   const cur = await db.fvProfiles.get(id);
-  if (!cur) throw new Error('El perfil no existe.');
+  if (!cur) throw new Error('The profile does not exist.');
   const v = validate(input);
   await db.fvProfiles.update(id, { ...v, ...(input.testId === undefined ? {} : { testId: fvTestId(input.testId) }), correctedAt: new Date().toISOString() });
   await audit(db, 'perfil-fv-corregido', { id, playerId: cur.playerId, date: v.date });
 }
 export async function deleteFvProfile(db, id) {
   const cur = await db.fvProfiles.get(id);
-  if (!cur) throw new Error('El perfil no existe.');
+  if (!cur) throw new Error('The profile does not exist.');
   await db.fvProfiles.delete(id);
   await audit(db, 'perfil-fv-eliminado', { id, playerId: cur.playerId, date: cur.date });
 }
@@ -224,10 +224,10 @@ export async function deleteFvProfile(db, id) {
 // percentil estadístico sin color; y es V0 ÷ L0, así que un jugador más fuerte tiene pendiente menor sin ser «más de fuerza».
 export const FV_METRICS = [
   // «dec» para que la tabla de percentiles enseñe el mismo número que la ficha de arriba (167,9 y no 168).
-  { key: 'rm1', label: '1RM estimado', unit: 'kg', direction: 'higher', dec: 1, get: (f) => f.rm1 },
-  { key: 'rel', label: 'Fo ÷ masa', unit: 'kg/kg', direction: 'higher', dec: 2, get: (f) => f.relativeForce },
+  { key: 'rm1', label: '1RM estimated', unit: 'kg', direction: 'higher', dec: 1, get: (f) => f.rm1 },
+  { key: 'rel', label: 'Fo ÷ mass', unit: 'kg/kg', direction: 'higher', dec: 2, get: (f) => f.relativeForce },
   { key: 'vo', label: 'Vo', unit: 'm/s', direction: 'higher', dec: 3, get: (f) => f.vo },
-  { key: 'pmax', label: 'Potencia óptima', unit: 'kg·m/s', direction: 'higher', dec: 1, get: (f) => f.pmax },
+  { key: 'pmax', label: 'Optimal power', unit: 'kg·m/s', direction: 'higher', dec: 1, get: (f) => f.pmax },
 ];
 const ex = (e) => String(e ?? '').trim().toLowerCase();
 // La MVT es una propiedad del EJERCICIO, no de cada sesión, así que entra como un solo número y se aplica igual a todos los jugadores: si cada perfil

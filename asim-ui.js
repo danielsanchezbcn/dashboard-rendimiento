@@ -11,8 +11,8 @@ export const AsimTexto = ({ pct, d = 1, texto = null }) => html`<span class=${as
 export const GradoCohen = ({ ev, conSd = true }) => {
   if (!ev) return html`<span class="muted">—</span>`;
   const d = defBanda(ev.banda);
-  if (!d) return html`<span class="muted" title=${ev.razon ?? 'Sin asimetría medida'}>${ev.magnitud === null ? '—' : 'sin grado'}</span>`;
+  if (!d) return html`<span class="muted" title=${ev.razon ?? 'No asymmetry measured'}>${ev.magnitud === null ? '—' : 'no grade'}</span>`;
   const sd = Number.isFinite(ev.sd) ? `${ev.sd >= 0 ? '+' : '−'}${Math.abs(ev.sd).toLocaleString('es-ES', { maximumFractionDigits: 1 })} SD` : null;
-  const titulo = `${d.titulo}: ${d.rango}. En esta plantilla (N = ${ev.n}), la media de esta asimetría es ${ev.bandas.media.toLocaleString('es-ES', { maximumFractionDigits: 1 })} y los límites están en ${ev.bandas.limite05.toLocaleString('es-ES', { maximumFractionDigits: 1 })} y ${ev.bandas.limite1.toLocaleString('es-ES', { maximumFractionDigits: 1 })}.`;
+  const titulo = `${d.titulo}: ${d.rango}. In this squad (N = ${ev.n}) the mean of this asymmetry is ${ev.bandas.media.toLocaleString('es-ES', { maximumFractionDigits: 1 })} and the thresholds are ${ev.bandas.limite05.toLocaleString('es-ES', { maximumFractionDigits: 1 })} and ${ev.bandas.limite1.toLocaleString('es-ES', { maximumFractionDigits: 1 })}.`;
   return html`<span class="grado-cohen" title=${titulo}><span class=${'band band-' + d.banda}>${d.titulo}</span>${conSd && sd ? html`<small>${sd}</small>` : null}</span>`;
 };

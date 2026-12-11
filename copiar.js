@@ -88,6 +88,9 @@ export function domToBlob(el, titulo = '', escala = 2) {
   const cajas = [...(el.querySelectorAll?.('.alto-limitado') ?? [])];
   if (el.classList?.contains('alto-limitado')) cajas.push(el);
   for (const c of cajas) c.classList.add('copiando-entero');
+  // 11/12/2026: aquí NO se cambia la letra. Se intentó exportar en Agency FB dejando la pantalla en Barlow y el resultado era una imagen con otra
+  // maquetación que la pantalla (el navegador rehace el reparto de columnas con la letra nueva). La solución está en el CSS: los bloques que se
+  // exportan usan Agency FB ya en pantalla, así que la imagen y lo que se ve son lo mismo.
   try {
     return dibujarDom(el, titulo, escala);
   } finally {
@@ -110,7 +113,13 @@ function dibujarDom(el, titulo, escala) {
   const girados = [];
   const dibujaVertical = (nodo) => {
     const r = nodo.getBoundingClientRect(); if (!r.width || !r.height) return;
-    g.save(); g.translate(r.left + ox, r.bottom + oy); g.rotate(-Math.PI / 2);
+    g.save();
+    // 11/12/2026 — SE RECORTA A LA CELDA. La imagen se dibuja con la letra de los informes (Agency FB), que no es la de la pantalla: si esa letra
+    // es un poco más ancha que la de pantalla —Arial Narrow lo es, y es el respaldo en cualquier equipo sin Agency instalada—, la cabecera girada
+    // se hace más larga que el alto de su columna y la tinta se derramaba a la derecha de la rejilla, cruzando la imagen. En la pantalla no se ve
+    // porque la celda recorta; aquí hay que recortar igual. Una cabecera demasiado larga sale cortada, que es lo que la pantalla ya enseña.
+    g.beginPath(); g.rect(r.left + ox, r.top + oy, r.width, r.height); g.clip();
+    g.translate(r.left + ox, r.bottom + oy); g.rotate(-Math.PI / 2);
     // Tras el giro, avanzar en +x sube por la pantalla y +y va hacia la derecha: se escribe desde abajo, centrado en el ancho de la columna.
     // La posición de cada trozo la da el NAVEGADOR, no una suma de anchos de letra. Sumando anchos se perdía el espacio que hay entre el nombre
     // y la marca de lado —un nodo de solo espacio, que se descarta— y salía «per limbL». Con el rectángulo de cada trozo, el hueco es el que

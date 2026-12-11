@@ -43,4 +43,4 @@ export const ladoDominante = (variable, pct) => {
 // ¿Esta variable lleva la dominancia invertida? Lo usan las pantallas para explicarlo al lector en una nota, en vez de dejarle adivinar por qué
 // el lado con menos puntos sale marcado como dominante.
 export const dominanciaInvertida = (variable) => signoDominancia(variable) === -1;
-export const NOTA_DOMINANCIA = 'En las medidas de movilidad (cadera, Passive Ely’s y jurdan psoas) el lado dominante es el de MEJOR movilidad, que es el del número más bajo: más puntos, más centímetros o más grados significan ahí más limitación.';
+export const NOTA_DOMINANCIA = 'In mobility measures (hip, Passive Ely’s and jurdan psoas) the dominant side is the one with BETTER mobility, which is the lower number: more points, more centimetres or more degrees mean more restriction.';

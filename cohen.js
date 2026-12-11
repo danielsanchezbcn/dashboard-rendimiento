@@ -28,9 +28,9 @@
 // Las tres bandas, en el orden en que empeoran. Los límites no se solapan y el borde exacto cae SIEMPRE en la banda mejor (misma regla que el usuario
 // fijó el 30/11/2026 para el ratio knee÷ankle: «el P35 exacto cuenta como por encima»). Cohen las escribe así: 0 a +0,5 SD, +0,5 a +1 SD, > 1 SD.
 export const BANDAS_COHEN = [
-  { clave: 'normal', titulo: 'NORMAL', banda: 'verde', rango: '0 a media + 0,5 SD' },
-  { clave: 'mod-alta', titulo: 'MOD HIGH', banda: 'amarillo', rango: 'media + 0,5 SD a media + 1 SD' },
-  { clave: 'alta', titulo: 'HIGH', banda: 'rojo', rango: 'por encima de media + 1 SD' },
+  { clave: 'normal', titulo: 'NORMAL', banda: 'verde', rango: '0 to mean + 0.5 SD' },
+  { clave: 'mod-alta', titulo: 'MOD HIGH', banda: 'amarillo', rango: 'mean + 0.5 SD to mean + 1 SD' },
+  { clave: 'alta', titulo: 'HIGH', banda: 'rojo', rango: 'above mean + 1 SD' },
 ];
 export const defBanda = (clave) => BANDAS_COHEN.find((b) => b.clave === clave) ?? null;
 
@@ -56,9 +56,9 @@ export function mediaSd(valores) {
 export function bandasDe({ valores, minN = 10 }) {
   const { n, media, sd } = mediaSd((valores ?? []).map((x) => (Number.isFinite(x) ? Math.abs(x) : x)));
   const base = { n, minN, media, sd, limite05: null, limite1: null, suficiente: false, razon: null };
-  if (n < minN) return { ...base, razon: `Muestra insuficiente para trazar las bandas (N = ${n}, mínimo ${minN}).` };
-  if (!Number.isFinite(sd)) return { ...base, razon: 'Hace falta más de un jugador para calcular la desviación típica.' };
-  if (sd === 0) return { ...base, razon: 'Todas las asimetrías de la plantilla son idénticas: la desviación típica es 0 y no hay bandas que trazar.' };
+  if (n < minN) return { ...base, razon: `Insufficient sample to set the bands (N = ${n}, minimum ${minN}).` };
+  if (!Number.isFinite(sd)) return { ...base, razon: 'More than one player is required to compute the standard deviation.' };
+  if (sd === 0) return { ...base, razon: 'All squad asymmetries are identical: the standard deviation is 0, so no bands can be set.' };
   return { ...base, limite05: media + 0.5 * sd, limite1: media + sd, suficiente: true };
 }
 
@@ -89,21 +89,21 @@ export function bandaDe(magnitud, bandas) {
 // 3/12/2026: los NOMBRES de las fases van en inglés, como en los documentos de VALD y en los ficheros que importa el usuario; la explicación de cada
 // una sigue en español. Por eso tampoco se pasan a minúscula al meterlos en una frase: son nombres propios.
 export const FASES_SALTO = [
-  { clave: 'deceleracion', titulo: 'Eccentric · Deceleration', orden: 1, descripcion: 'El último tramo de la fase excéntrica: desde que la fuerza vuelve a igualar al peso corporal hasta el pico que marca el inicio de la concéntrica. Aquí se decide cuánta fuerza se acumula para frenar y a qué velocidad se produce.' },
-  { clave: 'concentrico-temprano', titulo: 'Concentric · First 100 ms (P1)', orden: 2, descripcion: 'El arranque del empuje, ya con velocidad positiva. Es la ventana que más se parece a la de un gesto deportivo real: producción de fuerza limitada por el tiempo.' },
-  { clave: 'concentrico', titulo: 'Concentric · Full (P1 + P2)', orden: 3, descripcion: 'Todo el empuje hasta el despegue. Es la fase que determina la altura del salto.' },
-  { clave: 'aterrizaje', titulo: 'Landing', orden: 4, descripcion: 'La recepción. Una asimetría aquí es una diferencia en la carga que absorbe cada pierna, no en la que produce.' },
+  { clave: 'deceleracion', titulo: 'Eccentric · Deceleration', orden: 1, descripcion: 'The final part of the eccentric phase: from the point where force returns to body mass until the peak that marks the start of the concentric phase. This is where braking force is accumulated and how fast it is produced.' },
+  { clave: 'concentrico-temprano', titulo: 'Concentric · First 100 ms (P1)', orden: 2, descripcion: 'The start of the push, already at positive velocity. This window is the closest to a real sporting action: time-limited force production.' },
+  { clave: 'concentrico', titulo: 'Concentric · Full (P1 + P2)', orden: 3, descripcion: 'The whole push up to take-off. This phase determines jump height.' },
+  { clave: 'aterrizaje', titulo: 'Landing', orden: 4, descripcion: 'The landing. An asymmetry here is a difference in the load each leg absorbs, not in the load it produces.' },
 ];
 export const defFase = (clave) => FASES_SALTO.find((f) => f.clave === clave) ?? null;
 
 // Las cinco asimetrías del CMJ que el usuario ya importa de VALD, cada una en su fase. Se reconocen por el NOMBRE de la variable, no por su id: los
 // ids cambian de una base a otra y el nombre es el que escribe el fichero de VALD. Si alguna no está en su catálogo, simplemente no aparece.
 export const ASIMETRIAS_CMJ = [
-  { clave: 'ecc-decel-rfd', re: /^ecc\s*decel\s*rfd\s*asym$/i, fase: 'deceleracion', orden: 1, titulo: 'Ritmo de producción de fuerza en la deceleración', lee: 'A qué velocidad sube la fuerza de cada pierna al final de la bajada. VALD la asocia a la rigidez (stiffness).' },
-  { clave: 'ecc-decel-impulso', re: /^ecc\s*decel(eration)?\s*impulse\s*asym$/i, fase: 'deceleracion', orden: 2, titulo: 'Impulso de deceleración', lee: 'Cuánta fuerza total acumula cada pierna en ese mismo tramo.' },
-  { clave: 'con-impulso-100', re: /^con\s*impulse\s*100\s*ms\s*asym$/i, fase: 'concentrico-temprano', orden: 3, titulo: 'Impulso concéntrico en 100 ms', lee: 'Cuánto aporta cada pierna en los primeros 100 ms de empuje (P1).' },
-  { clave: 'con-impulso', re: /^con\s*impulse\s*asym$/i, fase: 'concentrico', orden: 4, titulo: 'Impulso concéntrico total', lee: 'Cuánto aporta cada pierna al empuje completo (P1 + P2), que es el que da la altura.' },
-  { clave: 'fuerza-aterrizaje', re: /^peak\s*landing\s*force\s*asym$/i, fase: 'aterrizaje', orden: 5, titulo: 'Fuerza pico de aterrizaje', lee: 'Cuánta carga de la recepción absorbe cada pierna.' },
+  { clave: 'ecc-decel-rfd', re: /^ecc\s*decel\s*rfd\s*asym$/i, fase: 'deceleracion', orden: 1, titulo: 'Rate of force development in deceleration', lee: 'How fast force rises in each leg at the end of the descent. VALD links it to stiffness.' },
+  { clave: 'ecc-decel-impulso', re: /^ecc\s*decel(eration)?\s*impulse\s*asym$/i, fase: 'deceleracion', orden: 2, titulo: 'Deceleration impulse', lee: 'Total force each leg accumulates over that same window.' },
+  { clave: 'con-impulso-100', re: /^con\s*impulse\s*100\s*ms\s*asym$/i, fase: 'concentrico-temprano', orden: 3, titulo: 'Concentric impulse in 100 ms', lee: 'How much each leg contributes in the first 100 ms of the push (P1).' },
+  { clave: 'con-impulso', re: /^con\s*impulse\s*asym$/i, fase: 'concentrico', orden: 4, titulo: 'Total concentric impulse', lee: 'How much each leg contributes to the full push (P1 + P2), which produces jump height.' },
+  { clave: 'fuerza-aterrizaje', re: /^peak\s*landing\s*force\s*asym$/i, fase: 'aterrizaje', orden: 5, titulo: 'Peak landing force', lee: 'How much of the landing load each leg absorbs.' },
 ];
 // El orden de `ASIMETRIAS_CMJ` ya es el del ciclo, pero se ordena de forma explícita para que añadir una variable a la lista no cambie el mapa por accidente.
 export const defAsimetriaCmj = (variable) => ASIMETRIAS_CMJ.find((d) => d.re.test(String(variable?.name ?? '').trim())) ?? null;
@@ -144,11 +144,11 @@ export function discrepancias(filas) {
   const apreciables = con.filter((f) => f.banda !== 'normal' && f.lado);
   const lados = [...new Set(apreciables.map((f) => f.lado))];
   const motivos = [];
-  if (altas.length) motivos.push({ clave: 'alta', texto: `${altas.length === 1 ? 'Una asimetría' : `${altas.length} asimetrías`} por encima de media + 1 SD de la plantilla: ${altas.map((f) => f.def.titulo).join(', ')}.` });
-  if (lados.length > 1) motivos.push({ clave: 'lado', texto: `Las fases no apuntan a la misma pierna: ${apreciables.map((f) => `${f.def.titulo} hacia la ${f.lado === 'L' ? 'izquierda' : 'derecha'}`).join('; ')}.` });
+  if (altas.length) motivos.push({ clave: 'alta', texto: `${altas.length === 1 ? 'One asymmetry' : `${altas.length} asymmetries`} above squad mean + 1 SD: ${altas.map((f) => f.def.titulo).join(', ')}.` });
+  if (lados.length > 1) motivos.push({ clave: 'lado', texto: `The phases do not point to the same leg: ${apreciables.map((f) => `${f.def.titulo} towards the ${f.lado === 'L' ? 'left' : 'right'}`).join('; ')}.` });
   // Se nombran las MEDIDAS y no las fases: el frenado tiene dos medidas, así que si una sale alta y la otra normal, nombrar la fase haría que
   // «frenado excéntrico» apareciera en las dos listas de la misma frase y pareciera una contradicción.
-  if (altas.length && normales.length) motivos.push({ clave: 'fase', texto: `La asimetría no es general: está alta en ${altas.map((f) => f.def.titulo).join(', ')} y normal en ${normales.map((f) => f.def.titulo).join(', ')}.` });
+  if (altas.length && normales.length) motivos.push({ clave: 'fase', texto: `The asymmetry is not general: high in ${altas.map((f) => f.def.titulo).join(', ')} and normal in ${normales.map((f) => f.def.titulo).join(', ')}.` });
   return { marcado: altas.length > 0 || lados.length > 1, motivos, altas: altas.length, normales: normales.length, clasificadas: con.length, medidas: (filas ?? []).filter((f) => f.magnitud !== null).length };
 }
 
@@ -159,17 +159,17 @@ export function resumenSinMarca(perfil) {
   const con = (perfil?.filas ?? []).filter((f) => f.banda !== null);
   const apreciables = con.filter((f) => f.banda !== 'normal');
   const lados = [...new Set(apreciables.map((f) => f.lado).filter(Boolean))];
-  const partes = [`Ninguna de las ${con.length} asimetrías con banda supera la media + 1 SD de la plantilla`];
-  if (!apreciables.length) partes.push('y todas se quedan por debajo de + 0,5 SD');
-  else if (apreciables.length === 1) partes.push(`y solo una (${apreciables[0].def.titulo}) pasa de + 0,5 SD`);
-  else partes.push(`${lados.length === 1 ? `y las ${apreciables.length} que pasan de + 0,5 SD apuntan a la misma pierna` : `y las ${apreciables.length} que pasan de + 0,5 SD no apuntan todas a la misma pierna, aunque ninguna llega a HIGH`}`);
-  return `${partes.join(' ')}: el criterio de Cohen no marca a este jugador.`;
+  const partes = [`None of the ${con.length} graded asymmetries exceeds squad mean + 1 SD`];
+  if (!apreciables.length) partes.push('and all stay below + 0.5 SD');
+  else if (apreciables.length === 1) partes.push(`and only one (${apreciables[0].def.titulo}) exceeds + 0.5 SD`);
+  else partes.push(`${lados.length === 1 ? `and the ${apreciables.length} that exceed + 0.5 SD point to the same leg` : `and the ${apreciables.length} that exceed + 0.5 SD do not all point to the same leg, though none reaches HIGH`}`);
+  return `${partes.join(' ')}: the Cohen criterion does not flag this player.`;
 }
 
 // La recomendación que Cohen escribe en todos sus informes cuando marca a un jugador. Es la única conclusión suya que se automatiza tal cual, porque
 // es una regla, no una interpretación: si hay asimetría en el salto bilateral, el bilateral no distingue la causa y hay que ir al unilateral.
-export const RECOMENDACION_COHEN = 'Con una asimetría marcada en el salto bilateral conviene mirar el salto unilateral y la fuerza por pierna, que es lo que distingue las dos causas posibles: un DÉFICIT DE CAPACIDAD (la pierna no produce esa fuerza, y entonces el test unilateral también sale asimétrico) de una ESTRATEGIA COMPENSATORIA (la pierna sí puede, pero no se usa en el salto a dos piernas, y entonces el unilateral sale simétrico). El salto bilateral no permite separarlas.';
-export const NOTA_BANDA_COHEN = 'Las bandas son las de Daniel Cohen: se calculan con la media y la desviación típica de tu propia plantilla en esa misma variable, no con una referencia externa. A diferencia del percentil, el jugador evaluado SÍ entra en esa media, igual que en los informes de Cohen y para que la línea sea la misma en todas las pantallas; en una plantilla pequeña eso significa que un jugador muy asimétrico relaja un poco la banda que lo juzga.';
+export const RECOMENDACION_COHEN = 'With a flagged asymmetry in the bilateral jump it is worth looking at the single-leg jump and at per-leg strength, which is what separates the two possible causes: a CAPACITY DEFICIT (the leg does not produce that force, so the unilateral test is asymmetric too) or a COMPENSATORY STRATEGY (the leg produces when measured alone but is not used the same way in the bilateral jump).';
+export const NOTA_BANDA_COHEN = 'The bands are Daniel Cohen’s: computed from the mean and standard deviation of your own squad for that same variable, so a given percentage can be NORMAL in one variable and HIGH in another. Unlike the percentiles, the player DOES count towards that mean: with a small squad their own asymmetry pulls the mean it is compared against.';
 
 // ---------- Orientación del perfil de salto ----------
 
@@ -198,30 +198,30 @@ export function orientacionCualidades({ reactiva = null, propulsiva = null, sepa
   const p = Number.isFinite(propulsiva?.score) ? propulsiva.score : null;
   const base = { reactiva, propulsiva, separacion, scoreReactiva: r, scorePropulsiva: p };
   if (r === null || p === null) {
-    return { ...base, clave: 'sin-datos', titulo: 'Sin datos suficientes', resumen: 'No se puede orientar el perfil',
-      texto: `Hacen falta las dos cualidades puntuadas. Ahora falta ${r === null && p === null ? 'las dos' : r === null ? `«${reactiva?.nombre ?? 'la reactiva'}»` : `«${propulsiva?.nombre ?? 'la propulsiva'}»`}.` };
+    return { ...base, clave: 'sin-datos', titulo: 'Not enough data', resumen: 'Profile cannot be oriented',
+      texto: `Both qualities must be scored. Currently missing: ${r === null && p === null ? 'both' : r === null ? `“${reactiva?.nombre ?? 'reactive'}”` : `“${propulsiva?.nombre ?? 'propulsive'}”`}.` };
   }
   const dif = r - p;
   const alta = (x) => x >= UMBRAL_MEDIA;
   const cifras = `${reactiva.nombre}: ${Math.round(r)}. ${propulsiva.nombre}: ${Math.round(p)}.`;
   if (alta(r) && alta(p)) {
-    return { ...base, dif, clave: 'ambas-altas', titulo: 'Las dos cualidades en la media o por encima', resumen: 'Sin prioridad marcada',
-      texto: `Ninguna de las dos queda por debajo de la mediana de la plantilla, así que el perfil no señala una prioridad por sí solo. ${cifras}` };
+    return { ...base, dif, clave: 'ambas-altas', titulo: 'Both qualities at or above the squad median', resumen: 'No clear priority',
+      texto: `Neither falls below the squad median, so the profile does not point to a priority on its own. ${cifras}` };
   }
   if (!alta(r) && !alta(p)) {
-    return { ...base, dif, clave: 'ambas-bajas', titulo: 'Las dos cualidades por debajo de la mediana', resumen: 'Las dos por debajo',
-      texto: `Las dos quedan por debajo de la mediana de la plantilla. La diferencia entre ellas solo dice cuál va relativamente menos atrasada, no cuál priorizar: esta lectura no orienta. ${cifras}` };
+    return { ...base, dif, clave: 'ambas-bajas', titulo: 'Both qualities below the median', resumen: 'Both below',
+      texto: `Both fall below the squad median. The gap between them only shows which one lags less, not which to prioritise: this reading gives no direction. ${cifras}` };
   }
   if (Math.abs(dif) < separacion) {
-    return { ...base, dif, clave: 'equilibrado', titulo: 'Perfil equilibrado', resumen: 'Equilibrado',
-      texto: `Las dos cualidades quedan a menos de ${separacion} puntos, que es la separación mínima fijada para hablar de un perfil. ${cifras}` };
+    return { ...base, dif, clave: 'equilibrado', titulo: 'Balanced profile', resumen: 'Balanced',
+      texto: `The two qualities are within ${separacion} points, the minimum gap set before a profile is called. ${cifras}` };
   }
   if (dif > 0) {
-    return { ...base, dif, clave: 'reactivo-con-deficit-de-fuerza', titulo: 'Reactivo, con la producción de fuerza por detrás', resumen: 'Falta producción de fuerza',
-      texto: `El jugador es reactivo y rígido —en la media de la plantilla o por encima— mientras la producción de fuerza queda por debajo: expresa bien lo poco que produce. Es el perfil que Cohen describe en el resumen de Yan Couto, donde concluye que toca fuerza (excéntrica y máxima) antes que más trabajo reactivo. ${cifras}` };
+    return { ...base, dif, clave: 'reactivo-con-deficit-de-fuerza', titulo: 'Reactive, with force production lagging', resumen: 'Force production lagging',
+      texto: `The player is reactive and stiff — at or above the squad mean — while force production lags: expresses well the little it produces. This is the profile Cohen describes in the Yan Couto report, concluding that strength (eccentric and maximal) comes before more plyometrics. ${cifras}` };
   }
-  return { ...base, dif, clave: 'fuerza-con-deficit-reactivo', titulo: 'Produce fuerza, con la reactividad por detrás', resumen: 'Falta reactividad',
-    texto: `El jugador produce fuerza —en la media de la plantilla o por encima— pero la expresa mal en el ciclo rápido: rigidez y RSI por debajo. Es el perfil inverso al de Yan Couto. ${cifras}` };
+  return { ...base, dif, clave: 'fuerza-con-deficit-reactivo', titulo: 'Produces force, with reactivity lagging', resumen: 'Reactivity lagging',
+    texto: `The player produces force — at or above the squad mean — but expresses it poorly in the fast cycle: stiffness and RSI below. This is the inverse of the Yan Couto profile. ${cifras}` };
 }
 
 // Corroboración con el Drop Jump, que es el otro dato que Cohen mira en ese mismo resumen: un tiempo de contacto LARGO con una altura de salto buena
@@ -229,13 +229,13 @@ export function orientacionCualidades({ reactiva = null, propulsiva = null, sepa
 // decisión, y solo se pronuncia si las dos variables tienen dirección en el catálogo.
 export function corroboracionDropJump({ contacto = null, altura = null } = {}) {
   if (!contacto?.direccionDefinida || !altura?.direccionDefinida || !Number.isFinite(contacto.percentil) || !Number.isFinite(altura.percentil)) {
-    return { clave: 'sin-datos', corrobora: null, texto: 'No hay percentiles de tiempo de contacto y altura del Drop Jump con dirección definida en el catálogo, así que no se comprueba.' };
+    return { clave: 'sin-datos', corrobora: null, texto: 'No Drop Jump contact-time and jump-height percentiles with a direction set in the catalogue, so no check is made.' };
   }
   const lento = contacto.percentil < UMBRAL_MEDIA, salta = altura.percentil >= UMBRAL_MEDIA;
-  const cifras = `Tiempo de contacto: percentil ${Math.round(contacto.percentil)}. Altura: percentil ${Math.round(altura.percentil)}.`;
-  if (lento && salta) return { clave: 'lento-y-alto', corrobora: true, texto: `El Drop Jump apunta en el mismo sentido: salta bien pero con un contacto largo, que es la observación de Cohen en el resumen de Yan Couto. ${cifras} Un percentil bajo de contacto es un contacto largo.` };
-  if (!lento && salta) return { clave: 'rapido-y-alto', corrobora: false, texto: `El Drop Jump no apunta en ese sentido: el contacto es corto y la altura buena. ${cifras}` };
-  return { clave: 'otro', corrobora: false, texto: `El Drop Jump no reproduce el patrón de contacto largo con buena altura. ${cifras}` };
+  const cifras = `Contact time: percentile ${Math.round(contacto.percentil)}. Height: percentile ${Math.round(altura.percentil)}.`;
+  if (lento && salta) return { clave: 'lento-y-alto', corrobora: true, texto: `The Drop Jump points the same way: jumps well but with a long contact, which is Cohen's observation in the Yan Couto report. ${cifras} A low contact percentile means a long contact.` };
+  if (!lento && salta) return { clave: 'rapido-y-alto', corrobora: false, texto: `The Drop Jump does not point that way: contact is short and height is good. ${cifras}` };
+  return { clave: 'otro', corrobora: false, texto: `The Drop Jump does not reproduce the long-contact-with-good-height pattern. ${cifras}` };
 }
 
 // ---------- Quintiles de equipo y discordancia de ranking (3/12/2026) ----------
@@ -243,9 +243,9 @@ export function corroboracionDropJump({ contacto = null, altura = null } = {}) {
 // Los cinco quintiles tal como los escribe Cohen en sus mapas de calor: «0-20, 21-40, 41-60, 61-80, 81-100». El borde exacto cae en el quintil de
 // abajo, igual que en todas las demás bandas del dashboard.
 export const QUINTILES = [
-  { n: 1, titulo: 'Q1', rango: '0–20', desc: 'el quinto más bajo de la plantilla' },
-  { n: 2, titulo: 'Q2', rango: '21–40', desc: '' }, { n: 3, titulo: 'Q3', rango: '41–60', desc: 'la zona media' },
-  { n: 4, titulo: 'Q4', rango: '61–80', desc: '' }, { n: 5, titulo: 'Q5', rango: '81–100', desc: 'el quinto más alto' },
+  { n: 1, titulo: 'Q1', rango: '0–20', desc: 'the squad’s lowest fifth' },
+  { n: 2, titulo: 'Q2', rango: '21–40', desc: '' }, { n: 3, titulo: 'Q3', rango: '41–60', desc: 'the middle of the squad' },
+  { n: 4, titulo: 'Q4', rango: '61–80', desc: '' }, { n: 5, titulo: 'Q5', rango: '81–100', desc: 'the highest fifth' },
 ];
 export const quintilDe = (percentil) => (!Number.isFinite(percentil) ? null : percentil <= 20 ? 1 : percentil <= 40 ? 2 : percentil <= 60 ? 3 : percentil <= 80 ? 4 : 5);
 
@@ -260,7 +260,7 @@ export function discordanciaQuintiles(quintiles) {
   const min = Math.min(...qs), max = Math.max(...qs);
   return { discordante: max - min >= SEPARACION_QUINTILES, min, max, rango: max - min, n: qs.length };
 }
-export const TEXTO_DISCORDANCIA = 'Jugador discordante: está en los quintiles más bajos de la plantilla en unas variables y en los más altos en otras. Su percentil medio no lo refleja, porque promedia los dos extremos y sale una media del montón.';
+export const TEXTO_DISCORDANCIA = 'Discordant player: in the lowest squad quintiles for some variables and in the highest for others. The mean percentile hides it, because averaging the two extremes lands in the middle.';
 
 // ---------- Cambio longitudinal en desviaciones típicas del grupo (3/12/2026) ----------
 

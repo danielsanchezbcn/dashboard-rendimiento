@@ -28,14 +28,14 @@ export const ESCALA_IMPINGEMENT = 'impingement';
 export const ESCALA_TOBILLO = 'dorsiflexion-cm';
 
 export const GRADOS_ROM = [
-  { valor: 0, etiqueta: 'Sin déficit' },
-  { valor: 1, etiqueta: 'Limitación leve' },
-  { valor: 2, etiqueta: 'Limitación moderada' },
-  { valor: 3, etiqueta: 'Limitación severa' },
+  { valor: 0, etiqueta: 'No deficit' },
+  { valor: 1, etiqueta: 'Mild restriction' },
+  { valor: 2, etiqueta: 'Moderate restriction' },
+  { valor: 3, etiqueta: 'Severe restriction' },
 ];
 export const GRADOS_IMPINGEMENT = [
-  { valor: 0, etiqueta: 'Negativo (✓)' },
-  { valor: 1, etiqueta: 'Positivo (+)' },
+  { valor: 0, etiqueta: 'Negative (✓)' },
+  { valor: 1, etiqueta: 'Positive (+)' },
 ];
 
 export const gradosDeEscala = (escala) => (escala === ESCALA_ROM ? GRADOS_ROM : escala === ESCALA_IMPINGEMENT ? GRADOS_IMPINGEMENT : []);
@@ -86,8 +86,8 @@ export function posturaDe(variable) {
   return null;
 }
 export const ORIGEN = {
-  supina: 'Déficit por compromiso articular (explorado en decúbito supino)',
-  prona: 'Déficit de origen muscular (explorado en decúbito prono)',
+  supina: 'Deficit from joint restriction (assessed supine)',
+  prona: 'Deficit of muscular origin (assessed prone)',
 };
 export const origenDeficit = (variable) => ORIGEN[posturaDe(variable)] ?? null;
 // 29/11/2026, pedido del usuario: el origen deja de ser una columna aparte y se dice en el propio grado («2 · Limitación moderada articular»).

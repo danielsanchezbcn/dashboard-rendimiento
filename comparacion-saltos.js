@@ -57,16 +57,16 @@ export { asymmetryPct };
 export function nivelPiernaBaja({ L, R, valores, direccion = 'higher', umbralSd = UMBRAL_NIVEL_SD } = {}) {
   const xs = (valores ?? []).filter((x) => Number.isFinite(x));
   const base = { clave: null, valor: null, lado: null, media: null, sd: null, n: xs.length, z: null, razon: null };
-  if (!Number.isFinite(L) || !Number.isFinite(R)) return { ...base, razon: 'Faltan las dos piernas en el SL CMJ.' };
-  if (direccion !== 'higher' && direccion !== 'lower') return { ...base, razon: 'La variable no tiene dirección definida en el catálogo, así que no se puede decir cuál es la pierna baja.' };
+  if (!Number.isFinite(L) || !Number.isFinite(R)) return { ...base, razon: 'Both legs are missing in the SL CMJ.' };
+  if (direccion !== 'higher' && direccion !== 'lower') return { ...base, razon: 'The variable has no direction set in the catalogue, so the low leg cannot be determined.' };
   // La pierna «baja» es la peor según la dirección de la variable, no la del número menor.
   const peorEsMenor = direccion === 'higher';
   const valor = peorEsMenor ? Math.min(L, R) : Math.max(L, R);
   const lado = (peorEsMenor ? (L <= R) : (L >= R)) ? 'L' : 'R';
-  if (xs.length < 2) return { ...base, valor, lado, razon: 'Hace falta más de un valor de plantilla para calcular la desviación típica.' };
+  if (xs.length < 2) return { ...base, valor, lado, razon: 'More than one squad value is required to compute the standard deviation.' };
   const media = xs.reduce((a, b) => a + b, 0) / xs.length;
   const sd = Math.sqrt(xs.reduce((a, x) => a + (x - media) ** 2, 0) / (xs.length - 1));
-  if (!(sd > 0)) return { ...base, valor, lado, media, sd, razon: 'Todas las piernas de la plantilla valen lo mismo: la desviación típica es 0.' };
+  if (!(sd > 0)) return { ...base, valor, lado, media, sd, razon: 'All squad legs have the same value: the standard deviation is 0.' };
   // z se orienta para que NEGATIVO sea siempre «peor», cualquiera que sea la dirección de la variable.
   const z = ((valor - media) / sd) * (peorEsMenor ? 1 : -1);
   const clave = z < -umbralSd ? 'bajo' : z > umbralSd ? 'alto' : 'medio';
@@ -76,18 +76,18 @@ export function nivelPiernaBaja({ L, R, valores, direccion = 'higher', umbralSd 
 // Los veredictos posibles, con el color con el que se pintan. El color NUNCA es el único canal: el título siempre se escribe.
 // Se escriben en condicional a propósito (ver la cabecera): el patrón es compatible con esa lectura, no la demuestra.
 export const VEREDICTOS = [
-  { clave: 'sin-sl', titulo: 'Sin SL CMJ', banda: null, orden: 0 },
-  { clave: 'ninguna', titulo: 'Sin asimetría apreciable', banda: 'verde', orden: 1 },
-  { clave: 'dominancia', titulo: 'Dominancia, sin déficit', banda: 'amarillo', orden: 2 },
-  { clave: 'compensacion', titulo: 'Posible compensación', banda: 'amarillo', orden: 3 },
-  { clave: 'solo-unilateral', titulo: 'Solo en SL CMJ', banda: 'amarillo', orden: 4 },
+  { clave: 'sin-sl', titulo: 'No SL CMJ', banda: null, orden: 0 },
+  { clave: 'ninguna', titulo: 'No appreciable asymmetry', banda: 'verde', orden: 1 },
+  { clave: 'dominancia', titulo: 'Dominance, no deficit', banda: 'amarillo', orden: 2 },
+  { clave: 'compensacion', titulo: 'Possible compensation', banda: 'amarillo', orden: 3 },
+  { clave: 'solo-unilateral', titulo: 'SL CMJ only', banda: 'amarillo', orden: 4 },
   { clave: 'discrepante', titulo: 'Discrepante', banda: 'naranja', orden: 5 },
-  { clave: 'capacidad', titulo: 'Posible déficit de capacidad', banda: 'rojo', orden: 6 },
-  { clave: 'consistente', titulo: 'Asimetría consistente', banda: 'rojo', orden: 7 },
+  { clave: 'capacidad', titulo: 'Possible capacity deficit', banda: 'rojo', orden: 6 },
+  { clave: 'consistente', titulo: 'Consistent asymmetry', banda: 'rojo', orden: 7 },
 ];
 export const defVeredicto = (clave) => VEREDICTOS.find((v) => v.clave === clave) ?? null;
 
-const pierna = (lado) => (lado === 'L' ? 'izquierda' : lado === 'R' ? 'derecha' : null);
+const pierna = (lado) => (lado === 'L' ? 'left' : lado === 'R' ? 'right' : null);
 // Una asimetría cuenta como apreciable a partir de MOD HIGH, es decir, por encima de media + 0,5 SD de la plantilla. Por debajo de ahí no se
 // distingue del error de medida de la propia prueba (CV de 3,7 a 13,7 % en Bishop 2019), así que llamarla asimetría sería inventar una señal.
 const apreciable = (banda) => banda !== null && banda !== undefined && banda !== 'normal';
@@ -104,33 +104,33 @@ function notaEscala(cmj, sl, menorEsperado) {
   if (!Number.isFinite(a) || !Number.isFinite(b)) return '';
   const contradice = menorEsperado === 'sl' ? b >= a : a >= b;
   if (!contradice) return '';
-  return ` Ojo: en porcentaje bruto el unilateral no es el menor (CMJ ${pc(a)} frente a SL CMJ ${pc(b)}). Lo que cambia es la referencia de cada prueba, que tiene su propia escala de asimetría; los brutos de las dos pruebas no son comparables entre sí.`;
+  return ` Note: in raw percentage the unilateral is not the smaller one (CMJ ${pc(a)} vs SL CMJ ${pc(b)}). What differs is each test's own reference, with its own asymmetry scale; raw values from the two tests are not comparable.`;
 }
 
 // El veredicto de una medida. `cmj` y `sl` = { pct, banda, lado }. `nivel` = lo que devuelve nivelPiernaBaja para esa medida en el SL CMJ.
 export function veredictoMedida({ cmj, sl, nivel } = {}) {
   const hayC = Number.isFinite(cmj?.pct), hayS = Number.isFinite(sl?.pct);
-  if (!hayS) return { clave: 'sin-sl', lectura: hayC ? 'No hay SL CMJ de este jugador con el que comparar, así que no se puede separar compensación de capacidad.' : 'No hay dato en ninguna de las dos pruebas.' };
+  if (!hayS) return { clave: 'sin-sl', lectura: hayC ? 'No SL CMJ for this player to compare against, so compensation cannot be separated from capacity.' : 'No data in either test.' };
   const altaC = hayC && apreciable(cmj.banda), altaS = apreciable(sl.banda);
   const mismoLado = cmj?.lado && sl?.lado && cmj.lado === sl.lado;
   const pBaja = pierna(nivel?.lado);
-  const situacion = nivel?.clave === 'bajo' ? `y esa pierna está por debajo de la plantilla` : nivel?.clave === 'alto' ? `pero esa pierna está por encima de la plantilla` : nivel?.clave === 'medio' ? `y esa pierna está en la media de la plantilla` : null;
+  const situacion = nivel?.clave === 'bajo' ? `and that leg is below the squad` : nivel?.clave === 'alto' ? `but that leg is above the squad` : nivel?.clave === 'medio' ? `and that leg is at the squad mean` : null;
 
   if (!altaC && !altaS) {
-    return { clave: 'ninguna', lectura: 'Ninguna de las dos pruebas pasa de media + 0,5 SD de la plantilla: no hay asimetría que interpretar.' };
+    return { clave: 'ninguna', lectura: 'Neither test exceeds squad mean + 0.5 SD: there is no asymmetry to interpret.' };
   }
   if (altaC && !altaS) {
-    return { clave: 'compensacion', lectura: `Destaca en el salto a dos piernas (hacia la ${pierna(cmj.lado) ?? '—'}) y no en el unilateral, donde su asimetría es corriente en esta plantilla. Compatible con una estrategia compensatoria: la pierna produciría cuando se la mide sola y no se usaría igual en el salto bilateral.${notaEscala(cmj, sl, 'sl')}` };
+    return { clave: 'compensacion', lectura: `Stands out in the bilateral jump (towards the ${pierna(cmj.lado) ?? '—'}) and not in the unilateral, where its asymmetry is common in this squad. Consistent with a compensatory strategy: the leg produces when measured alone but is not used the same way in the bilateral jump.${notaEscala(cmj, sl, 'sl')}` };
   }
   if (!altaC && altaS) {
-    if (nivel?.clave === 'bajo') return { clave: 'capacidad', lectura: `La asimetría destaca al medir cada pierna por separado y no en el salto bilateral${pBaja ? `; la pierna ${pBaja} es la baja ${situacion}` : ''}. Compatible con un déficit de capacidad que el salto a dos piernas enmascara, porque la otra pierna compensa.${notaEscala(cmj, sl, 'cmj')}` };
-    if (nivel?.clave) return { clave: 'dominancia', lectura: `La asimetría solo aparece en el unilateral${pBaja ? `, con la pierna ${pBaja} por debajo de la otra` : ''}, pero esa pierna ${nivel.clave === 'alto' ? 'está por encima de la plantilla' : 'está en la media de la plantilla'}. Es una dominancia entre piernas y no un déficit: la pierna baja no queda por debajo de la plantilla.` };
-    return { clave: 'solo-unilateral', lectura: `La asimetría solo aparece en el unilateral. No se ha podido situar la pierna baja respecto de la plantilla${nivel?.razon ? ` (${nivel.razon.toLowerCase()})` : ''}, así que no se distingue un déficit de una dominancia.` };
+    if (nivel?.clave === 'bajo') return { clave: 'capacidad', lectura: `The asymmetry stands out when each leg is measured separately and not in the bilateral jump${pBaja ? `; the ${pBaja} leg is the low one ${situacion}` : ''}. Consistent with a capacity deficit that the bilateral jump masks, because the other leg compensates.${notaEscala(cmj, sl, 'cmj')}` };
+    if (nivel?.clave) return { clave: 'dominancia', lectura: `The asymmetry appears only in the unilateral${pBaja ? `, with the ${pBaja} leg below the other` : ''}, but that leg ${nivel.clave === 'alto' ? 'is above the squad' : 'is at the squad mean'}. This is between-leg dominance and not a deficit: the low leg is not below the squad.` };
+    return { clave: 'solo-unilateral', lectura: `The asymmetry appears only in the unilateral. The low leg could not be placed against the squad${nivel?.razon ? ` (${nivel.razon.toLowerCase()})` : ''}, so a deficit cannot be told apart from dominance.` };
   }
   if (!mismoLado) {
-    return { clave: 'discrepante', lectura: `Las dos pruebas tienen asimetría apreciable pero apuntan a piernas DISTINTAS (CMJ hacia la ${pierna(cmj.lado) ?? '—'}, SL CMJ hacia la ${pierna(sl.lado) ?? '—'}). No se interpreta: es el patrón que la literatura asocia a la especificidad de la tarea, y conviene repetir las dos medidas antes de concluir nada.` };
+    return { clave: 'discrepante', lectura: `Both tests show an appreciable asymmetry but point to DIFFERENT legs (CMJ towards the ${pierna(cmj.lado) ?? '—'}, SL CMJ towards the ${pierna(sl.lado) ?? '—'}). Not interpreted: this is the pattern the literature attributes to task specificity, and both measures should be repeated before concluding anything.` };
   }
-  return { clave: 'consistente', lectura: `Las dos pruebas coinciden en magnitud apreciable y en pierna (${pierna(cmj.lado) ?? '—'})${pBaja && nivel?.clave ? `, ${situacion}` : ''}. Es el patrón más consistente de los cinco posibles${nivel?.clave === 'bajo' ? ' y el que más sostiene la lectura de déficit de capacidad.' : '.'}` };
+  return { clave: 'consistente', lectura: `Both tests agree in appreciable magnitude and in leg (${pierna(cmj.lado) ?? '—'})${pBaja && nivel?.clave ? `, ${situacion}` : ''}. This is the most consistent of the five possible patterns${nivel?.clave === 'bajo' ? ' and the one that best supports a capacity-deficit reading.' : '.'}` };
 }
 
 // El cuadro entero. `filas` = una por medida, ya con las dos asimetrías, sus bandas y los valores de plantilla:
@@ -156,16 +156,16 @@ export function compararSaltos({ filas = [], umbralSd = UMBRAL_NIVEL_SD } = {}) 
 
 // Una frase que resuma el cuadro, para quien no quiera leer las cinco filas. Solo afirma lo que ha contado.
 export function resumenComparacion(r) {
-  if (!r || !r.filas.length) return 'No hay medidas que comparar.';
-  if (!r.conSl) return 'Este jugador no tiene SL CMJ con el que comparar el CMJ, así que no se puede separar compensación de capacidad.';
+  if (!r || !r.filas.length) return 'No measures to compare.';
+  if (!r.conSl) return 'This player has no SL CMJ to compare the CMJ against, so compensation cannot be separated from capacity.';
   const partes = [];
-  if (r.consistente) partes.push(`${r.consistente} con asimetría apreciable en las DOS pruebas y la misma pierna`);
-  if (r.capacidad) partes.push(`${r.capacidad} compatible${r.capacidad === 1 ? '' : 's'} con un déficit de capacidad`);
-  if (r.compensacion) partes.push(`${r.compensacion} compatible${r.compensacion === 1 ? '' : 's'} con una compensación`);
-  if (r.dominancia) partes.push(`${r.dominancia} con dominancia sin déficit`);
-  if (r.discrepante) partes.push(`${r.discrepante} con las dos pruebas señalando piernas distintas`);
-  if (!partes.length) return `Ninguna de las ${r.conSl} medidas comparadas pasa de media + 0,5 SD de la plantilla en ninguna de las dos pruebas.`;
-  return `De las ${r.conSl} medidas comparadas: ${partes.join(', ')}.`;
+  if (r.consistente) partes.push(`${r.consistente} with appreciable asymmetry in BOTH tests and the same leg`);
+  if (r.capacidad) partes.push(`${r.capacidad} consistent with a capacity deficit`);
+  if (r.compensacion) partes.push(`${r.compensacion} consistent with compensation`);
+  if (r.dominancia) partes.push(`${r.dominancia} with dominance and no deficit`);
+  if (r.discrepante) partes.push(`${r.discrepante} with the two tests pointing to different legs`);
+  if (!partes.length) return `None of the ${r.conSl} measures compared exceeds squad mean + 0.5 SD in either test.`;
+  return `Of the ${r.conSl} measures compared: ${partes.join(', ')}.`;
 }
 
 // ---------- Emparejar las dos sesiones ----------
@@ -177,7 +177,7 @@ const dias = (a, b) => Math.abs(Date.parse(b) - Date.parse(a)) / 86400000;
 // No hay tope: lo único que impide comparar es que no haya ninguna sesión de SL CMJ, o que falte la fecha del CMJ. Lo demás se compara y se avisa.
 export function emparejarConCmj({ fechaCmj, sesionesSl = [], diasAviso = DIAS_AVISO } = {}) {
   const cand = (sesionesSl ?? []).filter((s) => s?.date).map((s) => ({ sesion: s, dias: dias(fechaCmj, s.date) })).filter((x) => Number.isFinite(x.dias));
-  if (!fechaCmj || !cand.length) return { sesion: null, dias: null, dentro: false, lejos: false, razon: !fechaCmj ? 'No hay fecha del CMJ.' : 'Este jugador no tiene sesiones de SL CMJ.' };
+  if (!fechaCmj || !cand.length) return { sesion: null, dias: null, dentro: false, lejos: false, razon: !fechaCmj ? 'No CMJ date.' : 'This player has no SL CMJ sessions.' };
   const mejor = cand.sort((a, b) => a.dias - b.dias || String(a.sesion.date).localeCompare(String(b.sesion.date)))[0];
   const d = Math.round(mejor.dias);
   return { sesion: mejor.sesion, dias: d, dentro: true, lejos: d > diasAviso, aviso: d > diasAviso ? avisoDistancia(d) : null, razon: null };
@@ -186,8 +186,8 @@ export function emparejarConCmj({ fechaCmj, sesionesSl = [], diasAviso = DIAS_AV
 // El aviso, escrito para que valga igual a los 45 días que a los 400: dice la distancia en las unidades que se entienden y qué significa.
 export function avisoDistancia(d) {
   if (!Number.isFinite(d)) return null;
-  const cuanto = d >= 365 ? `${(d / 365.25).toFixed(1).replace('.', ',')} años` : d >= 60 ? `${Math.round(d / 30.4)} meses` : `${d} días`;
-  return `Entre el CMJ y el SL CMJ hay ${d} días (${cuanto}). No tienen por qué reflejar el mismo estado del jugador: la comparación se muestra igualmente, pero el tiempo que hay en medio lo valoras tú.`;
+  const cuanto = d >= 365 ? `${(d / 365.25).toFixed(1)} years` : d >= 60 ? `${Math.round(d / 30.4)} months` : `${d} days`;
+  return `There are ${d} days (${cuanto}) between the CMJ and the SL CMJ. They need not reflect the same state of the player: the comparison is shown anyway, but the gap between them is yours to weigh.`;
 }
 
 // ---------- Qué variable del SL CMJ corresponde a cada asimetría del CMJ ----------
@@ -222,7 +222,7 @@ export function bandaSl(pct, bandas) {
   return bandaDe(Number.isFinite(pct) ? Math.abs(pct) : null, bandas);
 }
 
-export const NOTA_COMPARACION = 'Las dos pruebas no son intercambiables: en esta plantilla coinciden en la pierna poco más que por azar (Kappa 0,00 a 0,19 sobre 49 jugadores), igual que en la literatura. Por eso se miran juntas y no una en lugar de la otra. Los veredictos van en condicional: el patrón es compatible con esa lectura, no la demuestra.';
+export const NOTA_COMPARACION = 'The two tests are not interchangeable: in this squad they agree on side little more than by chance (Kappa 0.00 to 0.19 over 49 players), as in the literature. That is why they are read together rather than one instead of the other. Verdicts are conditional: the pattern is consistent with that reading, it does not prove it.';
 export const FUENTES_COMPARACION = [
   { texto: 'Cabarkapa D, Cabarkapa DV, Fry AC (2025). Inter-limb asymmetries in professional male basketball and volleyball players: bilateral vs. unilateral jump comparison. Int Biomech 12(1):28-34.', doi: '10.1080/23335432.2025.2554589' },
   { texto: 'Bishop C y cols. (2020). Comparing the magnitude and direction of asymmetry during the squat, countermovement and drop jump tests in elite youth female soccer players. J Sports Sci 38(11-12):1296-1303.', doi: '10.1080/02640414.2019.1649525' },

@@ -44,7 +44,7 @@ export function primeroUltimo(jugadores, { confianza = 0.95 } = {}) {
   const pares = [], fuera = [];
   for (const j of jugadores ?? []) {
     const p = (j.puntos ?? []).filter((x) => Number.isFinite(x.valor) && x.fecha).slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
-    if (p.length < 2) { fuera.push({ playerId: j.playerId, motivo: p.length ? 'una sola medición' : 'sin datos' }); continue; }
+    if (p.length < 2) { fuera.push({ playerId: j.playerId, motivo: p.length ? 'only one measurement' : 'no data' }); continue; }
     pares.push({ playerId: j.playerId, antes: p[0].valor, despues: p[p.length - 1].valor, desde: p[0].fecha, hasta: p[p.length - 1].fecha, fechas: p.length });
   }
   const c = contrasteApareado(pares, { confianza });
@@ -67,9 +67,9 @@ export function pendientesIndividuales(jugadores, { minFechas = MIN_FECHAS_PENDI
   const ps = [], fuera = [];
   for (const j of jugadores ?? []) {
     const p = (j.puntos ?? []).filter((x) => Number.isFinite(x.valor) && x.fecha).slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
-    if (p.length < minFechas) { fuera.push({ playerId: j.playerId, motivo: `${p.length} fecha(s), hacen falta ${minFechas}` }); continue; }
+    if (p.length < minFechas) { fuera.push({ playerId: j.playerId, motivo: `${p.length} date(s), ${minFechas} needed` }); continue; }
     const span = dias(p[0].fecha, p[p.length - 1].fecha);
-    if (!(span >= minDias)) { fuera.push({ playerId: j.playerId, motivo: `${Math.round(span)} días de seguimiento, hacen falta ${minDias}` }); continue; }
+    if (!(span >= minDias)) { fuera.push({ playerId: j.playerId, motivo: `${Math.round(span)} days of follow-up, ${minDias} needed` }); continue; }
     const t0 = Date.parse(p[0].fecha);
     const r = pendiente(p.map((x) => ({ x: (Date.parse(x.fecha) - t0) / 86400000 / DIAS_POR_ANIO, y: x.valor })));
     if (Number.isFinite(r.pendiente)) ps.push({ playerId: j.playerId, pendiente: r.pendiente, r2: r.r2, fechas: p.length, dias: span });
@@ -122,12 +122,12 @@ export function evolucionGrupo(entradas, { minJugadores = MIN_JUGADORES, minFech
 // Cómo leer cada fila en una frase, para que la tabla no necesite un manual. No dice «mejora»: dice si sube o baja, y si el contraste aguanta la
 // corrección por comparaciones múltiples. La palabra «mejora» depende de la dirección de la variable, y eso lo pone la tabla con su color.
 export function lecturaFila(f) {
-  if (!f.suficientePu) return `Solo ${f.pu.n} jugador(es) con dos mediciones: hacen falta más para contrastar nada.`;
-  if (f.pu.p === null) return f.pu.razon ?? 'No se puede contrastar.';
-  const sentido = f.pu.cambio > 0 ? 'sube' : f.pu.cambio < 0 ? 'baja' : 'no cambia';
-  const sig = Number.isFinite(f.pu.q) && f.pu.q < 0.05 ? 'y el contraste aguanta la corrección por comparaciones múltiples' : 'pero el contraste NO aguanta la corrección por comparaciones múltiples';
-  const t = !f.suficientePe ? 'Sin jugadores suficientes para mirar la tendencia.'
-    : Number.isFinite(f.pe.q) && f.pe.q < 0.05 ? 'La tendencia con todas las fechas apunta en el mismo sentido.'
-      : 'La tendencia con todas las fechas no es concluyente, así que puede ser cosa de las dos fotos y no de un cambio sostenido.';
-  return `El grupo ${sentido} entre la primera y la última medición ${sig}. ${t}`;
+  if (!f.suficientePu) return `Only ${f.pu.n} player(s) with two measurements: more are needed to test anything.`;
+  if (f.pu.p === null) return f.pu.razon ?? 'No test can be run.';
+  const sentido = f.pu.cambio > 0 ? 'goes up' : f.pu.cambio < 0 ? 'goes down' : 'does not change';
+  const sig = Number.isFinite(f.pu.q) && f.pu.q < 0.05 ? 'and the test survives the correction for multiple comparisons' : 'but the test does NOT survive the correction for multiple comparisons';
+  const t = !f.suficientePe ? 'Not enough players to look at the trend.'
+    : Number.isFinite(f.pe.q) && f.pe.q < 0.05 ? 'The trend across all dates points the same way.'
+      : 'The trend across all dates is not conclusive, so it may be down to the two snapshots rather than a sustained change.';
+  return `The group ${sentido} between the first and the last measurement ${sig}. ${t}`;
 }

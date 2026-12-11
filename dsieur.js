@@ -45,7 +45,7 @@ export function dsiEurTodos({ loc, sessions, anthropometry, players, minN = MIN_
   return { filas, n: { dsi: entries.dsi.length, eur: entries.eur.length, jugadores: ids.length } };
 }
 
-export const ORDENES = [['jugador', 'Jugador (A–Z)'], ['dsi', 'DSI (el más alto primero)'], ['eur', 'EUR (el más alto primero)']];
+export const ORDENES = [['jugador', 'Player (A–Z)'], ['dsi', 'DSI (highest first)'], ['eur', 'EUR (highest first)']];
 
 // Valor con el que se ordena cada fila: en el DSI, la media de las piernas con dato (una sola pierna vale). Las filas sin dato van siempre al final.
 export const valorOrden = (f, orden) => {

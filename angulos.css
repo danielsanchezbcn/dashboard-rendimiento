@@ -1,9 +1,14 @@
+/* Barlow Condensed (OFL 1.1, ver barlow-condensed-OFL.txt): la misma letra que el resto del dashboard. Estas pantallas cargan su propio CSS, así
+   que necesitan su propia declaración; los ficheros son los mismos, así que el navegador los reutiliza de la caché. */
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 400; font-display: swap; src: url('barlow-condensed-400.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 600; font-display: swap; src: url('barlow-condensed-600.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 700; font-display: swap; src: url('barlow-condensed-700.woff2') format('woff2'); }
 :root{
     --bg:#0A0A0B; --panel:#141416; --panel-2:#1B1B1E; --line:#2A2A2E;
     --text:#F2F1EE; --muted:#8A8D93; --cyan:#4CD9E8; --red:#D6293F; --gold:#E8B94C;
     --warn:#FF4D4D; --ok:#3DDC84;
     --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
-    --sans: -apple-system, "Segoe UI", Inter, Roboto, Arial, sans-serif;
+    --sans: 'Barlow Condensed', 'Arial Narrow', -apple-system, "Segoe UI", sans-serif;
   }
   *{box-sizing:border-box;}
   html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:var(--sans);height:100%;}

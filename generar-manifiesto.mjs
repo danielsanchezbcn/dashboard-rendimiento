@@ -20,6 +20,8 @@ const GRANDES = [
   { a: 'eng.traineddata.gz', para: 'el OCR de las fotos de antropometría' },
 ];
 
+// 11/12/2026: entran `woff2` y `txt` porque la tipografía Barlow Condensed se publica con la aplicación. Si no estuvieran en el manifiesto,
+// `comprobar.html` no avisaría de que falta subirlas y el dashboard caería a Arial Narrow sin decir por qué.
 // No se publican: se generan al construir `libs.js`, o solo sirven para desarrollar.
 const noSePublica = (f) => ['libs-fuente.js', 'fflate-sync.js', 'package.json', 'package-lock.json', 'manifiesto.json', 'generar-manifiesto.mjs'].includes(f)
   || /^prueba-|\.(md|cjs)$/.test(f) || /^(dump-stores|probe-)/.test(f);
@@ -31,7 +33,7 @@ for (const im of IMAGENES) GRANDES.push({ a: im.archivo, para: `la metáfora vis
 
 const grandesSet = new Set(GRANDES.map((g) => g.a));
 const nombres = readdirSync('.')
-  .filter((f) => statSync(f).isFile() && /\.(js|mjs|css|html|json|wasm|gz|task)$/.test(f) && !noSePublica(f) && !grandesSet.has(f))
+  .filter((f) => statSync(f).isFile() && /\.(js|mjs|css|html|json|wasm|gz|task|woff2|txt)$/.test(f) && !noSePublica(f) && !grandesSet.has(f))
   .sort();
 
 const archivos = {};

@@ -41,7 +41,7 @@ export function buildSeries(sessions, variableId, side, { from = null, to = null
 
 // Personal Average (D12a): media de los Average de sesión ponderada por Reps. Si falta Reps en alguna sesión, esa pesa 1 y se avisa.
 export function personalAverage(points) {
-  if (!points.length) return { defined: false, reason: 'No hay sesiones válidas en el periodo.' };
+  if (!points.length) return { defined: false, reason: 'No valid sessions in the period.' };
   const missing = points.some((p) => p.reps === null);
   const w = (p) => p.reps ?? 1;
   const total = points.reduce((a, p) => a + w(p), 0);
@@ -51,9 +51,9 @@ export function personalAverage(points) {
 
 // Personal Best (D12b, D22, D23).
 export function personalBest(points, direction) {
-  if (!points.length) return { defined: false, reason: 'No hay sesiones válidas en el periodo.' };
+  if (!points.length) return { defined: false, reason: 'No valid sessions in the period.' };
   if (direction !== 'higher' && direction !== 'lower') {
-    return { defined: false, reason: direction === 'target' ? 'Variable con rango objetivo: el Personal Best no se define (D23).' : 'La variable no tiene dirección de interpretación (más alto o más bajo es mejor): defínela en el catálogo.' };
+    return { defined: false, reason: direction === 'target' ? 'Variable with a target range: the Personal Best is not defined (D23).' : 'The variable has no interpretation direction (higher or lower is better): set it in the catalogue.' };
   }
   const better = (a, b) => (direction === 'higher' ? a > b : a < b);
   let best = points[0];
@@ -77,10 +77,10 @@ export function personalBestFor(sessions, variable, side, filters = {}) {
   if (variable.id === crit.id) { const b = personalBest(own, 'higher'); return b.defined ? { ...b, viaCriterion: true, criterionName: crit.name, criterionValue: b.value } : b; }
   let cp = [];
   for (const sd of [side, 'S', 'L', 'R']) { cp = buildSeries(sessions, crit.id, sd, filters).valid; if (cp.length) break; }
-  if (!cp.length) return { defined: false, reason: `Sin sesiones válidas con ${crit.name}: no se puede elegir la mejor sesión.` };
+  if (!cp.length) return { defined: false, reason: `No valid sessions with ${crit.name}: the best session cannot be chosen.` };
   const cb = personalBest(cp, 'higher');
   const pt = own.find((p) => p.sessionId === cb.sessionId);
-  if (!pt) return { defined: false, reason: `La sesión con mejor ${crit.name} (${cb.date}) no tiene esta variable.` };
+  if (!pt) return { defined: false, reason: `The session with the best ${crit.name} (${cb.date}) does not have this variable.` };
   return { defined: true, value: pt.value, date: pt.date, sessionId: pt.sessionId, reps: pt.reps, tied: cb.tied, sameDayTie: cb.sameDayTie, viaCriterion: true, criterionName: crit.name, criterionValue: cb.value };
 }
 
@@ -112,9 +112,9 @@ export const variacionPct = (actual, referencia) => (Number.isFinite(actual) && 
 //   Personal Average → % de la última sesión frente a ese Personal Average · Personal Best → ídem frente al Personal Best · Actual → % frente a la sesión anterior.
 export const ROTULO_COMP = { pa: '% latest session vs Personal Average', pb: '% latest session vs Personal Best', last: '% change vs previous session' };
 export const TIP_COMP = {
-  pa: 'Cambio porcentual del valor de la última sesión frente al Personal Average que se está mostrando, para cada lado.',
-  pb: 'Cambio porcentual del valor de la última sesión frente al Personal Best que se está mostrando, para cada lado.',
-  last: 'Cambio porcentual de la última sesión frente a la sesión válida anterior, para cada lado.',
+  pa: 'Percentage change of the latest session against the Personal Average being shown, for each side.',
+  pb: 'Percentage change of the latest session against the Personal Best being shown, for each side.',
+  last: 'Percentage change of the latest session against the previous valid session, for each side.',
 };
 export const rotuloComp = (base) => ROTULO_COMP[base] ?? ROTULO_COMP.pa;
 
@@ -178,7 +178,7 @@ export function asymmetryValueSeries(sessions, variableId, { from = null, to = n
 // Exclusión reversible: no toca los valores. El motivo es opcional pero se guarda; el registro de auditoría no lleva valores.
 export async function setSessionExcluded(db, sessionId, excluded, reason = '') {
   const s = await db.sessions.get(sessionId);
-  if (!s) throw new Error('La sesión no existe.');
+  if (!s) throw new Error('The session does not exist.');
   await db.sessions.update(sessionId, { status: excluded ? 'excluded' : 'valid', excludedReason: excluded ? String(reason ?? '').trim() : '' });
   await audit(db, excluded ? 'sesion-excluida' : 'sesion-reincorporada', { sessionId, playerId: s.playerId, testId: s.testId, date: s.date });
 }
@@ -186,9 +186,9 @@ export async function setSessionExcluded(db, sessionId, excluded, reason = '') {
 // Eliminación definitiva de UNA sesión: exige escribir el nombre del jugador y la fecha exactamente (alcance visible). No toca otras sesiones.
 export async function deleteSessionPermanently(db, sessionId, { playerName, date }) {
   const s = await db.sessions.get(sessionId);
-  if (!s) throw new Error('La sesión no existe.');
+  if (!s) throw new Error('The session does not exist.');
   const p = await db.players.get(s.playerId);
-  if (!p || !nameMatchesPlayer(p, playerName) || String(date ?? '').trim() !== s.date) throw new Error('La confirmación no coincide con el jugador y la fecha de la sesión.');
+  if (!p || !nameMatchesPlayer(p, playerName) || String(date ?? '').trim() !== s.date) throw new Error('The confirmation does not match the player and the session date.');
   await db.sessions.delete(sessionId);
   await audit(db, 'sesion-eliminada', { sessionId, playerId: s.playerId, testId: s.testId, date: s.date });
 }
@@ -214,10 +214,10 @@ export async function testSessionsSummary(db, testId) {
 export async function deleteTestSessions(db, testId, { confirmText, date = null } = {}) {
   const t = await db.tests.get(testId);
   if (!t) throw new Error('El test no existe.');
-  if (String(confirmText ?? '').trim().toLowerCase() !== String(t.name).trim().toLowerCase()) throw new Error('Para confirmar, escribe el nombre del test exactamente como aparece en el catálogo.');
+  if (String(confirmText ?? '').trim().toLowerCase() !== String(t.name).trim().toLowerCase()) throw new Error('To confirm, type the test name exactly as it appears in the catalogue.');
   const todas = await db.sessions.where('testId').equals(testId).toArray();
   const list = date ? todas.filter((s) => s.date === date) : todas;
-  if (!list.length) throw new Error('No hay sesiones guardadas que borrar con ese filtro.');
+  if (!list.length) throw new Error('There are no saved sessions to delete with that filter.');
   const fechas = [...new Set(list.map((s) => s.date))].sort();
   const jugadores = new Set(list.map((s) => s.playerId)).size;
   await db.transaction('rw', [db.sessions, db.auditLog], async () => {
@@ -232,22 +232,22 @@ export async function deleteTestSessions(db, testId, { confirmText, date = null 
 // La auditoría guarda solo QUÉ campos cambian (fecha, hora, variable, repeticiones), nunca los valores.
 export async function correctSession(db, sessionId, { date, time, values, reps } = {}) {
   const s = await db.sessions.get(sessionId);
-  if (!s) throw new Error('La sesión no existe.');
+  if (!s) throw new Error('The session does not exist.');
   const patch = {}; const changed = [];
   const newDate = date === undefined ? s.date : String(date).trim();
   const newTime = time === undefined ? (s.time ?? '') : String(time ?? '').trim();
-  if (!isIsoDay(newDate)) throw new Error('La fecha no es válida (AAAA-MM-DD).');
-  if (newTime && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(newTime)) throw new Error('La hora no es válida (HH:MM).');
+  if (!isIsoDay(newDate)) throw new Error('The date is not valid (YYYY-MM-DD).');
+  if (newTime && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(newTime)) throw new Error('The time is not valid (HH:MM).');
   if (newDate !== s.date) { patch.date = newDate; changed.push('fecha'); }
   if (newTime !== (s.time ?? '')) { patch.time = newTime; changed.push('hora'); }
   if (values) {
     const nv = { ...(s.values ?? {}) };
     for (const [vid, sides] of Object.entries(values)) {
-      if (!s.values?.[vid]) throw new Error('Solo se corrigen variables que la sesión ya tiene.');
+      if (!s.values?.[vid]) throw new Error('Only variables the session already has can be corrected.');
       const cur = { ...s.values[vid] };
       for (const [side, x] of Object.entries(sides ?? {})) {
-        if (!['L', 'R', 'S'].includes(side) || !(side in cur)) throw new Error('Lado no válido para esa variable.');
-        if (typeof x !== 'number' || !Number.isFinite(x)) throw new Error('Los valores deben ser números.');
+        if (!['L', 'R', 'S'].includes(side) || !(side in cur)) throw new Error('Invalid side for that variable.');
+        if (typeof x !== 'number' || !Number.isFinite(x)) throw new Error('Values must be numbers.');
         if (cur[side] !== x) { cur[side] = x; changed.push(`variable ${vid}`); }
       }
       nv[vid] = cur;
@@ -257,17 +257,17 @@ export async function correctSession(db, sessionId, { date, time, values, reps }
   if (reps) {
     const nr = { ...(s.reps ?? {}) };
     for (const [k, x] of Object.entries(reps)) {
-      if (!['L', 'R', 'total'].includes(k)) throw new Error('Repeticiones: lado no válido.');
+      if (!['L', 'R', 'total'].includes(k)) throw new Error('Reps: invalid side.');
       if (x === null) { if (k in nr) { delete nr[k]; changed.push('repeticiones'); } continue; }
-      if (!Number.isInteger(x) || x < 1) throw new Error('Las repeticiones deben ser un entero mayor que 0.');
+      if (!Number.isInteger(x) || x < 1) throw new Error('Reps must be an integer greater than 0.');
       if (nr[k] !== x) { nr[k] = x; changed.push('repeticiones'); }
     }
     if (changed.includes('repeticiones')) patch.reps = nr;
   }
-  if (!changed.length) throw new Error('No hay ningún cambio que guardar.');
+  if (!changed.length) throw new Error('There is no change to save.');
   if (patch.date !== undefined || patch.time !== undefined) {
     const clash = (await db.sessions.where('playerId').equals(s.playerId).toArray()).find((o) => o.id !== s.id && o.testId === s.testId && o.date === newDate && (o.time ?? '') === newTime && (o.protocolId ?? null) === (s.protocolId ?? null));
-    if (clash) throw new Error('Ya existe otra sesión de ese jugador, test y protocolo en esa fecha y hora. Elimina o corrige esa primero.');
+    if (clash) throw new Error('Another session for that player, test and protocol already exists at that date and time. Delete or correct that one first.');
   }
   await db.sessions.update(sessionId, { ...patch, correctedAt: new Date().toISOString() });
   await audit(db, 'sesion-corregida', { sessionId, playerId: s.playerId, testId: s.testId, campos: [...new Set(changed)].join(', ') });

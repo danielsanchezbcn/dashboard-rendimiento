@@ -1,5 +1,5 @@
 {
-"version": "10i-0.62.0",
+"version": "10i-0.66.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -34,12 +34,12 @@
 "sha": "0b445c36c231ec27"
 },
 "angulos-pruebas.css": {
-"bytes": 2825,
-"sha": "848c18d2554c6140"
+"bytes": 3595,
+"sha": "a922953393cce73e"
 },
 "angulos-pruebas.html": {
-"bytes": 1756,
-"sha": "8aa8b1898e6656f1"
+"bytes": 1773,
+"sha": "448228ebad3267f9"
 },
 "angulos-registry.js": {
 "bytes": 1174,
@@ -62,12 +62,12 @@
 "sha": "6069f845eecbffb9"
 },
 "angulos.css": {
-"bytes": 7702,
-"sha": "eb8d9843a580e30c"
+"bytes": 8472,
+"sha": "d8a9018e4c596fd8"
 },
 "angulos.html": {
-"bytes": 6144,
-"sha": "1b85cd929c49218c"
+"bytes": 6161,
+"sha": "a68dfbf13407a0f1"
 },
 "antropometria-excel.js": {
 "bytes": 11500,
@@ -82,8 +82,8 @@
 "sha": "f576b3483ec03e91"
 },
 "asim-ui.js": {
-"bytes": 1896,
-"sha": "a30be557553955ad"
+"bytes": 1889,
+"sha": "b896997ac28c47a7"
 },
 "asociaciones.js": {
 "bytes": 7821,
@@ -96,6 +96,26 @@
 "backup.js": {
 "bytes": 10990,
 "sha": "5e3dbdb5f243b101"
+},
+"barlow-condensed-400.woff2": {
+"bytes": 21164,
+"sha": "7fff1bb22e5773f0"
+},
+"barlow-condensed-500.woff2": {
+"bytes": 21424,
+"sha": "460f141ec8f6c9a1"
+},
+"barlow-condensed-600.woff2": {
+"bytes": 22308,
+"sha": "215a93c696f44203"
+},
+"barlow-condensed-700.woff2": {
+"bytes": 22444,
+"sha": "3787a5a419171630"
+},
+"barlow-condensed-OFL.txt": {
+"bytes": 6167,
+"sha": "046ee27d8bddc6b6"
 },
 "cargas-excel.js": {
 "bytes": 11673,
@@ -110,16 +130,16 @@
 "sha": "0875770af5b4cd59"
 },
 "cohen.js": {
-"bytes": 26041,
-"sha": "df53c694b55de181"
+"bytes": 25387,
+"sha": "24a4c464b89fad53"
 },
 "colores.js": {
 "bytes": 2833,
 "sha": "a8549708fe585689"
 },
 "comparacion-saltos.js": {
-"bytes": 21719,
-"sha": "8e3b9e43e8c5ae4e"
+"bytes": 21296,
+"sha": "43d2e297cf50d395"
 },
 "comparativa.js": {
 "bytes": 6119,
@@ -130,8 +150,8 @@
 "sha": "4a2a9cc6d0013151"
 },
 "composite.js": {
-"bytes": 18949,
-"sha": "f6fa170713ab0ade"
+"bytes": 18951,
+"sha": "380b78ee2d4d65d6"
 },
 "comprobar.html": {
 "bytes": 13363,
@@ -146,8 +166,8 @@
 "sha": "f16172851014ba5d"
 },
 "copiar.js": {
-"bytes": 14427,
-"sha": "c2e7c687ee61fefc"
+"bytes": 15494,
+"sha": "319d3962f0eef2d5"
 },
 "copias-auto-ui.js": {
 "bytes": 4494,
@@ -159,15 +179,15 @@
 },
 "db.js": {
 "bytes": 8469,
-"sha": "5be7a3a55e43c605"
+"sha": "b7c30b7c5dc9d6c8"
 },
 "dominancia.js": {
-"bytes": 4075,
-"sha": "7a07a1d3b5fc2a7a"
+"bytes": 4058,
+"sha": "644557ad89bdcaa4"
 },
 "dsieur.js": {
-"bytes": 4174,
-"sha": "4d43605eb8344e82"
+"bytes": 4159,
+"sha": "41f48d44b8ced8ba"
 },
 "ely.js": {
 "bytes": 5974,
@@ -178,8 +198,8 @@
 "sha": "6c477bf5e343cdd5"
 },
 "evolucion.js": {
-"bytes": 19239,
-"sha": "49d0747fd66a1f05"
+"bytes": 19160,
+"sha": "279da7347e953a9d"
 },
 "excel.js": {
 "bytes": 3165,
@@ -202,20 +222,20 @@
 "sha": "18c8f39aec0d0fa0"
 },
 "fuerzavelocidad.js": {
-"bytes": 20501,
-"sha": "cd152ee6e1bd5a51"
+"bytes": 20405,
+"sha": "0950295f1bf511f1"
 },
 "grupo.js": {
-"bytes": 9304,
-"sha": "ef522b01ac2e8398"
+"bytes": 9262,
+"sha": "c8063ccf300a1da8"
 },
 "hip-excel.js": {
 "bytes": 14844,
 "sha": "beeb9a35d1a92cfd"
 },
 "hip.js": {
-"bytes": 12076,
-"sha": "0b45e076cd138b3c"
+"bytes": 12042,
+"sha": "bbe4a78b3c45d72f"
 },
 "iconos.js": {
 "bytes": 13984,
@@ -234,16 +254,16 @@
 "sha": "6f884d53327233f1"
 },
 "index.html": {
-"bytes": 967,
-"sha": "89c78391750a90f9"
+"bytes": 984,
+"sha": "3cbe70cd066c52ba"
 },
 "io.js": {
 "bytes": 2516,
 "sha": "f1f21aaa9827ca96"
 },
 "iso-perimetros.js": {
-"bytes": 25427,
-"sha": "5953cd7234d55889"
+"bytes": 25228,
+"sha": "c9a5fce6a7a24ffc"
 },
 "isohold.js": {
 "bytes": 12560,
@@ -310,8 +330,8 @@
 "sha": "e46174959fc33716"
 },
 "pages-asimetrias.js": {
-"bytes": 23706,
-"sha": "cc48e78217ffff05"
+"bytes": 23648,
+"sha": "b1b19e726d30c26a"
 },
 "pages-asociaciones.js": {
 "bytes": 53855,
@@ -330,32 +350,32 @@
 "sha": "7d49ff711e7cfd2f"
 },
 "pages-cohen.js": {
-"bytes": 31488,
-"sha": "6bac3fcc504b9a7b"
+"bytes": 31346,
+"sha": "8a45d60aea2f18d7"
 },
 "pages-composite.js": {
-"bytes": 46904,
-"sha": "ef513583d3002d4f"
+"bytes": 46831,
+"sha": "55d821c96ff9d3e2"
 },
 "pages-cualidad.js": {
-"bytes": 12544,
-"sha": "eab7d4676c416676"
+"bytes": 12411,
+"sha": "86f2f195a515ab96"
 },
 "pages-deficits.js": {
-"bytes": 43298,
-"sha": "63a5c262fdb5bdbf"
+"bytes": 43164,
+"sha": "f159d898814ca88c"
 },
 "pages-dsieur.js": {
-"bytes": 6937,
-"sha": "6c847734a7b56608"
+"bytes": 6883,
+"sha": "0a50b18080e07680"
 },
 "pages-ely.js": {
 "bytes": 11137,
 "sha": "f11562df87f9452f"
 },
 "pages-evolucion.js": {
-"bytes": 61552,
-"sha": "779587342021d4d8"
+"bytes": 61193,
+"sha": "36ceb43815b576c2"
 },
 "pages-fatiga.js": {
 "bytes": 14336,
@@ -366,8 +386,8 @@
 "sha": "e109536661472225"
 },
 "pages-fv.js": {
-"bytes": 34451,
-"sha": "88fda99a8702486e"
+"bytes": 34271,
+"sha": "ee37b65027489ae8"
 },
 "pages-hip.js": {
 "bytes": 21658,
@@ -382,8 +402,8 @@
 "sha": "efe2f60fb6a4065a"
 },
 "pages-isoperim.js": {
-"bytes": 20708,
-"sha": "d474337eaf305df1"
+"bytes": 20659,
+"sha": "34467c9a1699ed56"
 },
 "pages-isorack.js": {
 "bytes": 5240,
@@ -394,20 +414,20 @@
 "sha": "933ec996e7332150"
 },
 "pages-normativo-unificado.js": {
-"bytes": 23106,
-"sha": "5592b7720ae15290"
+"bytes": 23079,
+"sha": "c9d59d955c1be9e7"
 },
 "pages-normativo.js": {
-"bytes": 25158,
-"sha": "55a93b988e6c0773"
+"bytes": 25151,
+"sha": "efcf44b85a864f1a"
 },
 "pages-percentiles.js": {
-"bytes": 20142,
-"sha": "8020c4881a0c62a6"
+"bytes": 20082,
+"sha": "944b27c1f5355ee0"
 },
 "pages-radar.js": {
-"bytes": 27602,
-"sha": "69d71165c29f4759"
+"bytes": 27600,
+"sha": "5b18b6a335b3a3d3"
 },
 "pages-ratioiso.js": {
 "bytes": 7897,
@@ -426,8 +446,8 @@
 "sha": "a4debfa29083eae3"
 },
 "percentiles.js": {
-"bytes": 16129,
-"sha": "d21892debc5825f0"
+"bytes": 16131,
+"sha": "b2d7d5ba59146a4a"
 },
 "posiciones.js": {
 "bytes": 8601,
@@ -438,8 +458,8 @@
 "sha": "5d35e8c391a916d2"
 },
 "radar.js": {
-"bytes": 10342,
-"sha": "76a5c0716a854b54"
+"bytes": 10349,
+"sha": "fdfcad48489c73ea"
 },
 "relaciones.js": {
 "bytes": 20783,
@@ -466,8 +486,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 114589,
-"sha": "d58c40192c6b0e9f"
+"bytes": 117563,
+"sha": "0ee3d158dd276c87"
 },
 "teamwide.js": {
 "bytes": 21050,

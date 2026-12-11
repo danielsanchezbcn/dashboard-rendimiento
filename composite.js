@@ -55,7 +55,7 @@ const JH_ORI = [o('<=', 'p35', 'Prioritize foundational dynamic strength'), o('>
 // `p65` es el umbral que ya existe y es editable en Ajustes: no hace falta inventar uno nuevo, y si el usuario lo cambia, estas tres lo siguen.
 // El umbral es ESTRICTO (`<`): un percentil 65 exacto NO marca. Encaja con el resto del bloque, donde las reglas de la banda alta usan `>= p65`,
 // así que las dos no se solapan y el borde cae siempre en la banda mejor.
-const ECC_PP_ORI = [o('<', 'p65', 'GPE: fase excéntrica brusca')];
+const ECC_PP_ORI = [o('<', 'p65', 'GPE: abrupt eccentric phase')];
 const ECC_IMP_ORI = [o('<', 'p65', 'GPE: TUT / Ecc Overload')];
 const ECC_RFD_ORI = [o('<', 'p65', 'SPE: Phase 0 stiff landing')];
 
@@ -278,7 +278,7 @@ export function expandirImpulsos({ variables, testId, sessions, anthropometry })
   });
   const nuevas = src.map((r) => ({
     id: r.id, testId, name: r.name, unit: r.unit, sides: r.srcVar.sides, direction: r.srcVar.direction ?? 'higher',
-    kind: 'raw', archived: false, virtual: true, order: 9000, notes: `${r.src} ÷ masa corporal (kg). Variable virtual del bloque COMPOSITE PROFILE SCORE: no se guarda en el catálogo.`,
+    kind: 'raw', archived: false, virtual: true, order: 9000, notes: `${r.src} ÷ body mass (kg). Virtual variable of the COMPOSITE PROFILE SCORE block: it is not stored in the catalogue.`,
   }));
   return { variables: nuevas, sessions: out, sinMasa };
 }

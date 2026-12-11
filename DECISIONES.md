@@ -2037,3 +2037,221 @@ A diferencia del cuadro «compensación o capacidad», que se añadió a «Asime
 afirmando que un jugador no tenía SL CMJ cuando sí lo tenía—, este bloque llegó con esa comprobación desde el primer momento: abre las dos
 pantallas, compara lo que se LEE, y además verifica dónde está colocado (debajo de su iso-push, en el grupo de su articulación) y que no mete un h2
 en mitad del árbol.
+
+## 200. La interfaz en inglés, fase 1: los bloques de análisis (10i-0.63.0)
+
+Petición del usuario (11/12/2026), con un motivo concreto: adjunta capturas de los cuadros en documentos y la mezcla de idiomas queda incoherente.
+
+### Lo que se midió antes de empezar
+
+**2.781 textos visibles en 104 ficheros**, más **unas 390 comprobaciones** de las suites que verifican texto en español. Dentro de eso: 712 son el
+texto que de verdad sale en una captura de los bloques de análisis, 225 son las ayudas plegadas de esos bloques, y el resto (~1.800) es importador,
+ajustes, catálogo, fichas de jugador y avisos, que no acaban nunca en un documento. Hacerlo de golpe habría sido un cambio de miles de líneas
+tocando casi todos los ficheros a la vez. Preguntado, el usuario eligió empezar por **lo que sale en una captura**, con registro **técnico y seco**,
+y dejar **los comentarios del código y este histórico en español**, que es donde están los matices de nuestras decisiones.
+
+### Lo que entra en esta fase
+
+`iso-perimetros.js`, `pages-isoperim.js` (Strength vs. Perimeters), `comparacion-saltos.js` y la tabla de `pages-cohen.js` (compensación o
+capacidad), `pages-asimetrias.js`, `pages-deficits.js`, y los módulos compartidos que propagan a todos ellos: `cohen.js` (bandas, fases, veredictos
+y recomendación), `asim-ui.js`, `dominancia.js`, `hip.js` (escala clínica) y los rótulos de comparación de `evolucion.js`.
+
+Queda para la siguiente fase: Normative Benchmarking, COMPOSITE, perfil F–V, evolución y percentiles, y después el importador, los ajustes y el
+catálogo.
+
+### Glosario, para que no haya dos traducciones del mismo concepto
+
+plantilla → squad · pierna → leg · perímetro → perimeter · asimetría → asymmetry · percentil → percentile · grado → grade · lado → side ·
+muestra insuficiente → insufficient sample · sin dato → no data · media → mean · límites → thresholds · muslo → thigh · gemelo → calf.
+Es el mismo problema de siempre: traducir «plantilla» de dos maneras distintas sería partir un concepto en dos.
+
+### Tres cosas que salieron por el camino
+
+1. **Un reemplazo mal planteado rompió `comparacion-saltos.js`** y lo cazó `node --check` al instante. Recordatorio de que un reemplazo de texto
+   sobre código es una edición, no una búsqueda: hay que comprobar el fichero después de cada tanda.
+2. **Quedaron frases a medio traducir** —«the low leg is not queda por debajo de la plantilla»— porque un trozo estaba dentro de una plantilla
+   anidada. Las pruebas unitarias las encontraron todas: comprueban el TEXTO que se produce, no solo que el código corra.
+3. **La escala clínica de cadera (`hip.js`) se usa en más sitios de los previstos**: al traducirla cambiaron también la pantalla de valoración de
+   cadera y el alta manual. No es un problema —el objetivo es un solo idioma— pero conviene saber que ese fichero no es solo de Déficits.
+
+## 201. La fase 1 estaba dada por terminada sin estarlo (10i-0.64.0)
+
+El usuario preguntó si la traducción se había hecho con éxito y la respuesta honesta era **no**. La comprobación encontró, en los mismos
+ficheros que se habían declarado traducidos:
+
+- **25 textos en español en `pages-cohen.js`**, entre ellos la línea «CMJ del … frente al SL CMJ del …», que sale justo en el cuadro que el
+  usuario había enseñado en su captura.
+- **Una frase corrompida y a la vista en Déficits**: «…there are no NME findings by clinical criterion **einico ni por diferencia entre
+  piernas**…». La dejó así un reemplazo de texto que cortó la palabra «clínico» por la mitad.
+- **El párrafo de apertura del cuadro de Cohen, medio en inglés y medio en español en la misma frase**: «More asymmetry is worse, in all
+  three. Una asimetría en la deceleración y otra en el empuje no significan lo mismo…». Exactamente el defecto que el usuario pidió corregir.
+- **Los títulos de los desplegables** («Cómo se decide cada lectura…», «Qué entra en esta lista y qué no»…), que se leen sin desplegar nada y
+  por tanto salen en cualquier captura.
+- **`aria-label` del dibujo de fases con «sin dato»** en cuatro sitios: el texto que oye quien usa lector de pantalla.
+
+### Por qué no lo vio la prueba de idioma: era decorativa
+
+La prueba `prueba-idioma.test.mjs` pasaba en verde mientras todo eso estaba ahí. El motivo: solo miraba **cadenas de una línea entre comillas**,
+y el texto visible de esta interfaz no vive en cadenas, vive dentro de las plantillas `html\`…\`` de `htm`, que ocupan varias líneas. Además su
+escáner de marcado descartaba a propósito cualquier fragmento con `$`, `{` o `}`, y casi toda frase de la pantalla lleva un valor interpolado
+dentro. En la práctica no inspeccionaba nada de lo que se ve. Una prueba que mide lo que no importa es peor que no tenerla: da permiso para
+decir «está hecho».
+
+**El guardia reescrito** mira ahora el texto visible de verdad: quita las interpolaciones, extrae lo que hay entre una etiqueta y la siguiente
+más los atributos que el usuario ve (`titulo`, `title`, `aria-label`, `alt`), y recorta solo el cuerpo de los `Desplegable` —la ayuda plegada,
+que el usuario dejó fuera de alcance—, no los acordeones de contenido. Lleva dos autopruebas con las dos regresiones que se le escaparon: un
+párrafo mezclado con interpolaciones y etiquetas dentro, y un fragmento de código con una flecha `=>`.
+
+### Dos trampas del detector, por si vuelve a tocarse
+
+1. **El `>` de una flecha `=>` abre un falso tramo de marcado** y hace que se lea como texto el código que viene detrás. Se exige que el `>` no
+   venga precedido de un operador.
+2. **El punto y coma no sirve para distinguir código de prosa.** El primer filtro descartaba todo fragmento con `;` y así se cegaba ante
+   cualquier frase inglesa larga, que usa punto y coma con normalidad («…latest measurement; the mean and the SD are computed…»). Ahora la
+   señal de código son las llaves, las flechas, las palabras clave de JS y los cierres de llamada.
+
+### Lo que se mantiene en español, por decisión del usuario
+
+Los comentarios del código y este registro, y el **contenido** de las ayudas plegadas. Sus **títulos** sí van en inglés, porque se ven sin
+abrir nada. Queda pendiente de decidir si se traduce también el contenido plegado (unas 225 cadenas).
+
+### Un fallo de infraestructura que parecía de la aplicación
+
+`prueba-navegador.cjs` reventaba la suite entera a mitad, con un `ENOENT` al guardar un PNG, si la carpeta `CAPS_DIR` no existía. Ahora la
+crea. Costó un rato de diagnóstico creer que el fallo no era del dashboard.
+
+## 202. La interfaz en inglés, fase 2: Normative Benchmarking, COMPOSITE, percentiles, evolución y perfil F–V (10i-0.65.0)
+
+Alcance pedido por el usuario: «hacemos fase 2, los desplegables no los quiero tocar». Entran 16 ficheros: `pages-normativo.js`,
+`pages-normativo-unificado.js`, `pages-composite.js`, `composite.js`, `pages-cualidad.js`, `pages-percentiles.js`, `percentiles.js`,
+`pages-radar.js`, `radar.js`, `pages-dsieur.js`, `dsieur.js`, `grupo.js`, `pages-evolucion.js`, `evolucion.js`, `pages-fv.js` y
+`fuerzavelocidad.js`. La medida inicial fue de 223 textos; al final se tradujeron bastantes más, porque el guardia de idioma estaba
+midiendo mucho menos de lo que creía (ver abajo).
+
+### Lo que se mantiene en español, por decisión suya
+
+- **El contenido de los desplegables**, tanto los del componente `Desplegable` como los `<details class="notas">`. Sus TÍTULOS sí van en
+  inglés, porque se leen sin abrir nada. El guardia recorta ahora los dos tipos de cuerpo y conserva el `summary`.
+- **Las seis pestañas de la ficha del jugador** (Edición, Manifestaciones de la fuerza, Datos antropométricos, Asimetrías, Déficits, Sin
+  manifestación). Dos de esos nombres están sembrados en el catálogo, que es dato editable suyo: renombrarlos toca su base de datos. Se le
+  ofrecieron tres opciones (traducir las seis con migración, traducir solo las cuatro de la app, o ninguna) y **eligió ninguna por ahora**:
+  las seis juntas cuando se traduzca el catálogo. Media barra de pestañas en inglés es peor que la barra entera en español.
+- **El formato de números.** Se le ofreció pasar a punto decimal («7.36 %» en vez de «7,36 %») y **eligió mantener la coma**.
+- **«CARGA» y «VMP»** en los mensajes del perfil carga-velocidad: son los rótulos literales de las filas de su Excel. Si se traducen, el
+  mensaje deja de decirle qué buscar.
+
+Las dos últimas excepciones están escritas como lista `EXCEPCIONES` en `prueba-idioma.test.mjs`, con su motivo, y una prueba vigila que la
+lista no crezca: si empieza a crecer, es que se está usando para no traducir.
+
+### Lo que se tradujo y nadie había pedido: `fuerzavelocidad.js`
+
+No estaba en la lista de la fase, pero de él salen los rótulos VISIBLES del perfil carga-velocidad (las cuatro métricas con percentil, los
+ejercicios de referencia con su protocolo y los avisos de extrapolación). También los nombres que el usuario eligió el 8/11/2026 para los
+perfiles, ahora «strength deficit with light loads» y «strength deficit with heavy loads»: es su propia redacción traducida, y puede
+cambiarla si prefiere otra.
+
+### El guardia de idioma medía mucho menos de lo que parecía
+
+La versión de la fase 1 pasaba en verde con decenas de textos en español delante. Cinco agujeros, encontrados y cerrados uno a uno:
+
+1. **Borraba las interpolaciones.** `quitaInterp` eliminaba `${...}` enteras, y en `htm` casi todo el texto visible condicional vive dentro
+   de una (`${cond ? html`<p>…</p>` : null}`). Ahora las DESENVUELVE cuando llevan marcado dentro.
+2. **Descartaba las plantillas de una línea.** La regla que saltaba «trozos de marcado» (`/<|="/`) se estaba saltando plantillas `html`
+   completas con todo su texto. Ahora, si una cadena ES marcado, se analiza como marcado en vez de descartarse.
+3. **Contaba el `>` de una comparación.** `${profiles.length > 1 ? …}` abría un tramo falso que se tragaba el texto siguiente. Una etiqueta
+   nunca lleva espacio antes del `>`; eso lo distingue.
+4. **No miraba los atributos con plantilla.** `aria-label=${`Carga ${i} (kg)`}` se le escapaba, y con él el texto que oye un lector de
+   pantalla y los selectores de la suite de navegador.
+5. **La excepción `/La Liga/` exoneraba la frase entera.** Cualquier frase en español que mencionara la competición pasaba inadvertida, y en
+   este dashboard son muchas. Ahora se quita el nombre propio y se juzga el resto.
+
+Además, el detector por «pistas» (dos palabras funcionales o una tilde) no veía las etiquetas cortas sin tilde —«Cualidad», «Fecha»,
+«Carga», «Cancelar», «Jugador»—, que son justo las más visibles. Se añadió un **vocabulario de palabras españolas sin homógrafo inglés**.
+Tres se colaron y hubo que quitarlas: `conclusion`, `percentiles` y `anterior` son también palabras inglesas. Las citas de autores
+(«Conceição et al. 2016») tienen su propia regla: una cita no se traduce.
+
+Con cada agujero cerrado aparecieron restos de la FASE 1 que se habían dado por terminados: «Jugador (A–Z)», «Falta alguna medida»,
+«· hallazgo(s)», «sin dato» en cuatro `aria-label` del dibujo de Cohen y una frase a medio traducir en `iso-perimetros.js` («Knee por debajo
+del percentil y ankle above…»). La lección no es sobre traducción: **una prueba que mide menos de lo que dice su nombre es peor que no
+tenerla**, porque autoriza a decir «está hecho».
+
+### Un fallo real que cazó una prueba
+
+Al traducir la etiqueta de la recta de regresión del gráfico F–V, el filtro de la leyenda seguía buscando `/· regresión$/`, así que las
+rectas habrían aparecido en la leyenda. Lo detectó `prueba-fv-grafico.test.mjs` al instante. Es el argumento a favor de comprobar el
+TEXTO que se produce y no solo que el código corra.
+
+### Infraestructura
+
+`prueba-navegador.cjs` llevaba 7 selectores en español (`aria-label`, `getByLabel`, nombres de botón). Cada vuelta de esa suite cuesta unos
+ocho minutos, así que conviene barrerlos todos de una vez —`grep` de `name:`, `hasText:`, `getByLabel`, `text-is`— en lugar de ir uno a uno.
+
+### Lo que sigue en español (fase 3 y siguientes)
+
+La pantalla de un test (`pages-test.js`, 53 textos) y el menú de navegación (`app.js`, 13) son el marco que sale en TODAS las capturas y
+siguen en español. El usuario eligió para la fase 3 **relaciones, ratio iso y fatiga** (41 y 25 textos). Después quedan ángulos (21) y el
+grueso: importador, ajustes y catálogo (~1.800), que incluye nombres de tests y variables guardados en su navegador.
+
+## 203. Una sola letra en el dashboard: Barlow Condensed, con Agency FB en lo que se exporta (10i-0.66.0)
+
+Petición del usuario: «quiero unificar la letra de todo el dashboard, estábamos utilizando una que se parece a Agency».
+
+### Lo que había: tres letras, no una
+
+La interfaz usaba la del sistema, declarada **dos veces** con pilas distintas (`body` en las líneas 15 y 209 de `style.css`); los gráficos y el
+texto SVG de los bloques copiables usaban la pila de Agency FB; y las pantallas de ángulos tenían su propia `--sans`. Además, el PNG de una
+tabla lo dibuja `copiar.js` leyendo los estilos ya calculados, así que salía con la letra de la INTERFAZ: las tablas que el usuario pega en sus
+informes no estaban en Agency, aunque los gráficos sí.
+
+### Por qué no se unifica en Agency FB
+
+Agency FB es comercial de Monotype/Font Bureau. Viene con Windows en dos estilos (`Agencyr.ttf`, `Agencyb.ttf`): regular y negrita. El CSS pide
+pesos 500, 600, 650, 700, 750 y 800, así que el navegador los **falsifica** engordando el trazo. Su licencia web es anual, por dominio y medida
+por páginas vistas, de modo que no puede ir en el repositorio; en cualquier equipo sin Office instalada, cae a Arial Narrow.
+
+### Por qué Barlow Condensed y no las que más se le parecen
+
+De las cuatro alternativas abiertas que evoca Agency, se midieron los anchos de dígito en la propia fuente:
+
+| Fuente | Dígitos del mismo ancho | Cifras tabulares (`tnum`) |
+|---|---|---|
+| Archivo Narrow | sí (456/1000 todos) | sí |
+| Barlow Condensed | no | sí (se fuerzan) |
+| Rajdhani | no | **no las tiene** |
+| Saira Condensed | no | **no las tiene** |
+
+Rajdhani y Saira Condensed son las más parecidas a Agency en el trazo cuadrado, pero **no pueden alinear columnas de números**, y este dashboard
+es sobre todo tablas de números. El usuario eligió Barlow Condensed con la comparación visual delante (`comparacion-tipografia.html`, siete
+bloques con la misma tabla, el mismo párrafo y la misma columna de cifras). Licencia SIL OFL 1.1: se incluye en el repositorio, así que se ve
+igual en cualquier equipo. Cuatro pesos (400, 500, 600, 700), 87 KB en total.
+
+### El tamaño no se eligió a ojo
+
+Medido contra la métrica anterior (Liberation Sans, compatible con Arial y buen sustituto de Segoe UI): el ojo medio de Barlow Condensed es un
+**4 % menor** y el ancho un **22 % menor** en minúsculas y un **29 % en dígitos**. Para igualar el ojo, la base sube de 15,5 a **16,2 px**
+(15,5 × 0,528 ÷ 0,506). El ancho menor es ganancia pura en las tablas anchas.
+
+### El intento que falló, y por qué se cuenta aquí
+
+El usuario pidió dos cosas que parecían compatibles: interfaz unificada y **las imágenes exportadas en Agency FB**, para que coincidan con sus
+informes. El primer intento fue cambiar la letra solo al exportar: se aplicaba una clase antes de medir para que el navegador rehiciera la
+maquetación con Agency. Una prueba lo tumbó —la tinta se salía de la rejilla— y el diagnóstico es más interesante que el fallo: al cambiar la
+letra, el navegador reparte las columnas de otra manera, así que **la imagen deja de ser lo que se ve en pantalla** (otras anchuras, otros
+cortes de línea). No es un error que se pueda arreglar: es lo que significa exportar con otra letra.
+
+La salida es la contraria: **los bloques destinados a sus informes usan Agency FB también en pantalla** (`.copiable` y la nueva clase
+`.exportable` de las tres tablas que se exportan con `BotonesImagen`). Así la imagen es exactamente lo que se ve, y es además lo que el
+proyecto ya hacía con los gráficos. El resto del dashboard —menús, formularios, listas, textos y las tablas que no se exportan— va en Barlow
+Condensed.
+
+### Dos cosas que conviene saber
+
+- El subconjunto latino de Barlow Condensed **no trae** flechas (← ↑ → ↓ ↔), ≤ ≥ ≠ ≈ √, ✓ ✘ ni ρ (la de Spearman). El navegador los sustituye
+  glifo a glifo con la fuente del sistema, así que se ven, pero con otro trazo. Ninguno de los otros subconjuntos del paquete los cubre.
+- `copiar.js` ahora **recorta cada cabecera girada a su celda** al dibujar la imagen. En la pantalla la celda ya recortaba; en el lienzo no, y
+  una cabecera más larga que el alto de su columna se derramaba por encima de la rejilla.
+
+### Manifiesto
+
+`generar-manifiesto.mjs` solo incluía `js|mjs|css|html|json|wasm|gz|task`. Ahora entran también `woff2` y `txt`: sin eso, `comprobar.html` no
+avisaría de que falta subir la tipografía y el dashboard caería a Arial Narrow sin decir por qué.
