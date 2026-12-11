@@ -2230,6 +2230,33 @@ const server = http.createServer((req, res) => {
 
   // ---- Pestaña Asimetrías
   await go(`#jugador-${P}?b=asimetrias`, 'section.asimetrias table.asim');
+  // 10/12/2026 (pedido del usuario): «Strength vs. Perimeters» sale también en «Asimetrías», justo DEBAJO del Knee Iso-Push y del Ankle Iso-Push,
+  // dentro de su propio grupo. Se comprueban las tres cosas: que está, dónde está, y que dice LO MISMO que en la página del test (la lección del
+  // rótulo-por-jugador: reutilizar el componente no garantiza que las dos pantallas le den los mismos datos).
+  const perimAsim = await page.evaluate(() => {
+    const secs = [...document.querySelectorAll('section.asim-perim')];
+    return secs.map((sec) => {
+      const sub = sec.closest('details.plg-sub');
+      const prev = sec.previousElementSibling?.matches?.('details.plg-test') ? sec.previousElementSibling.querySelector('summary .plg-txt')?.innerText.trim().split('\n')[0] : null;
+      return { grupo: sub?.querySelector('summary.asim-h-sub .plg-txt')?.innerText.trim() ?? null, detrasDe: prev,
+        titulo: sec.querySelector('.sec-titulo')?.innerText.trim() ?? null, h2: sec.querySelectorAll('h2').length,
+        filas: [...sec.querySelectorAll('tbody tr')].map((r) => [...r.children].map((x) => x.innerText.replace(/\s+/g, ' ').trim()).join(' | ')) };
+    });
+  });
+  check('Asimetrías: aparece «Strength vs. Perimeters» bajo los iso-push', perimAsim.length >= 1, JSON.stringify(perimAsim.map((x) => ({ g: x.grupo, tras: x.detrasDe }))));
+  check('Asimetrías: va justo DEBAJO de su iso-push, dentro de su grupo', perimAsim.every((x) => /iso-push/i.test(x.detrasDe ?? '')), JSON.stringify(perimAsim.map((x) => x.detrasDe)));
+  check('Asimetrías: cada uno está en el grupo de su articulación', perimAsim.every((x) => /^(knee|ankle)$/i.test(x.grupo ?? '')), JSON.stringify(perimAsim.map((x) => x.grupo)));
+  check('Asimetrías: va como sección con h4, sin meter un h2 en mitad del árbol', perimAsim.every((x) => x.h2 === 0 && /Strength vs\. Perimeters/i.test(x.titulo ?? '')), JSON.stringify(perimAsim.map((x) => ({ h2: x.h2, t: x.titulo }))));
+  const delKnee = perimAsim.find((x) => /knee/i.test(x.grupo ?? ''));
+  if (delKnee) {
+    await go(`#jugador-${P}?t=${t.kpush}&b=fuerza`, '.evo');
+    const enTest = await page.evaluate(() => {
+      const c = [...document.querySelectorAll('.card')].find((x) => /Strength vs\. Perimeters/i.test(x.querySelector('h2')?.innerText ?? ''));
+      return c ? [...c.querySelectorAll('tbody tr')].map((r) => [...r.children].map((x) => x.innerText.replace(/\s+/g, ' ').trim()).join(' | ')) : null;
+    });
+    check('«Strength vs. Perimeters» dice LO MISMO en el Knee Iso-Push y en Asimetrías', !!enTest && JSON.stringify(enTest) === JSON.stringify(delKnee.filas), JSON.stringify({ test: enTest?.slice(0, 1), asimetrias: delKnee.filas.slice(0, 1) }));
+    await go(`#jugador-${P}?b=asimetrias`, 'section.asimetrias table.asim');
+  }
   const caps = await texts('details.plg-test:has(table.asim) > summary .plg-txt'); const filas = await texts('table.asim tbody th');
   check('Asimetrías: aparecen cmj, sl cmj y perímetros', ['cmj', 'sl cmj', 'perímetros'].every((n) => caps.includes(n)), caps.join('|'));
   check('Asimetrías: Nordic, torque y 100 ms fuera; las 5 asimetrías de CMJ dentro', !caps.some((c) => /nordic/i.test(c)) && !filas.some((f) => /torque|(force|rfd) at 100 ms/i.test(f)) && filas.filter((f) => /asym$/i.test(f)).length === 5, filas.join('|'));
