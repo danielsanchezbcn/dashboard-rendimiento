@@ -19,7 +19,7 @@ check('solo sesiones del jugador evaluado en su valor (Personal Average de 2 ses
 r = run({ basis: 'last' });
 check('última medida: valor de la sesión más reciente', Math.abs(r.axes[0].mine.value - 38 * (0.8 + 4 * 0.03 + 0.02)) < 1e-9);
 r = run({ minN: 13 });
-check('muestra insuficiente → eje omitido con motivo; sin 3 ejes no se dibuja', r.axes.length === 0 && !r.drawable && /insuficiente/.test(r.omitted[0].reason));
+check('muestra insuficiente → eje omitido con motivo; sin 3 ejes no se dibuja', r.axes.length === 0 && !r.drawable && /insufficient/.test(r.omitted[0].reason));
 // «Más bajo es mejor» (p. ej. el tiempo de contacto): el eje entra, pero invertido (P50 ÷ valor), para que hacia fuera siga siendo mejor.
 const rInv = buildRadar({ profile, test, variables: variables.map((v, i) => (i === 3 ? { ...v, direction: 'lower' } : v)), sessions, players, histories: {}, playerId: 4, basis: 'pa', minN: 10, multi: true });
 const rNorm = buildRadar({ profile, test, variables, sessions, players, histories: {}, playerId: 4, basis: 'pa', minN: 10, multi: true });
@@ -32,7 +32,7 @@ check('eje invertido: «P75 La Liga» significa mejor que el 75 %, y se dibuja p
 check('eje normal: el P75 sigue siendo el cuantil 0,75 y queda por fuera', rNorm.axes[3].ratios.p75 > 1 && rNorm.axes[3].refs.p75 > rNorm.axes[3].refs.p50);
 check('eje invertido: el Personal Best es el valor más bajo, no el más alto', rInv.axes[3].refs.pb < rNorm.axes[3].refs.pb);
 r = buildRadar({ profile, test, variables: variables.map((v, i) => (i === 3 ? { ...v, direction: null } : v)), sessions, players, histories: {}, playerId: 4, basis: 'pa', minN: 10 });
-check('variable sin dirección: se omite, porque el cociente no se puede orientar', r.axes.length === 5 && /no dice si es mejor/.test(r.omitted[0].reason));
+check('variable sin dirección: se omite, porque el cociente no se puede orientar', r.axes.length === 5 && /does not say whether higher or lower/.test(r.omitted[0].reason));
 // Perfiles de fábrica por test (12/11/2026): Hop Test y Drop Jump 30/45 con RSI, altura y tiempo de contacto
 check('perfil por test: Hop Test y Drop Jump traen RSI, Jump Height y Contact Time', ['Double-Leg Hop Test', 'DL Drop Jump 30 cm', 'DL Drop Jump 45 cm'].every((t) => { const pf = profileForTest(t); return pf && pf.axes.map((a) => a.label).join(',') === 'RSI,Jump Height,Contact Time'; }));
 check('perfil por test: un test sin perfil no muestra radar', profileForTest('Supine Isometric Ankle Inversion') === null);

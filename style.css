@@ -1,4 +1,8 @@
 :root {
+  /* UNA sola definición de cada letra. Antes había dos reglas `body` con pilas distintas: el mismo error de siempre, un concepto escrito
+     dos veces acaba siendo dos conceptos distintos. */
+  --fuente: 'Barlow Condensed', 'Arial Narrow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --fuente-graficos: 'Agency FB', 'Agency FB Regular', 'Agency', 'Arial Narrow', 'Liberation Sans Narrow', sans-serif;
   --bg: #f6f7f9; --surface: #ffffff; --text: #1c2430; --muted: #566170; --line: #d5dae1;
   --accent: #1f5fbf; --accent-text: #ffffff; --ok: #17663a; --fail: #a42323; --warn: #8a5a00; --info: #1f4f8f;
   --nav-bg: #ffffff; --nav-active: #e6eefb;
@@ -11,8 +15,21 @@
     --nav-bg: #1d232b; --nav-active: #27344a;
   }
 }
+/* ---- Tipografía (11/12/2026, pedido del usuario: «unificar la letra de todo el dashboard»). ------------------------------------------------
+   Barlow Condensed, licencia SIL Open Font License 1.1 (texto en `barlow-condensed-OFL.txt`), incluida en el repositorio: así se ve IGUAL en
+   cualquier equipo, que es lo que Agency FB no puede dar —es comercial de Monotype, solo trae regular y negrita en Windows, y en un equipo sin
+   Office cae a Arial Narrow—. Se eligió sobre Rajdhani y Saira Condensed, más parecidas a Agency, porque esas dos NO tienen cifras tabulares y
+   este dashboard es sobre todo tablas de números: sus columnas no quedarían alineadas.
+   Medido frente a la métrica anterior (Arial/Segoe): el ojo medio es un 4 % menor y el ancho un 22 % menor en minúsculas y un 29 % en dígitos.
+   Por eso la base sube de 15,5 a 16,2 px —ojo igualado— y las tablas anchas ganan sitio.
+   Lo EXPORTADO no usa esta fuente: ver `--fuente-graficos` más abajo.
+   OJO: el subconjunto latino no trae flechas, ≤ ≥ ≠ ≈ √, ✓ ✘ ni ρ. El navegador los sustituye glifo a glifo con la fuente del sistema. */
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 400; font-display: swap; src: url('barlow-condensed-400.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 500; font-display: swap; src: url('barlow-condensed-500.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 600; font-display: swap; src: url('barlow-condensed-600.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 700; font-display: swap; src: url('barlow-condensed-700.woff2') format('woff2'); }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16.2px/1.5 var(--fuente); font-variant-numeric: tabular-nums; }
 .loading, .fatal { max-width: 40rem; margin: 3rem auto; padding: 1rem; }
 .fatal h1 { color: var(--fail); font-size: 1.3rem; }
 .skip { position: absolute; left: -999px; top: 0; background: var(--accent); color: var(--accent-text); padding: .5rem 1rem; z-index: 10; }
@@ -158,7 +175,13 @@ td a small, td a .cell-date { text-decoration: none; }
 .refs td.num { white-space: nowrap; }
 
 /* Tipografía de los gráficos (Agency FB, como los documentos del usuario; ver fuentes.js) */
-.copiable svg text { font-family: 'Agency FB','Agency FB Regular','Agency','Arial Narrow','Liberation Sans Narrow',sans-serif; }
+/* Lo que se COPIA a los documentos del usuario sigue en Agency FB, por decisión suya (11/12/2026): sus informes están escritos en esa letra
+   y así la imagen pegada coincide. En un equipo sin Agency FB cae a Arial Narrow, igual que antes. */
+/* LO QUE SE EXPORTA USA AGENCY TAMBIÉN EN PANTALLA, y esto es deliberado. Se probó lo contrario —pantalla en Barlow y cambio de letra al dibujar
+   el PNG— y no sirve: `copiar.js` coloca cada palabra en la posición que le da el navegador, así que al aplicar otra letra el navegador REHACE la
+   maquetación y la imagen sale con otras anchuras de columna y otros cortes de línea que la pantalla. Una prueba lo cazó: la tabla del PNG era más
+   ancha que la de pantalla y la tinta caía fuera de la rejilla. Con la misma letra en los dos sitios, la imagen es exactamente lo que se ve. */
+.copiable, .copiable *, .exportable, .exportable * { font-family: var(--fuente-graficos); }
 
 /* Importación de imágenes de antropometría */
 .img-prev img { max-width: 100%; max-height: 420px; border-radius: .4rem; border: 1px solid var(--line, #444); }
@@ -206,7 +229,7 @@ svg.radar-svg { display: block; background: #000; border-radius: 0.5rem; }
   }
 }
 html { scrollbar-color: var(--line) transparent; }
-body { font: 15.5px/1.55 system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Inter, Roboto, sans-serif; -webkit-font-smoothing: antialiased;
+body { font: 16.2px/1.55 var(--fuente); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
   background: radial-gradient(1100px 480px at 12% -8%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 62%), var(--bg); background-attachment: fixed; }
 input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 

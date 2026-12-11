@@ -79,15 +79,15 @@ export function buildRadar({ profile, test, variables, sessions, players, histor
   const axes = []; const omitted = [];
   for (const a of profile.axes) {
     const variable = variables.find((v) => v.testId === test.id && !v.archived && lc(v.name) === lc(a.variable));
-    if (!variable) { omitted.push({ label: a.label, reason: 'La variable no existe en el catálogo.' }); continue; }
-    if (variable.sides === 'LR') { omitted.push({ label: a.label, reason: 'Variable por lado: el radar usa variables de un solo valor.' }); continue; }
-    if (variable.direction !== 'higher' && variable.direction !== 'lower') { omitted.push({ label: a.label, reason: 'La variable no dice si es mejor más alto o más bajo: sin eso el cociente con La Liga no se puede orientar.' }); continue; }
+    if (!variable) { omitted.push({ label: a.label, reason: 'The variable does not exist in the catalogue.' }); continue; }
+    if (variable.sides === 'LR') { omitted.push({ label: a.label, reason: 'Per-side variable: the radar uses single-value variables.' }); continue; }
+    if (variable.direction !== 'higher' && variable.direction !== 'lower') { omitted.push({ label: a.label, reason: 'The variable does not say whether higher or lower is better: without that the ratio against La Liga cannot be oriented.' }); continue; }
     const inv = variable.direction === 'lower'; // «más bajo es mejor»: el eje se invierte (P50 ÷ valor) para que hacia fuera siga siendo mejor
     const mine = playerValue(sessions.filter((s) => s.testId === test.id && s.playerId === playerId), variable, 'S', { basis, positionId: null, histories, playerId });
-    if (!mine) { omitted.push({ label: a.label, reason: 'El jugador no tiene sesiones válidas de esta variable.' }); continue; }
+    if (!mine) { omitted.push({ label: a.label, reason: 'The player has no valid sessions for this variable.' }); continue; }
     const entries = buildReference({ sessions, variable, side: 'S', players, histories, basis: basis === 'last' || basis === 'first' ? 'pa' : basis, positionId: multi ? null : positionId });
     const ev = evaluate(entries, { playerId, value: mine.value, direction: variable.direction, minN });
-    if (!ev.sufficient || !(ev.p50 > 0)) { omitted.push({ label: a.label, reason: `Sin P50 de La Liga: muestra insuficiente (N = ${ev.n}, mínimo ${ev.minN}).` }); continue; }
+    if (!ev.sufficient || !(ev.p50 > 0)) { omitted.push({ label: a.label, reason: `No La Liga P50: insufficient sample (N = ${ev.n}, minimum ${ev.minN}).` }); continue; }
     const pr = findPremier(test, variable);
     const premierP50 = pr && !pr.signed && Number.isFinite(pr.cuts[2]) ? pr.cuts[2] : null;
     const coc = (v) => (v === null || v === undefined || !Number.isFinite(v) ? null : inv ? (v > 0 ? ev.p50 / v : null) : v / ev.p50);

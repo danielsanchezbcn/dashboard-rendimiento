@@ -23,9 +23,9 @@ ev = P.evaluate(ref, { playerId: 6, value: 60, direction: 'higher' });
 check('mediana: el jugador 6 (60) frente a 11 otros: 5 menores, 0 iguales → 5/11', Math.abs(ev.percentileStat - (5 / 11) * 100) < 1e-9 && ev.band === 2);
 check('rango objetivo y sin dirección: el percentil lleva color de POSICIÓN (positional) igual que «más alto es mejor»', (() => { const a = P.evaluate(ref, { playerId: 6, value: 60, direction: 'target' }), b = P.evaluate(ref, { playerId: 6, value: 60, direction: null }), c = P.evaluate(ref, { playerId: 6, value: 60, direction: 'higher' }); return a.percentileStat !== null && a.percentilePerf === a.percentileStat && a.band === c.band && a.positional === true && b.positional === true && b.band === c.band && c.positional !== true; })());
 ev = P.evaluate(ref.slice(0, 5), { playerId: 99, value: 30, direction: 'higher' });
-check('muestra insuficiente (N = 5 < 10): sin percentil ni color y con el motivo', ev.n === 5 && !ev.sufficient && ev.percentileStat === null && ev.band === null && /insuficiente/.test(ev.reason));
+check('muestra insuficiente (N = 5 < 10): sin percentil ni color y con el motivo', ev.n === 5 && !ev.sufficient && ev.percentileStat === null && ev.band === null && /Insufficient/.test(ev.reason));
 check('N mínimo configurable', P.evaluate(ref.slice(0, 5), { playerId: 99, value: 30, direction: 'higher', minN: 5 }).sufficient);
-check('sin otros jugadores: motivo claro', /No hay otros/.test(P.evaluate([{ playerId: 1, value: 1 }], { playerId: 1, value: 1, direction: 'higher' }).reason));
+check('sin otros jugadores: motivo claro', /no other players/.test(P.evaluate([{ playerId: 1, value: 1 }], { playerId: 1, value: 1, direction: 'higher' }).reason));
 // Base «última sesión» y filtro de posición
 const s2 = [S(1, 1, '2026-01-10', 10), S(2, 1, '2026-03-10', 50), S(3, 2, '2026-02-10', 20)];
 const pl2 = { 1: { jerseyName: 'A' }, 2: { jerseyName: 'B' } };

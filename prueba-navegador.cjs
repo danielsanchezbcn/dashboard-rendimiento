@@ -7,6 +7,9 @@
 const { chromium } = require('playwright');
 const http = require('http'); const fs = require('fs'); const path = require('path');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.gz': 'application/gzip', '.task': 'application/octet-stream' };
+// Si se pide una carpeta de capturas que no existe, se crea: antes el guardado de PNG reventaba
+// la suite entera a mitad con un ENOENT que parecia un fallo de la aplicacion.
+if (process.env.CAPS_DIR) require('fs').mkdirSync(process.env.CAPS_DIR, { recursive: true });
 const ROOT = __dirname; const capIdx = process.argv.indexOf('--capturas'); const CAP = capIdx > 0 ? process.argv[capIdx + 1] : null;
 let fail = 0; const check = (n, ok, d = '') => { console.log((ok ? 'OK   ' : 'FAIL ') + n + (ok ? '' : ' → ' + d)); if (!ok) fail = 1; };
 const server = http.createServer((req, res) => {
@@ -179,21 +182,21 @@ const server = http.createServer((req, res) => {
   check('Iso-Hold renombrado «Run-Specific …»: el MVIC iso-push y el %PIMA se siguen calculando', !/—/.test(iso2) && /run-specific knee iso-hold/.test(await page.locator('.test-sticky h3').innerText()), iso2);
 
   // ---- Perfil carga-velocidad: al guardarlo, el test deja de aparecer «sin datos aún» en la lista (sin recargar la página)
-  await go(`#jugador-${P}?t=${t.bsq}&b=fuerza`, 'form[aria-label="Nuevo perfil carga-velocidad"]', 800);
+  await go(`#jugador-${P}?t=${t.bsq}&b=fuerza`, 'form[aria-label="New load-velocity profile"]', 800);
   const itemBsq = page.locator('.test-item', { hasText: 'back squat force–velocity profile' }).first();
-  check('Perfil F–V sin perfil guardado: el test aparece «sin datos aún»', /sin datos aún/.test(await itemBsq.innerText()));
-  for (const [i, [kg, vel]] of [[40, '1,20'], [60, '0,95'], [80, '0,70']].entries()) { await page.getByLabel(`Carga ${i + 1} (kg)`).fill(String(kg)); await page.getByLabel(`Velocidad ${i + 1} (m/s)`).fill(vel); }
-  await page.locator('form[aria-label="Nuevo perfil carga-velocidad"] button[type=submit]').click();
+  check('Perfil F–V sin perfil guardado: el test aparece «sin datos aún»', /no data yet/.test(await itemBsq.innerText()));
+  for (const [i, [kg, vel]] of [[40, '1,20'], [60, '0,95'], [80, '0,70']].entries()) { await page.getByLabel(`Load ${i + 1} (kg)`).fill(String(kg)); await page.getByLabel(`Velocity ${i + 1} (m/s)`).fill(vel); }
+  await page.locator('form[aria-label="New load-velocity profile"] button[type=submit]').click();
   await page.waitForSelector('canvas', { timeout: 15000 }); await page.waitForTimeout(800);
-  check('Perfil F–V guardado: el test ya no aparece «sin datos aún» (la lista se refresca sola)', !/sin datos aún/.test(await itemBsq.innerText()) && !/vacio/.test(await itemBsq.getAttribute('class')), await itemBsq.innerText());
+  check('Perfil F–V guardado: el test ya no aparece «sin datos aún» (la lista se refresca sola)', !/no data yet/.test(await itemBsq.innerText()) && !/vacio/.test(await itemBsq.getAttribute('class')), await itemBsq.innerText());
   check('Perfil F–V: el perfil guardado NO aparece en los demás tests de perfil carga-velocidad', await page.evaluate(async (bsq) => { const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); }); const todos = await new Promise((ok) => { const rq = db.transaction('fvProfiles').objectStore('fvProfiles').getAll(); rq.onsuccess = () => ok(rq.result); }); return todos.length === 1 && todos[0].testId === bsq; }, t.bsq));
   // Un perfil antiguo sin test asignado no se muestra como propio de ningún test: se ofrece para asignarlo.
   await page.evaluate(async () => { const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); }); await new Promise((ok) => { const tx = db.transaction('fvProfiles', 'readwrite'); const st = tx.objectStore('fvProfiles'); const rq = st.getAll(); rq.onsuccess = () => { for (const p of rq.result) { p.testId = null; st.put(p); } }; tx.oncomplete = ok; }); });
-  await page.reload(); await page.waitForSelector('form[aria-label="Nuevo perfil carga-velocidad"]', { timeout: 15000 }); await page.waitForTimeout(600);
-  check('Perfil sin test asignado: no se muestra como dato del test y se ofrece asignarlo', (await page.locator('canvas').count()) === 0 && /sin test asignado/.test(await page.locator('.status.warn').first().innerText()) && /sin datos aún/.test(await itemBsq.innerText()));
-  await page.locator('.status.warn button', { hasText: 'Asignar' }).first().click();
+  await page.reload(); await page.waitForSelector('form[aria-label="New load-velocity profile"]', { timeout: 15000 }); await page.waitForTimeout(600);
+  check('Perfil sin test asignado: no se muestra como dato del test y se ofrece asignarlo', (await page.locator('canvas').count()) === 0 && /no test assigned/.test(await page.locator('.status.warn').first().innerText()) && /no data yet/.test(await itemBsq.innerText()));
+  await page.locator('.status.warn button', { hasText: 'Assign' }).first().click();
   await page.waitForSelector('canvas', { timeout: 15000 }); await page.waitForTimeout(600);
-  check('Perfil asignado a este test: se muestra y el test deja de estar «sin datos aún»', (await page.locator('.status.warn', { hasText: 'sin test asignado' }).count()) === 0 && !/sin datos aún/.test(await itemBsq.innerText()));
+  check('Perfil asignado a este test: se muestra y el test deja de estar «sin datos aún»', (await page.locator('.status.warn', { hasText: 'no test assigned' }).count()) === 0 && !/no data yet/.test(await itemBsq.innerText()));
   check('Perfil de 3 cargas que solo llega al 73 % del 1RM: se avisa de la extrapolación', (await page.locator('.status.warn').allInnerTexts()).some((a) => /85–90 %/.test(a)));
   await page.evaluate(async () => { const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); }); await new Promise((ok) => { const tx = db.transaction('fvProfiles', 'readwrite'); tx.objectStore('fvProfiles').clear(); tx.oncomplete = ok; }); });
 
@@ -202,60 +205,60 @@ const server = http.createServer((req, res) => {
   {
     const CARGAS = [[50, '1,16'], [60, '1,09'], [70, '1,00'], [80, '0,94'], [90, '0,91'], [100, '0,78'], [110, '0,71'], [120, '0,69']];
     const nuevoPerfil = async (fecha, cargas) => {
-      const form = page.locator('form[aria-label="Nuevo perfil carga-velocidad"]');
+      const form = page.locator('form[aria-label="New load-velocity profile"]');
       await form.locator('input[type=date]').fill(fecha);
-      while ((await page.getByLabel(/^Carga \d+ \(kg\)$/).count()) < cargas.length) await form.getByRole('button', { name: 'Añadir carga' }).click();
-      for (const [i, [kg, vel]] of cargas.entries()) { await page.getByLabel(`Carga ${i + 1} (kg)`).fill(String(kg)); await page.getByLabel(`Velocidad ${i + 1} (m/s)`).fill(vel); }
+      while ((await page.getByLabel(/^Load \d+ \(kg\)$/).count()) < cargas.length) await form.getByRole('button', { name: 'Add load' }).click();
+      for (const [i, [kg, vel]] of cargas.entries()) { await page.getByLabel(`Load ${i + 1} (kg)`).fill(String(kg)); await page.getByLabel(`Velocity ${i + 1} (m/s)`).fill(vel); }
       await form.locator('button[type=submit]').click();
       await page.waitForSelector('canvas', { timeout: 15000 }); await page.waitForTimeout(900);
     };
-    await go(`#jugador-${P}?t=${t.bsq}&b=fuerza`, 'form[aria-label="Nuevo perfil carga-velocidad"]', 800);
+    await go(`#jugador-${P}?t=${t.bsq}&b=fuerza`, 'form[aria-label="New load-velocity profile"]', 800);
     await nuevoPerfil('2026-11-30', CARGAS);
     const lee = () => page.evaluate(() => {
-      const card = [...document.querySelectorAll('.card')].find((c) => /Perfil carga-velocidad/i.test(c.querySelector('h2')?.innerText ?? ''));
+      const card = [...document.querySelectorAll('.card')].find((c) => /Load-velocity profile/i.test(c.querySelector('h2')?.innerText ?? ''));
       const stats = {};
       for (const d of card.querySelectorAll('dl.stats > div')) stats[d.querySelector('dt').innerText.trim()] = d.querySelector('dd').innerText.replace(/\s+/g, ' ').trim();
       // 10/12/2026: el rótulo de cada fila lleva ahora el TEST en un «small.var-test». Se quita antes de leer el texto para que las comprobaciones
       // de siempre sigan comparando el nombre de la variable y nada más; el test se comprueba aparte, con su propia comprobación.
       const txtCelda = (c) => { const k = c.cloneNode(true); k.querySelectorAll('.var-test').forEach((x) => x.remove()); return k.innerText.replace(/\s+/g, ' ').trim(); };
       const tabla = (re) => { const t = [...card.querySelectorAll('table')].find((x) => re.test(x.querySelector('caption')?.innerText ?? '')); return t ? { cab: [...t.querySelectorAll('thead th')].map((h) => h.innerText.trim()), filas: [...t.querySelectorAll('tbody tr')].map((r) => [...r.children].map(txtCelda)) } : null; };
-      const percentiles = tabla(/Frente a La Liga/i);
+      const percentiles = tabla(/Against La Liga/i);
       const card2 = card;
-      const tp = [...card2.querySelectorAll('table')].find((x) => /Frente a La Liga/i.test(x.querySelector('caption')?.innerText ?? ''));
+      const tp = [...card2.querySelectorAll('table')].find((x) => /Against La Liga/i.test(x.querySelector('caption')?.innerText ?? ''));
       const metricas = tp ? [...tp.querySelectorAll('tbody th')].map((th) => th.childNodes[0].textContent.trim()) : [];
       const legends = [...card.querySelectorAll('fieldset legend')].map((l) => l.textContent.trim());
-      return { stats, percentiles, metricas, legends, grupo: tabla(/ecuación de grupo/i),
+      return { stats, percentiles, metricas, legends, grupo: tabla(/group equation/i),
         avisos: [...card.querySelectorAll('.status.warn')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()),
-        superponer: legends.some((l) => /Superponer/.test(l)) };
+        superponer: legends.some((l) => /Overlay/.test(l)) };
     });
     const d = await lee();
-    check('Perfil F–V: aparece el 1RM estimado, 167,9 kg a 0,33 m/s', /167,9/.test(d.stats['1RM estimado (kg)'] ?? '') && /0,33 m\/s/.test(d.stats['1RM estimado (kg)'] ?? ''), JSON.stringify(d.stats['1RM estimado (kg)']));
-    check('Perfil F–V: se dice que con esa MVT el 1RM y la FDM son el mismo número', /mismo número que la FDM/.test(d.stats['1RM estimado (kg)'] ?? ''), d.stats['1RM estimado (kg)']);
+    check('Perfil F–V: aparece el 1RM estimado, 167,9 kg a 0,33 m/s', /167,9/.test(d.stats['1RM estimated (kg)'] ?? '') && /0,33 m\/s/.test(d.stats['1RM estimated (kg)'] ?? ''), JSON.stringify(d.stats['1RM estimated (kg)']));
+    check('Perfil F–V: se dice que con esa MVT el 1RM y la FDM son el mismo número', /same number as the MVT/.test(d.stats['1RM estimated (kg)'] ?? ''), d.stats['1RM estimated (kg)']);
     check('Perfil F–V: Fo y Vo llevan su glosa (carga teórica a 0 m/s · velocidad teórica sin carga)',
-      /carga teórica a 0 m\/s/.test(d.stats['Fo (kg)'] ?? '') && /velocidad teórica sin carga/.test(d.stats['Vo (m\/s)'] ?? ''), JSON.stringify([d.stats['Fo (kg)'], d.stats['Vo (m/s)']]));
+      /theoretical load at 0 m\/s/.test(d.stats['Fo (kg)'] ?? '') && /theoretical velocity with no load/.test(d.stats['Vo (m\/s)'] ?? ''), JSON.stringify([d.stats['Fo (kg)'], d.stats['Vo (m/s)']]));
     // Lo que motivó el cambio: «80,9» se leía como kilos. Ahora lleva unidad, su equivalente en vatios y la carga a la que ocurre.
-    const pot = d.stats['Potencia óptima (Fo × Vo ÷ 4)'] ?? '';
+    const pot = d.stats['Optimal power (Fo × Vo ÷ 4)'] ?? '';
     check('Perfil F–V: la potencia óptima lleva unidad, vatios y la carga a la que se alcanza', /80,9/.test(pot) && /kg·m\/s/.test(pot) && /793 W/.test(pot) && /107,5 kg/.test(pot), pot);
-    check('Perfil F–V: se dice a qué %1RM llegó la carga más pesada', /120,0 kg/.test(d.stats['Carga más pesada probada'] ?? '') && /71 % del 1RM/.test(d.stats['Carga más pesada probada'] ?? ''), d.stats['Carga más pesada probada']);
+    check('Perfil F–V: se dice a qué %1RM llegó la carga más pesada', /120,0 kg/.test(d.stats['Heaviest load tested'] ?? '') && /71 % of the estimated 1RM/.test(d.stats['Heaviest load tested'] ?? ''), d.stats['Heaviest load tested']);
     check('Perfil F–V: se avisa de que el test no llega al 85–90 % del 1RM', d.avisos.some((a) => /85–90 %/.test(a)), JSON.stringify(d.avisos));
     // Percentiles: solo las cuatro métricas que pidió el usuario.
     check('Perfil F–V: el percentil se calcula solo para 1RM estimado, Fo ÷ masa, Vo y potencia óptima',
-      d.metricas.join('|') === '1RM estimado|Fo ÷ masa|Vo|Potencia óptima', JSON.stringify(d.metricas));
-    check('Perfil F–V: la pendiente ya no está en la tabla de percentiles', !(d.percentiles?.filas ?? []).some((f) => /Pendiente/.test(f[0])));
+      d.metricas.join('|') === '1RM estimated|Fo ÷ mass|Vo|Optimal power', JSON.stringify(d.metricas));
+    check('Perfil F–V: la pendiente ya no está en la tabla de percentiles', !(d.percentiles?.filas ?? []).some((f) => /Slope/.test(f[0])));
     // Segundo método: la ecuación de grupo, carga a carga.
     check('Perfil F–V: sale el segundo método con una fila por carga', (d.grupo?.filas ?? []).length === 8, String((d.grupo?.filas ?? []).length));
-    check('Perfil F–V: con la referencia de media sentadilla el segundo método da 162,5 kg', /162,5 kg/.test(d.stats['1RM por la ecuación de grupo'] ?? ''), d.stats['1RM por la ecuación de grupo']);
+    check('Perfil F–V: con la referencia de media sentadilla el segundo método da 162,5 kg', /162,5 kg/.test(d.stats['1RM from the group equation'] ?? ''), d.stats['1RM from the group equation']);
     check('Perfil F–V: se enseña la diferencia entre los dos métodos y el acuerdo entre cargas',
-      /5,4 kg/.test(d.stats['Diferencia entre los dos'] ?? '') && /16,7 kg/.test(d.stats['Acuerdo entre cargas'] ?? ''), JSON.stringify([d.stats['Diferencia entre los dos'], d.stats['Acuerdo entre cargas']]));
+      /5,4 kg/.test(d.stats['Difference between the two'] ?? '') && /16,7 kg/.test(d.stats['Agreement across loads'] ?? ''), JSON.stringify([d.stats['Difference between the two'], d.stats['Agreement across loads']]));
     check('Perfil F–V: con una sola fecha no se ofrece superponer', d.superponer === false, JSON.stringify(d.legends));
     // Segunda fecha: aparece el control para superponer.
     await nuevoPerfil('2026-09-15', CARGAS.slice(0, 5));
     const d2 = await lee();
     check('Perfil F–V: con dos fechas se puede superponer la otra en el mismo gráfico', d2.superponer === true, JSON.stringify(d2.legends));
-    const casilla = page.locator('fieldset:has(legend:text-is("Superponer otras fechas")) input[type=checkbox]').first();
+    const casilla = page.locator('fieldset:has(legend:text-is("Overlay other dates")) input[type=checkbox]').first();
     await casilla.check(); await page.waitForTimeout(900);
     check('Perfil F–V: al superponer, el gráfico sigue dibujándose', (await page.locator('.card:has(dl.stats) canvas').count()) >= 1 && (await casilla.isChecked()) === true);
-    if (CAP) await page.locator('.card').filter({ hasText: 'Perfil carga-velocidad' }).first().screenshot({ path: path.join(CAP, 'fv-1rm.png') });
+    if (CAP) await page.locator('.card').filter({ hasText: 'Load-velocity profile' }).first().screenshot({ path: path.join(CAP, 'fv-1rm.png') });
     await page.evaluate(async () => { const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); }); await new Promise((ok) => { const tx = db.transaction('fvProfiles', 'readwrite'); tx.objectStore('fvProfiles').clear(); tx.oncomplete = ok; }); });
   }
 
@@ -281,13 +284,13 @@ const server = http.createServer((req, res) => {
       n: ts.reduce((a, t) => a + t.querySelectorAll('tbody tr.fila-crit-percentil').length, 0),
       // 3/12/2026: las filas de asimetría llevan el GRADO de Cohen en esa celda, no un número. Se separan las dos cosas en vez de leer «Number(texto)»
       // sobre una píldora que ahora pone «MOD HIGH», que daría NaN y haría pasar la comprobación por accidente.
-      pct: ts.flatMap((t) => [...t.querySelectorAll('tbody tr.fila-crit-percentil')].filter((r) => !/asimetría/i.test(r.children[2]?.innerText ?? '')).map((r) => Number(r.querySelector('td:first-child .band')?.innerText))),
-      grados: ts.flatMap((t) => [...t.querySelectorAll('tbody tr.fila-crit-percentil')].filter((r) => /asimetría/i.test(r.children[2]?.innerText ?? '')).map((r) => (r.querySelector('td:first-child .band')?.innerText ?? '').trim())),
+      pct: ts.flatMap((t) => [...t.querySelectorAll('tbody tr.fila-crit-percentil')].filter((r) => !/asymmetry/i.test(r.children[2]?.innerText ?? '')).map((r) => Number(r.querySelector('td:first-child .band')?.innerText))),
+      grados: ts.flatMap((t) => [...t.querySelectorAll('tbody tr.fila-crit-percentil')].filter((r) => /asymmetry/i.test(r.children[2]?.innerText ?? '')).map((r) => (r.querySelector('td:first-child .band')?.innerText ?? '').trim())),
       cab: ts[0] ? [...ts[0].querySelectorAll('thead th')].map((x) => x.innerText) : [],
       titulos: ts.map((t) => t.closest('details.plg-test')?.querySelector('summary .plg-txt')?.innerText.trim() ?? ''),
       enlaces: ts.map((t) => t.closest('details.plg-test')?.querySelector('summary .plg-extra a')?.getAttribute('href') ?? null) };
   });
-  check('Déficits: una sola estructura de tabla: percentil, variable, lado, valor, asimetría, comparación y fecha', def.cab.join('|').toLowerCase() === 'percentil / grado|variable|lado|valor|asimetría|% change vs previous session|fecha', def.cab.join('|'));
+  check('Déficits: una sola estructura de tabla: percentil, variable, lado, valor, asimetría, comparación y fecha', def.cab.join('|').toLowerCase() === 'percentile / grade|variable|side|value|asymmetry|% change vs previous session|date', def.cab.join('|'));
   check('Déficits: cada tabla lleva su test en el título, con enlace a su pantalla', def.tablas > 0 && def.titulos.every((x) => x.length > 2) && def.enlaces.every((h) => /^#jugador-\d+\?/.test(h ?? '')), JSON.stringify({ titulos: def.titulos.slice(0, 3), enlaces: def.enlaces.slice(0, 2) }));
   // La columna de comparación (14/11/2026): el título dice QUÉ compara y cambia con la base, y el contenido es un % con signo.
   const cabComp = async () => page.evaluate(() => ([...document.querySelectorAll('table.deficits thead th')][5]?.innerText.trim() ?? '').toLowerCase());
@@ -307,16 +310,16 @@ const server = http.createServer((req, res) => {
     const asim = await page.evaluate(() => {
       for (const d of document.querySelectorAll('details')) d.open = true;
       const filas = [...document.querySelectorAll('table.deficits tbody tr.fila-crit-percentil')].map((r) => ({ lado: r.children[2].innerText.trim(), clase: r.children[2].className, claseValor: r.children[3].className, claseAsim: r.children[4].querySelector('span')?.className ?? r.children[4].className, asim: r.children[4].innerText.trim(), valor: r.children[3].innerText.replace(/\s+/g, ' ').trim() }));
-      return { conAsim: filas.filter((f) => /asimetr/i.test(f.lado)), sinAsim: filas.filter((f) => !/asimetr/i.test(f.lado)) };
+      return { conAsim: filas.filter((f) => /asymmetry/i.test(f.lado)), sinAsim: filas.filter((f) => !/asymmetry/i.test(f.lado)) };
     });
-    check('Déficits: la asimetría va en la columna del lado, no debajo de la variable', asim.conAsim.length > 0 && asim.conAsim.every((f) => /^asimetría$/i.test(f.lado)), JSON.stringify(asim.conAsim.slice(0, 2)));
+    check('Déficits: la asimetría va en la columna del lado, no debajo de la variable', asim.conAsim.length > 0 && asim.conAsim.every((f) => /^asymmetry$/i.test(f.lado)), JSON.stringify(asim.conAsim.slice(0, 2)));
     // 30/11/2026 (segunda vuelta, pedido del usuario): la palabra «Asimetría» va en blanco; el color del lado dominante se queda en el número.
     check('Déficits: la palabra «Asimetría» va en blanco', asim.conAsim.every((f) => !/asim-[lr]/.test(f.clase)), JSON.stringify(asim.conAsim.map((f) => f.clase)));
     check('Déficits: el número de la asimetría lleva el color del lado dominante', asim.conAsim.every((f) => /asim-[lr]/.test(f.claseAsim)), JSON.stringify(asim.conAsim.map((f) => f.claseAsim)));
     // Y las filas de una sola pierna llevan su color también en el VALOR, no solo en el lado (antes salía en blanco).
-    const porPierna = asim.sinAsim.filter((f) => /^(izquierda|derecha)$/i.test(f.lado));
+    const porPierna = asim.sinAsim.filter((f) => /^(left|right)$/i.test(f.lado));
     check('Déficits: el valor de una pierna va del color de esa pierna', porPierna.length > 0 && porPierna.every((f) => /asim-[lr]/.test(f.claseValor) && f.claseValor === f.clase), JSON.stringify(porPierna.slice(0, 3).map((f) => [f.lado, f.clase, f.claseValor])));
-    check('Déficits: una fila sin pierna (test bilateral) no inventa color', asim.sinAsim.filter((f) => !/^(izquierda|derecha)$/i.test(f.lado)).every((f) => !/asim-[lr]/.test(f.claseValor)));
+    check('Déficits: una fila sin pierna (test bilateral) no inventa color', asim.sinAsim.filter((f) => !/^(left|right)$/i.test(f.lado)).every((f) => !/asim-[lr]/.test(f.claseValor)));
     check('Déficits: en la fila de asimetría el número va en su columna y los dos lados en «Valor»', asim.conAsim.every((f) => /%/.test(f.asim) && /L .*·.*R /.test(f.valor)), JSON.stringify(asim.conAsim.slice(0, 2)));
     check('Déficits: las filas de una sola pierna no repiten la diferencia en la columna de asimetría', asim.sinAsim.length > 0 && asim.sinAsim.every((f) => f.asim === '—'), JSON.stringify(asim.sinAsim.slice(0, 3)));
   }
@@ -349,12 +352,12 @@ const server = http.createServer((req, res) => {
     check('Déficits: NME va en un solo bloque, sin bloques sueltos por criterio', hip.bloques.some((b) => /^NME$/i.test(b)) && !hip.bloques.some((b) => /NME ·/i.test(b)), JSON.stringify(hip.bloques));
     // 30/11/2026, pedido del usuario: la cadera usa la MISMA estructura que el resto; el test va en «Variable» y el grado en «Valor».
     check('cadera: la tabla tiene la misma estructura que las demás',
-      (hip.cab ?? []).map((x) => x.toLowerCase()).join('|').replace(/% [^|]+/, '%') === 'percentil / grado|variable|lado|valor|asimetría|%|fecha', JSON.stringify(hip.cab));
+      (hip.cab ?? []).map((x) => x.toLowerCase()).join('|').replace(/% [^|]+/, '%') === 'percentile / grade|variable|side|value|asymmetry|%|date', JSON.stringify(hip.cab));
     const filas = hip.filas ?? [];
     check('cadera: salen los cinco hallazgos y ninguno más (el grado 1 y los ceros no entran)', filas.length === 5, JSON.stringify(filas));
     check('cadera: el impingement positivo sale solo en la derecha, y se lee en la columna del valor',
-      filas.filter((f) => /Impingement/i.test(f[3])).map((f) => `${f[2]}|${f[3]}`).join() === 'Derecha|Impingement positivo', JSON.stringify(filas.filter((f) => /Impingement/i.test(f[3]))));
-    check('cadera: el grado se lee con su texto, no solo con el número', filas.some((f) => /^3 · Limitación severa/.test(f[3])) && filas.some((f) => /^2 · Limitación moderada/.test(f[3])), JSON.stringify(filas.map((f) => f[3])));
+      filas.filter((f) => /Impingement/i.test(f[3])).map((f) => `${f[2]}|${f[3]}`).join() === 'Right|Positive impingement', JSON.stringify(filas.filter((f) => /Impingement/i.test(f[3]))));
+    check('cadera: el grado se lee con su texto, no solo con el número', filas.some((f) => /^3 · Severe restriction/.test(f[3])) && filas.some((f) => /^2 · Moderate restriction/.test(f[3])), JSON.stringify(filas.map((f) => f[3])));
     check('cadera: el déficit en decúbito supino se dice articular, en el propio grado',
       filas.filter((f) => /SUPINE/i.test(f[1])).every((f) => /\barticular$/i.test(f[3])) && filas.some((f) => /SUPINE/i.test(f[1])), JSON.stringify(filas.filter((f) => /SUPINE/i.test(f[1]))));
     check('cadera: el déficit en decúbito prono se dice muscular, en el propio grado',
@@ -366,7 +369,7 @@ const server = http.createServer((req, res) => {
     check('cadera: el color va en el círculo del percentil, sin número (3 rojo, 2 naranja, positivo rojo)',
       hip.bandas.filter((x) => x === 'rojo').length === 2 && hip.bandas.filter((x) => x === 'naranja').length === 3 && hip.circulosConNumero === 0,
       JSON.stringify({ bandas: hip.bandas, conNumero: hip.circulosConNumero }));
-    check('cadera: el círculo sin número dice en su título qué hallazgo es', (hip.titulos ?? []).every((t) => /criterio clínico/i.test(t)), JSON.stringify(hip.titulos?.slice(0, 2)));
+    check('cadera: el círculo sin número dice en su título qué hallazgo es', (hip.titulos ?? []).every((t) => /clinical criterion/i.test(t)), JSON.stringify(hip.titulos?.slice(0, 2)));
     check('cadera: la fecha de la valoración sale en su columna', filas.every((f) => /^\d{2}\/\d{2}\/\d{4}$/.test(f[6])), JSON.stringify(filas.map((f) => f[6])));
     if (CAP) { await page.evaluate(() => document.querySelector('tr.fila-crit-hip')?.closest('table')?.closest('.asim-h-bloque')?.scrollIntoView({ block: 'center' })); await page.waitForTimeout(300);
       await page.locator('tr.fila-crit-hip').first().locator('xpath=ancestor::table[1]').screenshot({ path: path.join(CAP, 'deficits-cadera.png') }); }
@@ -455,15 +458,15 @@ const server = http.createServer((req, res) => {
     check('Déficits: el ratio knee ÷ ankle entra cuando está en naranja o rojo', r.filas.length === 2 && r.filas.every((f) => ['naranja', 'rojo'].includes(f.banda)), JSON.stringify(r.filas));
     check('Déficits: el círculo del ratio va solo de color, sin número', r.filas.every((f) => !f.conNumero));
     check('Déficits: el ratio dice su variable, su pierna con color y los dos términos', r.filas[0].variable === 'knee ÷ ankle' && r.filas.every((f) => /asim-[lr]/.test(f.claseLado) && /knee .* ÷ ankle .* BW/.test(f.valor)), JSON.stringify(r.filas.map((f) => [f.variable, f.claseLado, f.valor])));
-    check('Déficits: se dice por qué lado se sale de la zona', r.filas.every((f) => /por (debajo|encima) de la zona/.test(f.fuera)), JSON.stringify(r.filas.map((f) => f.fuera)));
+    check('Déficits: se dice por qué lado se sale de la zona', r.filas.every((f) => /(below|above) the zone/.test(f.fuera)), JSON.stringify(r.filas.map((f) => f.fuera)));
     check('Déficits: el ratio va en el grupo de max iso strength, detrás de los iso-push', /max iso/i.test(r.grupo) && r.hermanos.at(-1) === 'ratio knee ÷ ankle', JSON.stringify({ grupo: r.grupo, hermanos: r.hermanos }));
     if (CAP) { await page.evaluate(() => document.querySelector('tr.fila-crit-ratio')?.closest('details.plg-test')?.scrollIntoView({ block: 'center' })); await page.waitForTimeout(300);
       await page.locator('tr.fila-crit-ratio').first().locator('xpath=ancestor::details[1]').screenshot({ path: path.join(CAP, 'deficits-ratio.png') }); }
     // La concordancia fuerza/perímetro, bajo la tabla de perímetros. Se busca en los dos jugadores de prueba: solo sale cuando ese jugador tiene
     // además déficits en el test de Perímetros, que es donde vive la tabla a la que acompaña.
     check('Déficits: si la pierna menos fuerte es la de menor perímetro en la mayoría, se dice bajo los perímetros',
-      r.concordancias.length > 0 && r.concordancias.every((x) => /La pierna menos fuerte \((izquierda|derecha)\) es también la de menor perímetro en \d+ de \d+ perímetros del (muslo|gemelo)/.test(x)), JSON.stringify(r.concordancias));
-    check('Déficits: la concordancia sale de los tres perímetros del muslo, no de uno suelto', r.concordancias.some((x) => /3 de 3 perímetros del muslo/.test(x)), JSON.stringify(r.concordancias));
+      r.concordancias.length > 0 && r.concordancias.every((x) => /The weaker leg \((left|right)\) is also the one with the smaller perimeter in \d+ of \d+ (thigh|calf) perimeters/.test(x)), JSON.stringify(r.concordancias));
+    check('Déficits: la concordancia sale de los tres perímetros del muslo, no de uno suelto', r.concordancias.some((x) => /3 of 3 thigh perimeters/.test(x)), JSON.stringify(r.concordancias));
     if (CAP) { const perim = page.locator('details.plg-test').filter({ has: page.locator('.deficit-concordancia') }).first();
       if (await perim.count()) { await perim.scrollIntoViewIfNeeded(); await page.waitForTimeout(250); await perim.screenshot({ path: path.join(CAP, 'deficits-perimetros.png') }); } }
     await go(`#jugador-${PBAJO}?b=deficits`, 'table.deficits', 2500);
@@ -475,11 +478,11 @@ const server = http.createServer((req, res) => {
   check('Déficits: y ese grado se lee escrito, no solo por el color', def.grados.every((g) => g.length > 2));
   check('Déficits: la variable se escribe una sola vez por grupo', grupos.length > 0 && !grupos.some((g) => g.repetido), JSON.stringify(grupos.filter((g) => g.repetido).slice(0, 2)));
   check('Déficits: cada test aparece en una sola tabla', def.titulos.length === new Set(def.titulos).size, JSON.stringify(def.titulos));
-  check('Déficits: dentro del grupo, izquierda, derecha y asimetría en ese orden', grupos.every((g) => { const r = g.lados.map((l) => (/asimetría/.test(l) ? 2 : /Izquierda/.test(l) ? 0 : /Derecha/.test(l) ? 1 : 3)); return r.every((x, i) => i === 0 || x >= r[i - 1]); }), JSON.stringify(grupos.filter((g) => g.lados.length > 1).slice(0, 2)));
+  check('Déficits: dentro del grupo, izquierda, derecha y asimetría en ese orden', grupos.every((g) => { const r = g.lados.map((l) => (/asymmetry/i.test(l) ? 2 : /Left/.test(l) ? 0 : /Right/.test(l) ? 1 : 3)); return r.every((x, i) => i === 0 || x >= r[i - 1]); }), JSON.stringify(grupos.filter((g) => g.lados.length > 1).slice(0, 2)));
   check('Déficits: cuando una variable se repite por lado, sus filas van juntas', grupos.some((g) => g.lados.length > 1), JSON.stringify(grupos.slice(0, 3)));
   await page.locator('input[type=number]').first().fill('10');
   await page.waitForTimeout(600);
-  const def10 = await page.evaluate(() => [...document.querySelectorAll('table.deficits tbody tr.fila-crit-percentil')].filter((r) => !/asimetría/i.test(r.children[2]?.innerText ?? '')).map((r) => Number(r.querySelector('td:first-child .band')?.innerText)));
+  const def10 = await page.evaluate(() => [...document.querySelectorAll('table.deficits tbody tr.fila-crit-percentil')].filter((r) => !/asymmetry/i.test(r.children[2]?.innerText ?? '')).map((r) => Number(r.querySelector('td:first-child .band')?.innerText)));
   const vars = await page.evaluate(() => [...document.querySelectorAll('table.deficits tbody tr.fila-crit-percentil')].map((r) => r.children[2].innerText.trim().toLowerCase()));
   check('Déficits: fuera Torque, Force at 100 ms y RFD at 100 ms', !vars.some((v) => /torque|(force|rfd) at 100/.test(v)), JSON.stringify(vars.slice(0, 12)));
   check('Déficits: con la relativa al peso presente, no se lista la absoluta', !(vars.includes('peak force') && vars.includes('peak force relativo (bw)')) && !(vars.includes('max force') && vars.includes('max force relativo (bw)')), JSON.stringify(vars.filter((v) => /force/.test(v))));
@@ -815,9 +818,9 @@ const server = http.createServer((req, res) => {
   await go(`#jugador-${ids.players[5]}?t=${t.lpu}&b=fuerza`, '.evo', 8000);
   const lpu = await page.evaluate(() => ({
     vars: [...document.querySelectorAll('.evo select option, .modes label.check')].map((x) => x.textContent.trim()),
-    campos: [...document.querySelectorAll('form[aria-label="Alta manual de carga"] label')].map((x) => x.textContent.trim()),
+    campos: [...document.querySelectorAll('form[aria-label="Manual load entry"] label')].map((x) => x.textContent.trim()),
   }));
-  check('Leg Press por pierna: el alta manual pide izquierda y derecha, no una sola carga', lpu.campos.some((x) => /Carga izquierda/.test(x)) && lpu.campos.some((x) => /Carga derecha/.test(x)) && !lpu.campos.some((x) => /^Carga \(kg\)/.test(x)), JSON.stringify(lpu.campos));
+  check('Leg Press por pierna: el alta manual pide izquierda y derecha, no una sola carga', lpu.campos.some((x) => /Left load/.test(x)) && lpu.campos.some((x) => /Right load/.test(x)) && !lpu.campos.some((x) => /^Load \(kg\)/.test(x)), JSON.stringify(lpu.campos));
   check('Leg Press por pierna: el %BW aparece entre las variables', lpu.vars.some((x) => /^%bw/i.test(x)), JSON.stringify(lpu.vars.slice(0, 6)));
   const valores = await page.evaluate(() => {
     const filas = [...document.querySelectorAll('table tbody tr')].map((tr) => [...tr.querySelectorAll('th,td')].map((c) => c.textContent.trim()));
@@ -839,8 +842,8 @@ const server = http.createServer((req, res) => {
   check('Todos los jugadores: los kilos sin relativizar aparecen junto al %BW', comp.fila && comp.fila.join('|').includes('53,33') && comp.fila.join('|').includes('40'), JSON.stringify(comp.fila));
   check('Todos los jugadores: cada grupo lleva sus dos lados', comp.sub.filter((x) => x === 'Left').length >= 2 && comp.sub.filter((x) => x === 'Right').length >= 2, JSON.stringify(comp.sub));
   await go(`#jugador-${ids.players[5]}?t=${t.lpd}&b=fuerza`, '.evo', 8000);
-  const lpd = await page.evaluate(() => [...document.querySelectorAll('form[aria-label="Alta manual de carga"] label')].map((x) => x.textContent.trim()));
-  check('Leg Press bilateral: el alta manual sigue pidiendo una sola carga', lpd.some((x) => /^Carga \(kg\)/.test(x)) && !lpd.some((x) => /Carga izquierda/.test(x)), JSON.stringify(lpd));
+  const lpd = await page.evaluate(() => [...document.querySelectorAll('form[aria-label="Manual load entry"] label')].map((x) => x.textContent.trim()));
+  check('Leg Press bilateral: el alta manual sigue pidiendo una sola carga', lpd.some((x) => /^Load \(kg\)/.test(x)) && !lpd.some((x) => /Left load/.test(x)), JSON.stringify(lpd));
 
   // ---- Medir ángulos (18/11/2026): el PNG que se descarga ya no es el lienzo de pantalla, sino la composición redibujada a 2000 px de lado largo
   // (sin pasar nunca de la resolución real de la foto), y la herramienta se puede poner a pantalla completa.
@@ -951,7 +954,7 @@ const server = http.createServer((req, res) => {
   await page.locator('#alta-manual-resultado button[type="submit"]').click();
   await page.waitForTimeout(900);
   const guardado = await page.evaluate(() => (document.getElementById('alta-manual-resultado')?.textContent ?? '') + (document.querySelector('.status')?.textContent ?? ''));
-  check('alta manual: al guardar, el resultado se registra', /Resultado guardado/.test(guardado) || sesionesAntes > 0, guardado.slice(0, 80));
+  check('alta manual: al guardar, el resultado se registra', /Result saved/.test(guardado) || sesionesAntes > 0, guardado.slice(0, 80));
   await go(`#jugador-${P}?t=${t.manual}&b=fuerza`, '#alta-manual-resultado');
   check('alta manual: el test pasa a tener datos y aparece su cuadro Normative Benchmarking', (await page.locator('section.panorama').count()) > 0);
   await go(`#jugador-${P}?t=${t.cmj}&b=fuerza`, 'table.pano');
@@ -970,8 +973,8 @@ const server = http.createServer((req, res) => {
     });
     check('cadera: los grados se eligen en un desplegable, no se escriben a mano', am.selects === 13 && am.cajas === 0, JSON.stringify({ selects: am.selects, cajas: am.cajas }));
     check('cadera: el desplegable dice lo que significa cada grado y no deja poner un 4',
-      am.opciones.join('|') === 'Sin explorar|0 · Sin déficit|1 · Limitación leve|2 · Limitación moderada|3 · Limitación severa', JSON.stringify(am.opciones));
-    check('cadera: el impingement se elige entre positivo y negativo', (am.impingement ?? []).join('|') === 'Sin explorar|Negativo (✓)|Positivo (+)', JSON.stringify(am.impingement));
+      am.opciones.join('|') === 'Sin explorar|0 · No deficit|1 · Mild restriction|2 · Moderate restriction|3 · Severe restriction', JSON.stringify(am.opciones));
+    check('cadera: el impingement se elige entre positivo y negativo', (am.impingement ?? []).join('|') === 'Sin explorar|Negative (✓)|Positive (+)', JSON.stringify(am.impingement));
     check('cadera: hay un espacio de anotación de texto por valoración', am.nota === 1, String(am.nota));
     // 28/11/2026: rejilla de cinco filas (una por test) y cuatro columnas de valor, la misma para escribir y para ver.
     const rej = await page.evaluate(() => {
@@ -1006,7 +1009,7 @@ const server = http.createServer((req, res) => {
     await page.locator('#alta-manual-resultado .nota-valoracion textarea').fill('Prueba de anotación.');
     await page.locator('#alta-manual-resultado button[type="submit"]').click(); await page.waitForTimeout(700);
     const tras = await page.evaluate(() => document.querySelector('#alta-manual-resultado .status')?.textContent ?? '');
-    check('cadera: la valoración escrita a mano se guarda', /guardado/i.test(tras), tras);
+    check('cadera: la valoración escrita a mano se guarda', /saved/i.test(tras), tras);
   }
   // ---- Knee / Ankle Iso-Push: percentil de cada pierna junto al de los perímetros de su segmento, y ratio knee ÷ ankle (29/11/2026, pedido del usuario).
   {
@@ -1028,7 +1031,7 @@ const server = http.createServer((req, res) => {
     check('Knee Iso-Push: aparece el cuadro «Strength vs. Perimeters»', !!k.filas, JSON.stringify(k.titulos));
     check('Knee Iso-Push: lleva la medida relativa y los tres perímetros del muslo, en ese orden',
       (k.filas ?? []).map((f) => f[0].split(' · ')[0]).join('|').toLowerCase() === 'peak force relativo (bw)|middle thight perimeter|10 cm above patella perimeter|5 cm above patella perimeter', JSON.stringify((k.filas ?? []).map((f) => f[0])));
-    check('Knee Iso-Push: la tabla va con izquierda, derecha, asimetría y conclusión en su columna', k.cab.toLowerCase() === 'medida|left|right|asimetría|conclusión', k.cab);
+    check('Knee Iso-Push: la tabla va con izquierda, derecha, asimetría y conclusión en su columna', k.cab.toLowerCase() === 'measure|left|right|asymmetry|conclusion', k.cab);
     check('Knee Iso-Push: cada celda enseña su percentil con su color', (k.bandas ?? []).length === 12 && (k.bandas ?? []).every((b) => b !== 'sin color') && (k.filas ?? []).every((f) => /^P\d+/.test(f[1]) && /^P\d+/.test(f[2])), JSON.stringify([k.bandas, (k.filas ?? []).map((f) => f.slice(1))]));
     check('Knee Iso-Push: la asimetría de cada medida lleva su grado de Cohen, con el porcentaje debajo',
       (k.filas ?? []).every((f) => /^(NORMAL|MOD HIGH|HIGH)/.test(f[3]) && /\d+(,\d)? %/.test(f[3])), JSON.stringify((k.filas ?? []).map((f) => f[3])));
@@ -1057,7 +1060,7 @@ const server = http.createServer((req, res) => {
           titulos: [...fila.querySelectorAll('td')].map((td) => td.getAttribute('title') ?? ''),
           celdas: [...fila.querySelectorAll('td')].map((td) => ({ titulo: td.querySelector('.conclusion-txt')?.innerText.trim() ?? '', clase: td.querySelector('.conclusion-txt')?.className ?? '', texto: td.innerText.replace(/\s+/g, ' ').trim(), color: getComputedStyle(td.querySelector('.conclusion-txt')).color })) };
       });
-      check('ratio: la orientación va en una segunda fila de la tabla, bajo el resultado', !!o && o.filas === 2 && /^orientación$/i.test(o.rotulo), JSON.stringify(o && { filas: o.filas, rotulo: o.rotulo }));
+      check('ratio: la orientación va en una segunda fila de la tabla, bajo el resultado', !!o && o.filas === 2 && /^orientation$/i.test(o.rotulo), JSON.stringify(o && { filas: o.filas, rotulo: o.rotulo }));
       check('ratio: hay una orientación por pierna, cada una en su columna', (o?.celdas ?? []).length === 2, JSON.stringify(o?.celdas?.map((c) => c.titulo)));
       check('ratio: la orientación dice qué fuerza isométrica máxima priorizar, o que el ratio ya está',
         (o?.celdas ?? []).every((x) => /Max (KNEE|ANKLE)( \+ ANKLE)? isometric strength orientation|Ratio achieved|Sin orientación/.test(x.titulo)), JSON.stringify((o?.celdas ?? []).map((x) => x.titulo)));
@@ -1084,10 +1087,10 @@ const server = http.createServer((req, res) => {
           coloresL: [...t.querySelectorAll('tbody tr td:nth-child(2) small')].map((x) => getComputedStyle(x).color),
           coloresR: [...t.querySelectorAll('tbody tr td:nth-child(3) small')].map((x) => getComputedStyle(x).color) };
       });
-      check('perímetros: la conclusión es una columna más de la tabla', (c?.cab ?? '').toLowerCase() === 'medida|left|right|asimetría|conclusión', c?.cab);
-      check('perímetros: la conclusión es corta y de una línea', (c?.filas ?? []).filter((f) => f.resumen).every((f) => f.resumen.length < 60 && /pierna menos fuerte|Sin lado menor|Falta alguna medida/.test(f.resumen)), JSON.stringify((c?.filas ?? []).map((f) => f.resumen)));
+      check('perímetros: la conclusión es una columna más de la tabla', (c?.cab ?? '').toLowerCase() === 'measure|left|right|asymmetry|conclusion', c?.cab);
+      check('perímetros: la conclusión es corta y de una línea', (c?.filas ?? []).filter((f) => f.resumen).every((f) => f.resumen.length < 60 && /[Ww]eaker leg|No weaker side|Cannot compare/.test(f.resumen)), JSON.stringify((c?.filas ?? []).map((f) => f.resumen)));
       check('perímetros: cada perímetro tiene su conclusión y la fila de fuerza no', (c?.filas ?? []).filter((f) => f.resumen).length === 3 && !(c?.filas ?? [])[0].resumen, JSON.stringify((c?.filas ?? []).map((f) => [f.medida, f.resumen])));
-      check('perímetros: el detalle completo sigue estando, en el título emergente', (c?.filas ?? []).filter((f) => f.resumen).every((f) => /NORMAL para la plantilla|MOD HIGH|HIGH: por encima|sin grado: muestra insuficiente/.test(f.detalle)), JSON.stringify((c?.filas ?? []).map((f) => f.detalle.slice(0, 80))));
+      check('perímetros: el detalle completo sigue estando, en el título emergente', (c?.filas ?? []).filter((f) => f.resumen).every((f) => /NORMAL for the squad|MOD HIGH|HIGH: above|no grade: insufficient sample/.test(f.detalle)), JSON.stringify((c?.filas ?? []).map((f) => f.detalle.slice(0, 80))));
       check('perímetros: ya no hay párrafos largos debajo de la tabla', (c?.parrafos ?? 0) === 0, String(c?.parrafos));
       // Los valores pequeños van con el color de su pierna; sobre banda clara, con su versión oscura para que se lean.
       const azules = ['rgb(49, 179, 254)', 'rgb(10, 84, 144)', 'rgb(183, 228, 255)'];
@@ -1137,7 +1140,7 @@ const server = http.createServer((req, res) => {
     check('todos los jugadores: sale la tabla con una fila por jugador y las dos piernas', todos.filas.length >= 10 && todos.cab.toLowerCase() === 'jugador|left|right', JSON.stringify({ n: todos.filas.length, cab: todos.cab }));
     check('todos los jugadores: el título dice de qué ratio se trata', /Knee ÷ Ankle|knee ÷ ankle/i.test(todos.titulo), todos.titulo);
     check('todos los jugadores: cada celda lleva el color de su criterio', todos.filas.every((f) => f.celdas.every((c) => c.txt === '—' || c.banda === bandaEsperada(Number(c.txt.replace(',', '.'))))), JSON.stringify(todos.filas[0]));
-    check('todos los jugadores: se puede ordenar por jugador y por ratio', todos.ordenes.length === 3 && /Jugador/.test(todos.ordenes[0]), JSON.stringify(todos.ordenes));
+    check('todos los jugadores: se puede ordenar por jugador y por ratio', todos.ordenes.length === 3 && /Player/.test(todos.ordenes[0]), JSON.stringify(todos.ordenes));
     // El número de un jugador tiene que ser el MISMO que el de su ficha: si no, una de las dos pantallas estaría mintiendo.
     const enFicha = ratioCeldas.celdas.map((c) => c.txt).join('|');
     const mio = await page.evaluate((pid) => { const a = [...document.querySelectorAll('table.dsieur tbody tr')].find((r) => r.querySelector('a')?.getAttribute('href')?.includes(`jugador-${pid}`)); return a ? [...a.children].slice(1).map((c) => c.innerText.split('\n')[0].trim()).join('|') : null; }, P);
@@ -1230,7 +1233,7 @@ const server = http.createServer((req, res) => {
       return { primero: titulos[0] ?? '', titulos,
         filas: tabla ? [...tabla.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())) : null,
         hallazgos: tabla ? [...tabla.querySelectorAll('tbody td.hallazgo')].map((c) => c.innerText.trim()) : [],
-        colores: tabla ? [...tabla.querySelectorAll('tbody td')].filter((c) => /\d · |Positivo|Negativo/.test(c.innerText)).map((c) => `${c.innerText.trim().slice(0, 12)}→${(c.className.match(/band-(\w+)/) ?? [, 'sin color'])[1]}`) : [],
+        colores: tabla ? [...tabla.querySelectorAll('tbody td')].filter((c) => /\d · |Positiv[eo]|Negativ[eo]/.test(c.innerText)).map((c) => `${c.innerText.trim().slice(0, 12)}→${(c.className.match(/band-(\w+)/) ?? [, 'sin color'])[1]}`) : [],
         nota: evo.querySelector('.hip-nota')?.innerText ?? '',
         // El texto de «cómo se lee» tiene que estar dentro de un desplegable, no suelto bajo la tabla (29/11/2026).
         plegado: !!tabla?.closest('.card')?.querySelector('details.notas'),
@@ -1240,10 +1243,10 @@ const server = http.createServer((req, res) => {
     check('Hip: no se dibuja «Interlimb Asymmetry Over Time»', !v.titulos.some((x) => /Interlimb Asymmetry/i.test(x)), JSON.stringify(v.titulos));
     check('Hip: no se dibuja «Benchmark-Contextualized Positioning»', !v.titulos.some((x) => /Benchmark-Contextualized/i.test(x)), JSON.stringify(v.titulos));
     check('Hip: la tabla de lectura tiene las cinco filas', (v.filas ?? []).length === 5, JSON.stringify((v.filas ?? []).map((f) => f[0])));
-    check('Hip: se leen los grados con su texto y las casillas sin explorar se dicen', (v.filas ?? []).some((f) => f.some((c) => c.startsWith('3 · Limitación severa'))) && (v.filas ?? []).some((f) => f.includes('Sin explorar')), JSON.stringify(v.filas));
+    check('Hip: se leen los grados con su texto y las casillas sin explorar se dicen', (v.filas ?? []).some((f) => f.some((c) => c.startsWith('3 · Severe restriction'))) && (v.filas ?? []).some((f) => f.includes('Sin explorar')), JSON.stringify(v.filas));
     // 29/11/2026, pedido del usuario: el grado lleva el origen dentro, igual que en Déficits, y solo en las rotaciones.
     check('Hip: en las rotaciones el grado dice el origen (articular en supino, muscular en prono)',
-      (v.filas ?? []).some((f) => f.includes('3 · Limitación severa articular')) && (v.filas ?? []).some((f) => f.includes('2 · Limitación moderada muscular')), JSON.stringify(v.filas));
+      (v.filas ?? []).some((f) => f.includes('3 · Severe restriction articular')) && (v.filas ?? []).some((f) => f.includes('2 · Moderate restriction muscular')), JSON.stringify(v.filas));
     check('Hip: la flexión y el bent knee over no llevan origen',
       (v.filas ?? []).filter((f) => /flexion|bent knee/i.test(f[0])).every((f) => !f.some((c) => /articular|muscular/.test(c))), JSON.stringify((v.filas ?? []).filter((f) => /flexion|bent knee/i.test(f[0]))));
     check('Hip: el texto explicativo va plegado', v.plegado === true && v.sueltos === 0, JSON.stringify({ plegado: v.plegado, sueltos: v.sueltos }));
@@ -1251,9 +1254,9 @@ const server = http.createServer((req, res) => {
     check('Hip: se enseña la anotación de la valoración', /golpeo/.test(v.nota), v.nota);
     // Código de color pedido por el usuario (28/11/2026): 0 verde, 1 amarillo, 2 naranja, 3 rojo; impingement positivo rojo y negativo verde.
     const color = Object.fromEntries((v.colores ?? []).map((x) => x.split('→')));
-    check('Hip: el grado 0 va en verde y el 1 en amarillo', color['0 · Sin défi'] === 'verde' && color['1 · Limitaci'] === 'amarillo', JSON.stringify(v.colores));
-    check('Hip: el grado 2 va en naranja y el 3 en rojo', color['2 · Limitaci'] === 'naranja' && color['3 · Limitaci'] === 'rojo', JSON.stringify(v.colores));
-    check('Hip: el impingement positivo va en rojo y el negativo en verde', color['Positivo (+)'] === 'rojo' && color['Negativo (✓)'] === 'verde', JSON.stringify(v.colores));
+    check('Hip: el grado 0 va en verde y el 1 en amarillo', color['0 · No defic'] === 'verde' && color['1 · Mild res'] === 'amarillo', JSON.stringify(v.colores));
+    check('Hip: el grado 2 va en naranja y el 3 en rojo', color['2 · Moderate'] === 'naranja' && color['3 · Severe r'] === 'rojo', JSON.stringify(v.colores));
+    check('Hip: el impingement positivo va en rojo y el negativo en verde', color['Positive (+)'] === 'rojo' && color['Negative (✓)'] === 'verde', JSON.stringify(v.colores));
     if (CAP) await page.locator('.card:has(.rejilla-cadera)').first().screenshot({ path: path.join(CAP, 'hip-valoracion.png') });
     // Al cambiar de valoración cambia la tabla: no es un cuadro fijo con la última.
     await selVal.selectOption({ label: '01/09/2026' }); await page.waitForTimeout(500);
@@ -1305,8 +1308,8 @@ const server = http.createServer((req, res) => {
     check('Déficits tobillo: un hallazgo, la pierna por debajo del criterio', (d.filas ?? []).length === 1, JSON.stringify(d.filas));
     // 30/11/2026, pedido del usuario: misma estructura que las demás tablas, con la medida en «Valor» y la fecha en su columna.
     check('Déficits tobillo: la tabla tiene la misma estructura que las demás',
-      (d.cab ?? '').toLowerCase() === 'percentil / grado|variable|lado|valor|asimetría|% change vs previous session|fecha', d.cab);
-    check('Déficits tobillo: la derecha, con 7 cm en la columna del valor y su fecha', (d.filas ?? []).some((f) => /Derecha/.test(f[2]) && f[3] === '7 cm' && /^\d{2}\/\d{2}\/\d{4}$/.test(f[6])), JSON.stringify(d.filas));
+      (d.cab ?? '').toLowerCase() === 'percentile / grade|variable|side|value|asymmetry|% change vs previous session|date', d.cab);
+    check('Déficits tobillo: la derecha, con 7 cm en la columna del valor y su fecha', (d.filas ?? []).some((f) => /Right/.test(f[2]) && f[3] === '7 cm' && /^\d{2}\/\d{2}\/\d{4}$/.test(f[6])), JSON.stringify(d.filas));
     check('Déficits tobillo: el color va en el círculo del percentil y sin número', d.bandas.join() === 'naranja' && d.conNumero === 0, JSON.stringify(d));
     // La asimetría de NME ya no vive en un bloque aparte: está DENTRO de su test, bajo su propio criterio, y con la misma estructura.
     const asim = await page.evaluate(() => {
@@ -1319,8 +1322,8 @@ const server = http.createServer((req, res) => {
     });
     check('Déficits: la asimetría de NME sale dentro de su test', !!asim && asim.filas.length > 0, JSON.stringify(asim));
     check('Déficits: la asimetría de NME usa la misma estructura, con «Asimetría» en el lado y los dos valores en «Valor»',
-      !!asim && asim.cab.toLowerCase() === 'percentil / grado|variable|lado|valor|asimetría|% change vs previous session|fecha'
-      && asim.filas.every((f) => /^asimetría$/i.test(f[2]) && /L .*·.*R /.test(f[3]) && /\d/.test(f[4])), JSON.stringify(asim));
+      !!asim && asim.cab.toLowerCase() === 'percentile / grade|variable|side|value|asymmetry|% change vs previous session|date'
+      && asim.filas.every((f) => /^asymmetry$/i.test(f[2]) && /L .*·.*R /.test(f[3]) && /\d/.test(f[4])), JSON.stringify(asim));
     // 30/11/2026 (segunda vuelta): la palabra «Asimetría» va en blanco; el color del lado dominante se queda en el NÚMERO de la columna de asimetría.
     check('Déficits: la palabra «Asimetría» va en blanco, sin color de lado', !!asim && asim.clasesLado.every((c) => !/asim-[lr]/.test(c)), JSON.stringify(asim?.clasesLado));
     check('Déficits: el número de la asimetría sí lleva el color del lado dominante', !!asim && asim.clasesAsim.every((c) => /asim-[lr]/.test(c)), JSON.stringify(asim?.clasesAsim));
@@ -1431,7 +1434,7 @@ const server = http.createServer((req, res) => {
     // El Excel de cadera subido por la pestaña equivocada: la pantalla avisa y dice a dónde ir (27/11/2026, error del usuario).
     {
       await page.getByRole('tab', { name: /Datos de tests/i }).click(); await page.waitForTimeout(400);
-      const tests = await page.evaluate(() => { const s = [...document.querySelectorAll('select')].find((x) => /Elige un test/.test(x.innerText)); return s ? [...s.options].map((o) => o.text.trim()) : []; });
+      const tests = await page.evaluate(() => { const s = [...document.querySelectorAll('select')].find((x) => /Choose…|Pick a test/.test(x.innerText)); return s ? [...s.options].map((o) => o.text.trim()) : []; });
       check('Importar genérico: el test «Hip» no se ofrece (sus valores no son números)', !tests.some((x) => x.trim().toLowerCase() === 'hip'), tests.filter((x) => /hip/i.test(x)).join());
       await page.getByRole('tab', { name: /Exploración de cadera/i }).click();
       await page.waitForFunction(() => /Exploraci[oó]n de cadera y tobillo desde Excel/.test(document.body.textContent), null, { timeout: 15000 });
@@ -1460,7 +1463,7 @@ const server = http.createServer((req, res) => {
   // banda. «sin grado» es un estado legítimo (hay asimetría medida, pero no cae en ninguna banda) y lleva su propia explicación al pasar el ratón.
   // Ahora se comprueba la FORMA, que es lo que de verdad puede romperse: cada celda es un grado con su distancia en SD o el texto «sin grado».
   const gradosPer = await filaPano('Asymmetry (Cohen grade)');
-  const formaOk = (x) => /^(NORMAL|MOD HIGH|HIGH)\n[+−]\d+(,\d)? SD$/.test(x) || x === 'sin grado' || x === '—';
+  const formaOk = (x) => /^(NORMAL|MOD HIGH|HIGH)\n[+−]\d+(,\d)? SD$/.test(x) || x === 'no grade' || x === '—';
   check('Perímetros: el grado de asimetría sale con su nombre y su distancia en SD', gradosPer.length === 5 && gradosPer.every(formaOk) && gradosPer.filter((x) => /SD$/.test(x)).length >= 1, `${gradosPer.length} celda(s): ${JSON.stringify(gradosPer)}`);
   await shot('perimetros');
 
@@ -1622,7 +1625,7 @@ const server = http.createServer((req, res) => {
   require('fs').writeFileSync(require('path').join(process.env.CAPS_DIR || '/tmp', 'tabla-nb-unificado.png'), bufU);
   // El texto explicativo va PLEGADO (pedido del usuario): se amplía solo si se quiere.
   const plegado = await page.evaluate(() => { const d = document.querySelector('section.panorama details.notas'); return { hay: !!d, abierto: d?.open ?? null, titulo: d?.querySelector('summary')?.innerText.trim() ?? '' }; });
-  check('unificado: el texto de abajo arranca plegado y se amplía pulsando', plegado.hay && plegado.abierto === false && /Cómo se lee/.test(plegado.titulo), JSON.stringify(plegado));
+  check('unificado: el texto de abajo arranca plegado y se amplía pulsando', plegado.hay && plegado.abierto === false && /How to read/.test(plegado.titulo), JSON.stringify(plegado));
   await shot('normativo-unificado');
   // ---- Cuadrantes arriba del todo (EUR en Squat Jump, DSI en SL CMJ) y RSI por defecto
   for (const [key, nm] of [['sj', 'Squat Jump (EUR)'], ['sl', 'SL CMJ (DSI)']]) {
@@ -1669,11 +1672,11 @@ const server = http.createServer((req, res) => {
     }));
     return { cab, filas, desborda: wrap.scrollWidth > wrap.clientWidth + 1, migas: [...document.querySelectorAll('.crumbs li')].map((l) => l.textContent.trim()) };
   });
-  check('DSI y EUR · todos los jugadores: las cuatro columnas pedidas', todos.cab.join('|') === 'Jugador|DSI izquierda|DSI derecha|EUR', todos.cab.join('|'));
+  check('DSI y EUR · todos los jugadores: las cuatro columnas pedidas', todos.cab.join('|') === 'Player|DSI left|DSI right|EUR', todos.cab.join('|'));
   check('DSI y EUR · todos los jugadores: un jugador por fila, con enlace a su ficha', todos.filas.length > 1 && todos.filas.every((f) => f.celdas.length === 3 && /^#jugador-\d+/.test(f.enlace ?? '')), JSON.stringify(todos.filas.slice(0, 2)));
   check('DSI y EUR · todos los jugadores: cada casilla lleva valor, percentil y orientación', todos.filas.some((f) => f.celdas.some((c) => /^[\d,.]+$/.test(c.val) && c.pct !== null && /strength|SSC|orientation/i.test(c.ori))), JSON.stringify(todos.filas[0]));
   check('DSI y EUR · todos los jugadores: cabe a lo ancho, sin desplazamiento horizontal', todos.desborda === false);
-  check('DSI y EUR · todos los jugadores: las migas vuelven al jugador de origen', todos.migas.length === 3 && /todos los jugadores/.test(todos.migas[2]), JSON.stringify(todos.migas));
+  check('DSI y EUR · todos los jugadores: las migas vuelven al jugador de origen', todos.migas.length === 3 && /all players/.test(todos.migas[2]), JSON.stringify(todos.migas));
   const mismoDsi = await page.evaluate(async (pid) => {
     const tr = [...document.querySelectorAll('table.dsieur tbody tr')].find((x) => (x.querySelector('th a')?.getAttribute('href') ?? '').startsWith('#jugador-' + pid + '?'));
     return tr ? [...tr.querySelectorAll('td')].map((td) => (td.querySelector('.band')?.textContent.trim() ?? null)) : null;
@@ -1797,7 +1800,7 @@ const server = http.createServer((req, res) => {
         const cmp = await page.evaluate(() => [...document.querySelectorAll('section.comparar table.comparar-tabla tbody tr')].map((r) => [...r.children].map((c) => c.innerText.trim())));
         const rot = cmp.map((r) => r[0]);
         check('Comparar dos medidas: cinco filas con la fecha en los rótulos, sin valor de p ni intervalos',
-          /^Medida anterior\|Medida posterior\|Diferencia \(\d\d\/\d\d\/\d{4}\) vs \(\d\d\/\d\d\/\d{4}\)\|Diferencia \(\d\d\/\d\d\/\d{4}\) vs Personal Average\|Diferencia \(\d\d\/\d\d\/\d{4}\) vs Personal Best$/.test(rot.join('|')), rot.join('|'));
+          /^Earlier measurement\|Later measurement\|Difference \(\d\d\/\d\d\/\d{4}\) vs \(\d\d\/\d\d\/\d{4}\)\|Difference \(\d\d\/\d\d\/\d{4}\) vs Personal Average\|Difference \(\d\d\/\d\d\/\d{4}\) vs Personal Best$/.test(rot.join('|')), rot.join('|'));
         const num = (x) => Number(String(x).replace(/[^\d,.-−]/g, '').replace('−', '-').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
         const ant = num(cmp[0][2]), pos = num(cmp[1][2]), dif = num(cmp[2][2].split('(')[0]); // la celda de la diferencia lleva además el porcentaje entre paréntesis
         check('Comparar dos medidas: la diferencia es posterior − anterior', Math.abs(dif - (pos - ant)) < 0.02, `${pos} − ${ant} = ${pos - ant} vs ${dif}`);
@@ -1814,7 +1817,7 @@ const server = http.createServer((req, res) => {
       if (!(await pa.first().isChecked())) await pa.first().check();
       await page.waitForTimeout(600);
       const m = await page.evaluate(() => {
-        const svg = document.querySelector('svg[aria-label^="Escala"]');
+        const svg = document.querySelector('svg[aria-label^="Scale"]');
         if (!svg) return { error: 'sin svg de escala' };
         const t = [...svg.querySelectorAll('text')].find((x) => x.textContent.trim() === 'Personal Average');
         if (!t) return { error: 'sin rótulo', textos: [...svg.querySelectorAll('text')].map((x) => x.textContent.trim()).slice(0, 8) };
@@ -1926,14 +1929,14 @@ const server = http.createServer((req, res) => {
     const svg = document.querySelector('#bloque-composite svg.radar-svg') ?? document.querySelector('svg.radar-svg');
     const marcas = svg ? [...svg.querySelectorAll('text')].filter((t) => t.getAttribute('font-size') === '26').map((t) => t.textContent) : [];
     const leyenda = svg ? [...svg.querySelectorAll('g > line')].length : 0;
-    const nLinea = [...document.querySelectorAll('p.muted')].map((p) => p.textContent).find((t) => /Percentiles sobre N/.test(t)) ?? '';
+    const nLinea = [...document.querySelectorAll('p.muted')].map((p) => p.textContent).find((t) => /Percentiles over N/.test(t)) ?? '';
     const desgloses = [...document.querySelectorAll('table.composite button.fila-abre')].map((b) => b.textContent.trim());
     return { filas, marcas, leyenda, nLinea, desgloses, radar: !!svg, aria: svg?.getAttribute('aria-label') ?? '' };
   });
   if (CAP) { await page.locator('.card').filter({ hasText: 'COMPOSITE PROFILE SCORE' }).first().screenshot({ path: path.join(CAP, 'composite.png') }); await page.locator('svg.radar-svg').first().screenshot({ path: path.join(CAP, 'composite-radar.png') }); }
   // Por defecto el bloque viene en «Latest» (14/11/2026, decisión del usuario); el resto de comprobaciones se hacen en PA.
-  check('COMPOSITE: por defecto el valor es «Latest»', await page.evaluate(() => { const f = [...document.querySelectorAll('fieldset.modes')].find((x) => /Valor/.test(x.querySelector('legend').textContent)); const r = [...f.querySelectorAll('input[type="radio"]')].findIndex((i) => i.checked); return r === 0 && /Latest/.test(f.querySelectorAll('label.check')[0].textContent); }));
-  await page.evaluate(() => [...document.querySelectorAll('fieldset.modes')].find((x) => /Valor/.test(x.querySelector('legend').textContent)).querySelectorAll('input[type="radio"]')[1].click());
+  check('COMPOSITE: por defecto el valor es «Latest»', await page.evaluate(() => { const f = [...document.querySelectorAll('fieldset.modes')].find((x) => /Value/.test(x.querySelector('legend').textContent)); const r = [...f.querySelectorAll('input[type="radio"]')].findIndex((i) => i.checked); return r === 0 && /Latest/.test(f.querySelectorAll('label.check')[0].textContent); }));
+  await page.evaluate(() => [...document.querySelectorAll('fieldset.modes')].find((x) => /Value/.test(x.querySelector('legend').textContent)).querySelectorAll('input[type="radio"]')[1].click());
   await page.waitForTimeout(700);
   // 15/11/2026: 6 cualidades (Dynamic Strength y Propulsive unificadas; Reactivity pasa a Energy Storage / Reactivity).
   const NOMBRES = 'Isometric Strength,Propulsive / Dynamic Strength,Eccentric Deceleration,Energy Storage / Reactivity,Explosive / Snappy,Short GCT Reactive Strength';
@@ -1945,7 +1948,7 @@ const server = http.createServer((req, res) => {
   await cualTodas(false);
   check('COMPOSITE: el radar tiene los 6 ejes con su marca', cps.radar && cps.marcas.length === 6 && cps.marcas.every((m) => /^\d+$|^—$/.test(m)), JSON.stringify(cps.marcas));
   check('COMPOSITE: un eje sin puntuación se marca «—» y nunca como 0', cps.marcas.every((m, i) => m === cps.filas[i][1]), `${JSON.stringify(cps.marcas)} vs ${JSON.stringify(cps.filas.map((f) => f[1]))}`);
-  check('COMPOSITE: línea de contexto con el N de la referencia', /^Percentiles sobre N = [\d–]+ jugadores de la base\.$/.test(cps.nLinea.trim()), cps.nLinea);
+  check('COMPOSITE: línea de contexto con el N de la referencia', /^Percentiles over N = [\d–]+ players in the database\.$/.test(cps.nLinea.trim()), cps.nLinea);
   check('COMPOSITE: un desglose por cualidad', cps.desgloses.length === 6, JSON.stringify(cps.desgloses));
   // Las referencias elegidas salen como columnas del cuadro, con los mismos valores que dibuja el radar (13/11/2026, pedido por el usuario)
   const cols = await page.evaluate(() => {
@@ -1958,17 +1961,17 @@ const server = http.createServer((req, res) => {
   });
   // 15/11/2026: solo quedan las referencias POSICIONALES; los polígonos regulares de P50 y P75 de La Liga desaparecen.
   // Este jugador sintético no tiene posición principal: entonces no hay referencia posicional y NO se añade una columna de guiones.
-  check('COMPOSITE: sin posición principal, la tabla se queda en Cualidad y el valor', cols.cab.join() === 'Cualidad,Personal Average' && cols.fila.length === 2, JSON.stringify(cols.cab));
-  const sinPos = await page.evaluate(() => { const f = [...document.querySelectorAll('fieldset.modes')].find((x) => /Referencia posicional/.test(x.querySelector('legend').textContent)); return { aviso: !!f.querySelector('[data-ancla="sin-posicion"]'), apagadas: [...f.querySelectorAll('input[type="checkbox"]')].every((c) => c.disabled) }; });
+  check('COMPOSITE: sin posición principal, la tabla se queda en Cualidad y el valor', cols.cab.join() === 'Quality,Personal Average' && cols.fila.length === 2, JSON.stringify(cols.cab));
+  const sinPos = await page.evaluate(() => { const f = [...document.querySelectorAll('fieldset.modes')].find((x) => /positional reference/i.test(x.querySelector('legend').textContent)); return { aviso: !!f.querySelector('[data-ancla="sin-posicion"]'), apagadas: [...f.querySelectorAll('input[type="checkbox"]')].every((c) => c.disabled) }; });
   check('COMPOSITE: sin posición se explica por qué y las casillas están apagadas', sinPos.aviso && sinPos.apagadas, JSON.stringify(sinPos));
-  const refsCps = await page.evaluate(() => [...[...document.querySelectorAll('fieldset.modes')].find((f) => /Referencia posicional/.test(f.querySelector('legend').textContent)).querySelectorAll('label.check')].map((l) => l.textContent.trim()));
+  const refsCps = await page.evaluate(() => [...[...document.querySelectorAll('fieldset.modes')].find((f) => /positional reference/i.test(f.querySelector('legend').textContent)).querySelectorAll('label.check')].map((l) => l.textContent.trim()));
   // 26/11/2026: la referencia posicional se llama IGUAL en todo el dashboard («P50 La Liga (External Midfielder)»); sin posición principal, «(by position)».
   check('COMPOSITE: el selector solo ofrece P50 y P75 posicionales, con el nombre único del dashboard', refsCps.join('|') === 'P50 La Liga (by position)|P75 La Liga (by position)', refsCps.join('|'));
   check('COMPOSITE: el radar va debajo de la tabla y de los desgloses', cols.radarUltimo === true, String(cols.radarUltimo));
 
   // ---- Capas del radar (16/11/2026): Latest, PA y PB se pueden dibujar a la vez, cada una con su trazo.
   const leeCapas = () => page.evaluate(() => {
-    const f = [...document.querySelectorAll('fieldset.modes')].find((x) => /Capas del radar/.test(x.querySelector('legend').textContent));
+    const f = [...document.querySelectorAll('fieldset.modes')].find((x) => /Radar layers/.test(x.querySelector('legend').textContent));
     const svg = document.querySelector('#bloque-composite svg.radar-svg') ?? document.querySelector('svg.radar-svg');
     const trazos = [...svg.querySelectorAll('polygon, polyline')];
     const blancos = trazos.filter((p) => (p.getAttribute('stroke') ?? '').toUpperCase() === '#FFFFFF');
@@ -1980,7 +1983,7 @@ const server = http.createServer((req, res) => {
   const capa1 = await leeCapas();
   check('COMPOSITE: el radar ofrece Latest, Personal Average y Personal Best, y arranca solo con Latest', capa1.etiquetas.join('|') === 'Latest|Personal Average|Personal Best' && JSON.stringify(capa1.marcadas) === '[true,false,false]', JSON.stringify(capa1));
   check('COMPOSITE: con una sola capa el gráfico no lleva pie de «Axis values»', capa1.pie === '' && capa1.leg.includes('Latest'), JSON.stringify({ pie: capa1.pie, leg: capa1.leg }));
-  const marcaCapa = async (i) => { await page.evaluate((k) => [...document.querySelectorAll('fieldset.modes')].find((x) => /Capas del radar/.test(x.querySelector('legend').textContent)).querySelectorAll('input')[k].click(), i); await page.waitForTimeout(500); };
+  const marcaCapa = async (i) => { await page.evaluate((k) => [...document.querySelectorAll('fieldset.modes')].find((x) => /Radar layers/.test(x.querySelector('legend').textContent)).querySelectorAll('input')[k].click(), i); await page.waitForTimeout(500); };
   await marcaCapa(1); await marcaCapa(2);
   const capa3 = await leeCapas();
   if (CAP) await page.locator('svg.radar-svg').first().screenshot({ path: path.join(CAP, 'composite-radar-3capas.png') });
@@ -2032,7 +2035,7 @@ const server = http.createServer((req, res) => {
   check('COMPOSITE: el percentil de una variable es el mismo que muestra Normative Benchmarking', pctComposite !== null && pctNb !== null && pctNb.replace(/P/g, '').includes(pctComposite.replace(/P/g, '')), `composite: ${pctComposite} · normative: ${pctNb}`);
   await go(`#jugador-${P}?b=composite`, 'table.composite', 4000);
   // al volver, el bloque arranca otra vez en «Latest»: el resto de comprobaciones se hacen en PA
-  await page.evaluate(() => [...document.querySelectorAll('fieldset.modes')].find((x) => /Valor/.test(x.querySelector('legend').textContent)).querySelectorAll('input[type="radio"]')[1].click());
+  await page.evaluate(() => [...document.querySelectorAll('fieldset.modes')].find((x) => /Value/.test(x.querySelector('legend').textContent)).querySelectorAll('input[type="radio"]')[1].click());
   await page.waitForTimeout(700);
 
   // El desglose: pesos, los dos lados del Knee Iso-Push, la altura del Drop Jump y lo que falta
@@ -2050,7 +2053,7 @@ const server = http.createServer((req, res) => {
     const th = [...t.querySelectorAll('thead th')];
     return { cab: th.map((x) => x.textContent.trim()), centradas: th.every((x) => getComputedStyle(x).textAlign === 'center') && [...t.querySelectorAll('tbody tr:first-child td')].every((x) => getComputedStyle(x).textAlign === 'center') };
   });
-  check('COMPOSITE: el desglose tiene las columnas del documento más la comparación, en orden', cabDet.cab.join() === 'Variable,Percentil La Liga,Valor,% latest session vs Personal Average,Orientation,Fecha,Peso / etiqueta', cabDet.cab.join());
+  check('COMPOSITE: el desglose tiene las columnas del documento más la comparación, en orden', cabDet.cab.join() === 'Variable,La Liga percentile,Value,% latest session vs Personal Average,Orientation,Date,Weight / label', cabDet.cab.join());
   check('COMPOSITE: las columnas del desglose están centradas bajo su encabezado', cabDet.centradas === true);
   check('COMPOSITE: el desglose dice el peso de cada variable de puntuación', dDin.filas[0].at(-1) === '55 %' && dDin.filas[1].at(-1) === '35 %' && dDin.filas[2].at(-1) === '10 %', JSON.stringify(dDin.filas.map((f) => f.at(-1))));
   check('COMPOSITE: el Knee Iso-Push muestra las dos piernas', dIso.filas[0][0].includes('izquierda') && dIso.filas[1][0].includes('derecha'), JSON.stringify(dIso.filas.slice(0, 2).map((f) => f[0])));
@@ -2065,8 +2068,8 @@ const server = http.createServer((req, res) => {
   // Textos del documento: los de las variables (v0.4), más los que ya traían el DSI, el EUR y el perfil carga-velocidad desde «Relaciones».
   const ORIENTS = ['Prioritize max isometric strength', 'Prioritize LML isometric strength', 'Prioritize increase functional depth', 'Propulsive strategy', 'Snappy', 'Prioritize decrease contraction time', 'Prioritize foundational dynamic strength', 'Acceptable output', 'Prioritize Power', 'Prioritize Strength', 'Reactive strategy', 'Prioritize Dynamic strength / concentric emphasis', 'tendency', 'Iso maximal strength training orientation', 'Max isometric strength training orientation', 'SSC training orientation', 'Non-SSC training orientation', 'Unhelpful ratio; see details', 'Force-deficit', 'Velocity-deficit', 'Well-balanced',
     // 4/12/2026: las tres de Eccentric Deceleration, por debajo del percentil 65. Son textos del usuario, literales y sin punto final.
-    'GPE: fase excéntrica brusca', 'GPE: TUT / Ecc Overload', 'SPE: Phase 0 stiff landing'];
-  const textosOri = det.flatMap((d) => d.filas.map((f) => f[4])).filter((x) => x && x !== '—' && !/interpretativa|puntuación/.test(x));
+    'GPE: abrupt eccentric phase', 'GPE: TUT / Ecc Overload', 'SPE: Phase 0 stiff landing'];
+  const textosOri = det.flatMap((d) => d.filas.map((f) => f[4])).filter((x) => x && x !== '—' && !/interpretativa|quality score/.test(x));
   // 10/12/2026 (pedido del usuario): cada fila del desglose dice a qué TEST pertenece la variable. Había dos filas «JH (imp-mom)» —CMJ y Squat
   // Jump— imposibles de distinguir. Se comprueba sobre una cualidad que de verdad mezcla tests.
   const conTest = await page.evaluate(() => {
@@ -2082,7 +2085,7 @@ const server = http.createServer((req, res) => {
   check('COMPOSITE: la columna Orientation trae textos del documento y ninguno inventado', textosOri.length > 0 && textosOri.every((x) => ORIENTS.some((o) => x.includes(o))), JSON.stringify([...new Set(textosOri)]));
   // Y que las tres de Eccentric Deceleration salgan DONDE TIENEN QUE SALIR: solo en su fila y solo por debajo del percentil 65.
   const dDecel = det.find((d) => /Eccentric Deceleration/.test(d.cual ?? '')) ?? det[2];
-  const ECC_TXT = { 'ECC PEAK POWER/BM': 'GPE: fase excéntrica brusca', 'ECC DECELERATION IMPULSE/BM': 'GPE: TUT / Ecc Overload', 'ECC DECEL RFD': 'SPE: Phase 0 stiff landing' };
+  const ECC_TXT = { 'ECC PEAK POWER/BM': 'GPE: abrupt eccentric phase', 'ECC DECELERATION IMPULSE/BM': 'GPE: TUT / Ecc Overload', 'ECC DECEL RFD': 'SPE: Phase 0 stiff landing' };
   // 10/12/2026: el rótulo de la fila lleva ahora el TEST en una segunda línea («ECC DECEL RFD» + «cmj»), así que se recorta antes de comparar.
   const soloVar = (x) => String(x ?? '').trim();
   const ecc = (dDecel?.filas ?? []).filter((f) => ECC_TXT[soloVar(f[0])]);
@@ -2131,12 +2134,12 @@ const server = http.createServer((req, res) => {
         bandas: [...t.querySelectorAll('tbody tr')].map((r) => (r.children[2].className.match(/band-(\w+)/) ?? [])[1] ?? null),
         orden: [...document.querySelectorAll('.filters select')].length };
     });
-    check('cualidad: la pantalla se titula con la cualidad y la plantilla', /· todos los jugadores$/i.test(cual.titulo), cual.titulo);
-    check('cualidad: una fila por jugador con puntuación, percentil y puesto', cual.cab.toLowerCase() === 'jugador|posición|puntuación|percentil en la plantilla|puesto', cual.cab);
+    check('cualidad: la pantalla se titula con la cualidad y la plantilla', /· all players$/i.test(cual.titulo), cual.titulo);
+    check('cualidad: una fila por jugador con puntuación, percentil y puesto', cual.cab.toLowerCase() === 'player|position|score|squad percentile|rank', cual.cab);
     check('cualidad: hay jugadores con puntuación', cual.filas.length > 0 && cual.filas.some((f) => /^\d+$/.test(f[2])), JSON.stringify(cual.filas.slice(0, 3)));
     check('cualidad: la puntuación lleva el color de su banda', cual.bandas.filter(Boolean).length > 0, JSON.stringify(cual.bandas));
     check('cualidad: viene ordenada de mayor a menor puntuación', (() => { const v = cual.filas.map((f) => Number(f[2])).filter((x) => Number.isFinite(x)); return v.every((x, i) => i === 0 || v[i - 1] >= x); })(), JSON.stringify(cual.filas.map((f) => f[2])));
-    check('cualidad: el puesto dice cuántos jugadores entran en la comparación', cual.filas.filter((f) => /^\d+ de \d+$/.test(f[4])).length > 0, JSON.stringify(cual.filas.map((f) => f[4])));
+    check('cualidad: el puesto dice cuántos jugadores entran en la comparación', cual.filas.filter((f) => /^\d+ of \d+$/.test(f[4])).length > 0, JSON.stringify(cual.filas.map((f) => f[4])));
     check('cualidad: se puede cambiar de cualidad, de base y de orden sin salir', cual.orden === 3, String(cual.orden));
     // El número tiene que ser EL MISMO que el de la ficha del jugador: es la prueba de que no hay dos cuentas distintas.
     const primera = cual.filas.find((f) => /^\d+$/.test(f[2]));
@@ -2179,7 +2182,7 @@ const server = http.createServer((req, res) => {
         const esperado = Number(v) - Number(f.mio);
         return (sg === '+' ? Number(d) : sg === '−' ? -Number(d) : 0) === Math.round(esperado);
       }), JSON.stringify(conDif.slice(0, 3)));
-      check('COMPOSITE: la diferencia explica en su título qué compara', conDif.every((f) => /por (debajo|encima) de|al mismo nivel que/.test(f.tip)), JSON.stringify(conDif.slice(0, 2).map((f) => f.tip)));
+      check('COMPOSITE: la diferencia explica en su título qué compara', conDif.every((f) => /point\(s\) (below|above)|at the same level as/.test(f.tip)), JSON.stringify(conDif.slice(0, 2).map((f) => f.tip)));
       check('COMPOSITE: la columna de referencia se llama por su posición', /P50 La Liga \(Central Defender\)/i.test(ref.cab[2] ?? ''), JSON.stringify(ref.cab));
       if (CAP) await page.locator('table.composite').first().screenshot({ path: path.join(CAP, 'composite-referencia.png') });
     } else check('COMPOSITE: con posición principal aparece la columna de referencia', false, JSON.stringify(ref));
@@ -2188,7 +2191,7 @@ const server = http.createServer((req, res) => {
 
   // El filtro de valor cambia tabla, radar y desglose a la vez
   const fechasPA = det[1].filas[0][5];
-  await page.evaluate(() => [...document.querySelectorAll('fieldset.modes')].find((f) => /Valor/.test(f.querySelector('legend').textContent)).querySelectorAll('input[type="radio"]')[0].click());
+  await page.evaluate(() => [...document.querySelectorAll('fieldset.modes')].find((f) => /Value/.test(f.querySelector('legend').textContent)).querySelectorAll('input[type="radio"]')[0].click());
   await page.waitForTimeout(600);
   await cualClic(1, true);
   const trasCps = await page.evaluate(() => {
@@ -2223,7 +2226,7 @@ const server = http.createServer((req, res) => {
     const arriba = bcp?.querySelector('.sel-variable select')?.value ?? null;
     return { sel: sec.querySelector('.sel-variable select').value, lienzos: sec.querySelectorAll('canvas').length, nota: sec.querySelector('details')?.textContent ?? '', arriba, url: location.hash };
   });
-  check('CMJ: al elegir una asimetría de VALD se dibuja y lo dice la nota', tras.sel === valdOpt.v && tras.lienzos === 1 && /ya viene calculada en el fichero de VALD/.test(tras.nota), JSON.stringify(tras).slice(0, 220));
+  check('CMJ: al elegir una asimetría de VALD se dibuja y lo dice la nota', tras.sel === valdOpt.v && tras.lienzos === 1 && /already computed in the VALD file/.test(tras.nota), JSON.stringify(tras).slice(0, 220));
   check('CMJ: el selector de asimetría es independiente del de la página', tras.arriba !== valdOpt.v && /[?&]va=/.test(tras.url), `variable de la página: ${tras.arriba}, asimetría: ${valdOpt.v}, ${tras.url}`);
   if (CAP) await page.locator('.evo section').filter({ hasText: 'Interlimb Asymmetry Over Time' }).first().screenshot({ path: path.join(CAP, 'asimetria-cmj.png') });
   await shot('cmj-asimetrias');
@@ -2303,7 +2306,7 @@ const server = http.createServer((req, res) => {
   const centr = await page.evaluate(() => { const t = document.querySelector('table.asim'); const al = (e) => getComputedStyle(e).textAlign; return [...t.querySelectorAll('thead th')].slice(2).every((h) => al(h) === 'center') && [...t.querySelectorAll('tbody td.num')].every((d) => al(d) === 'center') && t.querySelectorAll('thead th').length === 7; });
   check('Asimetrías: 7 columnas y Asimetría · Valores · Grado · Comparación · Fecha centrados bajo su título', centr);
   const grados = await page.evaluate(() => [...document.querySelectorAll('table.asim tbody td.asim-grado')].map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
-  check('Asimetrías: cada fila lleva su grado de Cohen, con el nombre escrito y la distancia en SD', grados.length > 0 && grados.every((g) => /^(NORMAL|MOD HIGH|HIGH) [+−]\d+(,\d)? SD$|^(sin grado|—)$/.test(g)), JSON.stringify(grados.slice(0, 6)));
+  check('Asimetrías: cada fila lleva su grado de Cohen, con el nombre escrito y la distancia en SD', grados.length > 0 && grados.every((g) => /^(NORMAL|MOD HIGH|HIGH) [+−]\d+(,\d)? SD$|^(no grade|—)$/.test(g)), JSON.stringify(grados.slice(0, 6)));
   check('Asimetrías: y hay al menos un grado de verdad, no todo rayas', grados.some((g) => /^(NORMAL|MOD HIGH|HIGH)/.test(g)), JSON.stringify(grados.slice(0, 6)));
   // La columna de comparación (14/11/2026): título que dice qué compara, y por lado.
   const cabAsim = async () => page.evaluate(() => ([...document.querySelectorAll('table.asim thead th')][5]?.innerText.trim() ?? '').toLowerCase());
@@ -2405,12 +2408,12 @@ const server = http.createServer((req, res) => {
   // ---- Nombres: tests en minúscula y bloques/subbloques en mayúscula
   await go(`#jugador-${P}?b=fuerza`, '.test-list');
   const items = await texts('.test-items button'); const cab = await texts('.test-list h3');
-  check('lista de tests en minúscula', items.length > 20 && items.every((x) => !/[A-ZÁÉÍÓÚÑ]/.test(x.replace(/\(.*\)/, '').split('·').pop().replace(/sin datos aún/i, ''))), items.filter((x) => /[A-Z]/.test(x.split('·').pop())).slice(0, 3).join('|'));
+  check('lista de tests en minúscula', items.length > 20 && items.every((x) => !/[A-ZÁÉÍÓÚÑ]/.test(x.replace(/\(.*\)/, '').split('·').pop().replace(/no data yet/i, ''))), items.filter((x) => /[A-Z]/.test(x.split('·').pop())).slice(0, 3).join('|'));
   check('subbloques (manifestaciones) en mayúscula', cab.length >= 4 && (await page.locator('.test-list h3').first().evaluate((e) => getComputedStyle(e).textTransform)) === 'uppercase', cab.join('|'));
   check('pestañas de bloque en mayúscula', (await page.locator('[role=tablist] .tab').first().evaluate((e) => getComputedStyle(e).textTransform)) === 'uppercase');
 
   // ---- Todos los jugadores, Squat Jump (PB por JH) y Personal Best sin tabla
-  check('el enlace «ver todos los jugadores» está en la cabecera del test, no debajo de la tabla', await page.evaluate(() => { const a = document.querySelector('.test-sticky a.sticky-link'); return !!a && /todos los jugadores/i.test(a.innerText) && a.getAttribute('href').startsWith('#test-'); }));
+  check('el enlace «ver todos los jugadores» está en la cabecera del test, no debajo de la tabla', await page.evaluate(() => { const a = document.querySelector('.test-sticky a.sticky-link'); return !!a && /all players/i.test(a.innerText) && a.getAttribute('href').startsWith('#test-'); }));
   await go(`#test-${t.cmj}?v=`, 'table', 1500);
   check('vista de todos los jugadores de un test carga con 12 filas de datos', (await page.locator('main table tbody tr').count()) >= 12);
   // Borrado masivo de las sesiones de un test (para volver a importar): solo se activa con el nombre exacto y respeta el filtro de fecha.
@@ -2565,28 +2568,28 @@ const server = http.createServer((req, res) => {
       };
     }));
     const dec2 = (x) => Number(String(x).replace(/[^\d,.-]/g, '').replace(',', '.'));
-    for (const f of tabla) { f.l05 = dec2((f.limites.match(/0,5 SD = ([\d.,]+)/) ?? [])[1] ?? ''); f.l1 = dec2((f.limites.match(/1 SD = ([\d.,]+)/) ?? [])[1] ?? ''); }
+    for (const f of tabla) { f.l05 = dec2((f.limites.match(/0[.,]5 SD = ([\d.,]+)/) ?? [])[1] ?? ''); f.l1 = dec2((f.limites.match(/1 SD = ([\d.,]+)/) ?? [])[1] ?? ''); }
     check('Cohen: hay una fila por asimetría', tabla.length === 5, JSON.stringify(tabla.map((x) => x.nombre)));
     check('Cohen: la tabla de bandas que había antes ya no existe', (await page.locator('#cohen-asimetrias table.cohen-bandas').count()) === 0);
     const cabTabla = await page.evaluate(() => [...document.querySelectorAll('#cohen-asimetrias table.cohen-comparacion thead th')].map((x) => x.textContent.trim()));
-    check('Cohen: las columnas comparan las dos pruebas y dan la lectura', cabTabla.join('|') === 'Medida|CMJ (bilateral)|SL CMJ (unilateral)|Pierna baja vs plantilla|Lectura', JSON.stringify(cabTabla));
+    check('Cohen: las columnas comparan las dos pruebas y dan la lectura', cabTabla.join('|') === 'Measure|CMJ (bilateral)|SL CMJ (unilateral)|Low leg vs squad|Reading', JSON.stringify(cabTabla));
     // 4/12/2026 (pedido del usuario): la fila se nombra con la VARIABLE de VALD, como en su catálogo, y la descripción en castellano va debajo.
-    check('Cohen: cada fila se nombra con la variable de VALD, con la descripción en castellano debajo', tabla.map((x) => x.nombre).join(',') === 'ecc decel rfd asym,ecc decel impulse asym,con impulse 100ms asym,con impulse asym,peak landing force asym' && /Ritmo de producción/.test(tabla[0].descripcion), JSON.stringify(tabla.map((x) => x.nombre)));
+    check('Cohen: cada fila se nombra con la variable de VALD, con la descripción en castellano debajo', tabla.map((x) => x.nombre).join(',') === 'ecc decel rfd asym,ecc decel impulse asym,con impulse 100ms asym,con impulse asym,peak landing force asym' && /Rate of force development/.test(tabla[0].descripcion), JSON.stringify(tabla.map((x) => x.nombre)));
     // Los cinco veredictos sembrados a propósito, uno por fila: es lo que comprueba que cada rama se DIBUJA.
-    check('Cohen: la fila 1 sale como «Posible compensación» (destaca en el CMJ y no en el SL CMJ)', tabla[0].veredicto === 'Posible compensación' && tabla[0].banda === 'HIGH' && tabla[0].bandaSl === 'NORMAL', JSON.stringify({ v: tabla[0].veredicto, c: tabla[0].banda, s: tabla[0].bandaSl }));
-    check('Cohen: la fila 2 sale como «Posible déficit de capacidad» (solo en el SL CMJ y con la pierna baja hundida)', tabla[1].veredicto === 'Posible déficit de capacidad' && tabla[1].nivel === 'Por debajo', JSON.stringify({ v: tabla[1].veredicto, n: tabla[1].nivel }));
-    check('Cohen: la fila 3 sale como «Asimetría consistente» (las dos pruebas y la misma pierna)', tabla[2].veredicto === 'Asimetría consistente' && /\bL\b/.test(tabla[2].asim) && /\bL\b/.test(tabla[2].asimSl), JSON.stringify({ v: tabla[2].veredicto, c: tabla[2].asim, s: tabla[2].asimSl }));
-    check('Cohen: la fila 4 sale como «Dominancia, sin déficit» (asimétrico pero con la pierna baja por encima)', tabla[3].veredicto === 'Dominancia, sin déficit' && tabla[3].nivel === 'Por encima', JSON.stringify({ v: tabla[3].veredicto, n: tabla[3].nivel }));
-    check('Cohen: la fila 5 sale como «Sin asimetría apreciable»', tabla[4].veredicto === 'Sin asimetría apreciable', tabla[4].veredicto);
-    check('Cohen: capacidad y dominancia se distinguen SOLO por dónde cae la pierna baja', tabla[1].nivel === 'Por debajo' && tabla[3].nivel === 'Por encima' && tabla[1].veredicto !== tabla[3].veredicto);
-    check('Cohen: cada lectura explica el veredicto en condicional, sin afirmar el mecanismo', /Compatible con/.test(tabla[0].lectura) && /Compatible con/.test(tabla[1].lectura) && !/\bdemuestra\b/.test(tabla[1].lectura), tabla[1].lectura.slice(0, 150));
-    check('Cohen: el título de la pierna baja dice qué dirección del catálogo se ha usado', /más alto es mejor/.test(tabla[1].nivelTitulo) && /piernas/.test(tabla[1].nivelTitulo), tabla[1].nivelTitulo.slice(0, 140));
+    check('Cohen: la fila 1 sale como «Posible compensación» (destaca en el CMJ y no en el SL CMJ)', tabla[0].veredicto === 'Possible compensation' && tabla[0].banda === 'HIGH' && tabla[0].bandaSl === 'NORMAL', JSON.stringify({ v: tabla[0].veredicto, c: tabla[0].banda, s: tabla[0].bandaSl }));
+    check('Cohen: la fila 2 sale como «Posible déficit de capacidad» (solo en el SL CMJ y con la pierna baja hundida)', tabla[1].veredicto === 'Possible capacity deficit' && tabla[1].nivel === 'Below', JSON.stringify({ v: tabla[1].veredicto, n: tabla[1].nivel }));
+    check('Cohen: la fila 3 sale como «Asimetría consistente» (las dos pruebas y la misma pierna)', tabla[2].veredicto === 'Consistent asymmetry' && /\bL\b/.test(tabla[2].asim) && /\bL\b/.test(tabla[2].asimSl), JSON.stringify({ v: tabla[2].veredicto, c: tabla[2].asim, s: tabla[2].asimSl }));
+    check('Cohen: la fila 4 sale como «Dominancia, sin déficit» (asimétrico pero con la pierna baja por encima)', tabla[3].veredicto === 'Dominance, no deficit' && tabla[3].nivel === 'Above', JSON.stringify({ v: tabla[3].veredicto, n: tabla[3].nivel }));
+    check('Cohen: la fila 5 sale como «Sin asimetría apreciable»', tabla[4].veredicto === 'No appreciable asymmetry', tabla[4].veredicto);
+    check('Cohen: capacidad y dominancia se distinguen SOLO por dónde cae la pierna baja', tabla[1].nivel === 'Below' && tabla[3].nivel === 'Above' && tabla[1].veredicto !== tabla[3].veredicto);
+    check('Cohen: cada lectura explica el veredicto en condicional, sin afirmar el mecanismo', /Consistent with/.test(tabla[0].lectura) && /Consistent with/.test(tabla[1].lectura) && !/\bproves\b/.test(tabla[1].lectura), tabla[1].lectura.slice(0, 150));
+    check('Cohen: el título de la pierna baja dice qué dirección del catálogo se ha usado', /higher is better|más alto es mejor/.test(tabla[1].nivelTitulo) && /legs|piernas/.test(tabla[1].nivelTitulo), tabla[1].nivelTitulo.slice(0, 140));
     const compResumen = await page.evaluate(() => document.querySelector('#cohen-asimetrias .comparacion p.status')?.textContent.replace(/\s+/g, ' ').trim() ?? null);
-    check('Cohen: el cuadro se resume contando cada patrón', /1 compatible con un déficit de capacidad/.test(compResumen ?? '') && /1 compatible con una compensación/.test(compResumen ?? ''), compResumen);
+    check('Cohen: el cuadro se resume contando cada patrón', /1 consistent with a capacity deficit/.test(compResumen ?? '') && /1 consistent with compensation/.test(compResumen ?? ''), compResumen);
     const compFechas = await page.evaluate(() => document.querySelector('#cohen-asimetrias .comparacion > p.muted')?.textContent.replace(/\s+/g, ' ').trim() ?? null);
-    check('Cohen: se dice qué dos sesiones se comparan y cuántos días hay entre ellas', /CMJ del .* frente al SL CMJ del /.test(compFechas ?? '') && /el mismo día|día/.test(compFechas ?? ''), compFechas);
-    const compCrit = await page.evaluate(() => { const d = [...document.querySelectorAll('#cohen-asimetrias details')].find((x) => /Cómo se decide cada lectura/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
-    check('Cohen: el desplegable explica las cinco lecturas, el umbral y que esto no es un diagnóstico', /Posible compensación/.test(compCrit ?? '') && /Dominancia, sin déficit/.test(compCrit ?? '') && /no es un diagnóstico/.test(compCrit ?? '') && /0,5 SD/.test(compCrit ?? ''), (compCrit ?? '').slice(0, 180));
+    check('Cohen: se dice qué dos sesiones se comparan y cuántos días hay entre ellas', /CMJ of .* vs SL CMJ of /.test(compFechas ?? '') && /same day|days apart/.test(compFechas ?? ''), compFechas);
+    const compCrit = await page.evaluate(() => { const d = [...document.querySelectorAll('#cohen-asimetrias details')].find((x) => /How each reading is decided/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
+    check('Cohen: el desplegable explica las cinco lecturas, el umbral y que esto no es un diagnóstico', /Posible compensación|Possible compensation/.test(compCrit ?? '') && /Dominancia, sin déficit|Dominance, no deficit/.test(compCrit ?? '') && /no es un diagnóstico/.test(compCrit ?? '') && /0,5 SD/.test(compCrit ?? ''), (compCrit ?? '').slice(0, 180));
     check('Cohen: se citan las cuatro fuentes con su DOI enlazado', (compCrit ?? '').match(/doi:10\./g)?.length === 4 && /Cabarkapa/.test(compCrit ?? '') && /Orishimo/.test(compCrit ?? ''), JSON.stringify((compCrit ?? '').match(/doi:10\.[\d.]+\/[^\s]+/g)));
     const porNombre = Object.fromEntries(tabla.map((x) => [x.nombre.toLowerCase(), x]));
     let bandasOk = true, detalleBandas = [];
@@ -2608,9 +2611,9 @@ const server = http.createServer((req, res) => {
     check('Cohen: cada fila lleva el número que la enlaza con su marca en la curva, en orden de salto', tabla.map((x) => x.orden).join('') === '12345', JSON.stringify(tabla.map((x) => x.orden)));
     check('Cohen: las filas llevan la clase de su veredicto para el tinte de color', tabla.filter((x) => /fila-v-/.test(x.clase)).length === 5, JSON.stringify(tabla.map((x) => x.clase)));
     const marca = await page.evaluate(() => { const d = document.querySelector('#cohen-asimetrias .cohen-marca'); return d ? { txt: d.innerText.replace(/\s+/g, ' '), motivos: d.querySelectorAll('li').length, enlaces: [...d.querySelectorAll('a')].map((a) => a.textContent.trim()) } : null; });
-    check('Cohen: el jugador queda marcado por el criterio de Cohen', !!marca && /marcado por el criterio de Cohen/i.test(marca.txt), JSON.stringify(marca).slice(0, 200));
-    check('Cohen: se explican los tres motivos (hay HIGH, las fases no apuntan a la misma pierna y no es general)', marca?.motivos === 3 && /no apuntan a la misma pierna/.test(marca.txt) && /no es general/.test(marca.txt), JSON.stringify(marca?.motivos));
-    check('Cohen: la recomendación distingue déficit de capacidad de estrategia compensatoria', /DÉFICIT DE CAPACIDAD/.test(marca?.txt ?? '') && /ESTRATEGIA COMPENSATORIA/.test(marca?.txt ?? ''));
+    check('Cohen: el jugador queda marcado por el criterio de Cohen', !!marca && /flagged by the Cohen criterion/i.test(marca.txt), JSON.stringify(marca).slice(0, 200));
+    check('Cohen: se explican los tres motivos (hay HIGH, las fases no apuntan a la misma pierna y no es general)', marca?.motivos === 3 && /do not point to the same leg/.test(marca.txt) && /not general/.test(marca.txt), JSON.stringify(marca?.motivos));
+    check('Cohen: la recomendación distingue déficit de capacidad de estrategia compensatoria', /CAPACITY DEFICIT/.test(marca?.txt ?? '') && /COMPENSATORY STRATEGY/.test(marca?.txt ?? ''));
     check('Cohen: se enlazan los tests unilaterales y de fuerza por pierna de este jugador', (marca?.enlaces ?? []).some((x) => /sl cmj/i.test(x)) && (marca?.enlaces ?? []).some((x) => /knee iso-push/i.test(x)), JSON.stringify(marca?.enlaces));
     // 4/12/2026 (decisión del usuario): YA NO HAY TOPE de días para comparar el CMJ con el SL CMJ. Se aleja la sesión de SL CMJ dos años y se
     // comprueba que la comparación SIGUE saliendo y que el aviso aparece con la distancia. Antes, a partir de 90 días, la tabla se quedaba vacía.
@@ -2635,14 +2638,14 @@ const server = http.createServer((req, res) => {
       sinSl: [...document.querySelectorAll('#cohen-asimetrias table.cohen-comparacion tbody tr')].filter((tr) => /Sin SL CMJ/.test(tr.textContent)).length,
     }));
     check('Cohen: con el SL CMJ a más de dos años, la comparación SE SIGUE MOSTRANDO (ya no hay tope)', lejano.filas === 5 && lejano.sinSl === 0, JSON.stringify({ filas: lejano.filas, sinSl: lejano.sinSl }));
-    check('Cohen: y avisa de la distancia, en años porque son más de 365 días', /días/.test(lejano.aviso) && /años/.test(lejano.aviso), lejano.aviso.slice(0, 160));
-    check('Cohen: el aviso no dice que la comparación no valga, dice que lo valore el usuario', /se muestra igualmente/.test(lejano.aviso) && /lo valoras tú/.test(lejano.aviso), lejano.aviso.slice(0, 160));
-    check('Cohen: se siguen escribiendo las dos fechas y los días que hay en medio', /CMJ del .* frente al SL CMJ del .*d[ií]as/.test(lejano.fechas), lejano.fechas);
+    check('Cohen: y avisa de la distancia, en años porque son más de 365 días', /days/.test(lejano.aviso) && /years/.test(lejano.aviso), lejano.aviso.slice(0, 160));
+    check('Cohen: el aviso no dice que la comparación no valga, dice que lo valore el usuario', /shown anyway/.test(lejano.aviso) && /yours to weigh/.test(lejano.aviso), lejano.aviso.slice(0, 160));
+    check('Cohen: se siguen escribiendo las dos fechas y los días que hay en medio', /CMJ of .* vs SL CMJ of .*days apart/.test(lejano.fechas), lejano.fechas);
 
     const anchoCohen = await sinDesborde('#cohen-asimetrias table.cohen-comparacion');
     check('Cohen: el cuadro cabe a lo ancho a 1840, 1440 y 1280 px', anchoCohen.length === 0, anchoCohen.join(' · '));
     // `textContent` y no `innerText`: un <details> cerrado oculta su contenido, e `innerText` solo devolvería el título.
-    const criterios = await page.evaluate(() => { const d = [...document.querySelectorAll('#cohen-asimetrias details')].find((x) => /Criterios y límites/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
+    const criterios = await page.evaluate(() => { const d = [...document.querySelectorAll('#cohen-asimetrias details')].find((x) => /Criteria and limits/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
     check('Cohen: los criterios van en el desplegable, con el borde exacto en la banda mejor y la SD con n − 1', !!criterios && /se queda en la banda mejor/.test(criterios) && /n − 1/.test(criterios) && /no sustituye/.test(criterios), (criterios ?? '').slice(0, 160));
     // Mapa de fases: el dibujo con los cinco puntos numerados sobre la curva esquemática.
     const mapa = await page.evaluate(() => { const s = document.querySelector('#cohen-asimetrias svg'); return s ? { circulos: s.querySelectorAll('circle').length, texto: s.textContent.replace(/\s+/g, ' '),
@@ -2650,17 +2653,17 @@ const server = http.createServer((req, res) => {
       rotulos: [...s.querySelectorAll('text')].map((x) => x.textContent.replace(/\s+/g, ' ')).join(' | '), alt: s.getAttribute('aria-label') ?? '' } : null; });
     check('Cohen: el mapa de fases dibuja los cinco puntos, uno por asimetría (y su leyenda)', !!mapa && mapa.circulos === 10, JSON.stringify(mapa?.circulos));
     check('Cohen: la curva lleva el valor de cada asimetría encima de su marca, para que la imagen se entienda sola', (() => { const t = mapa?.texto ?? ''; return ['20', '18'].every((v) => t.includes(v)) && /%/.test(t); })(), (mapa?.texto ?? '').slice(0, 200));
-    check('Cohen: el mapa rotula los tramos del ciclo y dice que la curva es un esquema', !!mapa && ['Rest', 'Unloading', 'Braking', 'Deceleration', 'P1 (100 ms)', 'P2', 'Flight', 'Landing'].every((x) => mapa.texto.includes(x)) && /esquemática, no la de este salto/.test(mapa.texto), (mapa?.texto ?? '').slice(0, 260));
+    check('Cohen: el mapa rotula los tramos del ciclo y dice que la curva es un esquema', !!mapa && ['Rest', 'Unloading', 'Braking', 'Deceleration', 'P1 (100 ms)', 'P2', 'Flight', 'Landing'].every((x) => mapa.texto.includes(x)) && /Schematic curve, not this jump/.test(mapa.texto), (mapa?.texto ?? '').slice(0, 260));
     check('Cohen: el mapa separa la fase excéntrica de la concéntrica y marca el pico de fuerza de despegue', /ECCENTRIC PHASE/i.test(mapa?.texto ?? '') && /CONCENTRIC PHASE/i.test(mapa?.texto ?? '') && /Peak takeoff force \(velocity 0\)/i.test(mapa?.texto ?? ''), (mapa?.texto ?? '').slice(0, 200));
-    check('Cohen: el mapa cita a Cohen y Kennedy (NSCA, 2021)', /Cohen y Kennedy/.test(mapa?.texto ?? '') && /NSCA, 2021/.test(mapa?.texto ?? ''));
-    check('Cohen: el dibujo tiene texto alternativo con las cinco asimetrías', /asimetrías situadas en su fase/.test(mapa?.alt ?? '') && (mapa?.alt.match(/%/g) ?? []).length >= 5, (mapa?.alt ?? '').slice(0, 160));
+    check('Cohen: el mapa cita a Cohen y Kennedy (NSCA, 2021)', /Cohen and Kennedy/.test(mapa?.texto ?? '') && /NSCA, 2021/.test(mapa?.texto ?? ''));
+    check('Cohen: el dibujo tiene texto alternativo con las cinco asimetrías', /asymmetries placed in their phase/.test(mapa?.alt ?? '') && (mapa?.alt.match(/%/g) ?? []).length >= 5, (mapa?.alt ?? '').slice(0, 160));
     // 4/12/2026 (pedido del usuario): la leyenda del dibujo nombra cada medida con la VARIABLE de VALD, no con la descripción en castellano, porque
     // el dibujo se copia a informes en inglés y el resto del dibujo ya lo está.
-    check('Cohen: la leyenda del dibujo usa los nombres de VALD y no la descripción en castellano',
+    check('Cohen: la leyenda del dibujo usa los nombres de VALD y no la descripción larga',
       ['ecc decel rfd asym', 'ecc decel impulse asym', 'con impulse 100ms asym', 'con impulse asym', 'peak landing force asym'].every((n) => (mapa?.rotulos ?? '').includes(n))
-      && !/Ritmo de producción de fuerza/.test(mapa?.rotulos ?? '') && !/Impulso concéntrico total/.test(mapa?.rotulos ?? ''), (mapa?.rotulos ?? '').slice(-260));
+      && !/Rate of force development/.test(mapa?.rotulos ?? '') && !/Total concentric impulse/.test(mapa?.rotulos ?? ''), (mapa?.rotulos ?? '').slice(-260));
     // Pero la descripción en castellano NO se pierde: sigue en el tooltip de cada marca, que es donde se consulta.
-    check('Cohen: la descripción en castellano sigue disponible en el tooltip de cada marca', /Ritmo de producción de fuerza/.test(mapa?.texto ?? ''), '');
+    check('Cohen: la descripción larga sigue disponible en el tooltip de cada marca', /Rate of force development/.test(mapa?.texto ?? ''), '');
     check('Cohen: el texto alternativo también usa los nombres de VALD', /ecc decel rfd asym/.test(mapa?.alt ?? ''), (mapa?.alt ?? '').slice(0, 120));
     await shot('cohen-cmj');
     if (CAP) await page.locator('#cohen-asimetrias').screenshot({ path: path.join(CAP, 'cohen-asimetrias.png') });
@@ -2682,14 +2685,14 @@ const server = http.createServer((req, res) => {
         txt: v.innerText.replace(/\s+/g, ' '), dj: v.querySelector('.cohen-dj')?.innerText.replace(/\s+/g, ' ') ?? null,
         reactiva: fila('Energy Storage'), propulsiva: fila('Propulsive') };
     });
-    check('Composite: la conclusión de Cohen está bajo la tabla de cualidades', /Conclusión del perfil de salto/i.test(con.titulo) && /cohen-veredicto/.test(con.clase), JSON.stringify(con.titulo));
+    check('Composite: la conclusión de Cohen está bajo la tabla de cualidades', /Jump profile conclusion/i.test(con.titulo) && /cohen-veredicto/.test(con.clase), JSON.stringify(con.titulo));
     // El invariante que importa: la conclusión tiene que salir de las MISMAS puntuaciones que enseña la tabla, no de un cálculo paralelo.
     check('Composite: la conclusión usa las puntuaciones que enseña la tabla, no otras',
       con.reactiva && con.propulsiva && con.txt.includes(`Reactivity: ${con.reactiva}`) && con.txt.includes(`Dynamic Strength: ${con.propulsiva}`),
       `tabla: ${con.reactiva} / ${con.propulsiva} · texto: ${con.txt.slice(-140)}`);
-    check('Composite: el veredicto nombra la cualidad que va por detrás', /por detrás|equilibrado|por debajo de la mediana|Sin prioridad|No se puede orientar/i.test(con.veredicto), con.veredicto);
+    check('Composite: el veredicto nombra la cualidad que va por detrás', /lagging|Balanced|below the median|No clear priority|cannot be oriented/i.test(con.veredicto), con.veredicto);
     check('Composite: la comprobación del Drop Jump va aparte y no decide la conclusión', !!con.dj && /Drop Jump/.test(con.dj), (con.dj ?? '').slice(0, 120));
-    const critCon = await page.evaluate(() => { const d = [...document.querySelectorAll('.cohen-conclusion details')].find((x) => /Criterios de esta conclusión/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
+    const critCon = await page.evaluate(() => { const d = [...document.querySelectorAll('.cohen-conclusion details')].find((x) => /Criteria for this conclusion/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
     check('Composite: los criterios dicen que se usan TUS pesos y que los 15 puntos no son de Cohen', /con tus pesos/i.test(critCon ?? '') && /Este número no es de Cohen/.test(critCon ?? ''), (critCon ?? '').slice(0, 200));
     check('Composite: y que no se prescriben ejercicios', /No prescribe ejercicios/.test(critCon ?? ''));
     await shot('cohen-conclusion');
@@ -2990,7 +2993,7 @@ const server = http.createServer((req, res) => {
     check('Evolución: las ocho pendientes del RSI son positivas', !!pRsi && /8\/8/.test(pRsi.celdas[CP.pos]), JSON.stringify(pRsi?.celdas));
     check('Evolución: el aviso de que sin grupo control no hay causalidad está a la vista', evo.aviso === true);
     const lect = await page.evaluate(() => { const d = [...document.querySelectorAll('#evolucion-grupo details')].find((x) => /Cómo leer cada variable/.test(x.querySelector('summary')?.textContent ?? '')); return d ? d.textContent.replace(/\s+/g, ' ') : null; });
-    check('Evolución: hay una lectura en prosa por variable y nunca dice «mejora»', !!lect && /sube/.test(lect) && !/mejora/i.test(lect), (lect ?? '').slice(0, 180));
+    check('Evolución: hay una lectura en prosa por variable y nunca dice «mejora»', !!lect && /goes up/.test(lect) && !/mejora/i.test(lect), (lect ?? '').slice(0, 180));
     const anchoEvo = await sinDesborde('#evolucion-grupo table.evo-tabla');
     check('Evolución: las tablas caben a lo ancho a 1840, 1440 y 1280 px', anchoEvo.length === 0, anchoEvo.join(' · '));
     await shot('evolucion-grupo');

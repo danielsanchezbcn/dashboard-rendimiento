@@ -140,7 +140,7 @@ check('el criterio es simétrico: alejarse lo mismo del centro por arriba o por 
 check('no hay huecos entre tramos: cualquier ratio tiene color', [0.5, 1.05, 1.15, 1.25, 1.299, 1.35, 1.4999, 1.505, 1.55, 1.65, 1.705, 3].every((v) => bandaDeRatio(v) !== null));
 check('los tramos se encadenan sin solaparse', TRAMOS_RATIO.every((t, i) => i === 0 || t.desde === TRAMOS_RATIO[i - 1].hasta));
 check('sin ratio no hay color inventado', bandaDeRatio(null) === null && bandaDeRatio(NaN) === null && tramoDeRatio(undefined) === null);
-check('el criterio se puede escribir en una línea, con los dos lados de cada color', /verde: de 1,30 a 1,50/.test(textoTramosRatio()) && /rojo: menos de 1,10 o más de 1,70/.test(textoTramosRatio()));
+check('el criterio se puede escribir en una línea, con los dos lados de cada color', /green: 1\.30 to 1\.50/.test(textoTramosRatio()) && /red: below 1\.10 or above 1\.70/.test(textoTramosRatio()));
 // Lo que decide si una pierna entra en Déficits y hacia qué lado está desequilibrada.
 check('entran en Déficits los naranjas y los rojos, de los dos lados, y no los amarillos ni los verdes',
   esHallazgoRatio(1.0) && esHallazgoRatio(1.15) && esHallazgoRatio(1.65) && esHallazgoRatio(1.9) && !esHallazgoRatio(1.25) && !esHallazgoRatio(1.4) && !esHallazgoRatio(1.55));

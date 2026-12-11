@@ -27,7 +27,7 @@ check('la sesión excluida (RSI 0,9) no cuenta', personalBestFor(ses, jh, 'S').s
 check('filtro de fechas: elige entre las sesiones del periodo', personalBestFor(ses, jh, 'S', { from: '2026-03-01' }).value === 40);
 const sinCt = [S(1, '2026-01-10', 0.5, 36, 300), S(2, '2026-02-10', 0.6, 35, null)];
 const faltante = personalBestFor(sinCt, ct, 'S');
-check('si la mejor sesión no tiene la variable: sin PB (no se sustituye)', !faltante.defined && /no tiene esta variable/.test(faltante.reason), JSON.stringify(faltante));
+check('si la mejor sesión no tiene la variable: sin PB (no se sustituye)', !faltante.defined && /does not have this variable/.test(faltante.reason), JSON.stringify(faltante));
 const empate = personalBestFor([S(1, '2026-01-10', 0.6, 30, 1), S(2, '2026-02-10', 0.6, 31, 2)], jh, 'S');
 check('empate de RSI: la sesión más reciente (D22)', empate.value === 31 && empate.tied);
 check('playerValue(pb) usa la misma regla', playerValue(ses, jh, 'S', { basis: 'pb', playerId: 1 }).value === 35);
