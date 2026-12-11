@@ -1,5 +1,5 @@
 {
-"version": "10i-0.61.0",
+"version": "10i-0.62.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -159,7 +159,7 @@
 },
 "db.js": {
 "bytes": 8469,
-"sha": "4597122c14687fec"
+"sha": "5be7a3a55e43c605"
 },
 "dominancia.js": {
 "bytes": 4075,
@@ -310,8 +310,8 @@
 "sha": "e46174959fc33716"
 },
 "pages-asimetrias.js": {
-"bytes": 22887,
-"sha": "fb02d32f50deab54"
+"bytes": 23706,
+"sha": "cc48e78217ffff05"
 },
 "pages-asociaciones.js": {
 "bytes": 53855,
@@ -382,8 +382,8 @@
 "sha": "efe2f60fb6a4065a"
 },
 "pages-isoperim.js": {
-"bytes": 20030,
-"sha": "52d31312bb609ebc"
+"bytes": 20708,
+"sha": "d474337eaf305df1"
 },
 "pages-isorack.js": {
 "bytes": 5240,

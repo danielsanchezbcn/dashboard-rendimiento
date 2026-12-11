@@ -2017,3 +2017,23 @@ reutilizar el componente evita que las cuentas se dupliquen, pero no garantiza q
 Petición del usuario: lo que queda de las dos manifestaciones unidas —hoy el «ratio knee ÷ ankle», un pseudo-test sin articulación propia— debe ir
 PEGADO a las cuatro articulaciones, entre Groin y Fast Dynamic Strength, y no al final del bloque. Las articulaciones van primero, detrás lo que no
 se pudo clasificar de esas dos manifestaciones, y después el resto del bloque en su orden de siempre.
+
+## 199. «Strength vs. Perimeters» también en Asimetrías (10i-0.62.0)
+
+Pedido del usuario (10/12/2026): el cuadro que compara la fuerza relativa del iso-push con los perímetros de su segmento sale también en
+«Asimetrías», el de Knee debajo del Knee Iso-Push y el de Ankle debajo del Ankle Iso-Push, cada uno dentro de su grupo de articulación.
+
+**Se reutiliza el componente entero, no se copia.** Es la tercera pantalla que enseña estas cuentas, y duplicarlas significaría que la misma pierna
+pudiera salir con percentiles distintos según dónde se mire. La única diferencia es el envoltorio: en la página del test va como tarjeta con su h2,
+y en «Asimetrías» como sección con h4 (`comoSeccion`), porque allí está dentro de un árbol de apartados plegables y un h2 rompería el orden de los
+encabezados. El contenido es idéntico y hay una prueba que lo comprueba leyendo las dos pantallas y comparando fila a fila.
+
+La base que usa es la de ESA página —la que el usuario tiene elegida arriba en «Asimetrías»—, no la de «Normative Benchmarking»: dos selectores
+visibles a la vez apuntando a bases distintas serían una trampa.
+
+### La prueba que ya nació con red
+
+A diferencia del cuadro «compensación o capacidad», que se añadió a «Asimetrías» sin comprobar que las dos pantallas recibían lo mismo —y acabó
+afirmando que un jugador no tenía SL CMJ cuando sí lo tenía—, este bloque llegó con esa comprobación desde el primer momento: abre las dos
+pantallas, compara lo que se LEE, y además verifica dónde está colocado (debajo de su iso-push, en el grupo de su articulación) y que no mete un h2
+en mitad del árbol.
