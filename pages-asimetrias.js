@@ -20,6 +20,8 @@ import { asimetriaCohen, MIN_N_DEFAULT } from './percentiles.js';
 import { esTestDeCarga, esPorcentajeBW } from './isohold.js';
 import { grupoNme, ordenNme, ORDEN_GRUPOS_NME, grupoFuerza, ordenFuerza, ORDEN_GRUPOS_FUERZA, MANIFESTACIONES_UNIDAS } from './catalogo-inicial.js';
 import { TablaCompensacionCapacidad, entradasCohenCmj } from './pages-cohen.js';
+import { PanelPerimetros } from './pages-isoperim.js';
+import { claveIso } from './iso-perimetros.js';
 import { perfilAsimetriasCmj } from './cohen.js';
 import { NOTA_COMPARACION } from './comparacion-saltos.js';
 
@@ -205,7 +207,12 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador, player })
                   ? html`<span class="asim-l">L ${fmtVar(r.variL) ?? '—'}</span> · <span class="asim-r">R ${fmtVar(r.variR) ?? '—'}</span>`
                   : '—'}</td>
               <td class="num muted asim-fecha">${base === 'last' ? fmtDay(r.date) : base === 'pb' ? `Personal Best · ${fmtDay(r.date)}` : `Personal Average · ${r.from === r.date ? fmtDay(r.date) : `${fmtDay(r.from)} – ${fmtDay(r.date)}`}`}</td></tr>`; })}</tbody></table>${falta.length ? html`<p class="muted asim-falta">Sin valores en este jugador: ${falta.map((v) => dn(v.name)).join(', ')}. Para verlas hay que importar esas columnas de VALD en su sesión.</p>` : null}</div>
-          <//>`)}
+          <//>
+          ${/* 10/12/2026 (pedido del usuario): «Strength vs. Perimeters» sale también aquí, justo DEBAJO del Knee Iso-Push y del Ankle Iso-Push,
+               dentro de su propio grupo. Es el MISMO componente de la página del test, reutilizado entero: si las cuentas se duplicaran, las dos
+               pantallas acabarían dando percentiles distintos de la misma pierna. Va como sección (h4) y no como tarjeta, para no romper el orden
+               de encabezados del árbol. La base que usa es la de ESTA página, la que el usuario tiene elegida arriba. */ ''}
+          ${claveIso(t) ? html`<${PanelPerimetros} key=${'perim' + t.id} player=${player} test=${t} q=${{ pn: base }} comoSeccion />` : null}`)}
           ${/* 10/12/2026 (pedido del usuario): el cuadro «compensación o capacidad» CIERRA el apartado donde están el CMJ y el SL CMJ, no la página
                entera. Se ata al grupo que CONTIENE el CMJ y no al nombre «Fast Dynamic Strength»: el usuario puede renombrar una manifestación en el
                catálogo, y entonces el cuadro se quedaría huérfano sin que nada avisara. */ ''}

@@ -118,7 +118,11 @@ function TablaIso({ filas, conclusiones = {} }) {
 const ROTULO_BASE = { last: 'última sesión de cada test', pa: 'Personal Average', pb: 'Personal Best' };
 
 // --- Cuadro 1: iso-push frente a los perímetros de su segmento -----------------------------------------------------------------------------------
-export function PanelPerimetros({ player, test, q = {} }) {
+// 10/12/2026 (pedido del usuario): este cuadro sale también en «Asimetrías», debajo del Knee Iso-Push y del Ankle Iso-Push, dentro de su propio
+// grupo. Allí va como SECCIÓN con un h4 y no como tarjeta con h2 (`comoSeccion`): en «Asimetrías» está dentro de un árbol de apartados plegables y
+// una tarjeta con su propio h2 rompería el orden de los encabezados y cantaría como un injerto. El contenido y las cuentas son los MISMOS: el
+// componente se reutiliza entero, no se copia.
+export function PanelPerimetros({ player, test, q = {}, comoSeccion = false }) {
   const d = useIso(test);
   if (!d) return null;
   const rel = variableRelativa(d.catalog.variables, test.id);
@@ -133,7 +137,7 @@ export function PanelPerimetros({ player, test, q = {} }) {
   // 30/11/2026, pedido del usuario: la conclusión va CORTA y dentro de la tabla, en su propia columna; el detalle, en el título emergente.
   const datos = (f) => ({ L: { valor: f.celdas.L.x?.value ?? null, pct: f.celdas.L.ev?.sufficient ? f.celdas.L.ev.percentilePerf : null }, R: { valor: f.celdas.R.x?.value ?? null, pct: f.celdas.R.ev?.sufficient ? f.celdas.R.ev.percentilePerf : null }, asim: f.asim, asimBanda: f.evAsim?.banda ?? null });
   const conclusiones = Object.fromEntries(filasPerim.map((fp) => [fp.variable.id, conclusionPerimetro({ fuerza: datos(filaIso), perimetro: datos(fp) })]));
-  return html`<${Card} titulo="Strength vs. Perimeters">
+  const cuerpo = html`
     <${TablaIso} filas=${filas} conclusiones=${conclusiones} />
     ${!hayPerim ? html`<p class="status warn" role="status">Este jugador todavía no tiene mediciones de los perímetros ${segmento}: la fila del iso-push sí sale, pero no hay nada con qué compararla. Se importan en «Importar → Antropometrías (Excel)».</p>` : null}
     ${d.perim.faltan.length ? html`<p class="status warn" role="status">No están en el catálogo estos perímetros: ${d.perim.faltan.map((x) => dn(x)).join(', ')}. Abre «Catálogo de tests» una vez para que se creen.</p>` : null}
@@ -142,8 +146,10 @@ export function PanelPerimetros({ player, test, q = {} }) {
       <p class="muted">Se usa el valor de la base que elijas arriba, en «Normative Benchmarking» (ahora: <strong>${ROTULO_BASE[base]}</strong>), y cada fila lleva su propia fecha: el iso-push y los perímetros casi nunca se miden el mismo día. Los perímetros no tienen Personal Best (no hay un perímetro «mejor»), así que con esa base sus celdas salen vacías.</p>
       <p class="muted"><strong>La conclusión no es una correlación</strong>, y la diferencia importa: una correlación necesita una muestra, y aquí hay dos números por pierna. Lo que se dice es comprobable: si la pierna con menos fuerza es también la de menor perímetro (<strong>concordancia de lado</strong>), cómo de grande es cada asimetría <strong>comparada con la plantilla</strong> (su grado de Cohen: un 2 % de fuerza y un 2 % de perímetro pueden salir NORMAL uno y HIGH el otro, misma cifra e importancia muy distinta) y si en una misma pierna <strong>coinciden percentil de fuerza bajo y percentil de perímetro bajo</strong> (o fuerza baja con perímetro alto). Se usan ${PCT_NIVEL_MIN} y ${PCT_NIVEL_ALTO} como cortes de «bajo» y «alto», los mismos del resto del dashboard.</p>
       <p class="muted"><strong>Cuidado con el color de los perímetros.</strong> En el iso-push el verde es mejor: la variable tiene dirección «más alto es mejor». En un perímetro <strong>no hay mejor ni peor</strong> —un muslo más grueso no es un muslo mejor—, así que su color indica solo <strong>dónde cae en la plantilla</strong>. La lectura útil es la comparación entre filas y entre piernas: un percentil de fuerza bajo con un perímetro alto, o al revés, en una sola pierna, es lo que merece una mirada. Esto es descriptivo; no es una medida de calidad muscular ni sustituye a una ecografía o una DEXA.</p>
-    <//>
-  <//>`;
+    <//>`;
+  return comoSeccion
+    ? html`<section class="asim-perim"><h4 class="sec-titulo">Strength vs. Perimeters</h4>${cuerpo}</section>`
+    : html`<${Card} titulo="Strength vs. Perimeters">${cuerpo}<//>`;
 }
 
 // --- Cuadro 2: ratio knee ÷ ankle ------------------------------------------------------------------------------------------------------------------
