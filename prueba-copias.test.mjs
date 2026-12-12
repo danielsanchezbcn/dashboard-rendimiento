@@ -11,9 +11,9 @@ const check = (name, cond, extra = '') => { console.log(`${cond ? 'OK  ' : 'FAIL
 // 1. Base y esquema
 const db = D.createDb('test-1b');
 await D.initDb(db);
-check('esquema 9 con 22 tablas (sin targets, retirados el 26/11/2026; con copiasAuto desde el 5/12/2026)', db.verno === 9 && db.tables.map((t) => t.name).sort().join() === 'anthropometry,auditLog,blocks,copiasAuto,formulaHistory,fvProfiles,importBatches,importMappings,isoRack,local,manifestations,meta,playerAliases,playerPositions,players,positions,protocols,sessions,settings,tests,variables,zones');
+check('esquema 10 con 23 tablas (sin targets, retirados el 26/11/2026; con copiasAuto desde el 5/12/2026 y con intervencion desde el 12/12/2026)', db.verno === 10 && db.tables.map((t) => t.name).sort().join() === 'anthropometry,auditLog,blocks,copiasAuto,formulaHistory,fvProfiles,importBatches,importMappings,intervencion,isoRack,local,manifestations,meta,playerAliases,playerPositions,players,positions,protocols,sessions,settings,tests,variables,zones');
 check('meta.createdAt y auditoría inicial', !!(await db.meta.get('createdAt')) && (await db.auditLog.count()) === 1);
-check('la copia excluye «local» y «copiasAuto» (si entraran, cada copia contendría las anteriores)', B.backupTableNames(db).join() === 'anthropometry,auditLog,blocks,formulaHistory,fvProfiles,importBatches,importMappings,isoRack,manifestations,meta,playerAliases,playerPositions,players,positions,protocols,sessions,settings,tests,variables,zones');
+check('la copia excluye «local» y «copiasAuto» (si entraran, cada copia contendría las anteriores)', B.backupTableNames(db).join() === 'anthropometry,auditLog,blocks,formulaHistory,fvProfiles,importBatches,importMappings,intervencion,isoRack,manifestations,meta,playerAliases,playerPositions,players,positions,protocols,sessions,settings,tests,variables,zones');
 
 await D.setSetting(db, 'backupReminderDays', 14);
 await D.setLocal(db, 'lastBackup', { at: 'x' });
@@ -89,7 +89,7 @@ for (const [gzip, pw] of [[false, ''], [true, ''], [false, 'clave-segura-1'], [t
   const oldSnap = await B.buildBackup(old, '1b-0.1.1');
   check('copia del esquema 1 no incluye las tablas nuevas', oldSnap.schemaVersion === 1 && B.backupTableNames(old).join() === 'auditLog,meta,settings');
   const v = await B.validateBackup(db, oldSnap);
-  check('copia v1 válida en base v2 con un aviso por tabla ausente', v.ok && v.warnings.length === 17 && v.warnings.some((w) => w.includes('players')), `${v.warnings.length} avisos`);
+  check('copia v1 válida en base v2 con un aviso por tabla ausente', v.ok && v.warnings.length === 18 && v.warnings.some((w) => w.includes('players')), `${v.warnings.length} avisos`);
   await D.setSetting(db, 'otroAjuste', true);
   await B.restoreBackup(db, oldSnap);
   check('restaurar copia v1 en v2: recupera lo antiguo y deja vacías las nuevas', (await db.settings.count()) === 1 && (await D.getSetting(db, 'backupReminderDays')) === 14 && (await db.players.count()) === 0);

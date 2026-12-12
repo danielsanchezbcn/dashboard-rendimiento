@@ -34,7 +34,7 @@ check('datos que faltan o inválidos devuelven null, nunca 0', C.asymmetryPct(nu
 // ---- Esquema y catálogo inicial
 {
   const db = await fresh(false);
-  check('esquema 9 con 22 tablas', db.verno === 9 && db.tables.length === 22);
+  check('esquema 10 con 23 tablas', db.verno === 10 && db.tables.length === 23);
   check('antes de sembrar no hay catálogo', (await db.tests.count()) === 0 && (await db.manifestations.count()) === 0);
   const r = await I.seedInitialCatalog(db);
   check("siembra: 42 tests y 193 variables (189 + las 4 del 10/12/2026 en el Squat Jump)", r.sembrado && r.tests === 42 && r.variables === 193, JSON.stringify(r));
@@ -230,7 +230,7 @@ check('migración: alinea la unidad escrita a mano con la definitiva y lo deja e
   const m = (await db.manifestations.toArray())[0].id;
   const t = await C.createTest(db, { name: 'Test del usuario', manifestationId: m });
   const backup = await B.buildBackup(db, D.APP_VERSION);
-  check('la copia incluye las tablas del catálogo', ['blocks', 'manifestations', 'zones', 'tests', 'protocols', 'variables', 'formulaHistory'].every((k) => k in backup.tables) && backup.schemaVersion === 9);
+  check('la copia incluye las tablas del catálogo', ['blocks', 'manifestations', 'zones', 'tests', 'protocols', 'variables', 'formulaHistory'].every((k) => k in backup.tables) && backup.schemaVersion === 10);
   await db.tests.delete(t);
   await db.tests.add({ name: 'Basura', blockKey: 'fuerza', manifestationId: m, zoneId: null, archived: false, order: 999 });
   const val = await B.validateBackup(db, backup);

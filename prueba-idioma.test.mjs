@@ -27,6 +27,8 @@ const TRADUCIDOS = [
   'pages-normativo.js', 'pages-normativo-unificado.js', 'pages-composite.js', 'composite.js', 'pages-cualidad.js',
   'pages-percentiles.js', 'percentiles.js', 'pages-radar.js', 'radar.js', 'pages-dsieur.js', 'dsieur.js', 'grupo.js',
   'pages-evolucion.js', 'evolucion.js', 'pages-fv.js', 'fuerzavelocidad.js',
+  // 12/12/2026: «Specific Intervention Proposal» nace ya en inglés, así que entra en el guardia desde el primer día.
+  'intervencion.js', 'pages-intervencion.js',
 ];
 
 // Palabras que delatan español en una frase. Se exigen DOS pistas o un acento, para no marcar por un «no» o un «la» que también existen en inglés
@@ -197,7 +199,7 @@ for (const f of TRADUCIDOS) {
 }
 
 // La propia lista tiene que estar viva: si alguien la vacía, la prueba pasaría sin comprobar nada.
-check('la lista de ficheros protegidos no está vacía', TRADUCIDOS.length >= 25, String(TRADUCIDOS.length));
+check('la lista de ficheros protegidos no está vacía', TRADUCIDOS.length >= 27, String(TRADUCIDOS.length));
 // Las excepciones se cuentan: si esta lista empieza a crecer, es que se está usando para no traducir.
 check('las excepciones siguen siendo pocas y justificadas', EXCEPCIONES.length <= 2, String(EXCEPCIONES.length));
 check('el detector reconoce español cuando lo hay', esEspanol('La pierna menos fuerte es la de menor perímetro') && esEspanol('No hay sesiones válidas'));

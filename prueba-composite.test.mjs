@@ -24,6 +24,9 @@ const TODO = {
   [claveDesc({ test: T.cmj, variable: V.stiff })]: 55,
   [claveDesc({ test: T.cmj, variable: V.ct })]: 45,
   [claveDesc({ test: T.cmj, variable: V.depth })]: 65,
+  // 12/12/2026: el Squat Jump puntúa en dos cualidades: su altura en Propulsive (10 %) y su impulso a 100 ms RELATIVO en Explosive (25 %).
+  [claveDesc({ test: T.sj, variable: V.sjJh })]: 90,
+  [claveDesc({ test: T.sj, variable: V.conImp100, rel: true })]: 20,
   [claveDesc({ orz: true, variable: V.djRsi })]: 20,
   [claveDesc({ test: T.hop, variable: V.hopRsi })]: 40,
 };
@@ -36,22 +39,22 @@ check('seis cualidades, en el orden del documento', qs.length === 6 && qs.map((q
 check('los nombres son los del documento', qs.map((q) => q.nombre).join(' · ') === 'Isometric Strength · Propulsive / Dynamic Strength · Eccentric Deceleration · Energy Storage / Reactivity · Explosive / Snappy · Short GCT Reactive Strength', qs.map((q) => q.nombre).join(' · '));
 const q = porId(qs);
 check('Isometric = el percentil del Knee Iso-Push (peso único)', q.isometric.score === 60, String(q.isometric.score));
-check('Propulsive / Dynamic Strength = 0,55×80 + 0,35×70 + 0,10×50 = 74', q.propulsive.score === 74, String(q.propulsive.score));
+check('Propulsive / Dynamic Strength = 0,50×80 + 0,30×70 + 0,10×50 + 0,10×90 = 75', q.propulsive.score === 75, String(q.propulsive.score));
 check('Eccentric Deceleration = 30·0,33 + 60·0,33 + 90·0,30 + 30·0,04 = 59', q.decel.score === 59, String(q.decel.score));
 check('Energy Storage / Reactivity = 0,80×75 + 0,20×55 = 71', q.reactivity.score === 71, String(q.reactivity.score));
-check('Explosive / Snappy = 0,80×40 + 0,20×45 = 41', q.explosive.score === 41, String(q.explosive.score));
+check('Explosive / Snappy = (0,60×40 + 0,075×45 + 0,25×20) ÷ 0,925 = 35', q.explosive.score === 35, String(q.explosive.score));
 check('Short GCT = media de Drop Jump (20) y Hop (40) = 30', q.shortgct.score === 30, String(q.shortgct.score));
 check('todas las puntuaciones son enteros de 0 a 100', qs.every((x) => x.score === null || (Number.isInteger(x.score) && x.score >= 0 && x.score <= 100)));
 check('ninguna cualidad se anula por regla: solo «ok» o «sin-datos»', qs.every((x) => ['ok', 'sin-datos'].includes(x.estado)), qs.map((x) => x.estado).join());
 check('con todos los datos, las 6 puntúan', qs.every((x) => x.estado === 'ok'));
 // Dynamic Strength y Propulsive quedan unificadas: ya no existe una cualidad «dynamic» aparte.
-check('Dynamic Strength y Propulsive están unificadas en una sola cualidad', !CUALIDADES.some((c) => c.id === 'dynamic') && cual('propulsive').scores.length === 3);
+check('Dynamic Strength y Propulsive están unificadas en una sola cualidad', !CUALIDADES.some((c) => c.id === 'dynamic') && cual('propulsive').scores.length === 4);
 
 // ---- 2. Textos de orientación de la CUALIDAD.
-check('Propulsive / Dynamic Strength 74 (> p65) → «Prioritize Power»', q.propulsive.orientacion === 'Prioritize Power', String(q.propulsive.orientacion));
-const dynBajo = porId(calcular({ medida: medidaDe({ ...TODO, [claveDesc({ test: T.cmj, variable: V.jh })]: 20, [claveDesc({ test: T.cmj, variable: V.cpp })]: 30, [claveDesc({ test: T.cmj, variable: V.conImp, rel: true })]: 30 }) }));
-check('Propulsive / Dynamic Strength 25 (< p35) → «Prioritize Strength»', dynBajo.propulsive.score === 25 && dynBajo.propulsive.orientacion === 'Prioritize Strength', `${dynBajo.propulsive.score} ${dynBajo.propulsive.orientacion}`);
-const dynMedio = porId(calcular({ medida: medidaDe({ ...TODO, [claveDesc({ test: T.cmj, variable: V.jh })]: 50, [claveDesc({ test: T.cmj, variable: V.cpp })]: 50, [claveDesc({ test: T.cmj, variable: V.conImp, rel: true })]: 50 }) }));
+check('Propulsive / Dynamic Strength 75 (> p65) → «Prioritize Power»', q.propulsive.orientacion === 'Prioritize Power', String(q.propulsive.orientacion));
+const dynBajo = porId(calcular({ medida: medidaDe({ ...TODO, [claveDesc({ test: T.cmj, variable: V.jh })]: 20, [claveDesc({ test: T.cmj, variable: V.cpp })]: 30, [claveDesc({ test: T.cmj, variable: V.conImp, rel: true })]: 30, [claveDesc({ test: T.sj, variable: V.sjJh })]: 20 }) }));
+check('Propulsive / Dynamic Strength 24 (< p35) → «Prioritize Strength»', dynBajo.propulsive.score === 24 && dynBajo.propulsive.orientacion === 'Prioritize Strength', `${dynBajo.propulsive.score} ${dynBajo.propulsive.orientacion}`);
+const dynMedio = porId(calcular({ medida: medidaDe({ ...TODO, [claveDesc({ test: T.cmj, variable: V.jh })]: 50, [claveDesc({ test: T.cmj, variable: V.cpp })]: 50, [claveDesc({ test: T.cmj, variable: V.conImp, rel: true })]: 50, [claveDesc({ test: T.sj, variable: V.sjJh })]: 50 }) }));
 check('Propulsive / Dynamic Strength 50: ninguna orientación', dynMedio.propulsive.score === 50 && dynMedio.propulsive.orientacion === null, String(dynMedio.propulsive.orientacion));
 check('las demás cualidades no tienen orientación de cualidad', ['isometric', 'shortgct', 'decel', 'reactivity', 'explosive'].every((k) => q[k].orientacion === null));
 check('una cualidad sin datos no tiene orientación', porId(calcular({ medida: () => null })).propulsive.orientacion === null);
@@ -130,7 +133,7 @@ check('Propulsive lee Energy Storage: 0-35 → «Poor reactive characteristics»
 check('Propulsive lee Energy Storage: 65-100 → «Good reactive characteristics»', orientacionDe(dCualReact, 71) === 'Good reactive characteristics' && orientacionDe(dCualReact, 50) === null);
 const cruz = calcular({ medida: medidaDe(TODO) });
 const resolver = (d) => { const x = cruz.find((c) => c.id === d.id); return x ? x.scoreBruto : null; };
-check('las dos referencias cruzadas se resuelven, aunque se miren entre sí', resolver(dCualProp) === 74 && resolver(dCualReact) === 71, `${resolver(dCualProp)} / ${resolver(dCualReact)}`);
+check('las dos referencias cruzadas se resuelven, aunque se miren entre sí', resolver(dCualProp) === 75 && resolver(dCualReact) === 71, `${resolver(dCualProp)} / ${resolver(dCualReact)}`);
 
 // ---- 4. Comparación propulsivo / explosivo: se decide con PERCENTILES. Texto CORTO en Propulsive y LARGO en Explosive (documento del 15/11/2026).
 check('con impulse 100 ms p40 < con peak power p70 → «Propulsive tendency»', tendencia(medidaDe(TODO)) === 'Propulsive tendency', String(tendencia(medidaDe(TODO))));
@@ -148,7 +151,7 @@ check('un punto de diferencia ya no marca tendencia (antes sí lo hacía)', tend
 // La regla está escrita UNA sola vez: las dos cualidades donde sale la comparten, así que no pueden separarse nunca.
 check('Propulsive y Explosive usan la MISMA regla, no una copia cada una', cual('propulsive').scores.find((x) => x.tendencia)?.tendencia === cual('explosive').scores.find((x) => x.tendencia)?.tendencia);
 check('el margen se puede ajustar sin tocar la lógica', tendencia(medidaDe({ ...TODO, [claveDesc(DESC_IMP100)]: 65, [claveDesc(DESC_CPP)]: 60 }), 5) === 'Explosive tendency');
-check('la tendencia no cambia ninguna puntuación', porId(calcular({ medida: medidaDe({ ...TODO, [claveDesc(DESC_IMP100)]: 70 }) })).propulsive.score === 74);
+check('la tendencia no cambia ninguna puntuación', porId(calcular({ medida: medidaDe({ ...TODO, [claveDesc(DESC_IMP100)]: 70 }) })).propulsive.score === 75);
 check('la comparación va en la fila de peak power (Propulsive) y en la del impulso a 100 ms (Explosive)', !!cual('propulsive').scores[1].tendencia && cual('propulsive').scores[1].variable === V.cpp && !!cual('explosive').scores[0].tendencia);
 check('la comparación usa CON IMPULSE 100ms/BM y CON PEAK POWER/BM del CMJ', claveDesc(DESC_IMP100) === claveDesc({ test: T.cmj, variable: V.conImp100, rel: true }) && claveDesc(DESC_CPP) === claveDesc({ test: T.cmj, variable: V.cpp }));
 
@@ -176,19 +179,32 @@ const sinCmj = porId(calcular({ medida: medidaDe(Object.fromEntries(Object.entri
 check('sin CMJ: Propulsive, Eccentric Deceleration, Energy Storage y Explosive salen «—», nunca 0', ['propulsive', 'decel', 'reactivity', 'explosive'].every((k) => sinCmj[k].estado === 'sin-datos' && sinCmj[k].score === null), JSON.stringify(['propulsive', 'decel', 'reactivity', 'explosive'].map((k) => [k, sinCmj[k].estado, sinCmj[k].score])));
 check('sin CMJ: Isometric y Short GCT siguen puntuando', sinCmj.isometric.score === 60 && sinCmj.shortgct.score === 30);
 const sinCpp = porId(calcular({ medida: medidaDe(sin(TODO, claveDesc({ test: T.cmj, variable: V.cpp }))) }));
-check('falta una variable que no es la principal: se reparte su peso', sinCpp.propulsive.estado === 'ok' && sinCpp.propulsive.score === Math.round((0.55 * 80 + 0.1 * 50) / 0.65) && sinCpp.propulsive.usadas === 2, String(sinCpp.propulsive.score));
+check('falta una variable que no es la principal: se reparte su peso', sinCpp.propulsive.estado === 'ok' && sinCpp.propulsive.score === Math.round((0.5 * 80 + 0.1 * 50 + 0.1 * 90) / 0.7) && sinCpp.propulsive.usadas === 3, String(sinCpp.propulsive.score));
+// 12/12/2026 — EL REPARTO ES PROPORCIONAL, NO A PARTES IGUALES. Es lo que el usuario pidió explícitamente: si falta el Squat Jump, su peso se
+// reparte «en proporción de lo importante que sea cada una». Ya lo hacía (la puntuación divide por la suma de los pesos CON dato), y esto lo fija
+// para que no se pierda en una refactorización: sin Squat Jump, Explosive pasa de 60 / 7,5 / 7,5 / 25 a 88,9 / 11,1 sobre las dos que quedan con
+// dato en esta tabla, no a 50 / 50.
+const sinSj = porId(calcular({ medida: medidaDe(sin(TODO, claveDesc({ test: T.sj, variable: V.conImp100, rel: true }), claveDesc({ test: T.sj, variable: V.sjJh }))) }));
+check('sin Squat Jump, Explosive reparte ese 25 % en proporción al peso de cada variable',
+  sinSj.explosive.score === Math.round((0.6 * 40 + 0.075 * 45) / 0.675), String(sinSj.explosive.score));
+check('…y NO a partes iguales', sinSj.explosive.score !== Math.round((40 + 45) / 2), String(sinSj.explosive.score));
+check('sin Squat Jump, Propulsive reparte igual: 50 / 30 / 10 sobre 0,9',
+  sinSj.propulsive.score === Math.round((0.5 * 80 + 0.3 * 70 + 0.1 * 50) / 0.9), String(sinSj.propulsive.score));
+check('sin Squat Jump ninguna de las dos cualidades se queda sin puntuar', sinSj.explosive.estado === 'ok' && sinSj.propulsive.estado === 'ok');
+check('y se dice con cuántas variables se ha calculado', sinSj.explosive.usadas === 2 && sinSj.propulsive.usadas === 3,
+  `${sinSj.explosive.usadas} / ${sinSj.propulsive.usadas}`);
 const sinJh = porId(calcular({ medida: medidaDe(sin(TODO, claveDesc({ test: T.cmj, variable: V.jh }))) }));
-check('falta la variable principal (jump height, 55 %): la cualidad sale «—»', sinJh.propulsive.estado === 'sin-datos' && sinJh.propulsive.faltaCritica === true);
+check('falta la variable principal (jump height, 50 %): la cualidad sale «—»', sinJh.propulsive.estado === 'sin-datos' && sinJh.propulsive.faltaCritica === true);
 const sinDepth = puntuarCualidad(cual('reactivity'), medidaDe(sin(TODO, claveDesc({ test: T.cmj, variable: V.depth }))), UMBRALES_DEFAULT, {});
 check('una interpretativa sin dato no cambia la puntuación', sinDepth.estado === 'ok' && sinDepth.score === 71, `${sinDepth.estado} ${sinDepth.score}`);
 
 // ---- 6. Pesos editables en Ajustes (3.10).
-check('los pesos del documento son los de partida', pesosDe(cual('propulsive'), {}).join() === '0.55,0.35,0.1', pesosDe(cual('propulsive'), {}).join());
+check('Propulsive 50 / 30 / 10 / 10, con el Squat Jump (12/12/2026)', pesosDe(cual('propulsive'), {}).join() === '0.5,0.3,0.1,0.1', pesosDe(cual('propulsive'), {}).join());
 check('Energy Storage 80 / 20, como el documento', pesosDe(cual('reactivity'), {}).join() === '0.8,0.2');
 // 10/12/2026: Explosive pasa a cuatro variables (60 / 7,5 / 7,5 / 25) y entra el Squat Jump.
 check('Explosive 60 / 7,5 / 7,5 / 25, como el documento del 10/12/2026', pesosDe(cual('explosive'), {}).join() === '0.6,0.075,0.075,0.25', pesosDe(cual('explosive'), {}).join());
 check('en Explosive solo el impulso a 100 ms es imprescindible: sin Squat Jump se sigue puntuando', cual('explosive').scores.filter((x) => x.critico).map((x) => x.variable).join() === V.conImp100, cual('explosive').scores.filter((x) => x.critico).map((x) => x.variable).join());
-check('Explosive incorpora la duración concéntrica y el Squat Jump', cual('explosive').scores.map((x) => `${x.test}|${x.variable}`).join(' · ').includes(`${T.sj}|${V.sjJh}`) && cual('explosive').scores.some((x) => x.variable === V.conDur));
+check('Explosive incorpora la duración concéntrica y el Squat Jump', cual('explosive').scores.map((x) => `${x.test}|${x.variable}`).join(' · ').includes(`${T.sj}|${V.conImp100}`) && cual('explosive').scores.some((x) => x.variable === V.conDur));
 // 10/12/2026 — LA COMPROBACIÓN QUE FALTABA. El COMPOSITE carga un conjunto de tests y resuelve cada descriptor contra ellos. Al añadir
 // descriptores del Squat Jump y de los leg press, la lista de tests a cargar estaba escrita APARTE y no se actualizó: esas filas resolvían a nada
 // y el 25 % del Squat Jump en Explosive / Snappy se repartía en silencio entre las otras tres variables. Ahora la lista se deduce de las
@@ -210,9 +226,13 @@ check('un descriptor de un test que nadie usa NO entra en la lista', !testsNeces
 }
 
 check('Eccentric Deceleration reparte 33 / 33 / 30 / 4', pesosDe(cual('decel'), {}).join() === '0.33,0.33,0.3,0.04', pesosDe(cual('decel'), {}).join());
-const otros = { propulsive: [0.5, 0.25, 0.25] };
-check('un peso guardado cambia la puntuación', puntuarCualidad(cual('propulsive'), medidaDe(TODO), UMBRALES_DEFAULT, otros).score === Math.round(0.5 * 80 + 0.25 * 70 + 0.25 * 50));
-check('un peso inválido no rompe nada: se usa el del documento', pesosDe(cual('propulsive'), { propulsive: ['x', -3, 0.1] }).join() === '0.55,0.35,0.1');
+const otros = { propulsive: [0.4, 0.25, 0.25, 0.1] };
+check('un peso guardado cambia la puntuación', puntuarCualidad(cual('propulsive'), medidaDe(TODO), UMBRALES_DEFAULT, otros).score === Math.round(0.4 * 80 + 0.25 * 70 + 0.25 * 50 + 0.1 * 90));
+check('un peso inválido no rompe nada: se usa el del documento', pesosDe(cual('propulsive'), { propulsive: ['x', -3, 0.1, 0.1] }).join() === '0.5,0.3,0.1,0.1');
+// 12/12/2026: una lista guardada de la composición ANTERIOR (tres pesos para una cualidad que ahora tiene cuatro variables) se descarta entera.
+// Aplicarla posición a posición habría dejado 55 / 35 / 10 más el peso nuevo por defecto: ni lo que él configuró ni lo que pidió.
+check('unos pesos guardados de otra composición se ignoran enteros', pesosDe(cual('propulsive'), { propulsive: [0.55, 0.35, 0.1] }).join() === '0.5,0.3,0.1,0.1',
+  pesosDe(cual('propulsive'), { propulsive: [0.55, 0.35, 0.1] }).join());
 // Referencias posicionales del radar: mismos pesos que la cualidad
 check('la referencia posicional usa los mismos pesos', referenciaPosicional(cual('propulsive'), (d) => ({ [claveDesc({ test: T.cmj, variable: V.jh })]: 60, [claveDesc({ test: T.cmj, variable: V.cpp })]: 40, [claveDesc({ test: T.cmj, variable: V.conImp, rel: true })]: 20 })[claveDesc(d)]) === Math.round(0.55 * 60 + 0.35 * 40 + 0.1 * 20));
 check('sin referencia posicional en ninguna variable, el eje no tiene referencia', referenciaPosicional(cual('propulsive'), () => null) === null);
