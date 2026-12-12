@@ -1235,3 +1235,22 @@ table.pano.nu td.nu-c[class*="band-"] .nu-u, table.pano.nu td.nu-c[class*="band-
 /* COMPOSITE: debajo del nombre de la variable, el test al que pertenece (10/12/2026, pedido del usuario). Con el Squat Jump en el desglose había
    dos filas «JH (imp-mom)» indistinguibles, una del CMJ y otra del Squat Jump. */
 table .var-test { display: block; font-size: .66rem; font-weight: 500; line-height: 1.2; text-transform: none; }
+
+/* ---- Specific Intervention Proposal (12/12/2026) -----------------------------------------------------------------------------------------------
+   Recreación del cuadro que el usuario ya usa en sus informes: fondo NEGRO puro (medido en su imagen, #000), barra blanca con el título en negro y
+   una fila por cualidad con la etiqueta a la derecha de su columna y el texto a la izquierda de la suya. El color de cada fila lo pone la pantalla
+   en línea, porque sale del catálogo (`intervencion.js`) y no de una clase: una manifestación nueva traería su color sin tocar este fichero.
+   Lleva la clase `exportable`, así que va en Agency FB en pantalla y en la imagen, igual que el resto de lo que acaba en sus documentos. */
+.intervencion { background: #000; border-radius: 10px; padding: 18px 20px 22px; }
+.int-barra { display: flex; justify-content: center; margin: 0 0 22px; }
+.int-barra h3 { margin: 0; background: #fff; color: #000; border-radius: 999px; padding: .35rem 2.5rem; font-size: 1.45rem; letter-spacing: .02em; text-transform: uppercase; }
+.int-filas { display: grid; gap: 18px; }
+.int-fila { display: grid; grid-template-columns: 11.5rem 1fr; gap: 1.4rem; align-items: start; }
+.int-etq { text-align: right; text-transform: uppercase; font-weight: 700; line-height: 1.12; font-size: 1.02rem; letter-spacing: .01em; }
+/* La última palabra del rótulo («STRENGTH», «PROFILE») va apagada y en su propia línea, como en el informe. */
+.int-cola { display: block; color: #8a8a8a; font-weight: 400; }
+.int-txt p { margin: 0 0 .18rem; line-height: 1.32; }
+.int-txt .int-vacia { color: #6a6a6a; }
+.int-form { display: grid; gap: 14px; }
+.int-campo { display: grid; grid-template-columns: 11.5rem 1fr; gap: 1.4rem; align-items: start; }
+.int-campo textarea { width: 100%; resize: vertical; }

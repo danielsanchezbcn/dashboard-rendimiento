@@ -2028,6 +2028,56 @@ const server = http.createServer((req, res) => {
     const tr = [...d.querySelectorAll('table.composite-det tbody tr')].find((r) => r.children[0].textContent.trim().startsWith('JH (imp-mom)'));
     return tr ? tr.children[1].textContent.trim() : null;
   });
+  // ---- Specific Intervention Proposal (12/12/2026) ------------------------------------------------------------------------------------------
+  // El cuadro que el usuario copia a sus informes. Se comprueba lo que de verdad puede romperse: que las filas salgan del CATÁLOGO (seis, con
+  // Movement Profile delante), que cada una lleve SU color, que el texto escrito sobreviva a recargar la página, que los asteriscos salgan en
+  // negrita de verdad y que el cuadro se pueda exportar como imagen.
+  await go(`#jugador-${P}?b=intervencion`, '.intervencion', 2500);
+  const intFilas = await page.evaluate(() => [...document.querySelectorAll('.int-fila')].map((f) => ({
+    etq: f.querySelector('.int-etq')?.textContent?.trim() ?? '',
+    color: getComputedStyle(f.querySelector('.int-etq')).color,
+  })));
+  check('intervención: seis filas, con Movement Profile la primera', intFilas.length === 6 && /^MOVEMENT/.test(intFilas[0].etq),
+    JSON.stringify(intFilas.map((f) => f.etq)));
+  check('intervención: están las cinco manifestaciones del catálogo, Explosive incluida',
+    intFilas.map((f) => f.etq.replace(/\s+/g, ' ')).join('|').includes('EXPLOSIVE'), JSON.stringify(intFilas.map((f) => f.etq)));
+  check('intervención: cada fila lleva su color y no se repiten', new Set(intFilas.map((f) => f.color)).size === 6, JSON.stringify(intFilas.map((f) => f.color)));
+  check('intervención: Explosive sale en el naranja del diagrama de Venn (230, 177, 115)',
+    intFilas[5].color.replace(/\s/g, '') === 'rgb(230,177,115)', intFilas[5].color);
+  check('intervención: el título va en la barra blanca', /Specific Intervention Proposal/i.test(await page.evaluate(() => document.querySelector('.int-barra')?.textContent ?? '')));
+  // Escribir, guardar y recargar: el texto tiene que seguir ahí, porque esto es lo único que el usuario escribe a mano.
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.waitForSelector('.int-form textarea');
+  await page.evaluate(() => {
+    const t = document.querySelectorAll('.int-form textarea')[0];
+    const set = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+    set.call(t, 'Beneficio de **CUÑA EN TALÓN** en sentadilla.\nSegunda línea.');
+    t.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.waitForTimeout(900);
+  await go(`#jugador-${P}?b=intervencion`, '.intervencion', 2500);
+  const intTexto = await page.evaluate(() => {
+    const fila = document.querySelector('.int-fila .int-txt');
+    return { txt: fila?.innerText?.trim() ?? '', fuerte: fila?.querySelector('strong')?.textContent ?? null, lineas: fila?.querySelectorAll('p').length ?? 0 };
+  });
+  check('intervención: el texto escrito sigue ahí tras recargar', /CUÑA EN TALÓN/.test(intTexto.txt) && /Segunda línea/.test(intTexto.txt), JSON.stringify(intTexto));
+  check('intervención: los asteriscos salen en negrita, no como asteriscos', intTexto.fuerte === 'CUÑA EN TALÓN' && !intTexto.txt.includes('**'), JSON.stringify(intTexto));
+  check('intervención: cada salto de línea es un renglón', intTexto.lineas === 2, String(intTexto.lineas));
+  // La imagen: el cuadro es exportable, así que tiene que dar un PNG con tinta (no un lienzo en blanco).
+  const intPng = await page.evaluate(async () => {
+    const m = await import('./copiar.js');
+    const el = document.querySelector('.intervencion');
+    const b = await m.domToBlob(el, '', 1); const bmp = await createImageBitmap(b);
+    const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+    const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let tinta = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 180) tinta++;
+    return { w: bmp.width, h: bmp.height, tinta };
+  });
+  check('intervención: la imagen sale con contenido', intPng.w > 200 && intPng.h > 100 && intPng.tinta > 500, JSON.stringify(intPng));
+  await shot('intervencion');
+
   // El CMJ enseña ahora el cuadro UNIFICADO: el lector único busca la variable como FILA, no como columna (6/12/2026). El invariante no cambia.
   await go(`#jugador-${P}?t=${t.cmj}&b=fuerza&pn=pa`, NB_TABLA);
   const celdaNb = await nbCelda('jh (imp-mom)');
@@ -2055,7 +2105,8 @@ const server = http.createServer((req, res) => {
   });
   check('COMPOSITE: el desglose tiene las columnas del documento más la comparación, en orden', cabDet.cab.join() === 'Variable,La Liga percentile,Value,% latest session vs Personal Average,Orientation,Date,Weight / label', cabDet.cab.join());
   check('COMPOSITE: las columnas del desglose están centradas bajo su encabezado', cabDet.centradas === true);
-  check('COMPOSITE: el desglose dice el peso de cada variable de puntuación', dDin.filas[0].at(-1) === '55 %' && dDin.filas[1].at(-1) === '35 %' && dDin.filas[2].at(-1) === '10 %', JSON.stringify(dDin.filas.map((f) => f.at(-1))));
+  // 12/12/2026: Propulsive pasa a 50 / 30 / 10 / 10 al entrar el Squat Jump, quitando 5 puntos a cada una de las dos primeras.
+  check('COMPOSITE: el desglose dice el peso de cada variable de puntuación', dDin.filas[0].at(-1) === '50 %' && dDin.filas[1].at(-1) === '30 %' && dDin.filas[2].at(-1) === '10 %' && dDin.filas[3].at(-1) === '10 %', JSON.stringify(dDin.filas.map((f) => f.at(-1))));
   check('COMPOSITE: el Knee Iso-Push muestra las dos piernas', dIso.filas[0][0].includes('izquierda') && dIso.filas[1][0].includes('derecha'), JSON.stringify(dIso.filas.slice(0, 2).map((f) => f[0])));
   check('COMPOSITE: el DSI aparece por lado con su orientación en la columna Orientation', dIso.filas.filter((f) => /^DSI/.test(f[0])).length === 2 && dIso.filas.filter((f) => /^DSI/.test(f[0])).every((f) => /(SSC|strength) training/i.test(f[4])), JSON.stringify(dIso.filas.filter((f) => /^DSI/.test(f[0]))));
   check('COMPOSITE: el impulso se usa por kilo (N s/kg), no en N·s absolutos', dDin.filas.some((f) => /CON IMPULSE\/BM/.test(f[0]) && /N s\/kg/.test(f[2])), JSON.stringify(dDin.filas.map((f) => [f[0], f[2]])));
