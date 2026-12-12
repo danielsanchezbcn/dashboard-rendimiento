@@ -2255,3 +2255,95 @@ Condensed.
 
 `generar-manifiesto.mjs` solo incluía `js|mjs|css|html|json|wasm|gz|task`. Ahora entran también `woff2` y `txt`: sin eso, `comprobar.html` no
 avisaría de que falta subir la tipografía y el dashboard caería a Arial Narrow sin decir por qué.
+
+## 204. Bloque «Specific Intervention Proposal» (10i-0.67.0)
+
+Petición del usuario: un bloque nuevo que recree el cuadro de sus informes —una fila por cualidad, cada una con su color, y el texto de la
+propuesta a la derecha—. El texto lo escribe él a mano; que se genere solo a partir de los datos es un proyecto futuro suyo.
+
+### Las filas salen del catálogo, no de una lista escrita a mano
+
+Su imagen trae cinco filas (Movement Profile, Maximal Isometric, Heavy Dynamic, Fast Dynamic, Reactive) y su catálogo trae otras cinco: las
+cuatro de fuerza más **Explosive Strength**, que la imagen no tiene. Se le ofrecieron las tres salidas y eligió **seis filas**: «Movement
+Profile» fijo arriba, porque no es una manifestación sino mecánica de movimiento, y debajo las manifestaciones del bloque de fuerza tal como
+estén en el catálogo. Si algún día renombra o reordena una, el cuadro va detrás.
+
+La clave de cada fila es el **ID** de la manifestación (`m12`), no su nombre: renombrarla no pierde el texto escrito. Hay prueba de ello.
+
+### Los colores están medidos, no elegidos
+
+Los cinco del cuadro salen del píxel dominante de cada etiqueta en su propia imagen: Movement `#ffffff`, Maximal Isometric `#f06366`, Heavy
+Dynamic `#7fbf98`, Fast Dynamic `#bda4c9`, Reactive `#93c9e6`. Fondo negro puro y barra de título blanca con texto negro, también medidos.
+
+**Explosive Strength** no está en ese cuadro, así que primero se eligió un ámbar; el usuario aportó entonces el **diagrama de Venn** del que
+sale todo el esquema, donde Explosive es **naranja** (`#e6b173`). Se comprobó si había que aclararlo como están aclaradas las otras cuatro
+respecto al Venn, y **no**: las del informe caen en una banda de luminosidad de 0,62 a 0,74 (HSL) y ese naranja ya está dentro, en 0,68.
+Aplicarle la transformación mediana de las demás (ΔL +0,183) lo habría dejado en un crema lavado (`#f5ddc1`). Se usa tal cual.
+
+Ese naranja **no** es el de las asimetrías (`#FC912F`, reservado al lado derecho): es más suave y vive solo dentro de este cuadro. Hay una
+prueba que vigila que no se confundan.
+
+Una manifestación que él cree en el futuro no tendrá color asignado: sale en gris, en vez de reventar o de repetir el de otra fila.
+
+### Negritas con **asteriscos**
+
+Elección suya frente a un editor enriquecido. Si los asteriscos quedan sin emparejar, la línea se muestra **tal cual, con sus asteriscos**, en
+vez de adivinar dónde acaba la negrita: así ve que le falta uno. El marcado lo monta la pantalla a partir de trozos de texto, nunca con
+`innerHTML`, de modo que lo que escriba es texto y no puede inyectar código.
+
+### Dónde se guarda, y lo que eso obliga a tocar
+
+Esquema **10**: tabla `intervencion` con `playerId` como clave primaria —una propuesta por jugador, no un historial—. Tres consecuencias que no
+son opcionales:
+
+- **No entra en `PLAYER_TABLES`.** Ese bucle unifica fichas con `modify({ playerId })`, y una clave primaria no se puede mover. El borrado y la
+  unificación se tratan a mano en `jugadores.js`: al unificar, lo que ya tenía la ficha que se conserva manda y solo se hereda lo que le falta,
+  el mismo criterio que ya se aplicaba al nombre completo, al peso de referencia y a las notas.
+- **Entra sola en las copias de seguridad**, porque `backup.js` enumera todas las tablas menos las de `NON_BACKUP_TABLES`. Eso movió varias
+  cuentas de las pruebas (22 tablas → 23, y un aviso más al validar una copia antigua).
+- **La auditoría guarda recuentos, nunca el texto**: es una valoración clínica del jugador y no tiene por qué quedar duplicada en el registro.
+
+### El cuadro se ve como se exporta
+
+Lleva la clase `exportable`, así que va en Agency FB en pantalla y en el PNG, como el resto de lo que acaba en sus documentos (decisión 203).
+Por defecto se ve la versión de lectura, sin casillas: este bloque existe para copiarlo a un informe. «Edit» abre las casillas y «Save» vuelve.
+
+Se quitó además el contador «(0)» de la pestaña: cuenta tests del bloque y aquí no significa nada, igual que en COMPOSITE o LOAD MONITORING.
+
+### Lo que no se añade
+
+La imagen trae una diana y una **foto del jugador**. El usuario eligió solo el título. Las fotos de futbolistas no se incorporan al dashboard.
+
+## 205. COMPOSITE: el Squat Jump entra en Propulsive y cambia de variable en Explosive (10i-0.68.0)
+
+Modificación del usuario sobre la diapositiva 2 de su COMPOSITE.pptx:
+
+- **PROPULSIVE / DYNAMIC STRENGTH**: entra `Squat Jump · JH (imp-mom)` con un **10 %**, quitando 5 puntos a cada una de las dos primeras.
+  Queda 50 / 30 / 10 / 10 (antes 55 / 35 / 10). La diapositiva lo confirma, así que no hubo que preguntar de dónde salían esos 5 + 5.
+- **EXPLOSIVE / SNAPPY**: el 25 % del Squat Jump deja de ser la altura y pasa a `CON IMPULSE 100ms`. Los otros tres pesos no se tocan.
+
+### El impulso del Squat Jump va relativizado a la masa
+
+La diapositiva dice «Squat Jump Imp 100ms percentile La Liga», sin precisar. Se aplica la decisión del usuario del 13/11/2026 —en el COMPOSITE
+los impulsos van en N·s/kg— por la misma razón de entonces: en absolutos, esa variable premia al jugador más pesado. Se añadió un ayudante
+`rel(test, name)` genérico, porque el que había estaba atado al CMJ; `expandirImpulsos` ya creaba la variable virtual «…/BM» para TODOS los
+tests que el COMPOSITE carga, así que el Squat Jump la tiene sin tocar nada más. Si el usuario la prefiere en absoluto, es una línea.
+
+### El reparto proporcional ya estaba hecho
+
+Pidió que, al faltar una variable, su peso se reparta «en proporción de lo importante que sea cada una» y no a partes iguales. Es lo que hace
+`puntuarCualidad` desde el principio: divide por la suma de los pesos **con dato**, no por el número de variables. Sin Squat Jump, Explosive
+pasa de 60 / 7,5 / 7,5 / 25 a 80 / 10 / 10 sobre las tres que quedan, y Propulsive de 50 / 30 / 10 / 10 a 55,6 / 33,3 / 11,1. Se añadieron
+pruebas que lo fijan y que además comprueban que NO coincide con el reparto a partes iguales, para que no se pierda en una refactorización.
+
+### Dos trampas que había que desactivar
+
+1. **Los pesos guardados en Ajustes eran de otra composición.** `pesosDe` los aplicaba posición a posición, así que un ajuste suyo de tres pesos
+   para Propulsive habría quedado mezclado con el peso nuevo por defecto: 55 / 35 / 10 **más** el 10 del Squat Jump. Ni lo que él configuró ni lo
+   que pidió. Ahora, si la lista guardada no tiene tantos pesos como variables tiene la cualidad, se descarta entera y se usan los del documento.
+2. **La variable podía no existir en su base.** `CON IMPULSE 100ms` del Squat Jump está en la lista de siembra, pero no en la de migración del
+   10/12/2026. En una base sembrada antes, esa fila habría resuelto a nada y su 25 % se habría repartido **en silencio** — el fallo que ya costó
+   dos días en diciembre. Se añade a `ensureSquatJump` (idempotente, por nombre) y sube `CATALOG_SEED_VERSION` a 26.
+
+Comprobado en su propia exportación (`SQUAT JUMP-07_11_2026.csv`, 64 sesiones): la columna `Concentric Impulse-100ms [N s]` está ahí desde
+noviembre, así que el dato existe.

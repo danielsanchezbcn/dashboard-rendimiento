@@ -16,7 +16,8 @@ import { mismoTest } from './nombres.js';
 import { HIP_TEST, ESCALA_ROM, ESCALA_IMPINGEMENT, ESCALA_TOBILLO } from './hip.js';
 import { TOBILLO_TEST, TOBILLO_VARIABLE } from './tobillo.js';
 
-export const CATALOG_SEED_VERSION = 25; // 25 (10/12/2026): el Squat Jump gana la potencia de pico relativa, el impulso concéntrico y los dos impulsos por pierna
+export const CATALOG_SEED_VERSION = 26; // 26 (12/12/2026): se asegura «CON IMPULSE 100ms» del Squat Jump, que el COMPOSITE pasa a puntuar al 25 %.
+// 25 (10/12/2026): // 25 (10/12/2026): el Squat Jump gana la potencia de pico relativa, el impulso concéntrico y los dos impulsos por pierna
 
 const BLOCKS = [
   { key: 'fuerza', name: 'Manifestaciones de la fuerza' },
@@ -89,7 +90,11 @@ const SL_CMJ_VARIABLES = [
 const SQUAT_JUMP_VARIABLES = [v('JH (imp-mom)', 'cm'), v('RSI MOD', 'm/s'), v('CON PEAK POWER/BM', 'W/kg'), v('CON IMPULSE', 'N s'),
   v('CON IMPULSE PER LIMB', 'N s', 'LR'), v('CON IMPULSE 100ms', 'N s'), v('CON IMPULSE 100ms PER LIMB', 'N s', 'LR'), v('CON RFD 100ms', 'N/s')];
 // Las que se añaden a una base que YA existe (las cuatro nuevas del 10/12/2026). La lista de arriba solo se usa al sembrar un catálogo vacío.
-const SQUAT_JUMP_NUEVAS = [v('CON PEAK POWER/BM', 'W/kg'), v('CON IMPULSE', 'N s'), v('CON IMPULSE PER LIMB', 'N s', 'LR'), v('CON IMPULSE 100ms PER LIMB', 'N s', 'LR')];
+// 12/12/2026: entra también «CON IMPULSE 100ms». Está en la lista de siembra desde antes, pero el COMPOSITE la usa ahora con un 25 % en
+// Explosive / Snappy, y si una base antigua no la tuviera, esa fila resolvería a nada y su peso se repartiría EN SILENCIO entre las otras. Ya
+// pasó una vez. Como la comprobación es por nombre y es idempotente, en una base que ya la tenga no hace nada.
+const SQUAT_JUMP_NUEVAS = [v('CON PEAK POWER/BM', 'W/kg'), v('CON IMPULSE', 'N s'), v('CON IMPULSE PER LIMB', 'N s', 'LR'),
+  v('CON IMPULSE 100ms', 'N s'), v('CON IMPULSE 100ms PER LIMB', 'N s', 'LR')];
 
 const HOP_VARIABLES = [
   v('MEAN RSI (FLIGHT TIME / CONTACT TIME)'), v('MEAN JUMP HEIGHT (Flight Time) (cm)', 'cm'), v('MEAN CONTACT TIME', 'ms'),

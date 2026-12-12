@@ -2,6 +2,7 @@
 // La normalización solo sirve para PROPONER candidatos: nunca vincula por sí sola.
 
 import { audit } from './db.js';
+import { fusionarIntervencion } from './intervencion.js';
 
 export const SOURCES = ['VALD', 'Excel', 'Otra'];
 
@@ -216,6 +217,8 @@ export async function findCandidates(db, text, { source } = {}) {
 
 // ---------- Unificar y eliminar jugadores ----------
 const PLAYER_TABLES = ['sessions', 'fvProfiles', 'anthropometry', 'playerPositions', 'playerAliases']; // 26/11/2026: sin targets, retirados del dashboard
+// `intervencion` NO entra en PLAYER_TABLES aunque cuelgue del jugador: su clave primaria ES `playerId`, y el bucle de unificación mueve registros con
+// `modify({ playerId })`, que sobre una clave primaria no se puede hacer. Se trata a mano aquí abajo, en el borrado y en la unificación.
 
 // Cuántos registros cuelgan de un jugador (para decidir si se puede eliminar y para avisar al unificar).
 export async function playerDataCounts(db, id) {
@@ -226,13 +229,14 @@ export async function playerDataCounts(db, id) {
 
 // Elimina un jugador SOLO si no tiene sesiones, perfiles carga-velocidad ni antropometría. Sus alias y su historial de posiciones se borran con él.
 export async function deleteEmptyPlayer(db, id) {
-  return db.transaction('rw', [db.players, ...PLAYER_TABLES.map((t) => db[t]), db.auditLog], async () => {
+  return db.transaction('rw', [db.players, db.intervencion, ...PLAYER_TABLES.map((t) => db[t]), db.auditLog], async () => {
     if (!(await db.players.get(id))) throw new Error('El jugador no existe.');
     const c = await playerDataCounts(db, id);
     const withData = c.sessions + c.fvProfiles + c.anthropometry;
     if (withData > 0) throw new Error(`No se puede eliminar: tiene datos guardados (${c.sessions} sesiones, ${c.anthropometry} mediciones antropométricas, ${c.fvProfiles} perfiles carga-velocidad). Para conservarlo sin usarlo, desactívalo; si es un duplicado, unifícalo con el otro.`);
     await db.playerAliases.where('playerId').equals(id).delete();
     await db.playerPositions.where('playerId').equals(id).delete();
+    await db.intervencion.delete(id);
     await db.players.delete(id);
     await audit(db, 'jugador-eliminado', { jugadorId: id });
   });
@@ -241,10 +245,12 @@ export async function deleteEmptyPlayer(db, id) {
 // Elimina un jugador Y todo lo suyo (sesiones, perfiles carga-velocidad, antropometría, alias y posiciones). Permanente.
 // La auditoría guarda solo identificadores y recuentos, nunca valores.
 export async function deletePlayerWithData(db, id) {
-  return db.transaction('rw', [db.players, ...PLAYER_TABLES.map((t) => db[t]), db.auditLog], async () => {
+  return db.transaction('rw', [db.players, db.intervencion, ...PLAYER_TABLES.map((t) => db[t]), db.auditLog], async () => {
     if (!(await db.players.get(id))) throw new Error('El jugador no existe.');
     const borrados = {};
     for (const t of PLAYER_TABLES) borrados[t] = await db[t].where('playerId').equals(id).delete();
+    borrados.intervencion = (await db.intervencion.get(id)) ? 1 : 0;
+    await db.intervencion.delete(id);
     await db.players.delete(id);
     await audit(db, 'jugador-eliminado', { jugadorId: id, borrados });
     return borrados;
@@ -256,7 +262,7 @@ export async function deletePlayerWithData(db, id) {
 // se conservan ambas y se devuelven en «posiblesDuplicadas» para que las revises.
 export async function mergePlayers(db, keepId, dropId) {
   if (keepId === dropId) throw new Error('Elige dos jugadores distintos.');
-  return db.transaction('rw', [db.players, ...PLAYER_TABLES.map((t) => db[t]), db.auditLog], async () => {
+  return db.transaction('rw', [db.players, db.intervencion, ...PLAYER_TABLES.map((t) => db[t]), db.auditLog], async () => {
     const keep = await db.players.get(keepId), drop = await db.players.get(dropId);
     if (!keep || !drop) throw new Error('Alguno de los jugadores no existe.');
     const moved = {};
@@ -284,6 +290,7 @@ export async function mergePlayers(db, keepId, dropId) {
     if (!keep.active && drop.active) patch.active = true;
     if (!String(keep.notes ?? '').trim() && String(drop.notes ?? '').trim()) patch.notes = drop.notes;
     await db.players.update(keepId, patch);
+    await fusionarIntervencion(db, keepId, dropId);
     await db.players.delete(dropId);
     const sess = await db.sessions.where('playerId').equals(keepId).toArray();
     const seen = new Map(); let posiblesDuplicadas = 0;

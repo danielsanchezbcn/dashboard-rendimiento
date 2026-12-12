@@ -1,5 +1,5 @@
 {
-"version": "10i-0.66.0",
+"version": "10i-0.68.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -122,8 +122,8 @@
 "sha": "1233f013fe906d21"
 },
 "catalogo-inicial.js": {
-"bytes": 74914,
-"sha": "b97c058e6f47b0d8"
+"bytes": 75477,
+"sha": "091c25c9ca97606d"
 },
 "catalogo.js": {
 "bytes": 28481,
@@ -150,8 +150,8 @@
 "sha": "4a2a9cc6d0013151"
 },
 "composite.js": {
-"bytes": 18951,
-"sha": "380b78ee2d4d65d6"
+"bytes": 20152,
+"sha": "063395ed8df631d9"
 },
 "comprobar.html": {
 "bytes": 13363,
@@ -178,8 +178,8 @@
 "sha": "495cab6e437c4fa7"
 },
 "db.js": {
-"bytes": 8469,
-"sha": "b7c30b7c5dc9d6c8"
+"bytes": 9106,
+"sha": "65b161f18f0d5dc1"
 },
 "dominancia.js": {
 "bytes": 4058,
@@ -257,6 +257,10 @@
 "bytes": 984,
 "sha": "3cbe70cd066c52ba"
 },
+"intervencion.js": {
+"bytes": 6883,
+"sha": "9ecf70accc38e74b"
+},
 "io.js": {
 "bytes": 2516,
 "sha": "f1f21aaa9827ca96"
@@ -274,8 +278,8 @@
 "sha": "1258ffc5a875018c"
 },
 "jugadores.js": {
-"bytes": 17842,
-"sha": "5b0fdd41b491e2ba"
+"bytes": 18440,
+"sha": "c191cf021ce3ec05"
 },
 "libs.js": {
 "bytes": 345181,
@@ -374,8 +378,8 @@
 "sha": "f11562df87f9452f"
 },
 "pages-evolucion.js": {
-"bytes": 61193,
-"sha": "36ceb43815b576c2"
+"bytes": 61407,
+"sha": "272e4b24287d7337"
 },
 "pages-fatiga.js": {
 "bytes": 14336,
@@ -400,6 +404,10 @@
 "pages-importar.js": {
 "bytes": 53912,
 "sha": "efe2f60fb6a4065a"
+},
+"pages-intervencion.js": {
+"bytes": 4763,
+"sha": "58efe5bd71734447"
 },
 "pages-isoperim.js": {
 "bytes": 20659,
@@ -486,8 +494,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 117563,
-"sha": "0ee3d158dd276c87"
+"bytes": 119378,
+"sha": "7cc7b0103d0a4839"
 },
 "teamwide.js": {
 "bytes": 21050,

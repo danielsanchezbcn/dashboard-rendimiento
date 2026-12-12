@@ -12,7 +12,7 @@
 
 import { Dexie } from './libs.js';
 
-export const APP_VERSION = '10i-0.66.0';
+export const APP_VERSION = '10i-0.68.0';
 export const DB_NAME = 'dashboard-rendimiento';
 // Tablas que NO entran en una copia de seguridad y que restaurar NO vacía. «local» son preferencias de este equipo; «copiasAuto», las copias
 // automáticas previas a cada importación: ver el esquema 9, más abajo, para por qué tiene que estar aquí.
@@ -76,6 +76,13 @@ export function createDb(name = DB_NAME) {
   //     deshacer el propio deshacer. Quedarías sin red justo en el momento de usarla.
   db.version(9).stores({
     copiasAuto: '++id, createdAt',
+  });
+  // Esquema 10 (12/12/2026): «Specific Intervention Proposal». Una fila por jugador con el texto que él escribe para cada cualidad. La clave primaria
+  // es `playerId` —una propuesta por jugador, no un historial—, y por eso esta tabla NO entra en `PLAYER_TABLES`: ese bucle unifica fichas moviendo
+  // registros con `modify({ playerId })`, y mover una clave primaria no se puede. El borrado y la unificación se tratan a mano en `jugadores.js`.
+  // Entra en las copias de seguridad sola, porque `backup.js` enumera todas las tablas menos las de NON_BACKUP_TABLES.
+  db.version(10).stores({
+    intervencion: 'playerId',
   });
   return db;
 }

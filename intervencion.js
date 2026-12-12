@@ -1,0 +1,105 @@
+// intervencion.js — «Specific Intervention Proposal» (petición del usuario, 12/12/2026).
+// Recrea el cuadro que ya usa en sus informes: una fila por cualidad, cada una con su color, y a la derecha el texto de la propuesta. El texto lo
+// escribe él a mano; que se genere solo a partir de los datos es un proyecto futuro suyo, no esto.
+//
+// POR QUÉ LAS FILAS SE LEEN DEL CATÁLOGO Y NO ESTÁN ESCRITAS AQUÍ. Su imagen trae cinco filas (Movement Profile, Maximal Isometric, Heavy Dynamic,
+// Fast Dynamic y Reactive) y su catálogo trae otras cinco (las cuatro de fuerza más Explosive Strength, que la imagen no tiene). Se le ofrecieron las
+// tres salidas y eligió seis filas: «Movement Profile» fijo arriba —no es una manifestación, es mecánica de movimiento— y debajo las manifestaciones
+// del bloque de fuerza TAL COMO ESTÉN EN SU CATÁLOGO. Así, si algún día renombra o reordena una, el cuadro va detrás; escribirlas aquí habría sido
+// otra vez el mismo error del proyecto: un concepto escrito dos veces acaba siendo dos conceptos distintos.
+import { audit } from './db.js';
+
+export const CLAVE_MOVIMIENTO = 'movement';
+export const TITULO_MOVIMIENTO = 'Movement Profile';
+export const TITULO_BLOQUE = 'Specific Intervention Proposal';
+
+// Colores MEDIDOS sobre sus propias imágenes (píxel dominante de cada etiqueta), no elegidos a ojo:
+//   Movement Profile #ffffff · Maximal Isometric #f06366 · Heavy Dynamic #7fbf98 · Fast Dynamic #bda4c9 · Reactive #93c9e6.
+// «Explosive Strength» no está en el cuadro del informe, pero sí en el diagrama de Venn del que sale todo el esquema, donde es NARANJA (#e6b173).
+// No se retoca: las cuatro del informe caen en una banda de luminosidad de 0,62 a 0,74 (HSL) y ese naranja ya está dentro, en 0,68. Aclararlo con la
+// misma transformación que sufren las otras lo dejaría en un crema lavado (#f5ddc1) por partir ya más claro que ellas.
+// Ojo: este naranja NO es el de las asimetrías (#FC912F, reservado al lado derecho). Es más suave y vive solo dentro de este cuadro.
+const COLORES = {
+  movement: '#ffffff',
+  'max isometric strength': '#f06366',
+  'maximal isometric strength': '#f06366',
+  'heavy dynamic strength': '#7fbf98',
+  'fast dynamic strength': '#bda4c9',
+  'reactive strength': '#93c9e6',
+  'explosive strength': '#e6b173',
+};
+// Una manifestación que él cree más adelante no tiene color asignado: va en gris en vez de reventar o de repetir el de otra fila.
+export const COLOR_SIN_ASIGNAR = '#9aa0a6';
+
+export function colorDe(nombre) {
+  return COLORES[String(nombre ?? '').trim().toLowerCase()] ?? COLOR_SIN_ASIGNAR;
+}
+
+// La etiqueta va en dos tonos, como en su informe: las primeras palabras en el color de la fila y la ÚLTIMA en gris («MAXIMAL ISOMETRIC» + «STRENGTH»,
+// «MOVEMENT» + «PROFILE»). La regla es la misma para cualquier nombre, así que una manifestación nueva se parte igual sin tocar nada.
+export function partesEtiqueta(nombre) {
+  const palabras = String(nombre ?? '').trim().split(/\s+/).filter(Boolean);
+  if (palabras.length <= 1) return { principal: palabras.join(' ').toUpperCase(), cola: '' };
+  return { principal: palabras.slice(0, -1).join(' ').toUpperCase(), cola: palabras[palabras.length - 1].toUpperCase() };
+}
+
+// Las filas del cuadro: la fija de movimiento y las manifestaciones del bloque de fuerza, en el orden del catálogo.
+// La clave de cada manifestación es su ID (`m12`), no su nombre: si la renombra, el texto que escribió sigue en su sitio.
+export function filasIntervencion(catalog) {
+  const mans = (catalog?.manifestations ?? [])
+    .filter((m) => m.blockKey === 'fuerza' && !m.archived)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id - b.id);
+  return [
+    { clave: CLAVE_MOVIMIENTO, nombre: TITULO_MOVIMIENTO, color: COLORES.movement },
+    ...mans.map((m) => ({ clave: `m${m.id}`, nombre: m.name, color: colorDe(m.name) })),
+  ];
+}
+
+// Negritas con **asteriscos**, por elección suya: sus informes resaltan palabras dentro de la frase y un editor enriquecido es mucho aparato para esto.
+// Devuelve una línea por salto de línea, y cada línea troceada en partes con su marca de negrita. Nunca devuelve HTML: lo monta la pantalla, así que un
+// texto suyo no puede inyectar marcado.
+// Si los asteriscos no están emparejados, la línea se devuelve TAL CUAL, con sus asteriscos a la vista: es la forma de que se dé cuenta de que le falta
+// uno, en vez de comerse medio párrafo en negrita.
+export function trocearNegritas(texto) {
+  return String(texto ?? '').split('\n').map((linea) => {
+    const partes = linea.split('**');
+    if (partes.length % 2 === 0) return [{ t: linea, fuerte: false }];
+    const trozos = partes.map((t, i) => ({ t, fuerte: i % 2 === 1 })).filter((p) => p.t !== '');
+    // Una línea en blanco devuelve un trozo vacío, no una lista vacía: así quien la pinta siempre tiene algo que recorrer y un renglón en blanco
+    // entre dos párrafos sigue siendo un renglón en blanco.
+    return trozos.length ? trozos : [{ t: '', fuerte: false }];
+  });
+}
+
+// Una fila por jugador: `playerId` es la clave primaria. Se guarda solo lo que tiene texto, así que un jugador sin propuesta no ocupa fila.
+export async function leerIntervencion(db, playerId) {
+  const r = await db.intervencion.get(playerId);
+  return { textos: r?.textos ?? {}, updatedAt: r?.updatedAt ?? null };
+}
+
+export async function guardarIntervencion(db, playerId, textos) {
+  if (!playerId) throw new Error('No player.');
+  const limpio = {};
+  for (const [k, v] of Object.entries(textos ?? {})) {
+    const t = String(v ?? '').replace(/\r\n/g, '\n').trim();
+    if (t) limpio[k] = t;
+  }
+  const updatedAt = new Date().toISOString();
+  const filas = Object.keys(limpio).length;
+  if (filas === 0) await db.intervencion.delete(playerId);
+  else await db.intervencion.put({ playerId, textos: limpio, updatedAt });
+  // La auditoría guarda recuentos, nunca el texto: es una valoración clínica del jugador y no tiene por qué quedar duplicada en el registro.
+  await audit(db, 'intervencion-guardada', { jugadorId: playerId, filas });
+  return { textos: limpio, updatedAt: filas ? updatedAt : null };
+}
+
+// Al unificar dos fichas: si la que se conserva no tiene nada escrito en una fila y la que se elimina sí, se queda con lo que había. Es el mismo
+// criterio que ya se aplica al nombre completo, al peso de referencia y a las notas. Nunca se pisa un texto existente.
+export async function fusionarIntervencion(db, keepId, dropId) {
+  const [mio, suyo] = [await db.intervencion.get(keepId), await db.intervencion.get(dropId)];
+  if (suyo) {
+    const textos = { ...(suyo.textos ?? {}), ...(mio?.textos ?? {}) };
+    if (Object.keys(textos).length) await db.intervencion.put({ playerId: keepId, textos, updatedAt: new Date().toISOString() });
+    await db.intervencion.delete(dropId);
+  }
+}

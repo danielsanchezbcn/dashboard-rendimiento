@@ -30,7 +30,10 @@ export const IMPULSOS_REL = [
 export const UMBRALES_DEFAULT = { p35: 35, p65: 65, p90: 90 };
 
 const m = (test, variable, extra = {}) => ({ test, variable, ...extra });
-const relCmj = (name) => ({ test: T.cmj, variable: name, rel: true });
+// Un impulso relativizado a la masa, de cualquier test: `expandirImpulsos` crea la variable virtual «…/BM» para TODOS los tests que el
+// COMPOSITE carga, no solo para el CMJ, así que el Squat Jump la tiene igual.
+const rel = (test, name) => ({ test, variable: name, rel: true });
+const relCmj = (name) => rel(T.cmj, name);
 const orzM = (variable) => ({ orz: true, variable });
 
 // ---- Textos de orientación (especificación del usuario del 14/11/2026). Cada uno se evalúa sobre el percentil de su propia medida, salvo los que
@@ -73,9 +76,11 @@ export const CUALIDADES = [
   {
     id: 'propulsive', nombre: 'Propulsive / Dynamic Strength',
     scores: [
-      { ...m(T.cmj, V.jh), peso: 0.55, critico: true },
-      { ...m(T.cmj, V.cpp), peso: 0.35, tendencia: 'corta' },
+      // 12/12/2026: el usuario mete el Squat Jump con un 10 % y lo saca de los dos primeros, 5 % de cada uno (antes 55 / 35 / 10).
+      { ...m(T.cmj, V.jh), peso: 0.5, critico: true },
+      { ...m(T.cmj, V.cpp), peso: 0.3, tendencia: 'corta' },
       { ...relCmj(V.conImp), peso: 0.1 },
+      { ...m(T.sj, V.sjJh), peso: 0.1 },
     ],
     interp: [
       { ...m(T.cmj, V.depth), orient: DEPTH_ORI },
@@ -127,7 +132,9 @@ export const CUALIDADES = [
       { ...relCmj(V.conImp100), peso: 0.6, critico: true, tendencia: 'corta' },
       { ...m(T.cmj, V.ct), peso: 0.075, orient: CT_ORI },
       { ...m(T.cmj, V.conDur), peso: 0.075 },
-      { ...m(T.sj, V.sjJh), peso: 0.25 },
+      // 12/12/2026: ese 25 % deja de ser la altura del Squat Jump y pasa a su IMPULSO A 100 ms, relativizado a la masa como el del CMJ (decisión
+      // del 13/11/2026: en el COMPOSITE los impulsos van en N·s/kg). En absolutos, esta variable premiaría al jugador más pesado.
+      { ...rel(T.sj, V.conImp100), peso: 0.25 },
     ],
     interp: [
       m(T.cmj, V.stiff),
@@ -200,7 +207,11 @@ export const claveDesc = (d) => (d.tipo ? `@${d.tipo}${d.id ? ':' + d.id : ''}` 
 
 // Pesos guardados por el usuario (3.10): { [cualidad]: [pesos en el orden de los scores] }. Un peso inválido o negativo se ignora.
 export function pesosDe(cual, pesos) {
-  const g = pesos?.[cual.id];
+  const g0 = pesos?.[cual.id];
+  // 12/12/2026: si la lista guardada no tiene tantos pesos como scores tiene ahora la cualidad, es de una composición ANTERIOR y se descarta
+  // entera. Antes se aplicaba posición a posición, así que al añadir el Squat Jump a Propulsive un ajuste suyo de tres pesos habría quedado
+  // mezclado con el peso nuevo por defecto: 55 / 35 / 10 / 10, que no es lo que él configuró ni lo que pidió.
+  const g = Array.isArray(g0) && g0.length === cual.scores.length ? g0 : null;
   return cual.scores.map((s, i) => {
     const p = Array.isArray(g) ? Number(g[i]) : NaN;
     return Number.isFinite(p) && p >= 0 ? p : s.peso;
