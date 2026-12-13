@@ -255,7 +255,8 @@ function Photo({ key, dropId, fileId, stageInnerId, canvasId, zoomId, zoomCanvas
       // Nombre de cada punto (cadera / rodilla / tobillo) para no confundirlos al corregirlos a mano; no se dibuja al exportar (el PNG conserva la apariencia original).
       if (!photo.exporting) {
         const NOMBRE = { hip: 'Hip', knee: 'Knee', ankle: 'Ankle' };
-        ctx.font = '700 10px -apple-system, sans-serif'; ctx.lineJoin = 'round';
+        // 13/12/2026: la letra se LEE del dashboard en vez de escribirla aquí, para que no haya una segunda definición que se quede atrás.
+  ctx.font = `700 10px ${getComputedStyle(document.body).fontFamily}`; ctx.lineJoin = 'round';
         joints.forEach(({ joint, pt }) => { const c = toCanvas(pt), t = NOMBRE[joint] || joint; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,10,11,0.9)'; ctx.strokeText(t, c.x + 12, c.y - 8); ctx.fillStyle = color; ctx.fillText(t, c.x + 12, c.y - 8); });
       }
     });

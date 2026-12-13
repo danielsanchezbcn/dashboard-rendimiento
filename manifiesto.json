@@ -1,5 +1,5 @@
 {
-"version": "10i-0.68.0",
+"version": "10i-0.71.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -14,8 +14,8 @@
 "sha": "42f8694ae1563f01"
 },
 "angulos-engine.js": {
-"bytes": 24020,
-"sha": "ea3aef6aabdd23df"
+"bytes": 24177,
+"sha": "dd561e02267079bc"
 },
 "angulos-exportar.js": {
 "bytes": 7392,
@@ -58,8 +58,8 @@
 "sha": "30d80018627a7dfd"
 },
 "angulos-utils.js": {
-"bytes": 5495,
-"sha": "6069f845eecbffb9"
+"bytes": 5652,
+"sha": "0a792e75218d1c6e"
 },
 "angulos.css": {
 "bytes": 8472,
@@ -150,8 +150,8 @@
 "sha": "4a2a9cc6d0013151"
 },
 "composite.js": {
-"bytes": 20152,
-"sha": "063395ed8df631d9"
+"bytes": 21292,
+"sha": "4e3eb56b8fc45e02"
 },
 "comprobar.html": {
 "bytes": 13363,
@@ -179,7 +179,7 @@
 },
 "db.js": {
 "bytes": 9106,
-"sha": "65b161f18f0d5dc1"
+"sha": "fa6ae96d49698dbc"
 },
 "dominancia.js": {
 "bytes": 4058,
@@ -294,8 +294,8 @@
 "sha": "aa3c01df33abd5b9"
 },
 "metaforas.js": {
-"bytes": 12983,
-"sha": "849e69c7161b09b6"
+"bytes": 13357,
+"sha": "845aee3881fa2e91"
 },
 "natera.js": {
 "bytes": 2172,
@@ -358,8 +358,8 @@
 "sha": "8a45d60aea2f18d7"
 },
 "pages-composite.js": {
-"bytes": 46831,
-"sha": "55d821c96ff9d3e2"
+"bytes": 46817,
+"sha": "05e1d13c176580ea"
 },
 "pages-cualidad.js": {
 "bytes": 12411,
@@ -378,8 +378,8 @@
 "sha": "f11562df87f9452f"
 },
 "pages-evolucion.js": {
-"bytes": 61407,
-"sha": "272e4b24287d7337"
+"bytes": 61862,
+"sha": "17b1cad07a19e630"
 },
 "pages-fatiga.js": {
 "bytes": 14336,
@@ -390,8 +390,8 @@
 "sha": "e109536661472225"
 },
 "pages-fv.js": {
-"bytes": 34271,
-"sha": "ee37b65027489ae8"
+"bytes": 34327,
+"sha": "df1c63e84d0c3aa8"
 },
 "pages-hip.js": {
 "bytes": 21658,
@@ -430,8 +430,8 @@
 "sha": "efcf44b85a864f1a"
 },
 "pages-percentiles.js": {
-"bytes": 20082,
-"sha": "944b27c1f5355ee0"
+"bytes": 20190,
+"sha": "2f681c972c474a01"
 },
 "pages-radar.js": {
 "bytes": 27600,
@@ -542,11 +542,11 @@
 {"a":"metafora-fv-tractor.png","bytes":486304,"para":"la metáfora visual «Tractor» de Back Squat load–velocity profile"},
 {"a":"metafora-fv-deportivo.png","bytes":361856,"para":"la metáfora visual «Deportivo» de Back Squat load–velocity profile"},
 {"a":"metafora-fv-moto.png","bytes":438214,"para":"la metáfora visual «Moto de competición» de Back Squat load–velocity profile"},
-{"a":"metafora-decel-cabra.png","bytes":934817,"para":"la metáfora visual «Cabra montesa» de Eccentric Deceleration vs Propulsive / Dynamic Strength"},
-{"a":"metafora-prop-galgo.png","bytes":929017,"para":"la metáfora visual «Galgo» de Eccentric Deceleration vs Propulsive / Dynamic Strength"},
-{"a":"metafora-gct-canguros.jpg","bytes":177617,"para":"la metáfora visual «Canguros» de Short GCT Reactive Strength"},
-{"a":"metafora-gct-rinoceronte.png","bytes":486662,"para":"la metáfora visual «Rinoceronte» de Short GCT Reactive Strength"},
-{"a":"metafora-explosive-serpiente.jpg","bytes":294875,"para":"la metáfora visual «Serpiente de cascabel» de Explosive / Snappy"},
+{"a":"metafora-decel-cabra.png","bytes":934817,"para":"la metáfora visual «Cabra montesa» de Eccentric Strength vs Propulsive / Dynamic Strength"},
+{"a":"metafora-prop-galgo.png","bytes":929017,"para":"la metáfora visual «Galgo» de Eccentric Strength vs Propulsive / Dynamic Strength"},
+{"a":"metafora-gct-canguros.jpg","bytes":177617,"para":"la metáfora visual «Canguros» de Reactive Strength"},
+{"a":"metafora-gct-rinoceronte.png","bytes":486662,"para":"la metáfora visual «Rinoceronte» de Reactive Strength"},
+{"a":"metafora-explosive-serpiente.jpg","bytes":294875,"para":"la metáfora visual «Serpiente de cascabel» de Explosive Strength"},
 {"a":"metafora-react-muelle-extendido.png","bytes":184077,"para":"la metáfora visual «Muelle largo» de Energy Storage / Reactivity"},
 {"a":"metafora-react-muelle-comprimido.png","bytes":214477,"para":"la metáfora visual «Muelle corto» de Energy Storage / Reactivity"},
 {"a":"metafora-eur-muelle.png","bytes":781668,"para":"la metáfora visual «Muelle» de EUR"},

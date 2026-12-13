@@ -7,7 +7,8 @@ import { massNearest } from './relaciones.js';
 
 // Nombres de los tests y variables tal como están en el catálogo.
 export const T = { cmj: 'CMJ', knee: 'Run-Specific Knee Iso-Push', hop: 'Double-Leg Hop Test', dj30: 'DL Drop Jump 30 cm', dj45: 'DL Drop Jump 45 cm',
-  sj: 'Squat Jump', lpDl: 'Double-Leg Leg Press 45° 8RM', lpSl: 'Single-Leg Leg Press 45° 8RM' };
+  sj: 'Squat Jump', lpDl: 'Double-Leg Leg Press 45° 8RM', lpSl: 'Single-Leg Leg Press 45° 8RM',
+  kneeHold: 'Knee Iso-Hold 20 s' };
 export const V = {
   jh: 'JH (imp-mom)', cpp: 'CON PEAK POWER/BM', conImp: 'CON IMPULSE', conImp100: 'CON IMPULSE 100ms', eccImp: 'ECC DECELERATION IMPULSE',
   eccPp: 'ECC PEAK POWER/BM', eccRfd: 'ECC DECEL RFD', eccDur: 'ECC DECEL PHASE DURATION', rsiMod: 'RSI MOD', stiff: 'COM STIFFNESS', ct: 'CONTRACTION TIME', depth: 'DEPTH',
@@ -66,11 +67,19 @@ const ECC_RFD_ORI = [o('<', 'p65', 'SPE: Phase 0 stiff landing')];
 // Dynamic Strength», 55/35/10) por su similitud, y Reactivity pasa a llamarse «Energy Storage / Reactivity».
 // `critico`: si esa variable no tiene dato, la cualidad entera sale «—» (3.8).
 // `interp` dentro de un score son las interpretativas que van debajo de ese score en el desglose; las de la cualidad van al final.
+// 13/12/2026, petición del usuario: «Explosive / Snappy» pasa a «Explosive Strength», «Short GCT Reactive Strength» a «Reactive Strength» y
+// «Eccentric Deceleration» a «Eccentric Strength». Cambian SOLO los nombres: los `id` se quedan como estaban, porque son la clave de los pesos
+// que el usuario guarda en Ajustes y de las referencias cruzadas entre cualidades. Renombrar un id habría tirado su configuración.
+// OJO al leer el resto del código: «Eccentric Deceleration» sigue siendo el nombre de VARIABLES de VALD y de la Premier (ECC DECEL RFD,
+// «Eccentric Deceleration Impulse»…). Esas no se tocan: solo cambia el nombre de la CUALIDAD.
 export const CUALIDADES = [
   {
     id: 'isometric', nombre: 'Isometric Strength',
     scores: [{ ...m(T.knee, V.kneeRel), peso: 1, critico: true, orient: [o('<', 'p35', 'Prioritize max isometric strength')] }],
-    interp: [{ tipo: 'dsi' }, { ...m(T.cmj, V.f0), orient: [o('<=', 'p35', 'Prioritize LML isometric strength')] }],
+    // 13/12/2026: el usuario añade el Knee Iso-Hold 20 s como interpretativa, SIN peso en el marcador. De sus cuatro variables eligió «%BW»
+    // —carga externa ÷ masa corporal—, el mismo criterio con el que ya entran los dos leg press en Propulsive: comparable entre jugadores.
+    // El test se carga solo: `testsNecesarios()` sale de estas mismas cualidades, así que no hay una segunda lista que actualizar.
+    interp: [{ tipo: 'dsi' }, { ...m(T.cmj, V.f0), orient: [o('<=', 'p35', 'Prioritize LML isometric strength')] }, m(T.kneeHold, V.cargaBw)],
     orientCualidad: [],
   },
   {
@@ -95,7 +104,7 @@ export const CUALIDADES = [
     orientCualidad: [o('>', 'p65', 'Prioritize Power'), o('<', 'p35', 'Prioritize Strength')],
   },
   {
-    id: 'decel', nombre: 'Eccentric Deceleration',
+    id: 'decel', nombre: 'Eccentric Strength',
     scores: [
       // 10/12/2026: pesos del usuario 33 / 33 / 30 / 4. ECC DECEL PHASE DURATION deja de ser informativa y pasa a puntuar con un 4 %; no lleva
       // texto de aviso (el usuario lo confirmó): solo aporta su percentil.
@@ -125,7 +134,7 @@ export const CUALIDADES = [
     orientCualidad: [],
   },
   {
-    id: 'explosive', nombre: 'Explosive / Snappy',
+    id: 'explosive', nombre: 'Explosive Strength',
     scores: [
       // 10/12/2026: el usuario reparte 60 / 7,5 / 7,5 / 25 y mete el Squat Jump. Solo CON IMPULSE 100ms sigue siendo imprescindible: si falta el
       // Squat Jump (muy común), su 25 % se reparte entre las otras tres y la cualidad sigue puntuando, que es lo que él eligió.
@@ -144,7 +153,7 @@ export const CUALIDADES = [
     orientCualidad: [],
   },
   {
-    id: 'shortgct', nombre: 'Short GCT Reactive Strength',
+    id: 'shortgct', nombre: 'Reactive Strength',
     scores: [
       { ...orzM(V.djRsi), peso: 0.5, interp: [orzM(V.djCt), orzM(V.djJh)] },
       { ...m(T.hop, V.hopRsi), peso: 0.5, interp: [m(T.hop, V.hopCt), m(T.hop, V.hopJh)] },

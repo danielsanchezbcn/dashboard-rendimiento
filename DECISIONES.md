@@ -2347,3 +2347,91 @@ pruebas que lo fijan y que además comprueban que NO coincide con el reparto a p
 
 Comprobado en su propia exportación (`SQUAT JUMP-07_11_2026.csv`, 64 sesiones): la columna `Concentric Impulse-100ms [N s]` está ahí desde
 noviembre, así que el dato existe.
+
+## 206. COMPOSITE: el Knee Iso-Hold 20 s entra como interpretativa de Isometric Strength (10i-0.69.0)
+
+Petición del usuario: añadir «Knee · knee iso-hold 20 s» como variable interpretativa en Isometric Strength, **sin peso en el marcador**.
+
+### Cuál de las cuatro variables
+
+El Knee Iso-Hold 20 s no es una variable, son cuatro: `Carga externa (kg)` (la que él introduce), `MVIC iso-push (kg)`, `%PIMA` (carga ÷ MVIC)
+y `%BW` (carga ÷ masa corporal). Se le preguntó y eligió **`%BW`**, el mismo criterio con el que ya entran los dos leg press como
+interpretativas en Propulsive: comparable entre jugadores. La alternativa que yo recomendaba era `%PIMA` —qué fracción de su propia fuerza
+isométrica máxima aguanta 20 s, y el marcador de esa cualidad es justo el iso-push—, pero la decisión es suya y `%BW` tiene a su favor la
+coherencia con lo que ya hay.
+
+### Por qué esto no repite el fallo de diciembre
+
+Cuando se añadieron descriptores del Squat Jump y de los leg press, la lista de tests que el COMPOSITE carga estaba escrita **aparte**: esas
+filas resolvían a nada y su peso se repartía en silencio. Desde entonces la lista la deduce `testsNecesarios()` de las propias cualidades, así
+que añadir este descriptor basta para que el test se cargue. Comprobado: la lista pasa a incluir «Knee Iso-Hold 20 s», y hay una prueba que lo
+fija además de la que ya vigilaba que no se quede ningún test fuera.
+
+Las pruebas nuevas comprueban también lo que importa de una interpretativa: que **no lleva peso**, que Isometric sigue teniendo un solo
+marcador (el iso-push, crítico) y que la puntuación no cambia tenga o no tenga dato esa fila.
+
+## 207. COMPOSITE: tres cualidades cambian de nombre (10i-0.70.0)
+
+Petición del usuario: «Explosive / Snappy» → **Explosive Strength**; «Short GCT Reactive Strength» → **Reactive Strength**; «Eccentric
+Deceleration» → **Eccentric Strength**.
+
+### Cambia el nombre, no el identificador
+
+Los `id` (`explosive`, `shortgct`, `decel`) se quedan como estaban. Son la clave con la que se guardan los pesos que el usuario edita en
+Ajustes y con la que las cualidades se referencian entre sí (la conclusión de Cohen compara dos por id, y Propulsive y Reactivity se citan
+mutuamente como variables interpretativas). Renombrar un id habría tirado su configuración de pesos sin avisar.
+
+### Cuidado al buscar y reemplazar: «Eccentric Deceleration» es también el nombre de variables
+
+`ECC DECEL RFD`, `ECC DECELERATION IMPULSE`, «Eccentric Deceleration Impulse (Ns)» de la Premier, «Eccentric Deceleration Phase Duration [s]»
+del importador de VALD… Son nombres de VARIABLES y de columnas del fichero de VALD, no de la cualidad. Un reemplazo a ciegas habría roto la
+importación y las referencias de la Premier. Solo cambia el nombre de la cualidad.
+
+### El nombre estaba escrito dos veces
+
+`metaforas.js` tenía los nombres copiados: en el título de cada grupo y dentro del texto de cada condición («EXPLOSIVE / SNAPPY MÁS DE 75
+PUNTOS»), que es lo que se le enseña al usuario como regla. Con el renombrado se habrían quedado con el nombre viejo. Ahora ese fichero LEE los
+nombres de `CUALIDADES` con un `nom(id)`, así que no hay nada que sincronizar la próxima vez. Es el mismo patrón que resolvió la lista de tests
+del COMPOSITE: una sola fuente.
+
+## 208. La letra de los lienzos, dos restos en español y los marcados por defecto (10i-0.71.0)
+
+### El usuario vio algo que las pruebas no veían
+
+Mandó una captura del gráfico de asimetrías: «los porcentajes me da la sensación de que siguen apareciendo en otra letra». Tenía razón, y no
+era cosa del cambio de tipografía: el complemento que dibuja esos rótulos sobre el lienzo lo hacía con `g.font = 'bold 12px sans-serif'`
+**escrito a mano**, así que dentro del mismo dibujo convivían dos tipografías desde siempre. Había cuatro casos iguales:
+
+| Fichero | Antes | Ahora |
+|---|---|---|
+| `pages-evolucion.js` | `bold 12px sans-serif` | la letra de los gráficos, al tamaño de Chart.js |
+| `pages-fv.js` | `12px sans-serif` | la letra de los gráficos, a 12 px (una prueba exige que la ecuación vaya pequeña) |
+| `angulos-engine.js` | `700 10px -apple-system…` | lee `getComputedStyle(document.body).fontFamily` |
+| `angulos-utils.js` | `800 13px -apple-system…` | lo mismo |
+
+Los dos del medidor de ángulos **leen** la letra del dashboard en vez de escribirla: una segunda definición es una segunda cosa que se queda
+atrás. Ya no queda ningún `ctx.font` con una familia escrita a mano.
+
+### El guardia de idioma tenía un sexto agujero
+
+«DSI izquierda / derecha» llevaba en una pantalla dada por traducida y lo vio el usuario, no el guardia. El motivo: una palabra suelta en
+minúscula (`'izquierda'`) se daba por clave interna, porque por la FORMA es idéntica a las claves en español que el código usa de verdad
+(`'fuerza'`, `'cualidad'`, `'fuerza-aterrizaje'`). Poner el vocabulario por delante de las exenciones llena de falsos positivos: se probó.
+
+La solución distingue por CONTEXTO, no por forma: dentro del marcado, `quitaInterp` ya no sustituye una interpolación sin etiquetas por un
+hueco, sino por **sus cadenas**, que es lo que de verdad se pinta (`${lado === 'L' ? 'izquierda' : 'derecha'}` pinta «izquierda»). Las claves
+internas siguen exentas porque viven fuera del marcado. Con eso aparecieron dos restos más: el propio DSI y los avisos de empate del Personal
+Best en `pages-percentiles.js`.
+
+### Marcados por defecto
+
+Petición del usuario: en «Longitudinal Performance Relative to Benchmarks» y en «Benchmark-Contextualized Positioning» solo debe venir marcado
+P50 La Liga. La Premier sigue disponible, pero hay que marcarla. Son dos valores por defecto, que solo actúan cuando la dirección no trae ya
+una selección guardada.
+
+### Lo que NO se tocó
+
+El usuario preguntó si el renombrado de cualidades del 13/12 había afectado a las variables «Eccentric Deceleration RFD» o «Eccentric
+Deceleration Impulse». No: `premier.js`, `vald.js`, `radar.js`, `catalogo-inicial.js` y `relativos.js` son idénticos byte a byte entre 0.69.0 y
+0.70.0. Conviene repetir esa comprobación (`diff` contra el zip anterior) cada vez que se renombre algo cuyo nombre se parezca al de una
+variable.

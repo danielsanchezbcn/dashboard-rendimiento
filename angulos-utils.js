@@ -90,7 +90,8 @@ function placeLabel(p1, p2, segments, W, H, offset, half) {
 
 /** Etiqueta con caja de fondo oscura -- garantiza legibilidad sobre cualquier foto. */
 function drawLabel(ctx, pos, text, color, textColor) {
-  ctx.font = '800 13px -apple-system, sans-serif';
+  // 13/12/2026: la letra se LEE del dashboard en vez de escribirla aquí, para que no haya una segunda definición que se quede atrás.
+  ctx.font = `800 13px ${getComputedStyle(document.body).fontFamily}`;
   const w = ctx.measureText(text).width;
   ctx.fillStyle = 'rgba(10,10,11,0.88)';
   ctx.fillRect(pos.x - w / 2 - 5, pos.y - 10, w + 10, 20);
