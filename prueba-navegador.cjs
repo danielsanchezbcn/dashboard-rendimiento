@@ -1939,7 +1939,7 @@ const server = http.createServer((req, res) => {
   await page.evaluate(() => [...document.querySelectorAll('fieldset.modes')].find((x) => /Value/.test(x.querySelector('legend').textContent)).querySelectorAll('input[type="radio"]')[1].click());
   await page.waitForTimeout(700);
   // 15/11/2026: 6 cualidades (Dynamic Strength y Propulsive unificadas; Reactivity pasa a Energy Storage / Reactivity).
-  const NOMBRES = 'Isometric Strength,Propulsive / Dynamic Strength,Eccentric Deceleration,Energy Storage / Reactivity,Explosive / Snappy,Short GCT Reactive Strength';
+  const NOMBRES = 'Isometric Strength,Propulsive / Dynamic Strength,Eccentric Strength,Energy Storage / Reactivity,Explosive Strength,Reactive Strength';
   check('COMPOSITE: las 6 cualidades, en el orden del documento', cps.filas.map((f) => f[0]).join() === NOMBRES, cps.filas.map((f) => f[0]).join());
   // 14/11/2026: ya no hay «No aplicable»: las 7 cualidades puntúan siempre que haya datos y «—» solo significa que falta el dato.
   check('COMPOSITE: cada puntuación es un entero con su color o «—»', cps.filas.every(([, v, cls]) => (/^\d+$/.test(v) && Number(v) >= 0 && Number(v) <= 100 && /band band-/.test(cls ?? '')) || v === '—'), JSON.stringify(cps.filas));
@@ -2011,13 +2011,13 @@ const server = http.createServer((req, res) => {
   // El nombre sigue leyéndose como el texto de la fila, no como un botón de colores.
   const estiloCual = await page.evaluate(() => { const b = document.querySelector('table.composite button.fila-abre'); const cs = getComputedStyle(b); return { bg: cs.backgroundColor, borde: cs.borderTopWidth, sombra: cs.boxShadow, color: cs.color, texto: getComputedStyle(b.closest('th')).color }; });
   check('COMPOSITE: el nombre de la cualidad se ve como texto, no como un botón', estiloCual.bg === 'rgba(0, 0, 0, 0)' && estiloCual.borde === '0px' && estiloCual.sombra === 'none' && estiloCual.color === estiloCual.texto, JSON.stringify(estiloCual));
-  await page.evaluate(() => [...document.querySelectorAll('table.composite button.fila-abre')].find((x) => /Explosive \/ Snappy/.test(x.textContent)).click());
+  await page.evaluate(() => [...document.querySelectorAll('table.composite button.fila-abre')].find((x) => /^Explosive Strength/.test(x.textContent)).click());
   await page.waitForTimeout(300);
-  const abiertoCps = await page.evaluate(() => { const b = [...document.querySelectorAll('table.composite button.fila-abre')].find((x) => /Explosive \/ Snappy/.test(x.textContent)); const fila = b.closest('tr').nextElementSibling; return { n: document.querySelectorAll('table.composite > tbody > tr.fila-det').length, aria: b.getAttribute('aria-expanded'), dentro: !!(fila && fila.classList.contains('fila-det') && fila.querySelector('table.composite-det')) }; });
-  check('COMPOSITE: al pulsar «Explosive / Snappy» se despliega su desglose justo debajo de su fila', abiertoCps.n === 1 && abiertoCps.dentro === true && abiertoCps.aria === 'true', JSON.stringify(abiertoCps));
-  await page.evaluate(() => [...document.querySelectorAll('table.composite button.fila-abre')].find((x) => /Explosive \/ Snappy/.test(x.textContent)).click());
+  const abiertoCps = await page.evaluate(() => { const b = [...document.querySelectorAll('table.composite button.fila-abre')].find((x) => /^Explosive Strength/.test(x.textContent)); const fila = b.closest('tr').nextElementSibling; return { n: document.querySelectorAll('table.composite > tbody > tr.fila-det').length, aria: b.getAttribute('aria-expanded'), dentro: !!(fila && fila.classList.contains('fila-det') && fila.querySelector('table.composite-det')) }; });
+  check('COMPOSITE: al pulsar «Explosive Strength» se despliega su desglose justo debajo de su fila', abiertoCps.n === 1 && abiertoCps.dentro === true && abiertoCps.aria === 'true', JSON.stringify(abiertoCps));
+  await page.evaluate(() => [...document.querySelectorAll('table.composite button.fila-abre')].find((x) => /^Explosive Strength/.test(x.textContent)).click());
   await page.waitForTimeout(300);
-  const cerradoCps = await page.evaluate(() => ({ n: document.querySelectorAll('table.composite > tbody > tr.fila-det').length, aria: [...document.querySelectorAll('table.composite button.fila-abre')].find((x) => /Explosive \/ Snappy/.test(x.textContent)).getAttribute('aria-expanded') }));
+  const cerradoCps = await page.evaluate(() => ({ n: document.querySelectorAll('table.composite > tbody > tr.fila-det').length, aria: [...document.querySelectorAll('table.composite button.fila-abre')].find((x) => /^Explosive Strength/.test(x.textContent)).getAttribute('aria-expanded') }));
   check('COMPOSITE: al pulsarlo otra vez se cierra', cerradoCps.n === 0 && cerradoCps.aria === 'false', JSON.stringify(cerradoCps));
 
   // Invariante importante: el percentil que usa COMPOSITE para una variable tiene que ser EXACTAMENTE el que muestra «Normative Benchmarking»
@@ -2107,7 +2107,7 @@ const server = http.createServer((req, res) => {
   check('COMPOSITE: las columnas del desglose están centradas bajo su encabezado', cabDet.centradas === true);
   // 12/12/2026: Propulsive pasa a 50 / 30 / 10 / 10 al entrar el Squat Jump, quitando 5 puntos a cada una de las dos primeras.
   check('COMPOSITE: el desglose dice el peso de cada variable de puntuación', dDin.filas[0].at(-1) === '50 %' && dDin.filas[1].at(-1) === '30 %' && dDin.filas[2].at(-1) === '10 %' && dDin.filas[3].at(-1) === '10 %', JSON.stringify(dDin.filas.map((f) => f.at(-1))));
-  check('COMPOSITE: el Knee Iso-Push muestra las dos piernas', dIso.filas[0][0].includes('izquierda') && dIso.filas[1][0].includes('derecha'), JSON.stringify(dIso.filas.slice(0, 2).map((f) => f[0])));
+  check('COMPOSITE: el Knee Iso-Push muestra las dos piernas', dIso.filas[0][0].includes('left') && dIso.filas[1][0].includes('right'), JSON.stringify(dIso.filas.slice(0, 2).map((f) => f[0])));
   check('COMPOSITE: el DSI aparece por lado con su orientación en la columna Orientation', dIso.filas.filter((f) => /^DSI/.test(f[0])).length === 2 && dIso.filas.filter((f) => /^DSI/.test(f[0])).every((f) => /(SSC|strength) training/i.test(f[4])), JSON.stringify(dIso.filas.filter((f) => /^DSI/.test(f[0]))));
   check('COMPOSITE: el impulso se usa por kilo (N s/kg), no en N·s absolutos', dDin.filas.some((f) => /CON IMPULSE\/BM/.test(f[0]) && /N s\/kg/.test(f[2])), JSON.stringify(dDin.filas.map((f) => [f[0], f[2]])));
   check('COMPOSITE: el Drop Jump dice de qué altura es cada dato', dGct.filas.filter((f) => /^(30|45) cm · /.test(f[0])).length >= 1, JSON.stringify(dGct.filas.map((f) => f[0])));
@@ -2145,7 +2145,7 @@ const server = http.createServer((req, res) => {
   check('COMPOSITE: cada una dice SU texto si está por debajo de 65, y nada si llega',
     ecc.every((f) => { const p2 = /^\d+$/.test(f[1]) ? Number(f[1]) : null; return p2 === null ? true : p2 < 65 ? f[4].includes(ECC_TXT[soloVar(f[0])]) : !/GPE|SPE/.test(f[4]); }),
     JSON.stringify(ecc.map((f) => [soloVar(f[0]), f[1], f[4]])));
-  check('COMPOSITE: ninguna otra fila del desglose usa los textos de Eccentric Deceleration',
+  check('COMPOSITE: ninguna otra fila del desglose usa los textos de Eccentric Strength',
     det.flatMap((d) => d.filas).filter((f) => /GPE:|SPE:/.test(f[4] ?? '')).every((f) => ECC_TXT[f[0]]),
     JSON.stringify(det.flatMap((d) => d.filas).filter((f) => /GPE:|SPE:/.test(f[4] ?? '')).map((f) => [f[0], f[4]])));
   check('COMPOSITE: la orientación de Propulsive / Dynamic Strength sale en el título del desglose', /Prioritize (Power|Strength)/.test(dDin.titulo) === /Prioritize (Power|Strength)/.test(dDin.texto), `${dDin.titulo}`);
@@ -3130,7 +3130,7 @@ const server = http.createServer((req, res) => {
     const num2 = (x) => (/^\d+$/.test(x) ? Number(x) : null);
     check('Metáforas: los canguros salen si y solo si Short GCT pasa de 75, y el rinoceronte si y solo si baja de 35',
       /canguros/.test(fGct?.srcs ?? '') === (num2(fGct?.punt) > 75) && /rinoceronte/.test(fGct?.srcs ?? '') === (num2(fGct?.punt) !== null && num2(fGct.punt) < 35), JSON.stringify(fGct));
-    check('Metáforas: la serpiente sale si y solo si Explosive / Snappy pasa de 75',
+    check('Metáforas: la serpiente sale si y solo si Explosive Strength pasa de 75',
       /serpiente/.test(fExp?.srcs ?? '') === (num2(fExp?.punt) > 75), JSON.stringify(fExp));
 
     // 4/12/2026 — LA COMPROBACIÓN QUE FALTABA. Las pruebas de `metaforas.js` dan por buenos los datos que les pasan; el fallo estuvo en el CABLEADO,
@@ -3147,7 +3147,7 @@ const server = http.createServer((req, res) => {
         imgs: [...tr.querySelectorAll('.metafora-mini img')].map((i) => i.getAttribute('src')).join(' '),
       }));
       const una = (re) => filas.find((f) => re.test(f.v));
-      return { muestra: filas.slice(0, 12).map((f) => [f.v.slice(0, 26), f.pct]), htmlDepth: filas.find((f) => /^DEPTH/.test(f.v))?.html ?? null, depth: una(/^DEPTH/), ct: una(/^CONTRACTION TIME/), fv: una(/Back Squat load/), eur: una(/^EUR/), dsiL: una(/^DSI izquierda/), dsiR: una(/^DSI derecha/),
+      return { muestra: filas.slice(0, 12).map((f) => [f.v.slice(0, 26), f.pct]), htmlDepth: filas.find((f) => /^DEPTH/.test(f.v))?.html ?? null, depth: una(/^DEPTH/), ct: una(/^CONTRACTION TIME/), fv: una(/Back Squat load/), eur: una(/^EUR/), dsiL: una(/^DSI left/), dsiR: una(/^DSI right/),
         react: [...document.querySelectorAll('table.composite > tbody > tr')].filter((tr) => /Energy Storage/.test(tr.querySelector('.fila-abre')?.textContent ?? '')).map((tr) => ({ punt: tr.querySelector('td .band')?.textContent.trim() ?? '', srcs: [...tr.querySelectorAll('.metafora-mini img')].map((i) => i.getAttribute('src')).join(' ') }))[0] };
     });
     const n2 = (x) => { const m = String(x).match(/(\d+)/); return m ? Number(m[1]) : null; };
