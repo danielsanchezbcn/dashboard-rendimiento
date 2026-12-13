@@ -58,7 +58,7 @@ const EXCEPCIONES = [
   /«CARGA»|«VMP»/,
   /^(?:Edición|Manifestaciones de la fuerza|Datos antropométricos|Asimetrías|Déficits|Sin manifestación)$/,
 ];
-const VOCES = /\b(?:estimado|estimada|estimadas|estimados|diferencia|diferencias|resultado|resultados|valoracion|valoraci\u00f3n|promedio|cambio|cambios|tendencia|periodo|muestra|descargar|descarga|imagen|imagenes|im\u00e1genes|excluir|excluida|excluidas|incluir|reincorporar|acciones|origen|hora|motivo|opcional|medida|medidas|bloque|bloques|exploracion|exploraci\u00f3n|observaciones|molestia|hallazgo|hallazgos|casillas|pulsa|quitar|nuevo|nueva|protocolo|guardada|guardadas|corregida|sustituye|definitiva|definitivamente|fusion|fusi\u00f3n|jugador|jugadores|puesto|cualidad|cualidades|fecha|fechas|valor|valores|lado|lados|pierna|piernas|peso|pesos|carga|cargas|cancelar|anadir|a\u00f1adir|eliminar|borrar|guardar|exportar|importar|ordenar|mostrar|ocultar|buscar|editar|estado|posicion|posici\u00f3n|posiciones|puntuacion|puntuaci\u00f3n|referencia|referencias|sesion|sesi\u00f3n|sesiones|asimetria|asimetr\u00eda|asimetrias|asimetr\u00edas|percentil|evolucion|evoluci\u00f3n|umbral|umbrales|plantilla|altura|salto|saltos|fuerza|derecha|izquierda|siguiente|resumen|ficha|temporada|copia|copias|prueba|pruebas|repeticion|repetici\u00f3n|repeticiones|grado|grados|ninguno|ninguna|ningun|ning\u00fan|escribe|elige|calculando|corregir|confirmar|pendiente|acuerdo|ejercicio|recta|mediana)\b/i;
+const VOCES = /\b(?:izquierda|izquierdo|derecha|derecho|ambas|ambos|sano|lesionado|estimado|estimada|estimadas|estimados|diferencia|diferencias|resultado|resultados|valoracion|valoraci\u00f3n|promedio|cambio|cambios|tendencia|periodo|muestra|descargar|descarga|imagen|imagenes|im\u00e1genes|excluir|excluida|excluidas|incluir|reincorporar|acciones|origen|hora|motivo|opcional|medida|medidas|bloque|bloques|exploracion|exploraci\u00f3n|observaciones|molestia|hallazgo|hallazgos|casillas|pulsa|quitar|nuevo|nueva|protocolo|guardada|guardadas|corregida|sustituye|definitiva|definitivamente|fusion|fusi\u00f3n|jugador|jugadores|puesto|cualidad|cualidades|fecha|fechas|valor|valores|lado|lados|pierna|piernas|peso|pesos|carga|cargas|cancelar|anadir|a\u00f1adir|eliminar|borrar|guardar|exportar|importar|ordenar|mostrar|ocultar|buscar|editar|estado|posicion|posici\u00f3n|posiciones|puntuacion|puntuaci\u00f3n|referencia|referencias|sesion|sesi\u00f3n|sesiones|asimetria|asimetr\u00eda|asimetrias|asimetr\u00edas|percentil|evolucion|evoluci\u00f3n|umbral|umbrales|plantilla|altura|salto|saltos|fuerza|derecha|izquierda|siguiente|resumen|ficha|temporada|copia|copias|prueba|pruebas|repeticion|repetici\u00f3n|repeticiones|grado|grados|ninguno|ninguna|ningun|ning\u00fan|escribe|elige|calculando|corregir|confirmar|pendiente|acuerdo|ejercicio|recta|mediana)\b/i;
 const CITA = /\bet al\.\s*\d{4}/;  // «Conceição et al. 2016»: una cita no se traduce.
 const PERMITIDO = [CITA, /&&|\|\||=>|===|\?\?/, 
   /^[a-z0-9-]+$/, CLASES,                        // claves internas: 'sin-dato', 'mod-alta'…
@@ -85,7 +85,14 @@ function quitaInterp(t) {
     const antes = out;
     // Si la interpolación lleva marcado dentro (`${cond ? html`<p>…</p>` : null}`, que en htm es lo más común), se DESENVUELVE en vez de
     // borrarse: borrarla dejaba ciego al guardia justo en el texto visible condicional, que es casi todo. Si no, se sustituye por un hueco.
-    out = out.replace(/\$\{([^{}]*)\}/g, (m, c) => (/[`<]/.test(c) ? ` ${c} ` : ' '));
+    out = out.replace(/\$\{([^{}]*)\}/g, (m, c) => {
+      if (/[`<]/.test(c)) return ` ${c} `;
+      // Sin marcado dentro, lo que el usuario VE de esa interpolación son sus cadenas: `${lado === 'L' ? 'izquierda' : 'derecha'}` pinta
+      // «izquierda» o «derecha». Antes se sustituía por un hueco y esas palabras no las miraba nadie: así se escapó «DSI izquierda» de una
+      // pantalla dada por traducida. Las claves internas en español («fuerza», «cualidad») siguen exentas porque van fuera del marcado.
+      const cadenas = [...c.matchAll(/'((?:\\.|[^'\n])*)'|"((?:\\.|[^"\n])*)"/g)].map((x) => x[1] ?? x[2]).filter(Boolean);
+      return cadenas.length ? ` ${cadenas.join(' ')} ` : ' ';
+    });
     if (out === antes) break;
   }
   return out;

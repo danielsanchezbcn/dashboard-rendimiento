@@ -36,7 +36,8 @@ const sin = (tabla, ...claves) => { const t = { ...tabla }; for (const k of clav
 // ---- 1. Un jugador con todos los datos tiene 6 puntuaciones y cada una es la media ponderada calculada a mano (pesos del documento del 15/11/2026).
 const qs = calcular({ medida: medidaDe(TODO) });
 check('seis cualidades, en el orden del documento', qs.length === 6 && qs.map((q) => q.id).join() === 'isometric,propulsive,decel,reactivity,explosive,shortgct', qs.map((q) => q.id).join());
-check('los nombres son los del documento', qs.map((q) => q.nombre).join(' · ') === 'Isometric Strength · Propulsive / Dynamic Strength · Eccentric Deceleration · Energy Storage / Reactivity · Explosive / Snappy · Short GCT Reactive Strength', qs.map((q) => q.nombre).join(' · '));
+// 13/12/2026: el usuario renombra tres cualidades. Los `id` NO cambian, que es lo que protege sus pesos guardados y las referencias cruzadas.
+check('los nombres son los del documento, con los tres renombrados el 13/12/2026', qs.map((q) => q.nombre).join(' · ') === 'Isometric Strength · Propulsive / Dynamic Strength · Eccentric Strength · Energy Storage / Reactivity · Explosive Strength · Reactive Strength', qs.map((q) => q.nombre).join(' · '));
 const q = porId(qs);
 check('Isometric = el percentil del Knee Iso-Push (peso único)', q.isometric.score === 60, String(q.isometric.score));
 check('Propulsive / Dynamic Strength = 0,50×80 + 0,30×70 + 0,10×50 + 0,10×90 = 75', q.propulsive.score === 75, String(q.propulsive.score));
@@ -197,6 +198,19 @@ const sinJh = porId(calcular({ medida: medidaDe(sin(TODO, claveDesc({ test: T.cm
 check('falta la variable principal (jump height, 50 %): la cualidad sale «—»', sinJh.propulsive.estado === 'sin-datos' && sinJh.propulsive.faltaCritica === true);
 const sinDepth = puntuarCualidad(cual('reactivity'), medidaDe(sin(TODO, claveDesc({ test: T.cmj, variable: V.depth }))), UMBRALES_DEFAULT, {});
 check('una interpretativa sin dato no cambia la puntuación', sinDepth.estado === 'ok' && sinDepth.score === 71, `${sinDepth.estado} ${sinDepth.score}`);
+
+// 13/12/2026 — El Knee Iso-Hold 20 s entra como INTERPRETATIVA de Isometric Strength, con «%BW» y sin peso.
+const iso = cual('isometric');
+check('Isometric sigue teniendo un solo marcador: el iso-push', iso.scores.length === 1 && iso.scores[0].test === T.knee, String(iso.scores.length));
+check('el iso-hold es interpretativa, no marcador', iso.interp.some((d) => d.test === T.kneeHold && d.variable === V.cargaBw)
+  && !iso.scores.some((d) => d.test === T.kneeHold), JSON.stringify(iso.interp.map((d) => d.test ?? d.tipo)));
+check('la interpretativa no lleva peso', iso.interp.every((d) => d.peso === undefined));
+// Lo que de verdad podía romperse: que el test no se cargara y la fila resolviera a nada, como ya pasó con el Squat Jump en diciembre.
+check('el Knee Iso-Hold 20 s entra en la lista de tests que el COMPOSITE carga', testsNecesarios().includes(T.kneeHold), testsNecesarios().join(' · '));
+// Y que no toque la puntuación: una interpretativa no puntúa, tenga dato o no.
+const conHold = porId(calcular({ medida: medidaDe({ ...TODO, [claveDesc({ test: T.kneeHold, variable: V.cargaBw })]: 20 }) }));
+check('la interpretativa no cambia la puntuación de Isometric', conHold.isometric.score === q.isometric.score && conHold.isometric.usadas === 1,
+  `${conHold.isometric.score} / ${q.isometric.score}`);
 
 // ---- 6. Pesos editables en Ajustes (3.10).
 check('Propulsive 50 / 30 / 10 / 10, con el Squat Jump (12/12/2026)', pesosDe(cual('propulsive'), {}).join() === '0.5,0.3,0.1,0.1', pesosDe(cual('propulsive'), {}).join());

@@ -1,5 +1,6 @@
 // pages-fv.js — G6 (D17): perfil carga-velocidad en la ficha del jugador, con el aspecto del gráfico aportado por el usuario
 // (fondo negro; verde = jugador, con su recta de regresión y la ecuación; amarillo = perfil «Balanced» de referencia). Entrada manual o desde su Excel.
+import { FUENTE_GRAFICOS } from './fuentes.js';
 import './fuentes.js';
 import { html, useState, useEffect, useRef, Chart } from './libs.js';
 import { useApp } from './context.js';
@@ -66,7 +67,7 @@ export function fvChartConfig({ series, reference, name, marcadores = true }) {
       scales: { x: { type: 'linear', ...axis('Load (kg)', (v) => `${v}kg`, Math.floor(x0 / 10) * 10 - 10), max: Math.ceil(x1 / 10) * 10 + 10 }, y: { type: 'linear', ...axis('Mean Propulsive Velocity (m/s)', (v) => Number(v).toFixed(2), Math.floor(yMin * 20) / 20) } },
     },
     plugins: [{ id: 'fvfondo', beforeDraw(c) { const { ctx } = c; ctx.save(); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height); ctx.restore(); },
-      afterDraw(c) { if (!eq) return; const { ctx, chartArea } = c; ctx.save(); ctx.fillStyle = BLANCO; ctx.font = '12px sans-serif'; ctx.textAlign = 'right'; ctx.fillText(eq, chartArea.right - 12, chartArea.top + 18); ctx.restore(); } }],
+      afterDraw(c) { if (!eq) return; const { ctx, chartArea } = c; ctx.save(); ctx.fillStyle = BLANCO; ctx.font = `12px ${FUENTE_GRAFICOS}`; ctx.textAlign = 'right'; ctx.fillText(eq, chartArea.right - 12, chartArea.top + 18); ctx.restore(); } }],
   };
 }
 

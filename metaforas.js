@@ -18,6 +18,12 @@
 //
 // LO QUE ESTO NO ES. No puntúa, no entra en ninguna media y no cambia ningún número. Es material para explicar, y nada más.
 
+import { CUALIDADES } from './composite.js';
+// Los nombres de las cualidades se LEEN de `composite.js`, no se escriben aquí. El 13/12/2026 el usuario renombró tres y este fichero los tenía
+// copiados en el título y dentro del texto de cada condición: dos sitios diciendo lo mismo, y el de aquí se habría quedado con el nombre viejo.
+const nom = (id) => CUALIDADES.find((c) => c.id === id)?.nombre ?? id;
+const NOM = (id) => nom(id).toUpperCase();
+
 export const UMBRAL_ALTO = 75;      // «MÁS DE 75 PUNTOS» / «MAYOR DE 75»
 export const UMBRAL_BAJO = 35;      // «MENOR DE 35»
 export const UMBRAL_EUR_ALTO = 65;  // «MAYOR DE 65» (el p65 de su lámina del EUR)
@@ -73,30 +79,30 @@ export const GRUPOS = [
   },
   {
     // La única comparación entre DOS cualidades. La miniatura se dibuja junto a la que gana, que es de la que habla la imagen.
-    clave: 'perfil', titulo: 'Eccentric Deceleration vs Propulsive / Dynamic Strength',
+    clave: 'perfil', titulo: `${nom('decel')} vs ${nom('propulsive')}`,
     imagenes: [
       { clave: 'decel-cabra', archivo: 'metafora-decel-cabra.png', alt: 'Cabra montesa frenando en bajada', titulo: 'Cabra montesa', donde: 'decel',
-        condicion: `ECCENTRIC DECELERATION ${SEPARACION_PERFIL} PUNTOS MÁS QUE PROPULSIVE / DYNAMIC STRENGTH`,
+        condicion: `${NOM('decel')} ${SEPARACION_PERFIL} PUNTOS MÁS QUE ${NOM('propulsive')}`,
         prueba: ({ decel, propulsive }) => Number.isFinite(decel) && Number.isFinite(propulsive) && decel - propulsive >= SEPARACION_PERFIL },
       { clave: 'prop-galgo', archivo: 'metafora-prop-galgo.png', alt: 'Galgo acelerando en carrera', titulo: 'Galgo', donde: 'propulsive',
-        condicion: `PROPULSIVE / DYNAMIC STRENGTH ${SEPARACION_PERFIL} PUNTOS MÁS QUE ECCENTRIC DECELERATION`,
+        condicion: `${NOM('propulsive')} ${SEPARACION_PERFIL} PUNTOS MÁS QUE ${NOM('decel')}`,
         prueba: ({ decel, propulsive }) => Number.isFinite(decel) && Number.isFinite(propulsive) && propulsive - decel >= SEPARACION_PERFIL },
     ],
   },
   {
-    clave: 'shortgct', donde: 'shortgct', titulo: 'Short GCT Reactive Strength',
+    clave: 'shortgct', donde: 'shortgct', titulo: nom('shortgct'),
     imagenes: [
       { clave: 'gct-canguros', archivo: 'metafora-gct-canguros.jpg', alt: 'Canguros saltando', titulo: 'Canguros',
-        condicion: 'Short GCT Reactive Strength MÁS DE 75 PUNTOS', prueba: ({ score }) => alto(score) },
+        condicion: `${nom('shortgct')} MÁS DE 75 PUNTOS`, prueba: ({ score }) => alto(score) },
       { clave: 'gct-rinoceronte', archivo: 'metafora-gct-rinoceronte.png', alt: 'Rinoceronte', titulo: 'Rinoceronte',
-        condicion: 'Short GCT Reactive Strength MENOR DE 35 PUNTOS', prueba: ({ score }) => bajo(score) },
+        condicion: `${nom('shortgct')} MENOR DE 35 PUNTOS`, prueba: ({ score }) => bajo(score) },
     ],
   },
   {
-    clave: 'explosive', donde: 'explosive', titulo: 'Explosive / Snappy',
+    clave: 'explosive', donde: 'explosive', titulo: nom('explosive'),
     imagenes: [
       { clave: 'explosive-serpiente', archivo: 'metafora-explosive-serpiente.jpg', alt: 'Serpiente de cascabel atacando', titulo: 'Serpiente de cascabel',
-        condicion: 'EXPLOSIVE / SNAPPY MÁS DE 75 PUNTOS', prueba: ({ score }) => alto(score) },
+        condicion: `${NOM('explosive')} MÁS DE 75 PUNTOS`, prueba: ({ score }) => alto(score) },
     ],
   },
   {

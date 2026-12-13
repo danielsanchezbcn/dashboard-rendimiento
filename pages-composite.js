@@ -403,7 +403,7 @@ export function CompositeProfile({ player, positionId = null }) {
 
   const filaMedida = (d, med, peso = null) => {
     if (d.tipo === 'dsi') return med.filas.map((f) => fila('dsi' + f.sd, {
-      variable: html`DSI ${f.sd === 'L' ? 'izquierda' : 'derecha'}<${Metaforas} metaforas=${[enPierna(metGrupo.dsi, f.sd)].filter(Boolean)} />`,
+      variable: html`DSI ${f.sd === 'L' ? 'left' : 'right'}<${Metaforas} metaforas=${[enPierna(metGrupo.dsi, f.sd)].filter(Boolean)} />`,
       percentil: f.ev ? html`<${Banda} ev=${f.ev} />` : null,
       valor: f.defined ? nf(f.value) : html`<span class="muted">${f.razon}</span>`,
       orientacion: f.etiqueta, nota: f.nota, fecha: null, peso: html`<span class="muted">interpretativa</span>`,
@@ -424,7 +424,7 @@ export function CompositeProfile({ player, positionId = null }) {
     const u = med?.v?.unit ? ` ${med.v.unit}` : '';
     if (!med) return fila(etiquetaVar(d, med), { variable: etiquetaVarHtml(d, med), percentil: null, valor: null, orientacion: null, nota: 'No data with this base', fecha: null, peso: pesoTexto(peso) ?? html`<span class="muted">interpretativa</span>` });
     return med.partes.map((p, i) => fila(etiquetaVar(d, med) + p.sd, {
-      variable: html`${i === 0 ? etiquetaVarHtml(d, med) : ''}${med.partes.length > 1 ? html` <span class="muted">${p.sd === 'L' ? 'izquierda' : 'derecha'}</span>` : null}`,
+      variable: html`${i === 0 ? etiquetaVarHtml(d, med) : ''}${med.partes.length > 1 ? html` <span class="muted">${p.sd === 'L' ? 'left' : 'right'}</span>` : null}`,
       percentil: p.ev ? html`<${Banda} ev=${p.ev} />` : null,
       valor: p.x ? `${nf(p.x.value)}${u}` : null,
       comp: fmtVar(p.vari),

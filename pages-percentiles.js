@@ -157,7 +157,7 @@ export function PercentilesPanel({ player, test, variable, mine, q, setQ, filter
   // valor propio por fila y lado (mismos valores que el gráfico) y detalle para el cursor
   const own = (basis, sd) => {
     if (basis === 'last') { const c = current?.[sd]; return c ? { value: c.value, tip: fmtDay(c.date) } : null; }
-    if (basis === 'pb') { const b = stats?.[sd]?.pb; return b?.defined ? { value: b.value, tip: `${b.viaCriterion ? `Sesión con mejor ${b.criterionName} · ` : ''}${fmtDay(b.date)}${b.tied ? (b.sameDayTie ? ', empate el mismo día' : ', empate: se muestra la más reciente') : ''}` } : { value: null, tip: b?.reason ?? '' }; }
+    if (basis === 'pb') { const b = stats?.[sd]?.pb; return b?.defined ? { value: b.value, tip: `${b.viaCriterion ? `Session with the best ${b.criterionName} · ` : ''}${fmtDay(b.date)}${b.tied ? (b.sameDayTie ? ', tie on the same day' : ', tie: the most recent one is shown') : ''}` } : { value: null, tip: b?.reason ?? '' }; }
     const a = stats?.[sd]?.pa; return a?.defined ? { value: a.value, tip: `${fmtDay(a.from)} to ${fmtDay(a.to)}, ${a.sessions} session(s)${a.reps !== null ? `, ${a.reps} reps` : ', some session has no reps: it weighs 1'}` } : null;
   };
   // referencia agrupada por base (ambos lados juntos) y evaluación
@@ -180,7 +180,8 @@ export function PercentilesPanel({ player, test, variable, mine, q, setQ, filter
     ['p50pos', `P50 La Liga (${posNom})`, ctxPos?.lines.p50pos ?? null, PAL.laLiga, ICONO_LALIGA, 'P50 pos.', false], ['p75pos', `P75 La Liga (${posNom})`, ctxPos?.lines.p75pos ?? null, PAL.laLiga, ICONO_LALIGA, 'P75 pos.', false],
     ['premier50', 'P50 Premier League', ctx.lines.premier50, PAL.premier, ICONO_PREMIER, 'P50', true], ['premier75', 'P75 Premier League', ctx.lines.premier75, PAL.premier, ICONO_PREMIER, 'P75', true],
     ...(nat ? [['natN', 'Natera · Normal', nat.normal, '#ECC94B', ICONO_NATERA, 'Normal', false], ['natG', 'Natera · Good', nat.good, '#9AE6B4', ICONO_NATERA, 'Good', false], ['natE', 'Natera · Excellent', nat.excellent, '#48BB78', ICONO_NATERA, 'Excellent', false]] : [])];
-  const chosenSm = q.sm === undefined ? ['last', 'p50', 'premier50'] : String(q.sm).split(',').filter((k) => k && k !== 'none');
+  // 13/12/2026, petición del usuario: de partida solo el valor del jugador y P50 La Liga; la Premier se marca a mano.
+  const chosenSm = q.sm === undefined ? ['last', 'p50'] : String(q.sm).split(',').filter((k) => k && k !== 'none');
   const baseOff = (b) => baseRows(b).length === 0;
   const refOff = (k) => REFS.find((r) => r[0] === k)[2] == null;
   const toggleSm = (k, on) => setQ({ sm: (on ? [...chosenSm, k] : chosenSm.filter((x) => x !== k)).join(',') || 'none' });
