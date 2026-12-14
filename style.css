@@ -129,6 +129,13 @@ fieldset.player-choice label { color: var(--text); }
 @media (max-width: 40rem) { .sides { grid-template-columns: minmax(0, 1fr); } }
 .side h4, .evo h4 { margin: .25rem 0; font-size: .95rem; }
 .chart-box { position: relative; height: 16rem; }
+/* Rejilla «All variables» del bloque longitudinal (14/12/2026): una miniatura por variable, con los mismos filtros que el gráfico grande. */
+.fila-rejilla { margin-top: .35rem; }
+.rejilla-variables { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: .6rem; margin: .4rem 0 .8rem; }
+.rejilla-variables .mini { border: 1px solid var(--line); border-radius: .5rem; padding: .35rem .45rem .25rem; min-width: 0; }
+.rejilla-variables .mini .chart-box { height: 9rem; max-width: none; }
+.rejilla-variables .mini-abrir { display: block; width: 100%; text-align: left; background: none; border: 0; padding: .1rem .15rem .25rem; color: inherit; font: inherit; cursor: pointer; }
+.rejilla-variables .mini-abrir:hover, .rejilla-variables .mini-abrir:focus-visible { text-decoration: underline; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .5rem 1rem; margin: .5rem 0; }
 .stats dt { color: var(--muted); font-size: .8rem; } .stats dd { margin: 0; font-weight: 600; }
 .stats .muted { font-weight: 400; }

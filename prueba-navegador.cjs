@@ -1215,54 +1215,81 @@ const server = http.createServer((req, res) => {
       check(`gráfico longitudinal (${lado} arriba): el relleno no tapa las líneas, que siguen a pleno color`, (t2?.lineaAzul ?? 0) > 100 && (t2?.lineaNaranja ?? 0) > 100, JSON.stringify(t2));
       if (CAP) await page.locator('.evo .chart-box').first().screenshot({ path: path.join(CAP, `longitudinal-relleno-${lado}.png`) });
     }
-  }
 
-  // ---- NME → Hip: la tabla de la valoración es la PRIMERA sección y no hay asimetrías ni escala de percentiles (28/11/2026).
-  {
-    await go(`#jugador-${PBAJO}?t=${t.hipnme}&b=nme`, '.rejilla-cadera');
-    // Este jugador tiene dos valoraciones sembradas: la del 05/10/2026, con un hallazgo de cada clase, y una anterior sin ninguno.
-    const selVal = page.locator('.card:has(.rejilla-cadera) .filters select').first();
-    const opcionesVal = await selVal.count() ? await selVal.locator('option').allInnerTexts() : [];
-    check('Hip: con más de una valoración se puede elegir cuál se mira, la más reciente por defecto',
-      opcionesVal.join() === '05/10/2026,01/09/2026', JSON.stringify(opcionesVal));
-    const v = await page.evaluate(() => {
-      const evo = [...document.querySelectorAll('.evo')].find((x) => x.querySelector('.rejilla-cadera'));
-      if (!evo) return { primero: '', titulos: [], filas: null, hallazgos: [], nota: '' };
-      const titulos = [...evo.querySelectorAll('.card > h2, .sec-titulo, legend')].map((x) => x.innerText.trim());
-      const tabla = evo.querySelector('.rejilla-cadera table');
-      return { primero: titulos[0] ?? '', titulos,
-        filas: tabla ? [...tabla.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())) : null,
-        hallazgos: tabla ? [...tabla.querySelectorAll('tbody td.hallazgo')].map((c) => c.innerText.trim()) : [],
-        colores: tabla ? [...tabla.querySelectorAll('tbody td')].filter((c) => /\d · |Positiv[eo]|Negativ[eo]/.test(c.innerText)).map((c) => `${c.innerText.trim().slice(0, 12)}→${(c.className.match(/band-(\w+)/) ?? [, 'sin color'])[1]}`) : [],
-        nota: evo.querySelector('.hip-nota')?.innerText ?? '',
-        // El texto de «cómo se lee» tiene que estar dentro de un desplegable, no suelto bajo la tabla (29/11/2026).
-        plegado: !!tabla?.closest('.card')?.querySelector('details.notas'),
-        sueltos: [...(tabla?.closest('.card')?.children ?? [])].filter((x) => x.tagName === 'P' && /Escala de rango articular/.test(x.innerText)).length };
-    });
-    check('Hip: la tabla de la valoración es la primera sección de la página', /hip assessment/i.test(v.primero), JSON.stringify(v.titulos.slice(0, 3)));
-    check('Hip: no se dibuja «Interlimb Asymmetry Over Time»', !v.titulos.some((x) => /Interlimb Asymmetry/i.test(x)), JSON.stringify(v.titulos));
-    check('Hip: no se dibuja «Benchmark-Contextualized Positioning»', !v.titulos.some((x) => /Benchmark-Contextualized/i.test(x)), JSON.stringify(v.titulos));
-    check('Hip: la tabla de lectura tiene las cinco filas', (v.filas ?? []).length === 5, JSON.stringify((v.filas ?? []).map((f) => f[0])));
-    check('Hip: se leen los grados con su texto y las casillas sin explorar se dicen', (v.filas ?? []).some((f) => f.some((c) => c.startsWith('3 · Severe restriction'))) && (v.filas ?? []).some((f) => f.includes('Sin explorar')), JSON.stringify(v.filas));
-    // 29/11/2026, pedido del usuario: el grado lleva el origen dentro, igual que en Déficits, y solo en las rotaciones.
-    check('Hip: en las rotaciones el grado dice el origen (articular en supino, muscular en prono)',
-      (v.filas ?? []).some((f) => f.includes('3 · Severe restriction articular')) && (v.filas ?? []).some((f) => f.includes('2 · Moderate restriction muscular')), JSON.stringify(v.filas));
-    check('Hip: la flexión y el bent knee over no llevan origen',
-      (v.filas ?? []).filter((f) => /flexion|bent knee/i.test(f[0])).every((f) => !f.some((c) => /articular|muscular/.test(c))), JSON.stringify((v.filas ?? []).filter((f) => /flexion|bent knee/i.test(f[0]))));
-    check('Hip: el texto explicativo va plegado', v.plegado === true && v.sueltos === 0, JSON.stringify({ plegado: v.plegado, sueltos: v.sueltos }));
-    check('Hip: se marcan los cinco hallazgos, los mismos que salen en Déficits', v.hallazgos.length === 5, JSON.stringify(v.hallazgos));
-    check('Hip: se enseña la anotación de la valoración', /golpeo/.test(v.nota), v.nota);
-    // Código de color pedido por el usuario (28/11/2026): 0 verde, 1 amarillo, 2 naranja, 3 rojo; impingement positivo rojo y negativo verde.
-    const color = Object.fromEntries((v.colores ?? []).map((x) => x.split('→')));
-    check('Hip: el grado 0 va en verde y el 1 en amarillo', color['0 · No defic'] === 'verde' && color['1 · Mild res'] === 'amarillo', JSON.stringify(v.colores));
-    check('Hip: el grado 2 va en naranja y el 3 en rojo', color['2 · Moderate'] === 'naranja' && color['3 · Severe r'] === 'rojo', JSON.stringify(v.colores));
-    check('Hip: el impingement positivo va en rojo y el negativo en verde', color['Positive (+)'] === 'rojo' && color['Negative (✓)'] === 'verde', JSON.stringify(v.colores));
-    if (CAP) await page.locator('.card:has(.rejilla-cadera)').first().screenshot({ path: path.join(CAP, 'hip-valoracion.png') });
-    // Al cambiar de valoración cambia la tabla: no es un cuadro fijo con la última.
-    await selVal.selectOption({ label: '01/09/2026' }); await page.waitForTimeout(500);
-    const otra = await page.evaluate(() => { const t = document.querySelector('.rejilla-cadera table'); return { hallazgos: t.querySelectorAll('tbody td.hallazgo').length, nota: document.querySelector('.hip-nota') ? 1 : 0 }; });
-    check('Hip: al elegir otra valoración se enseña esa, no siempre la última', otra.hallazgos === 0, JSON.stringify(otra));
-    check('Hip: una valoración sin anotación no enseña el hueco de la anotación', otra.nota === 0);
+    // ---- Rejilla «All variables» del bloque longitudinal (14/12/2026, pedido del usuario): todas las variables con dato a la vez, con los mismos
+    // filtros, y al pulsar el nombre de una se vuelve al gráfico grande con ESA variable seleccionada. Lo que se comprueba es que se dibujan de
+    // verdad (hay lienzo en cada miniatura, no solo el marco) y que el clic lleva al detalle.
+    {
+      const dj = dianas.arribaL ?? dianas.arribaR;
+      if (dj) {
+        await go(`#jugador-${P}?t=${dj.testId}&v=${dj.varId}&b=fuerza&rejilla=1`, '.rejilla-variables', 2500);
+        const r = await page.evaluate(() => {
+          const g = document.querySelector('.rejilla-variables');
+          const minis = [...g.querySelectorAll('.mini')];
+          return { minis: minis.length, conLienzo: minis.filter((m) => m.querySelector('canvas')).length,
+            titulos: minis.filter((m) => (m.querySelector('.mini-abrir')?.textContent ?? '').trim().length).length,
+            grande: !!document.querySelector('.evo > .chart-box canvas'), segundo: minis[1]?.querySelector('.mini-abrir')?.textContent?.trim() ?? '' };
+        });
+        check('rejilla: se dibuja más de una miniatura', r.minis > 1, JSON.stringify(r));
+        check('rejilla: cada miniatura trae su gráfico', r.conLienzo === r.minis, JSON.stringify(r));
+        check('rejilla: cada miniatura lleva el nombre de su variable', r.titulos === r.minis, JSON.stringify(r));
+        if (CAP) await page.locator('.rejilla-variables').screenshot({ path: path.join(CAP, 'rejilla-variables.png') });
+        await page.locator('.rejilla-variables .mini .mini-abrir').nth(1).click();
+        await page.waitForSelector('.evo .chart-box canvas', { timeout: 4000 });
+        const tras = await page.evaluate(() => ({ rejilla: !!document.querySelector('.rejilla-variables'), url: location.hash }));
+        check('rejilla: al pulsar una miniatura se vuelve al gráfico grande', tras.rejilla === false, JSON.stringify(tras));
+        check('rejilla: …y la variable elegida es la que manda en la pantalla', /[?&]v=\d+/.test(tras.url) && /rejilla=0/.test(tras.url), tras.url);
+      }
+    }
+
+
+    // ---- NME → Hip: la tabla de la valoración es la PRIMERA sección y no hay asimetrías ni escala de percentiles (28/11/2026).
+    {
+      await go(`#jugador-${PBAJO}?t=${t.hipnme}&b=nme`, '.rejilla-cadera');
+      // Este jugador tiene dos valoraciones sembradas: la del 05/10/2026, con un hallazgo de cada clase, y una anterior sin ninguno.
+      const selVal = page.locator('.card:has(.rejilla-cadera) .filters select').first();
+      const opcionesVal = await selVal.count() ? await selVal.locator('option').allInnerTexts() : [];
+      check('Hip: con más de una valoración se puede elegir cuál se mira, la más reciente por defecto',
+        opcionesVal.join() === '05/10/2026,01/09/2026', JSON.stringify(opcionesVal));
+      const v = await page.evaluate(() => {
+        const evo = [...document.querySelectorAll('.evo')].find((x) => x.querySelector('.rejilla-cadera'));
+        if (!evo) return { primero: '', titulos: [], filas: null, hallazgos: [], nota: '' };
+        const titulos = [...evo.querySelectorAll('.card > h2, .sec-titulo, legend')].map((x) => x.innerText.trim());
+        const tabla = evo.querySelector('.rejilla-cadera table');
+        return { primero: titulos[0] ?? '', titulos,
+          filas: tabla ? [...tabla.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim())) : null,
+          hallazgos: tabla ? [...tabla.querySelectorAll('tbody td.hallazgo')].map((c) => c.innerText.trim()) : [],
+          colores: tabla ? [...tabla.querySelectorAll('tbody td')].filter((c) => /\d · |Positiv[eo]|Negativ[eo]/.test(c.innerText)).map((c) => `${c.innerText.trim().slice(0, 12)}→${(c.className.match(/band-(\w+)/) ?? [, 'sin color'])[1]}`) : [],
+          nota: evo.querySelector('.hip-nota')?.innerText ?? '',
+          // El texto de «cómo se lee» tiene que estar dentro de un desplegable, no suelto bajo la tabla (29/11/2026).
+          plegado: !!tabla?.closest('.card')?.querySelector('details.notas'),
+          sueltos: [...(tabla?.closest('.card')?.children ?? [])].filter((x) => x.tagName === 'P' && /Escala de rango articular/.test(x.innerText)).length };
+      });
+      check('Hip: la tabla de la valoración es la primera sección de la página', /hip assessment/i.test(v.primero), JSON.stringify(v.titulos.slice(0, 3)));
+      check('Hip: no se dibuja «Interlimb Asymmetry Over Time»', !v.titulos.some((x) => /Interlimb Asymmetry/i.test(x)), JSON.stringify(v.titulos));
+      check('Hip: no se dibuja «Benchmark-Contextualized Positioning»', !v.titulos.some((x) => /Benchmark-Contextualized/i.test(x)), JSON.stringify(v.titulos));
+      check('Hip: la tabla de lectura tiene las cinco filas', (v.filas ?? []).length === 5, JSON.stringify((v.filas ?? []).map((f) => f[0])));
+      check('Hip: se leen los grados con su texto y las casillas sin explorar se dicen', (v.filas ?? []).some((f) => f.some((c) => c.startsWith('3 · Severe restriction'))) && (v.filas ?? []).some((f) => f.includes('Sin explorar')), JSON.stringify(v.filas));
+      // 29/11/2026, pedido del usuario: el grado lleva el origen dentro, igual que en Déficits, y solo en las rotaciones.
+      check('Hip: en las rotaciones el grado dice el origen (articular en supino, muscular en prono)',
+        (v.filas ?? []).some((f) => f.includes('3 · Severe restriction articular')) && (v.filas ?? []).some((f) => f.includes('2 · Moderate restriction muscular')), JSON.stringify(v.filas));
+      check('Hip: la flexión y el bent knee over no llevan origen',
+        (v.filas ?? []).filter((f) => /flexion|bent knee/i.test(f[0])).every((f) => !f.some((c) => /articular|muscular/.test(c))), JSON.stringify((v.filas ?? []).filter((f) => /flexion|bent knee/i.test(f[0]))));
+      check('Hip: el texto explicativo va plegado', v.plegado === true && v.sueltos === 0, JSON.stringify({ plegado: v.plegado, sueltos: v.sueltos }));
+      check('Hip: se marcan los cinco hallazgos, los mismos que salen en Déficits', v.hallazgos.length === 5, JSON.stringify(v.hallazgos));
+      check('Hip: se enseña la anotación de la valoración', /golpeo/.test(v.nota), v.nota);
+      // Código de color pedido por el usuario (28/11/2026): 0 verde, 1 amarillo, 2 naranja, 3 rojo; impingement positivo rojo y negativo verde.
+      const color = Object.fromEntries((v.colores ?? []).map((x) => x.split('→')));
+      check('Hip: el grado 0 va en verde y el 1 en amarillo', color['0 · No defic'] === 'verde' && color['1 · Mild res'] === 'amarillo', JSON.stringify(v.colores));
+      check('Hip: el grado 2 va en naranja y el 3 en rojo', color['2 · Moderate'] === 'naranja' && color['3 · Severe r'] === 'rojo', JSON.stringify(v.colores));
+      check('Hip: el impingement positivo va en rojo y el negativo en verde', color['Positive (+)'] === 'rojo' && color['Negative (✓)'] === 'verde', JSON.stringify(v.colores));
+      if (CAP) await page.locator('.card:has(.rejilla-cadera)').first().screenshot({ path: path.join(CAP, 'hip-valoracion.png') });
+      // Al cambiar de valoración cambia la tabla: no es un cuadro fijo con la última.
+      await selVal.selectOption({ label: '01/09/2026' }); await page.waitForTimeout(500);
+      const otra = await page.evaluate(() => { const t = document.querySelector('.rejilla-cadera table'); return { hallazgos: t.querySelectorAll('tbody td.hallazgo').length, nota: document.querySelector('.hip-nota') ? 1 : 0 }; });
+      check('Hip: al elegir otra valoración se enseña esa, no siempre la última', otra.hallazgos === 0, JSON.stringify(otra));
+      check('Hip: una valoración sin anotación no enseña el hueco de la anotación', otra.nota === 0);
+    }
   }
 
   // ---- NME → dorsiflexión de tobillo en carga (28/11/2026): color por tramos, asimetría en centímetros y déficit por criterio.
