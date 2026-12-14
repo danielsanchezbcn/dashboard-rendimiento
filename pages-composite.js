@@ -136,8 +136,12 @@ export function testsDelComposite({ catalog, allSessions, players, records, posi
   // La lista sale de las propias cualidades (`testsNecesarios`), más los dos Drop Jump, que no se nombran en ningún descriptor porque la altura la
   // elige el jugador. Así, añadir una variable de un test nuevo a CUALIDADES basta para que ese test se cargue: no hay una segunda lista que
   // actualizar ni filas que resuelvan a nada.
-  for (const nombre of [...testsNecesarios(), T.dj30, T.dj45]) { const p = prep(nombre); if (p) tests[nombre] = p; }
-  return { tests, testDe };
+  // 14/12/2026: `faltan` recoge los tests que el Composite espera y no encuentra (renombrados en el catálogo, archivados o borrados). Antes se
+  // omitían en silencio: la puntuación seguía saliendo, repartiendo el peso entre las variables que sí tenían dato, sin decir que faltaba una fuente.
+  // El nombre es la ÚNICA unión entre el código y el catálogo, y el catálogo es editable, así que esta comprobación es la que avisa de la rotura.
+  const faltan = [];
+  for (const nombre of [...testsNecesarios(), T.dj30, T.dj45]) { const p = prep(nombre); if (p) tests[nombre] = p; else faltan.push(nombre); }
+  return { tests, testDe, faltan };
 }
 
 // Medidas de los descriptores NORMALES (test + variable) de un jugador con una base dada: valor, percentil de La Liga y fecha de cada uno.
@@ -238,7 +242,7 @@ export function CompositeProfile({ player, positionId = null }) {
     ]);
     const minN = Number.isInteger(mn) && mn >= 1 ? mn : MIN_N_DEFAULT;
     const anth = withReferenceWeights(anthropometry, players);
-    const { tests, testDe } = testsDelComposite({ catalog, allSessions, players, records, positions, anth, minN });
+    const { tests, testDe, faltan } = testsDelComposite({ catalog, allSessions, players, records, positions, anth, minN });
     // DSI, EUR y ORZ: las funciones ya existentes de «Relaciones» (mismos números y mismas etiquetas que allí).
     const loc = locate(catalog.tests, catalog.variables);
     const playersById = Object.fromEntries(players.map((p) => [p.id, p]));
@@ -249,11 +253,11 @@ export function CompositeProfile({ player, positionId = null }) {
     const perfiles = fvProfiles.filter((p) => p.playerId === player.id && bs && (p.testId ?? null) === bs.id).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
     const fv = perfiles.length ? fitLoadVelocity(perfiles[0].points, { fdmVelocity: perfiles[0].fdmVelocity, mass: massNearest(anth.filter((a) => a.playerId === player.id), perfiles[0].date)?.kg ?? null }) : null;
     const posActual = positionOnDate(records.filter((r) => r.playerId === player.id)).principal?.positionId ?? positionId;
-    return { catalog, tests, minN, rel, mias, fv, fvFecha: perfiles[0]?.date ?? null, posActual, positions, cfg: cfg ?? {}, nJugadores: players.filter((p) => !p.synthetic).length };
+    return { catalog, tests, faltan, minN, rel, mias, fv, fvFecha: perfiles[0]?.date ?? null, posActual, positions, cfg: cfg ?? {}, nJugadores: players.filter((p) => !p.synthetic).length };
   }, [db, player.id, version]);
   if (error) return html`<p class="status fail">${error}</p>`;
   if (!data) return html`<p>Computing the profile…</p>`;
-  const { catalog, tests, minN, rel, mias, fv, fvFecha, posActual, positions, cfg } = data;
+  const { catalog, tests, faltan, minN, rel, mias, fv, fvFecha, posActual, positions, cfg } = data;
   const umbrales = { ...UMBRALES_DEFAULT, ...(cfg.umbrales ?? {}) };
   const pesos = cfg.pesos ?? {};
 
@@ -475,6 +479,11 @@ export function CompositeProfile({ player, positionId = null }) {
     <${BarraFija} jugador=${playerLabel(player)}>
       <fieldset class="modes"><legend>Value</legend>${BASES.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="cps-base" checked=${base === k} onChange=${() => setBase(k)} /> ${n}</label>`)}</fieldset>
     <//>
+    ${faltan.length ? html`<p class="status warn" role="status" data-ancla="composite-faltan">
+      The COMPOSITE expects ${faltan.length === 1 ? 'this test' : 'these tests'} and does not find ${faltan.length === 1 ? 'it' : 'them'} in the catalogue: ${faltan.map((n) => `«${n}»`).join(', ')}.
+      Their scores have no source, so each weight has been shared out among the variables that do have data.
+      Create ${faltan.length === 1 ? 'it' : 'them'} with that exact name, or rename the one you use in the catalogue.
+    </p>` : null}
     <div class="filters">
       <fieldset class="modes"><legend>Radar layers</legend>${CAPAS.map(([k, n]) => { const sola = capas.length === 1 && capas.includes(k); return html`<label class="check" key=${k} title=${sola ? 'At least one layer has to stay checked.' : ''}><input type="checkbox" name="cps-capa" disabled=${sola} checked=${capas.includes(k)} onChange=${() => toggleCapa(k)} /> ${n}</label>`; })}</fieldset>
       <fieldset class="modes"><legend>La Liga positional reference (radar)</legend>${REFS.map((k) => { const off = posActual == null; return html`<label class="check" key=${k} title=${off ? 'El jugador no tiene posición principal.' : ''}><input type="checkbox" disabled=${off} checked=${!off && refs.includes(k)} onChange=${() => toggleRef(k)} /> ${etiquetaRefPos(k, posNombre(positions, posActual))}</label>`; })}

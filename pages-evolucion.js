@@ -270,6 +270,61 @@ function CompararPanel({ variable, sides, series, cmp, setCmp, stats }) {
   </section>`;
 }
 
+
+// Todo lo que depende de UNA variable: sus series por lado, las referencias elegidas y el eje vertical. El gráfico grande y cada miniatura de la
+// rejilla «All variables» llaman a esta MISMA función (14/12/2026, pedido del usuario), para que una miniatura no pueda decir algo distinto del
+// gráfico que se abre al pulsarla. El cuerpo es el que vivía dentro del componente: no cambia ninguna cuenta, solo deja de estar escrita dos veces.
+export function calculoVariable({ variable, sessions, f, catalog, test, refData, playerId, positionId, posNombre, chosen }) {
+    const sides = variable.sides === 'LR' ? ['L', 'R'] : ['S'];
+    const series = Object.fromEntries(sides.map((sd) => [sd, buildSeries(sessions, variable.id, sd, f)]));
+    const stats = Object.fromEntries(sides.map((sd) => [sd, { pa: personalAverage(series[sd].valid), pb: personalBestFor(sessions, variable, sd, f) }]));
+    // Variable relativa (BW/SW): la Premier League solo publica valores absolutos (N), así que su zona se calcula con el valor absoluto equivalente del jugador.
+    const srcVar = isRelative(variable) ? catalog.variables.find((x) => x.id === variable.formula.operands[0]) : null;
+    const ctx = refData ? refContext({ refData, test, variable, sides, filters: f, playerId, positionId, srcVar }) : null;
+    // Referencias de Natera (solo Peak Force relativo de los Run-Specific Iso-Push): tres marcas opcionales, con los colores de sus bandas.
+    const nat = findNatera(test, variable);
+    const NAT_OPTS = nat ? [['natNormal', 'Natera Normal', [4, 4], 2, NATERA_HEX.normal, nat.normal], ['natGood', 'Natera Good', [4, 4], 2, NATERA_HEX.good, nat.good], ['natExcellent', 'Natera Excellent', [4, 4], 2, NATERA_HEX.excellent, nat.excellent]] : [];
+    const REF_OPTS = [['p50', 'P50 La Liga', 'p50', [], 2], ['p50pos', `P50 La Liga (${posNombre ?? 'position'})`, 'p50pos', [8, 4], 2], ['p75', 'P75 La Liga', 'p75', [2, 3], 2], ['p75pos', `P75 La Liga (${posNombre ?? 'position'})`, 'p75pos', [10, 3, 2, 3], 2], ['premier50', 'P50 Premier League', 'premier50', [], 1.5], ['premier75', 'P75 Premier League', 'premier75', [8, 3], 1.5]];
+    const paOpts = sides.map((sd) => ['pa' + sd, variable.sides === 'LR' ? `Personal Average (${sd})` : 'Personal Average', [6, 4], 2, variable.sides === 'LR' ? colorLado(sd) : PAL.texto, stats[sd].pa.defined ? stats[sd].pa.value : null]);
+    const opts = [...REF_OPTS.map(([k, label, , dash, w]) => [k, label, dash, w, k.startsWith('premier') ? PAL.premier : PAL.laLiga, ctx?.lines[k] ?? null]), ...NAT_OPTS, ...paOpts];
+    const refLines = opts.filter(([k, , , , , v]) => chosen.includes(k) && v != null).map(([k, label, dash, w, color, v]) => ({ k, label, value: v, dash, w, color }));
+    // Escala del gráfico (26/11/2026, pedido del usuario): el eje abarca el MÍNIMO y el MÁXIMO registrados en toda la base de datos para esta variable,
+    // no solo los de este jugador. Con el eje ajustado a sus datos, una subida del 2 % llenaba la pantalla y parecía un cambio enorme. Si la variable no
+    // tiene rango global (un solo valor en toda la base), se vuelve al comportamiento anterior. Las referencias dibujadas siempre caben: si alguna se sale
+    // del rango global, el eje se amplía hasta ella.
+    // 29/11/2026: la cuenta del eje pasa a `ejeLongitudinal` (percentiles.js), con sus pruebas. Aquí solo se le dan los datos; la regla es la misma para
+    // TODOS los tests, incluidos los de NME, porque es una sola función y esta pantalla es la única que dibuja este gráfico.
+    const all = sides.flatMap((sd) => [...series[sd].valid, ...series[sd].excluded].map((p) => p.value)).concat(refLines.map((r) => r.value));
+    const global = refData ? rangoGlobal(refData.sessions, variable, Object.fromEntries(refData.players.map((p) => [p.id, p]))) : { defined: false }; // refData llega un instante después
+    const eje = ejeLongitudinal({ global, valores: all });
+    const yMin = eje.min, yMax = eje.max; // mismo eje para ambos lados
+  return { sides, series, stats, srcVar, ctx, opts, refLines, yMin, yMax };
+}
+
+// Rejilla «All variables» (14/12/2026, pedido del usuario): una miniatura por variable CON DATO, todas con los mismos filtros y las mismas
+// referencias que el gráfico grande, porque las tres cosas salen de `calculoVariable`. Al pulsar el nombre de una, esa variable pasa a ser la
+// de la pantalla y se vuelve al gráfico grande, que es el detalle que ya existía. En miniatura se quitan leyenda y rótulos de los ejes: con 21
+// paneles esa tinta solo estorba. El eje vertical SÍ se conserva tal cual (rango global de la base), que es lo que hace comparables las formas.
+function RejillaVariables({ vars, sessions, f, catalog, test, refData, playerId, positionId, posNombre, chosen, claveBase, elegir }) {
+  return html`<div class="rejilla-variables">
+    ${vars.map((v) => {
+      const c = calculoVariable({ variable: v, sessions, f, catalog, test, refData, playerId, positionId, posNombre, chosen });
+      const hay = c.sides.some((sd) => c.series[sd].valid.length);
+      return html`<div class="mini" key=${v.id}>
+        <button type="button" class="mini-abrir" onClick=${() => elegir(v.id)} title=${`Open ${varLabel(v)} in detail`}>${varLabel(v)}</button>
+        ${hay
+          ? html`<${Grafico} deps=${[claveBase, 'mini', v.id, c.refLines.map((r) => r.k + r.value).join()]} nombre=${`evolucion-${v.name}`}
+              label=${`Evolución de ${dn(v.name)}: ${c.sides.map((sd) => `${c.series[sd].valid.length} sesiones`).join(', ')}`}
+              build=${(col) => { const cfg = lineConfig(col, { sides: c.sides, series: c.series, unit: v.unit, yMin: c.yMin, yMax: c.yMax, refLines: c.refLines });
+                cfg.options.plugins.legend.display = false; cfg.options.scales.x.ticks.display = false; cfg.options.scales.y.ticks.display = false;
+                if (cfg.options.scales.y.title) cfg.options.scales.y.title.display = false;
+                return cfg; }} />`
+          : html`<p class="muted">No valid sessions in the period.</p>`}
+      </div>`;
+    })}
+  </div>`;
+}
+
 function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, reload, q, setQ, positions = [], positionId = null }) {
   const refData = useRefData(test);
   // 6/12/2026 (pedido del usuario): CMJ y SL CMJ comparten UN SOLO cuadro Normative Benchmarking, el mismo en los dos tests. Hace falta también la
@@ -286,34 +341,14 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
   const varOpts = vars.map((v) => ({ id: v.id, label: varLabel(v) }));
   const protocolId = proto === 'all' ? undefined : proto === 'none' ? null : Number(proto);
   const f = { from: from || null, to: to || null, protocolId };
-  const sides = variable.sides === 'LR' ? ['L', 'R'] : ['S'];
-  const series = Object.fromEntries(sides.map((sd) => [sd, buildSeries(sessions, variable.id, sd, f)]));
-  const stats = Object.fromEntries(sides.map((sd) => [sd, { pa: personalAverage(series[sd].valid), pb: personalBestFor(sessions, variable, sd, f) }]));
-  // Variable relativa (BW/SW): la Premier League solo publica valores absolutos (N), así que su zona se calcula con el valor absoluto equivalente del jugador.
-  const srcVar = isRelative(variable) ? catalog.variables.find((x) => x.id === variable.formula.operands[0]) : null;
-  const abs = srcVar ? (() => { const ser = Object.fromEntries(sides.map((sd) => [sd, buildSeries(sessions, srcVar.id, sd, f)])); return { variable: srcVar, stats: Object.fromEntries(sides.map((sd) => [sd, { pa: personalAverage(ser[sd].valid), pb: personalBestFor(sessions, srcVar, sd, f) }])), current: Object.fromEntries(sides.map((sd) => [sd, currentResult(ser[sd].valid)])) }; })() : null;
-  const ctx = refData ? refContext({ refData, test, variable, sides, filters: f, playerId: player.id, positionId, srcVar }) : null;
   const posNombre = positions.find((p) => p.id === positionId)?.name;
-  // Referencias de Natera (solo Peak Force relativo de los Run-Specific Iso-Push): tres marcas opcionales, con los colores de sus bandas.
-  const nat = findNatera(test, variable);
-  const NAT_OPTS = nat ? [['natNormal', 'Natera Normal', [4, 4], 2, NATERA_HEX.normal, nat.normal], ['natGood', 'Natera Good', [4, 4], 2, NATERA_HEX.good, nat.good], ['natExcellent', 'Natera Excellent', [4, 4], 2, NATERA_HEX.excellent, nat.excellent]] : [];
-  const REF_OPTS = [['p50', 'P50 La Liga', 'p50', [], 2], ['p50pos', `P50 La Liga (${posNombre ?? 'position'})`, 'p50pos', [8, 4], 2], ['p75', 'P75 La Liga', 'p75', [2, 3], 2], ['p75pos', `P75 La Liga (${posNombre ?? 'position'})`, 'p75pos', [10, 3, 2, 3], 2], ['premier50', 'P50 Premier League', 'premier50', [], 1.5], ['premier75', 'P75 Premier League', 'premier75', [8, 3], 1.5]];
   // Por defecto: P50 La Liga y P50 Premier League. «none» = ninguna marcada.
   // 13/12/2026, petición del usuario: de partida solo P50 La Liga. La Premier sigue estando, pero hay que marcarla.
   const chosen = q.rl === undefined ? ['p50'] : String(q.rl).split(',').filter((x) => x && x !== 'none');
-  const paOpts = sides.map((sd) => ['pa' + sd, variable.sides === 'LR' ? `Personal Average (${sd})` : 'Personal Average', [6, 4], 2, variable.sides === 'LR' ? colorLado(sd) : PAL.texto, stats[sd].pa.defined ? stats[sd].pa.value : null]);
-  const opts = [...REF_OPTS.map(([k, label, , dash, w]) => [k, label, dash, w, k.startsWith('premier') ? PAL.premier : PAL.laLiga, ctx?.lines[k] ?? null]), ...NAT_OPTS, ...paOpts];
-  const refLines = opts.filter(([k, , , , , v]) => chosen.includes(k) && v != null).map(([k, label, dash, w, color, v]) => ({ k, label, value: v, dash, w, color }));
-  // Escala del gráfico (26/11/2026, pedido del usuario): el eje abarca el MÍNIMO y el MÁXIMO registrados en toda la base de datos para esta variable,
-  // no solo los de este jugador. Con el eje ajustado a sus datos, una subida del 2 % llenaba la pantalla y parecía un cambio enorme. Si la variable no
-  // tiene rango global (un solo valor en toda la base), se vuelve al comportamiento anterior. Las referencias dibujadas siempre caben: si alguna se sale
-  // del rango global, el eje se amplía hasta ella.
-  // 29/11/2026: la cuenta del eje pasa a `ejeLongitudinal` (percentiles.js), con sus pruebas. Aquí solo se le dan los datos; la regla es la misma para
-  // TODOS los tests, incluidos los de NME, porque es una sola función y esta pantalla es la única que dibuja este gráfico.
-  const all = sides.flatMap((sd) => [...series[sd].valid, ...series[sd].excluded].map((p) => p.value)).concat(refLines.map((r) => r.value));
-  const global = refData ? rangoGlobal(refData.sessions, variable, Object.fromEntries(refData.players.map((p) => [p.id, p]))) : { defined: false }; // refData llega un instante después
-  const eje = ejeLongitudinal({ global, valores: all });
-  const yMin = eje.min, yMax = eje.max; // mismo eje para ambos lados
+  const rejilla = q.rejilla === '1'; // 14/12/2026: ver todas las variables a la vez, con estos mismos filtros
+  // El cálculo de la variable seleccionada sale de `calculoVariable`, la misma función con la que se dibuja cada miniatura de la rejilla.
+  const { sides, series, stats, srcVar, ctx, opts, refLines, yMin, yMax } = calculoVariable({ variable, sessions, f, catalog, test, refData, playerId: player.id, positionId, posNombre, chosen });
+  const abs = srcVar ? (() => { const ser = Object.fromEntries(sides.map((sd) => [sd, buildSeries(sessions, srcVar.id, sd, f)])); return { variable: srcVar, stats: Object.fromEntries(sides.map((sd) => [sd, { pa: personalAverage(ser[sd].valid), pb: personalBestFor(sessions, srcVar, sd, f) }])), current: Object.fromEntries(sides.map((sd) => [sd, currentResult(ser[sd].valid)])) }; })() : null;
   // Asimetrías del test (13/11/2026, pedido por el usuario): entran tanto las variables por lados (asimetría calculada) como las variables de asimetría
   // que VALD ya trae calculadas (CMJ, Hop, Drop Jump: un valor con signo). Se eligen con un selector propio, independiente de la variable de la página.
   const asimVars = orderVars(catalog.variables.filter((v) => v.testId === test.id && isViewable(v) && hasData(v, sessions) && (v.sides === 'LR' || isAsymVariable(v))));
@@ -366,8 +401,14 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
       ${varOpts.length > 1 ? html`<${SelectorVariable} vars=${varOpts} value=${variable.id} onChange=${(v) => setQ({ v })} ancla="longitudinal" />` : null}
       ${/* En la exploración de cadera no se ofrecen referencias de La Liga ni de la Premier: un percentil sobre un grado clínico no significa nada.
            Se conserva el gráfico, que sí sirve para ver cómo evoluciona el grado entre valoraciones (28/11/2026). */ ''}
-      ${esCadera ? null : agruparFiltros(opts, (o) => o[0]).map((fila, i) => html`<div class="ref-fila" key=${'f' + i}>${fila.map(([k, label, , , , v]) => { const off = v == null; return html`<label class="check" key=${k} title=${off ? (k.startsWith('pa') ? 'No valid sessions in the period.' : k.endsWith('pos') && positionId == null ? 'The player has no main position.' : k.startsWith('premier') ? 'This variable is not in the Premier League tables.' : `Insufficient sample (minimum ${ctx?.minN ?? 10} players).`) : ''}><input type="checkbox" disabled=${off} checked=${!off && chosen.includes(k)} onChange=${(e) => setQ({ rl: (e.target.checked ? [...chosen, k] : chosen.filter((x) => x !== k)).join(',') || 'none' })} /> ${label}</label>`; })}</div>`)}</fieldset>
-    ${sides.some((sd) => series[sd].valid.length)
+      ${esCadera ? null : agruparFiltros(opts, (o) => o[0]).map((fila, i) => html`<div class="ref-fila" key=${'f' + i}>${fila.map(([k, label, , , , v]) => { const off = v == null; return html`<label class="check" key=${k} title=${off ? (k.startsWith('pa') ? 'No valid sessions in the period.' : k.endsWith('pos') && positionId == null ? 'The player has no main position.' : k.startsWith('premier') ? 'This variable is not in the Premier League tables.' : `Insufficient sample (minimum ${ctx?.minN ?? 10} players).`) : ''}><input type="checkbox" disabled=${off} checked=${!off && chosen.includes(k)} onChange=${(e) => setQ({ rl: (e.target.checked ? [...chosen, k] : chosen.filter((x) => x !== k)).join(',') || 'none' })} /> ${label}</label>`; })}</div>`)}
+      ${/* 14/12/2026 (pedido del usuario): el conmutador de la rejilla va DETRÁS de las filas de referencias, pegado al gráfico que gobierna. Si va
+           delante, pasa a ser el primer `label.check` del bloque y la letra reducida de las filas deja de medirse donde toca. */ ''}
+      ${varOpts.length > 1 ? html`<div class="fila-rejilla"><label class="check" title="One small chart per variable, all with the references chosen here"><input type="checkbox" checked=${rejilla} onChange=${(e) => setQ({ rejilla: e.target.checked ? '1' : '0' })} /> All variables at once</label></div>` : null}</fieldset>
+    ${rejilla
+      ? html`<${RejillaVariables} vars=${vars} sessions=${sessions} f=${f} catalog=${catalog} test=${test} refData=${refData} playerId=${player.id}
+          positionId=${positionId} posNombre=${posNombre} chosen=${chosen} claveBase=${key} elegir=${(id) => setQ({ v: id, rejilla: '0' })} />`
+      : sides.some((sd) => series[sd].valid.length)
       ? html`<${Grafico} onPoint=${onPoint} deps=${[key, 'lineas', refLines.map((r) => r.k + r.value).join(), !!ctx, selIds.join()]} nombre=${`evolucion-${variable.name}`} label=${`Evolución de ${dn(variable.name)}: ${sides.map((sd) => `${sideName[sd]} ${series[sd].valid.length} sesiones`).join(', ')}`} build=${(c) => lineConfig(c, { sides, series, unit: variable.unit, yMin, yMax, refLines, info: ctx ? (v) => ctx.info(v, 'last') : null, sel: selIds })} />`
       : html`<p class="muted">No valid sessions in the period.</p>`}
     ${sides.some((sd) => series[sd].valid.length >= 2) ? html`<${CompararPanel} key=${'cmp' + variable.id} variable=${variable} sides=${sides} series=${series} cmp=${cmpV} setCmp=${setCmpV} stats=${stats} />` : null}
