@@ -5,7 +5,7 @@
 //   · que el color de cada cualidad sea el medido en sus imágenes, incluido el naranja de Explosive que viene del diagrama de Venn;
 //   · que guardar no deje filas vacías y que la auditoría no guarde el texto.
 import { filasIntervencion, trocearNegritas, partesEtiqueta, colorDe, guardarIntervencion, leerIntervencion, fusionarIntervencion,
-  COLOR_SIN_ASIGNAR, CLAVE_MOVIMIENTO, TITULO_MOVIMIENTO } from './intervencion.js';
+  COLOR_SIN_ASIGNAR, CLAVE_MOVIMIENTO, TITULO_MOVIMIENTO, lineasDeficit, textosAutomaticos, aplicaAutomatico } from './intervencion.js';
 
 let failed = 0;
 const check = (n, ok, d = '') => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${n} ${ok ? '' : d}`); if (!ok) failed++; };
@@ -113,6 +113,50 @@ const db3 = baseFalsa();
 await guardarIntervencion(db3, 2, { movement: 'texto' });
 await fusionarIntervencion(db3, 1, 2);
 check('si la que se conserva no tenía nada, se queda con todo', (await leerIntervencion(db3, 1)).textos.movement === 'texto');
+
+// ---------- Botón «automate» (15/12/2026, pedido del usuario) ----------
+// Lo que se protege: que cada hallazgo caiga en la fila de la manifestación de SU TEST, que el texto suyo no se pise nunca, y que una fila sin
+// déficits no se rellene con relleno. Los déficits no se recalculan aquí: llegan del mismo cálculo que pinta la pestaña Déficits.
+{
+  const man = (id, name, order) => ({ id, name, blockKey: 'fuerza', order, archived: false });
+  const cat = { manifestations: [man(1, 'Max Isometric Strength', 1), man(2, 'Reactive Strength', 2)],
+    tests: [{ id: 10, name: 'Hip iso-push', manifestationId: 1 }, { id: 11, name: 'Drop Jump', manifestationId: 2 }] };
+  const tHip = cat.tests[0], tDj = cat.tests[1];
+  const fv = (test, name, side, p) => ({ tipo: 'valor', test, variable: { name }, side, ev: { percentilePerf: p } });
+
+  const l1 = lineasDeficit({ filas: [fv(tHip, 'Force at 100 ms', 'R', 19)] });
+  check('un déficit va a la manifestación de su test', l1.length === 1 && l1[0].manifestationId === 1, JSON.stringify(l1));
+  check('y la línea lleva test, variable, lado y percentil', l1[0].texto === 'Hip iso-push · Force at 100 ms (R): P19', l1[0].texto);
+  check('sin lado no se inventa ninguno', lineasDeficit({ filas: [fv(tHip, 'Peak Force', null, 9)] })[0].texto === 'Hip iso-push · Peak Force: P9');
+
+  const asim = lineasDeficit({ filas: [{ tipo: 'asimetria', test: tDj, variable: { name: 'RSI' }, value: 13.2, unit: '%', ev: { banda: 'high' } }] });
+  check('una asimetría dice que lo es, con su magnitud y su grado', asim[0].texto === 'Drop Jump · RSI asymmetry: 13,2 % (HIGH)', asim[0].texto);
+
+  const hip = lineasDeficit({ hipDef: { filas: [{ variable: { name: 'Flexion' }, side: 'L', etiqueta: 'Below normal' }] }, hipTest: tHip });
+  check('un hallazgo clínico de cadera entra con su etiqueta', hip[0].texto === 'Hip iso-push · Flexion (L): Below normal', hip[0].texto);
+
+  const nme = lineasDeficit({ asimNme: [{ test: tHip, filas: [{ variable: { name: 'Hip IR' }, diferencia: 7.5, unidad: '°' }] }] });
+  check('una asimetría de NME entra como diferencia entre piernas', /between-leg difference 7,5 °/.test(nme[0].texto), nme[0].texto);
+
+  check('un hallazgo sin test no se cuela en ninguna fila', lineasDeficit({ filas: [fv(null, 'X', 'L', 3)] }).length === 0);
+
+  // De líneas a filas del cuadro.
+  const prop = textosAutomaticos({ filas: [fv(tHip, 'Force at 100 ms', 'R', 19), fv(tHip, 'Peak Force', 'L', 24), fv(tDj, 'RSI', null, 12)] }, cat);
+  check('las filas se llenan por manifestación', Object.keys(prop).sort().join(',') === 'm1,m2', Object.keys(prop).join(','));
+  check('con una línea por hallazgo', prop.m1.split('\n').length === 2, JSON.stringify(prop.m1));
+  check('una manifestación sin déficits no aparece', !('movement' in prop), Object.keys(prop).join(','));
+  check('el mismo hallazgo por dos caminos se escribe una vez',
+    textosAutomaticos({ filas: [fv(tHip, 'Peak Force', 'L', 24), fv(tHip, 'Peak Force', 'L', 24)] }, cat).m1.split('\n').length === 1);
+
+  // Y la regla que el usuario pidió: solo se rellena lo vacío.
+  const mio = { m1: 'Lo que yo escribí', movement: '  ' };
+  const { textos, tocadas } = aplicaAutomatico(mio, { m1: 'propuesta', m2: 'propuesta 2', movement: 'propuesta 3' });
+  check('una fila con texto propio NO se pisa', textos.m1 === 'Lo que yo escribí', textos.m1);
+  check('una fila vacía se rellena', textos.m2 === 'propuesta 2');
+  check('una fila con solo espacios cuenta como vacía', textos.movement === 'propuesta 3', textos.movement);
+  check('se informa de qué filas se han tocado', tocadas.sort().join(',') === 'm2,movement', tocadas.join(','));
+  check('sin propuesta no se toca nada', aplicaAutomatico(mio, {}).tocadas.length === 0);
+}
 
 console.log(failed ? `\n${failed} FALLO(S)` : '\nTodo correcto');
 process.exit(failed ? 1 : 0);
