@@ -1265,3 +1265,50 @@ table .var-test { display: block; font-size: .66rem; font-weight: 500; line-heig
 .int-form { display: grid; gap: 14px; }
 .int-campo { display: grid; grid-template-columns: 11.5rem 1fr; gap: 1.4rem; align-items: start; }
 .int-campo textarea { width: 100%; resize: vertical; }
+
+/* ---- Impresión (15/12/2026, pedido del usuario: «que todo sea negro es gran gasto de tinta»). ----------------------------------------------
+   No se añade un tema claro: el dashboard YA tiene paleta clara en `:root` y solo se pone oscuro cuando el sistema lo pide
+   (`prefers-color-scheme: dark`). Aquí basta con repetir esa paleta clara, y todo lo que use las variables se da la vuelta solo. La ventaja
+   frente a un conmutador en pantalla es que estas reglas únicamente existen al imprimir: no pueden estropear nada de lo que ya funciona, y no
+   hay que acordarse de cambiar nada antes ni después.
+   Chrome imprime SIN gráficos de fondo por defecto; por eso hoy sale una hoja casi en blanco: se quita el fondo negro pero el texto sigue
+   siendo blanco. Lo primero que hace este bloque es arreglar justo eso.
+   Las bandas con significado (percentil, grado SD, L/R) se imprimen con su color como TEXTO y un borde fino, no como recuadro relleno: se
+   conserva la lectura por color y se gasta una fracción de la tinta (decisión del usuario, 15/12/2026). Los colores pálidos de pantalla no
+   valen como texto sobre blanco —un #faf089 no se lee—, así que cada banda tiene aquí su equivalente legible. */
+@media print {
+  :root {
+    --bg: #ffffff; --surface: #ffffff; --text: #000000; --muted: #333333; --line: #999999;
+    --accent: #10399b; --accent-text: #ffffff; --ok: #14532d; --fail: #8a1414; --warn: #6b4000; --info: #10399b;
+    --nav-bg: #ffffff; --nav-active: #ffffff;
+    color-scheme: light;
+  }
+  html, body { background: #fff !important; color: #000 !important; }
+  body { font-size: 11pt; }
+
+  /* Lo que en papel no sirve para nada (decisión del usuario): navegación, filtros, botones, ayudas y gráficos. */
+  .top, .nav, .filters, .fila-rejilla, .acciones, .actions, button, .botones-imagen, details { display: none !important; }
+  .chart-box, canvas, .rejilla-variables, svg.ranking { display: none !important; }
+
+  /* El color pasa al texto: ni un recuadro relleno. */
+  .band, td.band-rojo, td.band-naranja, td.band-amarillo, td.band-amarillo-suave, td.band-verde, td.band-verde-suave {
+    background: transparent !important; border: 1px solid currentColor !important; font-weight: 700;
+  }
+  .band-rojo, td.band-rojo { color: #a01c1c !important; }
+  .band-naranja, td.band-naranja { color: #9a4a00 !important; }
+  .band-amarillo, td.band-amarillo, .band-amarillo-suave, td.band-amarillo-suave { color: #6b5200 !important; }
+  .band-verde-suave, td.band-verde-suave { color: #1f6b3e !important; }
+  .band-verde, td.band-verde { color: #14532d !important; }
+  /* Izquierda y derecha: los tonos de pantalla son demasiado claros sobre blanco. */
+  .lr .l, .asim-l { color: #0b5f93 !important; }
+  .lr .r, .asim-r { color: #9a4a00 !important; }
+
+  .card { border: 1px solid #999; box-shadow: none; margin-bottom: .6rem; break-inside: avoid; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #bbb; padding: 2px 4px; }
+  thead { display: table-header-group; } /* la cabecera se repite en cada hoja */
+  tr, .mini { break-inside: avoid; }
+  a { color: #000 !important; text-decoration: none; }
+  .table-wrap { overflow: visible !important; }
+  @page { margin: 12mm; }
+}

@@ -72,20 +72,20 @@ await setVal(field(nc, 'Alias (nombre en camiseta'), 'Real Uno');
 const alfaId = $$('option', field(nc, 'Posición principal inicial')).find((o) => o.textContent.toLowerCase() === 'alfa').value;
 await setVal(field(nc, 'Posición principal inicial'), alfaId, 'change');
 await click(btn(nc, 'Crear jugador'), 500);
-check('jugador real creado con su posición', /jugador creado/.test(text()) && cellsOf(card('Lista')).some((r) => r.join('|') === 'Real Uno|Alfa|Activo'), cellsOf(card('Lista')).find((r) => /Real Uno/.test(r[0]))?.join('|'));
+check('jugador real creado con su posición', /jugador creado/.test(text()) && cellsOf(card('Lista')).some((r) => r.join('|') === '|Real Uno|Alfa|Actual'), cellsOf(card('Lista')).find((r) => /Real Uno/.test(r[1]))?.join('|'));
 // nombre equivalente → aviso con confirmación
 confirmAnswer = false;
 nc = card('Nuevo jugador');
 await setVal(field(nc, 'Alias (nombre en camiseta'), 'real  UNO');
 await click(btn(nc, 'Crear jugador'), 400);
-check('nombre equivalente: avisa y se puede cancelar', /Creación cancelada/.test(text()) && confirms.at(-1).includes('Real Uno') && cellsOf(card('Lista')).filter((r) => /real uno/i.test(r[0])).length === 1);
+check('nombre equivalente: avisa y se puede cancelar', /Creación cancelada/.test(text()) && confirms.at(-1).includes('Real Uno') && cellsOf(card('Lista')).filter((r) => /real uno/i.test(r[1])).length === 1);
 confirmAnswer = true;
 // sin posición
 nc = card('Nuevo jugador');
 await setVal(field(nc, 'Alias (nombre en camiseta'), 'Real Dos');
 check('el formulario de jugador no pide fecha de posición', !/Rige desde/.test(card('Nuevo jugador').textContent));
 await click(btn(card('Nuevo jugador'), 'Crear jugador'), 500);
-check('jugador sin posición: figura «Sin posición»', cellsOf(card('Lista')).some((r) => r.join('|') === 'Real Dos|Sin posición|Activo'));
+check('jugador sin posición: figura «Sin posición»', cellsOf(card('Lista')).some((r) => r.join('|') === '|Real Dos|Sin posición|Actual'));
 
 // ---- Perfil del jugador real
 const link = $$('tbody a', card('Lista')).find((a) => a.textContent === 'Real Uno');
@@ -147,10 +147,10 @@ await click(btn(an, 'Guardar cambios'), 500);
 check('antropometría: edición guardada', cellsOf(card('Antropometría con historial')).some((r) => r[1] === '81 kg'));
 await click(btn(card('Antropometría con historial'), 'Eliminar'), 400);
 check('antropometría: eliminada con confirmación', /Sin mediciones/.test(card('Antropometría con historial').textContent) && /¿Eliminar esta medición\?/.test(confirms.at(-1)));
-// desactivar
+// pasar a la temporada anterior (15/12/2026: sustituye al antiguo activo/inactivo)
 await tab('Edición');
-await click(btn(card('Datos básicos'), 'Desactivar'), 400);
-check('desactivar: se conserva el historial', /INACTIVO/.test(text()) && /Beta/.test(card('Posición').textContent));
+await click(btn(card('Datos básicos'), 'Pasar a previous season'), 400);
+check('previous season: se conserva el historial', /PREVIOUS SEASON/.test(text()) && /Beta/.test(card('Posición').textContent));
 
 // ---- Perfil sintético: conjunto de aceptación
 await go('jugadores');
@@ -180,7 +180,7 @@ confirmAnswer = true;
 await click(btn(card('Datos sintéticos'), 'Eliminar todos los datos sintéticos'), 800);
 check('eliminar sintéticos: eliminados y botón desactivado', /registros sintéticos eliminados/.test(text()) && btn(card('Datos sintéticos'), 'Cargar datos sintéticos').disabled === false);
 await go('jugadores');
-check('solo quedan los jugadores reales activos (Real Uno está inactivo y no se lista)', cellsOf(card('Lista')).length === 1 && cellsOf(card('Lista'))[0][0] === 'Real Dos' && !/SINTÉTICO/.test(card('Lista').textContent));
+check('solo quedan los reales de la temporada actual (Real Uno pasó a previous y no se lista)', cellsOf(card('Lista')).length === 1 && cellsOf(card('Lista'))[0][1] === 'Real Dos' && !/SINTÉTICO/.test(card('Lista').textContent));
 await go('configuracion');
 check('las posiciones reales siguen en su orden y sin sintéticas', cellsOf(card('Posiciones')).map((r) => r[0]).join() === 'Alfa,Beta');
 // restaurar la copia anterior (con sintéticos)

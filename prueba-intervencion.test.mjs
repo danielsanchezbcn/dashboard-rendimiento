@@ -115,40 +115,58 @@ await fusionarIntervencion(db3, 1, 2);
 check('si la que se conserva no tenía nada, se queda con todo', (await leerIntervencion(db3, 1)).textos.movement === 'texto');
 
 // ---------- Botón «automate» (15/12/2026, pedido del usuario) ----------
-// Lo que se protege: que cada hallazgo caiga en la fila de la manifestación de SU TEST, que el texto suyo no se pise nunca, y que una fila sin
-// déficits no se rellene con relleno. Los déficits no se recalculan aquí: llegan del mismo cálculo que pinta la pestaña Déficits.
+// Lo que se protege: que cada hallazgo caiga en la fila que le toca —los de fuerza en su manifestación, los de NME y perímetros en Movement
+// Profile—, que la línea diga el VALOR con su unidad y el objetivo del P50, y que el texto escrito a mano no se pise nunca.
 {
   const man = (id, name, order) => ({ id, name, blockKey: 'fuerza', order, archived: false });
   const cat = { manifestations: [man(1, 'Max Isometric Strength', 1), man(2, 'Reactive Strength', 2)],
-    tests: [{ id: 10, name: 'Hip iso-push', manifestationId: 1 }, { id: 11, name: 'Drop Jump', manifestationId: 2 }] };
+    tests: [{ id: 10, name: 'Hip iso-push', blockKey: 'fuerza', manifestationId: 1 }, { id: 11, name: 'Drop Jump', blockKey: 'fuerza', manifestationId: 2 }] };
   const tHip = cat.tests[0], tDj = cat.tests[1];
-  const fv = (test, name, side, p) => ({ tipo: 'valor', test, variable: { name }, side, ev: { percentilePerf: p } });
+  const tNme = { id: 20, name: 'Jurdan Test', blockKey: 'nme', manifestationId: 7 };
+  const tPer = { id: 21, name: 'Perímetros', blockKey: 'perimetros', manifestationId: 8 };
+  const fv = (test, name, side, value, unit, p50) => ({ tipo: 'valor', test, variable: { name }, side, value, unit, p50, ev: { percentilePerf: 19 } });
 
-  const l1 = lineasDeficit({ filas: [fv(tHip, 'Force at 100 ms', 'R', 19)] });
-  check('un déficit va a la manifestación de su test', l1.length === 1 && l1[0].manifestationId === 1, JSON.stringify(l1));
-  check('y la línea lleva test, variable, lado y percentil', l1[0].texto === 'Hip iso-push · Force at 100 ms (R): P19', l1[0].texto);
-  check('sin lado no se inventa ninguno', lineasDeficit({ filas: [fv(tHip, 'Peak Force', null, 9)] })[0].texto === 'Hip iso-push · Peak Force: P9');
+  const l1 = lineasDeficit({ filas: [fv(tHip, 'Force at 100 ms', 'R', 200, 'N', 265)] });
+  check('un déficit de fuerza va a la fila de su manifestación', l1.length === 1 && l1[0].clave === 'm1', JSON.stringify(l1));
+  check('la línea da el valor con su unidad, no el percentil',
+    l1[0].texto === 'Hip iso-push · Force at 100 ms (R): 200 N · target (P50): 265 N', l1[0].texto);
+  check('sin P50 no se inventa objetivo',
+    lineasDeficit({ filas: [fv(tHip, 'Peak Force', null, 374, 'N', null)] })[0].texto === 'Hip iso-push · Peak Force: 374 N', 
+    lineasDeficit({ filas: [fv(tHip, 'Peak Force', null, 374, 'N', null)] })[0].texto);
+  check('los decimales van con coma, como en el resto del dashboard',
+    /1,7 SW/.test(lineasDeficit({ filas: [fv(tHip, 'Relative Peak Force (SW)', 'L', 1.7, 'SW', 2.1)] })[0].texto));
 
   const asim = lineasDeficit({ filas: [{ tipo: 'asimetria', test: tDj, variable: { name: 'RSI' }, value: 13.2, unit: '%', ev: { banda: 'high' } }] });
   check('una asimetría dice que lo es, con su magnitud y su grado', asim[0].texto === 'Drop Jump · RSI asymmetry: 13,2 % (HIGH)', asim[0].texto);
 
-  const hip = lineasDeficit({ hipDef: { filas: [{ variable: { name: 'Flexion' }, side: 'L', etiqueta: 'Below normal' }] }, hipTest: tHip });
-  check('un hallazgo clínico de cadera entra con su etiqueta', hip[0].texto === 'Hip iso-push · Flexion (L): Below normal', hip[0].texto);
+  // Lo que pidió el usuario: NME y perímetros a Movement Profile, no a su manifestación.
+  const nme = lineasDeficit({ filas: [fv(tNme, 'Jurdan', 'L', 12, '°', 18)] });
+  check('un hallazgo de NME va a Movement Profile', nme[0].clave === CLAVE_MOVIMIENTO, JSON.stringify(nme));
+  const per = lineasDeficit({ filas: [fv(tPer, 'Maximum calf perimeter', 'L', 34.4, 'cm', 37.2)] });
+  check('un dato antropométrico va a Movement Profile', per[0].clave === CLAVE_MOVIMIENTO, JSON.stringify(per));
+  check('…y conserva su valor y su objetivo', /34,4 cm · target \(P50\): 37,2 cm/.test(per[0].texto), per[0].texto);
 
-  const nme = lineasDeficit({ asimNme: [{ test: tHip, filas: [{ variable: { name: 'Hip IR' }, diferencia: 7.5, unidad: '°' }] }] });
-  check('una asimetría de NME entra como diferencia entre piernas', /between-leg difference 7,5 °/.test(nme[0].texto), nme[0].texto);
+  const hip = lineasDeficit({ hipDef: { filas: [{ variable: { name: 'Flexion' }, side: 'L', etiqueta: 'Below normal' }] }, hipTest: { id: 22, name: 'Hip', blockKey: 'nme', manifestationId: 9 } });
+  check('un hallazgo clínico de cadera también va a Movement Profile', hip[0].clave === CLAVE_MOVIMIENTO && /Flexion \(L\): Below normal/.test(hip[0].texto), JSON.stringify(hip));
 
-  check('un hallazgo sin test no se cuela en ninguna fila', lineasDeficit({ filas: [fv(null, 'X', 'L', 3)] }).length === 0);
+  const nmeAsim = lineasDeficit({ asimNme: [{ test: tNme, filas: [{ variable: { name: 'Hip IR' }, diferencia: 7.5, unidad: '°' }] }] });
+  check('una asimetría de NME entra como diferencia entre piernas, en Movement Profile',
+    nmeAsim[0].clave === CLAVE_MOVIMIENTO && /between-leg difference 7,5 °/.test(nmeAsim[0].texto), JSON.stringify(nmeAsim));
+
+  check('un hallazgo sin test no se cuela en ninguna fila', lineasDeficit({ filas: [fv(null, 'X', 'L', 3, 'N', 5)] }).length === 0);
 
   // De líneas a filas del cuadro.
-  const prop = textosAutomaticos({ filas: [fv(tHip, 'Force at 100 ms', 'R', 19), fv(tHip, 'Peak Force', 'L', 24), fv(tDj, 'RSI', null, 12)] }, cat);
-  check('las filas se llenan por manifestación', Object.keys(prop).sort().join(',') === 'm1,m2', Object.keys(prop).join(','));
+  const prop = textosAutomaticos({ filas: [fv(tHip, 'Force at 100 ms', 'R', 200, 'N', 265), fv(tHip, 'Peak Force', 'L', 374, 'N', 420),
+    fv(tDj, 'RSI', null, 0.4, '', 0.6), fv(tPer, 'Calf', 'L', 34, 'cm', 37)] }, cat);
+  check('las filas se llenan por su clave, incluida Movement Profile',
+    Object.keys(prop).sort().join(',') === 'm1,m2,movement', Object.keys(prop).join(','));
   check('con una línea por hallazgo', prop.m1.split('\n').length === 2, JSON.stringify(prop.m1));
-  check('una manifestación sin déficits no aparece', !('movement' in prop), Object.keys(prop).join(','));
+  check('una manifestación sin déficits no aparece',
+    !('m2' in textosAutomaticos({ filas: [fv(tHip, 'Peak Force', 'L', 374, 'N', 420)] }, cat)));
   check('el mismo hallazgo por dos caminos se escribe una vez',
-    textosAutomaticos({ filas: [fv(tHip, 'Peak Force', 'L', 24), fv(tHip, 'Peak Force', 'L', 24)] }, cat).m1.split('\n').length === 1);
+    textosAutomaticos({ filas: [fv(tHip, 'Peak Force', 'L', 374, 'N', 420), fv(tHip, 'Peak Force', 'L', 374, 'N', 420)] }, cat).m1.split('\n').length === 1);
 
-  // Y la regla que el usuario pidió: solo se rellena lo vacío.
+  // Y la regla que el usuario pidió desde el principio: solo se rellena lo vacío.
   const mio = { m1: 'Lo que yo escribí', movement: '  ' };
   const { textos, tocadas } = aplicaAutomatico(mio, { m1: 'propuesta', m2: 'propuesta 2', movement: 'propuesta 3' });
   check('una fila con texto propio NO se pisa', textos.m1 === 'Lo que yo escribí', textos.m1);

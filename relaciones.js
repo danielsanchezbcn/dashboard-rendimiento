@@ -1,3 +1,4 @@
+import { temporadaDe } from './jugadores.js';
 // relaciones.js — fase 6: ratios DSI y EUR y Optimal Reactive Zone (ORZ) del Drop Jump (D38, D39, D47).
 // Lógica pura (sin IndexedDB): recibe los datos ya leídos. Ventana: TODA la historia siempre (el filtro de pantalla no cambia estos ratios).
 // Los ratios son orientativos y no tienen unidad. No se inventa nada: sin datos suficientes devuelven «no definido» con el motivo.
@@ -63,7 +64,7 @@ export function withReferenceWeights(anthropometry, players) {
 export function playersWithoutMass(players, anthropometry, soloConDatos = null) {
   const conMasa = new Set(withReferenceWeights(anthropometry ?? [], players ?? []).filter((r) => toKg(r.bodyMass) !== null).map((r) => r.playerId));
   const ids = soloConDatos === null ? null : new Set(soloConDatos);
-  return (players ?? []).filter((p) => p.active !== false && !conMasa.has(p.id) && (ids === null || ids.has(p.id)));
+  return (players ?? []).filter((p) => temporadaDe(p) !== 'previous' && !conMasa.has(p.id) && (ids === null || ids.has(p.id)));
 }
 
 // Puntos de un test relativizados al peso propio (múltiplos de BW): fuerza (N) ÷ (masa × g).

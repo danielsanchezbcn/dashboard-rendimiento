@@ -28,13 +28,22 @@ check('normalizar: vacío no coincide con nada', J.compareNames('', '').sameKey 
 // ---- Jugadores y alias
 {
   const db = await fresh();
-  check('esquema 10 con 23 tablas', db.verno === 10 && db.tables.length === 23);
+  check('esquema 11 con 23 tablas', db.verno === 11 && db.tables.length === 23);
   check('jugador: nombre obligatorio', (await rejects(() => J.createPlayer(db, { jerseyName: '  ' }))) === 'El alias (nombre en camiseta) es obligatorio.');
   const a = await J.createPlayer(db, { jerseyName: ' Jugador  Uno ' });
-  check('jugador: nombre limpio y activo', (await db.players.get(a)).jerseyName === 'Jugador Uno' && (await db.players.get(a)).active === true);
+  check('jugador: nombre limpio y en la temporada actual', (await db.players.get(a)).jerseyName === 'Jugador Uno' && J.temporadaDe(await db.players.get(a)) === 'actual');
   check('jugador: aviso de nombre equivalente', (await J.duplicateNameWarning(db, 'jugador uno'))?.includes('Jugador Uno') && (await J.duplicateNameWarning(db, 'Otro')) === null && (await J.duplicateNameWarning(db, 'jugador uno', a)) === null);
-  await J.setPlayerActive(db, a, false);
-  check('jugador: desactivar no borra', (await db.players.get(a)).active === false && (await db.players.count()) === 1);
+  // 15/12/2026: «activo/inactivo» pasó a «season: actual/previous». Es marca de visualización: no borra nada y no toca ninguna referencia.
+  await J.setPlayerSeason(db, a, 'previous');
+  check('jugador: pasar a previous no borra', J.temporadaDe(await db.players.get(a)) === 'previous' && (await db.players.count()) === 1);
+  check('jugador: una temporada inventada se rechaza', await J.setPlayerSeason(db, a, 'vieja').then(() => false, () => true));
+  check('jugador: lo que no tiene temporada escrita cuenta como actual', J.temporadaDe({}) === 'actual' && J.temporadaDe(null) === 'actual');
+  await J.setPlayerDorsal(db, a, 7);
+  check('jugador: el dorsal se guarda', (await db.players.get(a)).dorsal === 7);
+  check('jugador: el dorsal admite vacío', await J.setPlayerDorsal(db, a, '').then(async () => (await db.players.get(a)).dorsal === null, () => false));
+  check('jugador: un dorsal no entero se rechaza', await J.setPlayerDorsal(db, a, 7.5).then(() => false, () => true));
+  check('jugador: los dorsales ordenan, y los que no tienen van al final',
+    [{ dorsal: null, jerseyName: 'Zeta' }, { dorsal: 9, jerseyName: 'B' }, { dorsal: 2, jerseyName: 'C' }].sort(J.ordenDorsal).map((x) => x.jerseyName).join() === 'C,B,Zeta');
   const b = await J.createPlayer(db, { jerseyName: 'Muñoz' });
   const c = await J.createPlayer(db, { jerseyName: 'Munoz' });
   const r1 = await J.addAlias(db, a, 'VALD', 'JUAN PÉREZ GARCÍA');
@@ -88,7 +97,7 @@ check('normalizar: vacío no coincide con nada', J.compareNames('', '').sameKey 
   await db.playerAliases.where('playerId').anyOf([f2]).delete(); await db.players.bulkDelete([f1, f2]);
   check('alias: eliminar', (await db.playerAliases.get(r1.id)) === undefined);
   const audits = (await db.auditLog.toArray()).map((x) => x.action);
-  check('auditoría: acciones de jugadores y alias, sin nombres', ['jugador-creado', 'jugador-desactivado', 'alias-anadido', 'alias-eliminado'].every((x) => audits.includes(x)) && !JSON.stringify(await db.auditLog.toArray()).includes('Jugador Uno') && !JSON.stringify(await db.auditLog.toArray()).includes('PÉREZ'));
+  check('auditoría: acciones de jugadores y alias, sin nombres', ['jugador-creado', 'jugador-temporada', 'alias-anadido', 'alias-eliminado'].every((x) => audits.includes(x)) && !JSON.stringify(await db.auditLog.toArray()).includes('Jugador Uno') && !JSON.stringify(await db.auditLog.toArray()).includes('PÉREZ'));
 }
 
 // ---- Posiciones: lista y orden configurable (D9)
@@ -226,7 +235,7 @@ function totalZero(c) { return Object.values(c).every((v) => v === 0); }
   v1.close();
   const db = D.createDb('upg');
   await D.initDb(db);
-  check('migración 1→10: se conservan los datos y aparecen tablas vacías', db.verno === 10 && (await D.getSetting(db, 'backupReminderDays')) === 14 && (await db.auditLog.count()) === 1 && (await D.getLocal(db, 'lastBackup')).at === 'x' && (await db.players.count()) === 0);
+  check('migración 1→11: se conservan los datos y aparecen tablas vacías', db.verno === 11 && (await D.getSetting(db, 'backupReminderDays')) === 14 && (await db.auditLog.count()) === 1 && (await D.getLocal(db, 'lastBackup')).at === 'x' && (await db.players.count()) === 0);
   const v = await B.validateBackup(db, oldCopy);
   check('copia del esquema 1 en base del esquema actual: válida con un aviso por tabla nueva', v.ok && v.warnings.length === 18 && v.warnings.every((w) => w.includes('versión anterior')));
   const j = await J.createPlayer(db, { jerseyName: 'Se perderá al restaurar' });
@@ -234,7 +243,7 @@ function totalZero(c) { return Object.values(c).every((v) => v === 0); }
   check('restaurar copia del esquema 1: tablas nuevas vacías y datos antiguos recuperados', (await db.players.count()) === 0 && (await D.getSetting(db, 'backupReminderDays')) === 14 && j > 0);
   const newCopy = await B.buildBackup(db, D.APP_VERSION);
   const v1again = D.createDb('upg-v1only');
-  check('copia del esquema 5 contiene schemaVersion 5', newCopy.schemaVersion === 10 && v1again.verno === 10);
+  check('copia del esquema 5 contiene schemaVersion 11', newCopy.schemaVersion === 11 && v1again.verno === 11);
 }
 
 // ---- Volumen realista (4 temporadas: ~55 jugadores) y copia/restauración con todas las tablas

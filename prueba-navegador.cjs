@@ -1326,6 +1326,38 @@ const server = http.createServer((req, res) => {
     }
   }
 
+  // ---- Impresión (15/12/2026, pedido del usuario: el fondo negro gasta demasiada tinta). No se añadió un tema claro sino una hoja `@media print`,
+  // así que lo que hay que comprobar es justo eso: que al imprimir el papel sale blanco con texto negro, que desaparece lo que en papel no sirve
+  // (navegación, filtros, botones, ayudas y gráficos) y que las bandas con significado conservan su color como TEXTO, sin recuadro relleno.
+  {
+    await go(`#jugador-${P}?t=${t.cmj}&b=fuerza`, '.evo', 2500);
+    await page.emulateMedia({ media: 'print' });
+    const papel = await page.evaluate(() => {
+      const css = (el, prop) => (el ? getComputedStyle(el).getPropertyValue(prop) : null);
+      const oculto = (sel) => { const el = document.querySelector(sel); return !el || getComputedStyle(el).display === 'none'; };
+      const banda = document.querySelector('.band');
+      return { fondo: css(document.body, 'background-color'), texto: css(document.body, 'color'),
+        nav: oculto('.nav'), filtros: oculto('.filters'), ayuda: oculto('details'), grafico: oculto('.chart-box'),
+        bandaFondo: banda ? getComputedStyle(banda).backgroundColor : null, bandaColor: banda ? getComputedStyle(banda).color : null };
+    });
+    const transparente = (c) => c === 'rgba(0, 0, 0, 0)' || c === 'transparent';
+    check('impresión: el papel sale blanco', papel.fondo === 'rgb(255, 255, 255)', JSON.stringify(papel));
+    check('impresión: el texto sale negro', papel.texto === 'rgb(0, 0, 0)', papel.texto);
+    check('impresión: no se imprime la navegación', papel.nav, JSON.stringify(papel));
+    check('impresión: no se imprimen los filtros ni las ayudas', papel.filtros && papel.ayuda, JSON.stringify(papel));
+    check('impresión: no se imprimen los gráficos', papel.grafico, JSON.stringify(papel));
+    if (papel.bandaFondo !== null) {
+      check('impresión: las bandas pierden el relleno', transparente(papel.bandaFondo), papel.bandaFondo);
+      check('impresión: …pero conservan su color en el texto', papel.bandaColor !== 'rgb(0, 0, 0)', papel.bandaColor);
+    }
+    await page.emulateMedia({ media: 'screen' });
+    const pantalla = await page.evaluate(() => ({ nav: !!document.querySelector('.nav') && getComputedStyle(document.querySelector('.nav')).display !== 'none',
+      fondo: getComputedStyle(document.body).backgroundColor }));
+    check('impresión: en pantalla no cambia nada (la navegación vuelve y el fondo no es blanco)',
+      pantalla.nav && pantalla.fondo !== 'rgb(255, 255, 255)', JSON.stringify(pantalla));
+  }
+
+
   // ---- NME → dorsiflexión de tobillo en carga (28/11/2026): color por tramos, asimetría en centímetros y déficit por criterio.
   {
     await go(`#jugador-${PBAJO}?t=${t.tobillo}&b=nme`, '.rejilla-cadera');
@@ -2252,7 +2284,7 @@ const server = http.createServer((req, res) => {
     check('cualidad: la puntuación lleva el color de su banda', cual.bandas.filter(Boolean).length > 0, JSON.stringify(cual.bandas));
     check('cualidad: viene ordenada de mayor a menor puntuación', (() => { const v = cual.filas.map((f) => Number(f[2])).filter((x) => Number.isFinite(x)); return v.every((x, i) => i === 0 || v[i - 1] >= x); })(), JSON.stringify(cual.filas.map((f) => f[2])));
     check('cualidad: el puesto dice cuántos jugadores entran en la comparación', cual.filas.filter((f) => /^\d+ of \d+$/.test(f[4])).length > 0, JSON.stringify(cual.filas.map((f) => f[4])));
-    check('cualidad: se puede cambiar de cualidad, de base y de orden sin salir', cual.orden === 3, String(cual.orden));
+    check('cualidad: están los cuatro filtros (season, cualidad, base y orden) sin salir de la pantalla', cual.orden === 4, String(cual.orden));
     // El número tiene que ser EL MISMO que el de la ficha del jugador: es la prueba de que no hay dos cuentas distintas.
     const primera = cual.filas.find((f) => /^\d+$/.test(f[2]));
     const idJug = await page.evaluate(() => Number((document.querySelector('table.dsieur tbody tr th a')?.getAttribute('href') ?? '').match(/jugador-(\d+)/)?.[1] ?? 0));
