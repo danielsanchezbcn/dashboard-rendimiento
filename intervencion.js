@@ -8,6 +8,7 @@
 // del bloque de fuerza TAL COMO ESTÉN EN SU CATÁLOGO. Así, si algún día renombra o reordena una, el cuadro va detrás; escribirlas aquí habría sido
 // otra vez el mismo error del proyecto: un concepto escrito dos veces acaba siendo dos conceptos distintos.
 import { audit } from './db.js';
+import { nf } from './util.js';
 
 export const CLAVE_MOVIMIENTO = 'movement';
 export const TITULO_MOVIMIENTO = 'Movement Profile';
@@ -64,18 +65,31 @@ export function filasIntervencion(catalog) {
 // y no por la manifestación de la variable: una sola regla de agrupación en todo el dashboard.
 const nombreLimpio = (x) => String(x ?? '').replace(/\s+/g, ' ').trim();
 const conLado = (texto, side) => (side === 'L' || side === 'R' ? `${texto} (${side})` : texto);
+const cifra = (n, unidad) => `${nf(n, 1)}${unidad ? ` ${unidad}` : ''}`;
+
+// 15/12/2026, pedido del usuario: los hallazgos de NME y de perímetros (datos antropométricos) no van a la fila de su manifestación —de hecho sus
+// manifestaciones no son filas de este cuadro, así que antes se perdían en silencio— sino a Movement Profile. Lo decide el BLOQUE del test, no su
+// nombre, para que siga funcionando si mañana se añade otro test de NME.
+const BLOQUES_A_MOVIMIENTO = ['nme', 'perimetros'];
+const claveDeTest = (test) => {
+  if (!test) return null;
+  if (BLOQUES_A_MOVIMIENTO.includes(test.blockKey)) return CLAVE_MOVIMIENTO;
+  return test.manifestationId ? `m${test.manifestationId}` : null;
+};
 
 export function lineasDeficit({ filas = [], hipDef = null, tobDef = null, asimNme = [], hipTest = null, tobTest = null } = {}) {
   const out = [];
-  const add = (test, texto) => { const m = test?.manifestationId; if (m) out.push({ manifestationId: m, texto }); };
+  const add = (test, texto) => { const clave = claveDeTest(test); if (clave) out.push({ clave, texto }); };
   for (const f of filas) {
     const v = nombreLimpio(f.variable?.name);
     if (f.tipo === 'asimetria') {
       const g = f.ev?.banda ? String(f.ev.banda).toUpperCase() : null;
-      add(f.test, `${nombreLimpio(f.test?.name)} · ${v} asymmetry: ${pct(f.value, f.unit)}${g ? ` (${g})` : ''}`);
+      add(f.test, `${nombreLimpio(f.test?.name)} · ${v} asymmetry: ${cifra(f.value, f.unit || '%')}${g ? ` (${g})` : ''}`);
     } else {
-      const p = Number.isFinite(f.ev?.percentilePerf) ? `P${Math.round(f.ev.percentilePerf)}` : 'no percentile';
-      add(f.test, `${nombreLimpio(f.test?.name)} · ${conLado(v, f.side)}: ${p}`);
+      // 15/12/2026 (pedido del usuario): el valor con su unidad en lugar del percentil, y el valor del P50 como objetivo. El percentil dice dónde
+      // está respecto a la liga, pero para escribir una intervención hace falta saber cuánto le falta, y eso es la distancia entre los dos números.
+      const objetivo = Number.isFinite(f.p50) ? ` · target (P50): ${cifra(f.p50, f.unit)}` : '';
+      add(f.test, `${nombreLimpio(f.test?.name)} · ${conLado(v, f.side)}: ${cifra(f.value, f.unit)}${objetivo}`);
     }
   }
   for (const [def, test] of [[hipDef, hipTest], [tobDef, tobTest]]) {
@@ -86,22 +100,20 @@ export function lineasDeficit({ filas = [], hipDef = null, tobDef = null, asimNm
   }
   return out;
 }
-const pct = (n, unidad) => `${String(Math.round(Number(n) * 10) / 10).replace('.', ',')} ${unidad || '%'}`.trim();
-const textoDif = (f) => (Number.isFinite(f?.diferencia) ? `${String(Math.round(f.diferencia * 10) / 10).replace('.', ',')} ${f.unidad ?? ''}`.trim() : 'above its threshold');
+const textoDif = (f) => (Number.isFinite(f?.diferencia) ? cifra(f.diferencia, f.unidad ?? '') : 'above its threshold');
 
 // Texto propuesto para cada fila, a partir de esas líneas. Solo devuelve filas con algo que decir: una fila sin déficits no se rellena con «nada que
 // destacar», porque en el informe eso ocupa sitio y no dice nada.
 export function textosAutomaticos(deficits, catalog) {
-  const porMan = new Map();
+  const porClave = new Map();
   for (const l of lineasDeficit(deficits)) {
-    if (!porMan.has(l.manifestationId)) porMan.set(l.manifestationId, []);
-    const lista = porMan.get(l.manifestationId);
+    if (!porClave.has(l.clave)) porClave.set(l.clave, []);
+    const lista = porClave.get(l.clave);
     if (!lista.includes(l.texto)) lista.push(l.texto); // el mismo hallazgo por dos caminos se escribe una vez
   }
   const out = {};
   for (const fila of filasIntervencion(catalog)) {
-    const id = Number(String(fila.clave).replace(/^m/, ''));
-    const lineas = porMan.get(id);
+    const lineas = porClave.get(fila.clave);
     if (lineas?.length) out[fila.clave] = lineas.join('\n');
   }
   return out;

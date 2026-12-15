@@ -93,7 +93,7 @@ export async function createPlayer(db, { jerseyName, fullName, notes = '' }, opt
   const name = cleanName(jerseyName) || full;
   if (!name) throw new Error('El alias (nombre en camiseta) es obligatorio.');
   const now = new Date().toISOString();
-  const id = await db.players.add({ jerseyName: name, ...(full ? { fullName: full } : {}), notes: String(notes ?? '').trim(), active: true, createdAt: now, updatedAt: now, ...syntheticFields(opts) });
+  const id = await db.players.add({ jerseyName: name, ...(full ? { fullName: full } : {}), notes: String(notes ?? '').trim(), season: 'actual', dorsal: null, createdAt: now, updatedAt: now, ...syntheticFields(opts) });
   await audit(db, 'jugador-creado', { jugadorId: id });
   return id;
 }
@@ -113,10 +113,35 @@ export async function updatePlayer(db, id, { jerseyName, fullName, notes }) {
   await audit(db, 'jugador-modificado', { jugadorId: id });
 }
 
-export async function setPlayerActive(db, id, active) {
+// 15/12/2026, pedido del usuario: «activo/inactivo» pasa a «season: actual/previous». Es una marca de visualización y nada más: un jugador de una
+// temporada anterior sigue contando en percentiles, medianas y objetivos P50, igual que contaba un inactivo. Si algún día se quiere que salga de las
+// referencias, es una decisión aparte y hay que tomarla a la vista de lo que le hace a los percentiles ya publicados.
+export const TEMPORADAS = ['actual', 'previous'];
+export const esTemporada = (x) => TEMPORADAS.includes(x);
+export const temporadaDe = (p) => (p?.season === 'previous' ? 'previous' : 'actual'); // lo no escrito cuenta como temporada actual
+
+export async function setPlayerSeason(db, id, season) {
+  if (!esTemporada(season)) throw new Error('La temporada no es válida.');
   if (!(await db.players.get(id))) throw new Error('El jugador no existe.');
-  await db.players.update(id, { active: !!active, updatedAt: new Date().toISOString() });
-  await audit(db, active ? 'jugador-activado' : 'jugador-desactivado', { jugadorId: id });
+  await db.players.update(id, { season, updatedAt: new Date().toISOString() });
+  await audit(db, 'jugador-temporada', { jugadorId: id, season });
+}
+
+// El dorsal ordena los listados de impresión. Se admite vacío (sin dorsal), y entonces el jugador se ordena por nombre al final de los que sí tienen.
+export async function setPlayerDorsal(db, id, dorsal) {
+  const n = dorsal === null || dorsal === undefined || String(dorsal).trim() === '' ? null : Number(dorsal);
+  if (n !== null && (!Number.isInteger(n) || n < 0 || n > 999)) throw new Error('El dorsal tiene que ser un número entero entre 0 y 999.');
+  if (!(await db.players.get(id))) throw new Error('El jugador no existe.');
+  await db.players.update(id, { dorsal: n, updatedAt: new Date().toISOString() });
+  await audit(db, 'jugador-dorsal', { jugadorId: id, dorsal: n });
+}
+
+// Orden de impresión: primero por dorsal (los que no tienen, al final) y a igualdad, por nombre.
+export function ordenDorsal(a, b) {
+  const da = Number.isFinite(a?.dorsal) ? a.dorsal : Infinity;
+  const dbb = Number.isFinite(b?.dorsal) ? b.dorsal : Infinity;
+  if (da !== dbb) return da - dbb;
+  return String(a?.jerseyName ?? '').localeCompare(String(b?.jerseyName ?? ''), 'es');
 }
 
 // Aviso (no bloqueo) si otro jugador tiene un nombre equivalente.
@@ -287,7 +312,9 @@ export async function mergePlayers(db, keepId, dropId) {
     const patch = { updatedAt: new Date().toISOString() };
     if (!cleanName(keep.fullName) && cleanName(drop.fullName)) patch.fullName = cleanName(drop.fullName);
     if (!keep.referenceWeight && drop.referenceWeight) patch.referenceWeight = drop.referenceWeight;
-    if (!keep.active && drop.active) patch.active = true;
+    // Si una de las dos fichas es de la temporada actual, la resultante lo es: unificar no debe archivar a alguien con quien se trabaja hoy.
+    if (temporadaDe(keep) === 'previous' && temporadaDe(drop) === 'actual') patch.season = 'actual';
+    if (!Number.isFinite(keep.dorsal) && Number.isFinite(drop.dorsal)) patch.dorsal = drop.dorsal;
     if (!String(keep.notes ?? '').trim() && String(drop.notes ?? '').trim()) patch.notes = drop.notes;
     await db.players.update(keepId, patch);
     await fusionarIntervencion(db, keepId, dropId);

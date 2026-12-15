@@ -1,5 +1,5 @@
 {
-"version": "10i-0.80.0",
+"version": "10i-0.83.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -142,8 +142,8 @@
 "sha": "43d2e297cf50d395"
 },
 "comparativa.js": {
-"bytes": 6119,
-"sha": "9c8f43c4c32ee9ea"
+"bytes": 6934,
+"sha": "ee724307306952fe"
 },
 "componentes.js": {
 "bytes": 9698,
@@ -178,8 +178,8 @@
 "sha": "495cab6e437c4fa7"
 },
 "db.js": {
-"bytes": 9106,
-"sha": "d9efea01090fccb4"
+"bytes": 9980,
+"sha": "846250bf94c5d752"
 },
 "dominancia.js": {
 "bytes": 4058,
@@ -258,8 +258,8 @@
 "sha": "3cbe70cd066c52ba"
 },
 "intervencion.js": {
-"bytes": 10703,
-"sha": "837c507db34fd802"
+"bytes": 11520,
+"sha": "4b6fcf52d1351649"
 },
 "io.js": {
 "bytes": 2516,
@@ -278,8 +278,8 @@
 "sha": "1258ffc5a875018c"
 },
 "jugadores.js": {
-"bytes": 18440,
-"sha": "c191cf021ce3ec05"
+"bytes": 20527,
+"sha": "bc657ef7521e59f4"
 },
 "libs.js": {
 "bytes": 345181,
@@ -362,12 +362,12 @@
 "sha": "2111bf1febfc7e49"
 },
 "pages-cualidad.js": {
-"bytes": 12411,
-"sha": "86f2f195a515ab96"
+"bytes": 13086,
+"sha": "e50b37ecb0246f4e"
 },
 "pages-deficits.js": {
-"bytes": 44324,
-"sha": "fc13ba90a412697e"
+"bytes": 44930,
+"sha": "fc9d66c1654acb03"
 },
 "pages-dsieur.js": {
 "bytes": 6883,
@@ -414,12 +414,12 @@
 "sha": "34467c9a1699ed56"
 },
 "pages-isorack.js": {
-"bytes": 5240,
-"sha": "a1c1364e2be9d73f"
+"bytes": 5932,
+"sha": "8d204ff4109d98d9"
 },
 "pages-jugadores.js": {
-"bytes": 24857,
-"sha": "933ec996e7332150"
+"bytes": 25917,
+"sha": "0b5a18e1ab53ddc5"
 },
 "pages-normativo-unificado.js": {
 "bytes": 23079,
@@ -446,12 +446,12 @@
 "sha": "00f517db39ae26d3"
 },
 "pages-test.js": {
-"bytes": 32313,
-"sha": "306bb63f77677b1a"
+"bytes": 33078,
+"sha": "253fd3992df4b500"
 },
 "pages.js": {
-"bytes": 18087,
-"sha": "a4debfa29083eae3"
+"bytes": 18116,
+"sha": "9d3d2653eccce98b"
 },
 "percentiles.js": {
 "bytes": 16131,
@@ -470,8 +470,8 @@
 "sha": "fdfcad48489c73ea"
 },
 "relaciones.js": {
-"bytes": 20783,
-"sha": "4889871c95a841fe"
+"bytes": 20840,
+"sha": "f5dfe6ce9bdeaaa8"
 },
 "relativos.js": {
 "bytes": 7060,
@@ -494,8 +494,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 120542,
-"sha": "d1f21db30e5e76bf"
+"bytes": 123787,
+"sha": "01a03238545ce82a"
 },
 "teamwide.js": {
 "bytes": 21050,

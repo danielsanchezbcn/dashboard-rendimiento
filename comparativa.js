@@ -14,7 +14,7 @@ export const NONE_KEY = 'none';
 
 const timeKey = (p) => p.date + (p.time || '');
 
-export function compareTest({ sessions, variable, players, histories, positions, mode = 'pa', protocolId, from = null, to = null, sort = 'player' }) {
+export function compareTest({ sessions, variable, players, histories, positions, mode = 'pa', protocolId, from = null, to = null, sort = 'player', agrupar = true }) {
   const sides = variable.sides === 'LR' ? ['L', 'R'] : ['S'];
   const filters = { from, to, protocolId };
   const posKey = (playerId, date) => positionOnDate(histories[playerId] ?? [], date).principal?.positionId ?? NONE_KEY;
@@ -85,6 +85,16 @@ export function compareTest({ sessions, variable, players, histories, positions,
   }[sort] ?? (() => 0);
   const order = [...positions.map((p) => p.id), NONE_KEY];
   const nameOf = (k) => (k === NONE_KEY ? 'Sin posición' : positions.find((p) => p.id === k)?.name ?? 'Posición eliminada');
+  // 15/12/2026, pedido del usuario: con `agrupar` en falso sale una sola tabla con todos seguidos, para poder imprimirla de corrido. El orden lo
+  // manda entonces el dorsal (los que no tienen, al final y por nombre), que es como el usuario reconoce a su plantilla sobre el papel.
+  if (!agrupar) {
+    const todos = [...rows].sort((x, y) => {
+      const dx = Number.isFinite(players[x.playerId]?.dorsal) ? players[x.playerId].dorsal : Infinity;
+      const dy = Number.isFinite(players[y.playerId]?.dorsal) ? players[y.playerId].dorsal : Infinity;
+      return dx !== dy ? dx - dy : String(x.playerName).localeCompare(String(y.playerName), 'es');
+    });
+    return { groups: todos.length ? [{ key: 'todos', name: 'Todos', rows: todos }] : [], players: withData, rows: rows.length, sides };
+  }
   const groups = order.map((k) => ({ key: k, name: nameOf(k), rows: rows.filter((r) => r.groupKey === k).sort(cmp) })).filter((g) => g.rows.length);
   const orphan = rows.filter((r) => !order.includes(r.groupKey)); // posición borrada con historial: no se pierde ningún resultado
   if (orphan.length) groups.splice(groups.length - (groups.at(-1)?.key === NONE_KEY ? 1 : 0), 0, { key: 'orphan', name: 'Posición eliminada', rows: orphan.sort(cmp) });

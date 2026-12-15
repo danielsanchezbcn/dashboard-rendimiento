@@ -12,7 +12,7 @@
 
 import { Dexie } from './libs.js';
 
-export const APP_VERSION = '10i-0.80.0';
+export const APP_VERSION = '10i-0.83.0';
 export const DB_NAME = 'dashboard-rendimiento';
 // Tablas que NO entran en una copia de seguridad y que restaurar NO vacía. «local» son preferencias de este equipo; «copiasAuto», las copias
 // automáticas previas a cada importación: ver el esquema 9, más abajo, para por qué tiene que estar aquí.
@@ -83,6 +83,17 @@ export function createDb(name = DB_NAME) {
   // Entra en las copias de seguridad sola, porque `backup.js` enumera todas las tablas menos las de NON_BACKUP_TABLES.
   db.version(10).stores({
     intervencion: 'playerId',
+  });
+
+  // 15/12/2026, pedido del usuario: «activo/inactivo» pasa a ser «season: actual/previous». El nombre viejo no decía lo que el usuario necesita
+  // («con quién trabajo hoy») y la marca no se usaba. La conversión es directa —un inactivo es alguien de una temporada anterior— y entra aquí para
+  // que una base que ya existe quede convertida sin que el usuario tenga que tocar nada. `dorsal` nace vacío: es el orden de impresión que pidió.
+  // El campo `active` se deja escrito en los registros antiguos, pero ya no lo lee nadie: así una base restaurada de una copia vieja no se rompe.
+  db.version(11).stores({}).upgrade(async (tx) => {
+    await tx.table('players').toCollection().modify((p) => {
+      if (p.season === undefined) p.season = p.active === false ? 'previous' : 'actual';
+      if (p.dorsal === undefined) p.dorsal = null;
+    });
   });
   return db;
 }
