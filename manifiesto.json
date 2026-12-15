@@ -1,5 +1,5 @@
 {
-"version": "10i-0.77.0",
+"version": "10i-0.80.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -179,7 +179,7 @@
 },
 "db.js": {
 "bytes": 9106,
-"sha": "d66b86acc036ef9e"
+"sha": "d9efea01090fccb4"
 },
 "dominancia.js": {
 "bytes": 4058,
@@ -210,8 +210,8 @@
 "sha": "16123bf573028834"
 },
 "fatiga.js": {
-"bytes": 25469,
-"sha": "ac8ab0f10958fccd"
+"bytes": 29093,
+"sha": "c9b7d01daf8cd686"
 },
 "fechas.js": {
 "bytes": 855,
@@ -258,8 +258,8 @@
 "sha": "3cbe70cd066c52ba"
 },
 "intervencion.js": {
-"bytes": 6883,
-"sha": "9ecf70accc38e74b"
+"bytes": 10703,
+"sha": "837c507db34fd802"
 },
 "io.js": {
 "bytes": 2516,
@@ -298,8 +298,8 @@
 "sha": "845aee3881fa2e91"
 },
 "natera.js": {
-"bytes": 2511,
-"sha": "0a70374e7811d5f6"
+"bytes": 2499,
+"sha": "40a0b4c51b983af7"
 },
 "nme-asimetrias.js": {
 "bytes": 6431,
@@ -366,8 +366,8 @@
 "sha": "86f2f195a515ab96"
 },
 "pages-deficits.js": {
-"bytes": 43164,
-"sha": "f159d898814ca88c"
+"bytes": 44324,
+"sha": "fc13ba90a412697e"
 },
 "pages-dsieur.js": {
 "bytes": 6883,
@@ -406,8 +406,8 @@
 "sha": "efe2f60fb6a4065a"
 },
 "pages-intervencion.js": {
-"bytes": 4763,
-"sha": "58efe5bd71734447"
+"bytes": 6682,
+"sha": "0956b072b5167729"
 },
 "pages-isoperim.js": {
 "bytes": 20659,

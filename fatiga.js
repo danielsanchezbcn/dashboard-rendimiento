@@ -237,6 +237,52 @@ export const LECTURAS_FATIGA = [
     texto: 'RSI y altura en su normalidad pero la fase de deceleración se alarga: no está recuperando de las deceleraciones ni de la carga excéntrica.' },
 ];
 
+// El impulso concéntrico de 100 ms es, para el usuario, la métrica clave de rendimiento, así que la lectura lo nombra siempre que haya base para
+// juzgarlo, y además dice DE DÓNDE sale (15/12/2026, pedido suyo): un bilateral que baja puede esconder una pierna que ha mejorado, y un bilateral
+// en su normalidad puede estar tapando una pierna que se descuelga. Las dos cosas son hallazgos, y ninguna se ve mirando solo el número de arriba.
+//
+// Aviso que acompaña a esos dos casos y que no es un matiz menor: el valor bilateral NO es la suma de las piernas. Medido sobre las 497 filas del
+// fichero del usuario, bilateral ÷ (izquierda + derecha) = 0,619 ± 0,047, y hay filas donde el bilateral es MENOR que cada pierna por separado. Son
+// medidas distintas, así que pueden moverse en sentidos opuestos sin contradecirse: por eso la divergencia se presenta como información, no como
+// un error de medida que haya que explicar.
+const NO_ES_SUMA = 'El valor bilateral no es la suma de las dos piernas: son medidas distintas y pueden moverse en sentidos opuestos sin contradecirse.';
+const TEXTO_BIPODAL = {
+  alert: 'El impulso concéntrico de 100 ms —la métrica clave de rendimiento— está muy por debajo de su normalidad.',
+  low: 'El impulso concéntrico de 100 ms —la métrica clave de rendimiento— está por debajo de su normalidad.',
+  slight: 'El impulso concéntrico de 100 ms —la métrica clave de rendimiento— está algo por debajo de su normalidad.',
+  normal: 'El impulso concéntrico de 100 ms —la métrica clave de rendimiento— está dentro de su normalidad.',
+  above: 'El impulso concéntrico de 100 ms —la métrica clave de rendimiento— está por encima de su normalidad.',
+};
+const PIERNA = { L: 'izquierda', R: 'derecha' };
+
+export function lecturasImpulso100(bandas = {}) {
+  const bi = bandas.ci100, izq = bandas['ci100-l'], der = bandas['ci100-r'];
+  if (!bi) return []; // sin base suficiente para el bilateral no se dice nada: la tabla ya lo marca como sin juzgar
+  const out = [{ clave: 'ci100-bipodal', texto: TEXTO_BIPODAL[bi], matiz: null }];
+
+  if (!izq && !der) {
+    out.push({ clave: 'ci100-sin-piernas', matiz: null,
+      texto: 'Todavía no hay historial suficiente por pierna para desglosar de dónde sale ese valor.' });
+    return out;
+  }
+  const lados = [['L', izq], ['R', der]].filter(([, b]) => b);
+  const arriba = lados.filter(([, b]) => enc(b, ALTA)).map(([l]) => PIERNA[l]);
+  const abajo = lados.filter(([, b]) => enc(b, BAJA)).map(([l]) => PIERNA[l]);
+
+  if (enc(bi, BAJA) && arriba.length) {
+    out.push({ clave: 'ci100-divergencia', matiz: NO_ES_SUMA,
+      texto: `La bajada no es general: la pierna ${arriba.join(' y la ')} está por encima de su normalidad${abajo.length ? `, y la ${abajo.join(' y la ')} por debajo` : ''}.` });
+  } else if (enc(bi, BAJA) && abajo.length === 2) {
+    out.push({ clave: 'ci100-ambas', matiz: null, texto: 'Bajan las dos piernas a la vez: la caída no sale de una sola.' });
+  } else if (enc(bi, BAJA) && abajo.length === 1) {
+    out.push({ clave: 'ci100-una', matiz: null, texto: `La que se descuelga es la pierna ${abajo[0]}; la otra se mantiene en su normalidad.` });
+  } else if (!enc(bi, BAJA) && abajo.length) {
+    out.push({ clave: 'ci100-oculto', matiz: NO_ES_SUMA,
+      texto: `El valor bilateral no lo delata, pero la pierna ${abajo.join(' y la ')} está por debajo de su normalidad.` });
+  }
+  return out;
+}
+
 // Qué pierna evita al aterrizar. La serie de aterrizaje se vigila en MAGNITUD, así que el signo —que es el que dice el lado— se pierde por el
 // camino y hay que leerlo del valor crudo de la sesión. Convenio del dashboard: la asimetría va con signo y la derecha es positiva, es decir,
 // positivo = la derecha aterriza con MÁS fuerza. Y la que evita es la que recibe MENOS (decisión del usuario, 14/12/2026), o sea la contraria:
@@ -248,7 +294,8 @@ export function ladoQueEvita(valorAsimetria) {
 
 // Lecturas aplicables a una sesión. `bandas` es la banda de cada serie por su clave; `plf` es el valor CON SIGNO de la asimetría de aterrizaje.
 export function lecturasFatiga(bandas = {}, { plf = null } = {}) {
-  const out = LECTURAS_FATIGA.filter((l) => l.cuando(bandas)).map(({ clave, texto, matiz }) => ({ clave, texto, matiz: matiz ?? null }));
+  // El impulso de 100 ms va primero: es la métrica que el usuario considera clave, y el desglose por pierna matiza todo lo que venga detrás.
+  const out = [...lecturasImpulso100(bandas), ...LECTURAS_FATIGA.filter((l) => l.cuando(bandas)).map(({ clave, texto, matiz }) => ({ clave, texto, matiz: matiz ?? null }))];
   const lado = ladoQueEvita(plf);
   if (lado) out.push({ clave: 'aterrizaje', matiz: null,
     texto: `Al aterrizar descarga la pierna ${lado === 'L' ? 'izquierda' : 'derecha'}: recibe menos fuerza que la ${lado === 'L' ? 'derecha' : 'izquierda'}.` });
