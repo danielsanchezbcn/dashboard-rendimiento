@@ -3,7 +3,7 @@ import { useApp } from './context.js';
 import { Card, Msg, Sintetico, useLoad, useRunner } from './componentes.js';
 import { fmtDay, todayIso, isIsoDay } from './fechas.js';
 import { playersWithoutMass } from './relaciones.js';
-import { normalizeName, playerLabel, baseName, SOURCES, createPlayer, updatePlayer, setPlayerActive, addAlias, removeAlias, duplicateNameWarning, mergePlayers, deletePlayerWithData, playerDataCounts } from './jugadores.js';
+import { normalizeName, playerLabel, baseName, SOURCES, createPlayer, updatePlayer, setPlayerSeason, setPlayerDorsal, temporadaDe, ordenDorsal, addAlias, removeAlias, duplicateNameWarning, mergePlayers, deletePlayerWithData, playerDataCounts } from './jugadores.js';
 import { listPositions, playerHistory, positionOnDate, setMainPosition, clearMainPosition, addSecondaryPosition, deleteHistoryRecord } from './posiciones.js';
 import { METRICS, playerAnthropometry, addAnthropometry, updateAnthropometry, deleteAnthropometry, setReferenceWeight, clearReferenceWeight } from './antropometria.js';
 import { totalOf, countSynthetic } from './sinteticos.js';
@@ -18,7 +18,8 @@ const posName = (positions, id) => positions.find((p) => p.id === id)?.name ?? '
 export function Jugadores() {
   const { db, version, bump } = useApp();
   const [q, setQ] = useState('');
-  const [showInactive, setShowInactive] = useState(false);
+  const [temp, setTemp] = useState('actual'); // 15/12/2026: «season» sustituye a activo/inactivo. Abre en «actual» porque la pregunta de partida del usuario es con quién trabaja hoy; es
+  // filtro de visualización y de orden, y no toca ninguna referencia: un jugador de «previous» sigue contando en percentiles y medianas.
   const [name, setName] = useState('');
   const [full, setFull] = useState('');
   const [notes, setNotes] = useState('');
@@ -33,9 +34,9 @@ export function Jugadores() {
   const today = todayIso();
   const key = normalizeName(q).key;
   const rows = data.players
-    .filter((p) => showInactive || p.active)
+    .filter((p) => temp === 'all' || temporadaDe(p) === temp)
     .filter((p) => !key || normalizeName(p.jerseyName).key.includes(key) || normalizeName(p.fullName).key.includes(key) || data.aliases.some((a) => a.playerId === p.id && a.normalizedKey.includes(key)))
-    .sort((a, b) => baseName(a).localeCompare(baseName(b), 'es'));
+    .sort(temp === 'all' ? (a, b) => baseName(a).localeCompare(baseName(b), 'es') : ordenDorsal);
   const current = (id) => {
     const x = positionOnDate(data.history.filter((r) => r.playerId === id)).principal;
     return x ? posName(data.positions, x.positionId) : 'Sin posición';
@@ -56,15 +57,16 @@ export function Jugadores() {
     <${Card} titulo=${`Lista (${rows.length})`}>
       <div class="fields">
         <label>Buscar por nombre o alias <input type="search" value=${q} onInput=${(e) => setQ(e.target.value)} /></label>
-        <label class="check"><input type="checkbox" checked=${showInactive} onChange=${(e) => setShowInactive(e.target.checked)} /> Mostrar inactivos</label>
+        <label>Season <select value=${temp} onChange=${(e) => setTemp(e.target.value)}><option value="all">Todas</option><option value="actual">Actual</option><option value="previous">Previous</option></select></label>
       </div>
       ${rows.length === 0
         ? html`<p class="muted">${data.players.length === 0 ? 'Todavía no hay jugadores.' : 'Ningún jugador coincide con el filtro.'}</p>`
         : html`<div class="table-wrap"><table>
-            <thead><tr><th scope="col">Jugador (nombre completo y alias)</th><th scope="col">Posición principal hoy</th><th scope="col">Estado</th></tr></thead>
+            <thead><tr><th scope="col">Dorsal</th><th scope="col">Jugador (nombre completo y alias)</th><th scope="col">Posición principal hoy</th><th scope="col">Season</th></tr></thead>
             <tbody>${rows.map((p) => html`<tr key=${p.id}>
+              <td class="num">${Number.isFinite(p.dorsal) ? p.dorsal : ''}</td>
               <th scope="row"><a href=${'#jugador-' + p.id}>${playerLabel(p)}</a> ${p.synthetic ? html`<${Sintetico} />` : null}</th>
-              <td>${current(p.id)}</td><td>${p.active ? 'Activo' : 'Inactivo'}</td></tr>`)}</tbody>
+              <td>${current(p.id)}</td><td>${temporadaDe(p) === 'previous' ? 'Previous' : 'Actual'}</td></tr>`)}</tbody>
           </table></div>`}
     <//>
     <${Card} titulo="Nuevo jugador">
@@ -93,19 +95,21 @@ function Basicos({ player }) {
   const [name, setName] = useState(player.jerseyName);
   const [full, setFull] = useState(player.fullName ?? '');
   const [notes, setNotes] = useState(player.notes ?? '');
+  const [dorsal, setDorsal] = useState(Number.isFinite(player.dorsal) ? String(player.dorsal) : '');
   const { msg, run, busy } = useRunner();
   return html`
     <${Card} titulo="Datos básicos">
-      <form class="fields" onSubmit=${run(async () => { await updatePlayer(db, player.id, { jerseyName: name, fullName: full, notes }); bump(); }, 'datos guardados.')}>
+      <form class="fields" onSubmit=${run(async () => { await updatePlayer(db, player.id, { jerseyName: name, fullName: full, notes }); await setPlayerDorsal(db, player.id, dorsal); bump(); }, 'datos guardados.')}>
         <label>Nombre completo (el de VALD) <input type="text" value=${full} onInput=${(e) => setFull(e.target.value)} /></label>
         <label>Alias (nombre en camiseta, el de tus Excel) <input type="text" required value=${name} onInput=${(e) => setName(e.target.value)} /></label>
         <label>Notas <input type="text" value=${notes} onInput=${(e) => setNotes(e.target.value)} /></label>
+        <label>Dorsal <input type="number" min="0" max="999" step="1" value=${dorsal} onInput=${(e) => setDorsal(e.target.value)} /></label>
         <div class="actions">
           <button type="submit" disabled=${busy}>Guardar</button>
-          <button type="button" class="secondary" disabled=${busy} onClick=${run(async () => { await setPlayerActive(db, player.id, !player.active); bump(); }, player.active ? 'jugador desactivado: se conserva todo su historial.' : 'jugador activado.')}>${player.active ? 'Desactivar' : 'Activar'}</button>
+          <button type="button" class="secondary" disabled=${busy} onClick=${run(async () => { await setPlayerSeason(db, player.id, temporadaDe(player) === 'actual' ? 'previous' : 'actual'); bump(); }, 'temporada cambiada.')}>${temporadaDe(player) === 'actual' ? 'Pasar a previous season' : 'Pasar a actual season'}</button>
         </div>
       </form>
-      <p class="muted">Un jugador desactivado no se borra: conserva su historial. Estado actual: ${player.active ? 'activo' : 'inactivo'}.</p>
+      <p class="muted">La temporada es solo una marca para filtrar y ordenar listados: un jugador de <strong>previous</strong> conserva todo su historial y <strong>sigue contando</strong> en percentiles, medianas y objetivos P50. Temporada actual: ${temporadaDe(player) === 'previous' ? 'previous' : 'actual'}.</p>
       <${Msg} msg=${msg} />
     <//>`;
 }
@@ -310,7 +314,7 @@ export function PerfilJugador({ id, query = {} }) {
   const antrop = html`<${Antropometria} key=${'a' + player.id} player=${player} records=${data.records} />`;
   return html`
     <p><a href="#jugadores">← Jugadores</a></p>
-    <h2 class="page-title">${playerLabel(player)} ${player.synthetic ? html`<${Sintetico} />` : null} ${player.active ? null : html`<span class="badge">INACTIVO</span>`}</h2>
+    <h2 class="page-title">${playerLabel(player)} ${player.synthetic ? html`<${Sintetico} />` : null} ${temporadaDe(player) === 'previous' ? html`<span class="badge">PREVIOUS SEASON</span>` : null}</h2>
     <${ResultadosJugador} key=${'r' + player.id} player=${player} query=${query} edicion=${edicion} antrop=${antrop} fv=${(t) => html`<${FvPanel} key=${'fv' + player.id + '-' + t.id} player=${player} test=${t} />`} />
   `;
 }

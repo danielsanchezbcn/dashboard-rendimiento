@@ -19,7 +19,7 @@ import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominanci
 import { columnasNormativas, ordenIsoHold } from './pages-normativo.js';
 import { Banda } from './pages-percentiles.js';
 import { BLOQUES_ASIM, agrupaPorSub } from './pages-asimetrias.js';
-import { MIN_N_DEFAULT } from './percentiles.js';
+import { MIN_N_DEFAULT, quantile } from './percentiles.js';
 import { buildHash } from './rutas.js';
 import { fmtDay } from './fechas.js';
 import { dn, mismoTest } from './nombres.js';
@@ -69,7 +69,12 @@ export function deficitsDeTest({ player, test, catalog, refData, base, umbral })
       if (!ev.sufficient) { sinMuestra.push({ test, variable: c.v, side: sd, n: ev.n, minN: ev.minN, razon: ev.reason ?? '' }); continue; }
       if (ev.band === null || ev.positional || ev.percentilePerf > umbral) continue;
       // La misma comparación que muestra Normative Benchmarking para esa base: viene ya calculada en `columnasNormativas`, no se recalcula aquí.
-      out.push({ tipo: 'valor', test, variable: c.v, side: sd, value: l.x.value, date: l.x.date, from: l.x.from ?? l.x.date, unit: c.v.unit ?? '', ev, vari: l.vari ?? null, variSd: l.variSd ?? null, variPuntos: null });
+      // 15/12/2026 (pedido del usuario): además del percentil se guarda el valor que marca el P50 de la referencia, para poder enseñarlo como
+      // objetivo en Specific Intervention Proposal. Se calcula con las MISMAS entradas con las que se ha evaluado la fila y sin el propio
+      // jugador dentro (regla D28a), que es como ya lo hace el cambio en SD de esta misma pantalla.
+      const refs50 = c.ctx.entries(base, null).filter((e) => e.playerId !== player.id).map((e) => e.value).filter((x) => Number.isFinite(x));
+      const p50 = refs50.length ? quantile(refs50, 0.5) : null;
+      out.push({ tipo: 'valor', test, variable: c.v, side: sd, value: l.x.value, date: l.x.date, from: l.x.from ?? l.x.date, unit: c.v.unit ?? '', ev, p50, vari: l.vari ?? null, variSd: l.variSd ?? null, variPuntos: null });
     }
     // 3/12/2026 (decisión del usuario): la asimetría entra en Déficits por el GRADO DE COHEN —HIGH y MOD HIGH—, no por el percentil de asimetría,
     // que desaparece de todo el dashboard. Los tests de NME con criterio propio en diferencia absoluta (grados, centímetros, puntos) quedan fuera de

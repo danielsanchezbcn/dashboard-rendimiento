@@ -19,7 +19,7 @@ import { withReferenceWeights, playersWithoutMass } from './relaciones.js';
 import { downloadBlob } from './io.js';
 import { AsimTexto, asimClase } from './asim-ui.js';
 import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominancia.js';
-import { playerLabel } from './jugadores.js';
+import { playerLabel, temporadaDe } from './jugadores.js';
 import { dn } from './nombres.js';
 import { findNatera, classifyNatera } from './natera.js';
 import { testSessionsSummary, deleteTestSessions } from './evolucion.js';
@@ -28,7 +28,7 @@ const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLo
 export const Migas = ({ items }) => html`<nav aria-label="Ruta de navegación"><ol class="crumbs">${items.map((it, i) => html`<li key=${i}>${it.href ? html`<a href=${it.href}>${it.label}</a>` : html`<span aria-current="page">${it.label}</span>`}</li>`)}</ol></nav>`;
 
 // Parámetros que se conservan al ir y volver entre jugador y test.
-export const KEEP = (q) => ({ v: q.v, p: q.p, from: q.from, to: q.to, m: q.m, pos: q.pos });
+export const KEEP = (q) => ({ v: q.v, p: q.p, from: q.from, to: q.to, m: q.m, pos: q.pos, temp: q.temp });
 
 const sideName = { L: 'Left', R: 'Right', S: 'Valor' };
 // Pareja carga ↔ relativo al peso: dada una de las dos, devuelve la otra. Es lo que permite enseñar los kilos movilizados junto al %BW (y al revés) en
@@ -128,10 +128,15 @@ export function VistaTest({ id, query = {} }) {
   // Filtro de posición (la posición única del jugador): 'all', 'none' (sin posición) o el id de una posición.
   const posQ = query.pos ?? 'all';
   const posOfPlayer = (pid) => positionOnDate(histories[pid] ?? []).principal?.positionId ?? null;
+  // 15/12/2026, pedido del usuario: filtro de temporada, gemelo del de posición. Al elegir una temporada concreta se deja de agrupar por
+  // posición y salen todos seguidos, ordenados por dorsal, que es como el usuario quiere imprimir la lista con la que trabaja hoy.
+  const tempQ = query.temp ?? 'all';
+  const tempOk = (pid) => tempQ === 'all' || temporadaDe(playersById[pid]) === tempQ;
+  const agrupar = tempQ === 'all';
   const posOk = (pid) => posQ === 'all' || (posQ === 'none' ? posOfPlayer(pid) === null : posOfPlayer(pid) === Number(posQ));
   const inRange = (s) => (protocolId === undefined || (s.protocolId ?? null) === protocolId) && (!query.from || s.date >= query.from) && (!query.to || s.date <= query.to);
-  const excluded = query.ex === '1' ? sessions.filter((s) => s.status === 'excluded' && s.values?.[variable.id] && posOk(s.playerId) && inRange(s)).sort((a, b) => b.date.localeCompare(a.date)) : [];
-  const res = compareTest({ sessions: sessions.filter((s) => posOk(s.playerId)), variable, players: playersById, histories, positions, mode, protocolId, from: query.from || null, to: query.to || null, sort });
+  const excluded = query.ex === '1' ? sessions.filter((s) => s.status === 'excluded' && s.values?.[variable.id] && posOk(s.playerId) && tempOk(s.playerId) && inRange(s)).sort((a, b) => b.date.localeCompare(a.date)) : [];
+  const res = compareTest({ sessions: sessions.filter((s) => posOk(s.playerId) && tempOk(s.playerId)), variable, players: playersById, histories, positions, mode, protocolId, agrupar, from: query.from || null, to: query.to || null, sort });
   const lr = res.sides.length === 2;
   // 24/11/2026 (petición del usuario): en los tests de carga la tabla enseña SIEMPRE los kilos movilizados y su %BW a la vez, se elija arriba la variable
   // que se elija. La columna añadida es la pareja de la elegida (si miras el %BW, los kilos; si miras los kilos, el %BW). Sale sola en cualquier test que
@@ -139,7 +144,7 @@ export function VistaTest({ id, query = {} }) {
   // siendo los de la variable elegida: esta columna es solo para leer el dato en bruto al lado del relativo.
   const pareja = parejaDeCarga(catalog.variables, variable);
   const resPar = pareja && pareja.sides === variable.sides
-    ? compareTest({ sessions: sessions.filter((s) => posOk(s.playerId)), variable: pareja, players: playersById, histories, positions, mode, protocolId, from: query.from || null, to: query.to || null, sort })
+    ? compareTest({ sessions: sessions.filter((s) => posOk(s.playerId) && tempOk(s.playerId)), variable: pareja, players: playersById, histories, positions, mode, protocolId, agrupar, from: query.from || null, to: query.to || null, sort })
     : null;
   const celdasPar = resPar ? new Map(resPar.groups.flatMap((g) => g.rows).map((r) => [r.playerId, r.cells])) : null;
   const valorPar = (playerId, s) => celdasPar?.get(playerId)?.[s]?.value ?? null;
@@ -190,6 +195,7 @@ export function VistaTest({ id, query = {} }) {
       <label>Variable <select value=${variable.id} onChange=${(e) => set({ v: e.target.value })}>${vars.map((v) => html`<option key=${v.id} value=${v.id}>${dn(v.name)}${v.unit && !v.name.includes(`(${v.unit})`) ? ` (${v.unit})` : ''}${v.sides === 'LR' ? ' · L/R' : ''}</option>`)}</select></label>
       ${protocols.length ? html`<label>Protocolo <select value=${proto} onChange=${(e) => set({ p: e.target.value })}><option value="all">Todos</option><option value="none">Sin protocolo</option>${protocols.map((p) => html`<option key=${p.id} value=${p.id}>${p.name}</option>`)}</select></label>` : null}
       <label>Posición <select value=${posQ} onChange=${(e) => set({ pos: e.target.value })}><option value="all">Todas</option><option value="none">Sin posición</option>${positions.map((p) => html`<option key=${p.id} value=${p.id}>${p.name}</option>`)}</select></label>
+      <label>Season <select value=${tempQ} onChange=${(e) => set({ temp: e.target.value })}><option value="all">Todas</option><option value="actual">Actual</option><option value="previous">Previous</option></select></label>
       <label>Desde <input type="date" value=${query.from ?? ''} onInput=${(e) => set({ from: e.target.value })} /></label>
       <label>Hasta <input type="date" value=${query.to ?? ''} onInput=${(e) => set({ to: e.target.value })} /></label>
       <label>Ordenar por <select value=${sort} onChange=${(e) => set({ s: e.target.value })}><option value="player">Jugador</option><option value="value">Valor (el mejor primero)</option><option value="date">Fecha (la más reciente primero)</option></select></label>

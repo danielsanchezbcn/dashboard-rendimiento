@@ -56,4 +56,29 @@ check('filtro de fechas y protocolo', C.compareTest({ ...base, mode: 'last', fro
   const rp = C.compareTest({ ...base, sessions: SG, variable: { ...VG, unit: 'N' }, mode: 'last' }).groups.flatMap((g) => g.rows)[0];
   check('variable no angular: sigue el % D25', Math.abs(rp.asym - (46 - 40) / 46 * 100) < 1e-9, String(rp.asym));
 }
+// ---------- Sin agrupar, ordenado por dorsal (15/12/2026, pedido del usuario) ----------
+// Al filtrar por temporada en la pantalla del test, los jugadores salen todos seguidos en una sola tabla para poder imprimirlos de corrido, y el
+// orden lo manda el dorsal. Lo que se protege: que no se pierda ninguna fila al dejar de agrupar y que los que no tienen dorsal queden al final.
+{
+  const variable = { id: 1, name: 'V', unit: 'N', sides: 'S', direction: 'higher' };
+  const players = { 1: { id: 1, jerseyName: 'Zeta', dorsal: 9 }, 2: { id: 2, jerseyName: 'Alfa', dorsal: 2 }, 3: { id: 3, jerseyName: 'Beta', dorsal: null } };
+  const positions = [{ id: 7, name: 'Central' }];
+  const histories = { 1: [{ playerId: 1, positionId: 7, role: 'principal' }], 2: [{ playerId: 2, positionId: 7, role: 'principal' }], 3: [] };
+  const ses = (id, playerId, v) => ({ id, playerId, testId: 1, date: '2026-03-0' + id, time: '10:00', status: 'valid', values: { 1: { S: v } } });
+  const sessions = [ses(1, 1, 100), ses(2, 2, 200), ses(3, 3, 300)];
+  const arg = { sessions, variable, players, histories, positions, mode: 'last' };
+
+  const con = C.compareTest({ ...arg });
+  check('agrupado: una tabla por posición', con.groups.length === 2 && con.groups[0].name === 'Central', con.groups.map((g) => g.name).join());
+
+  const sin = C.compareTest({ ...arg, agrupar: false });
+  check('sin agrupar: una sola tabla', sin.groups.length === 1 && sin.groups[0].key === 'todos', JSON.stringify(sin.groups.map((g) => g.key)));
+  check('sin agrupar: no se pierde ninguna fila', sin.groups[0].rows.length === 3, String(sin.groups[0].rows.length));
+  check('sin agrupar: manda el dorsal, y quien no tiene va al final',
+    sin.groups[0].rows.map((r) => r.playerName).join() === 'Alfa,Zeta,Beta', sin.groups[0].rows.map((r) => r.playerName).join());
+  check('sin agrupar y sin datos, no se inventa una tabla vacía',
+    C.compareTest({ ...arg, sessions: [], agrupar: false }).groups.length === 0);
+}
+
 process.exit(failed ? 1 : 0);
+

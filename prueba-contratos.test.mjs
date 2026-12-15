@@ -468,7 +468,12 @@ const REGISTRO = {
     "playerDataCounts",
     "playerLabel",
     "removeAlias",
-    "setPlayerActive",
+    "setPlayerSeason",
+    "setPlayerDorsal",
+    "temporadaDe",
+    "esTemporada",
+    "TEMPORADAS",
+    "ordenDorsal",
     "similarity",
     "syntheticFields",
     "updatePlayer"

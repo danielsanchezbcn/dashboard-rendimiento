@@ -4,7 +4,7 @@
 import { html, useState } from './libs.js';
 import { useApp } from './context.js';
 import { useLoad, Msg, useRunner, Desplegable } from './componentes.js';
-import { playerLabel, baseName } from './jugadores.js';
+import { playerLabel, baseName, temporadaDe, ordenDorsal } from './jugadores.js';
 import { fmtDay } from './fechas.js';
 import { ISO_RACK_TESTS, CALZADO, listIsoRack, setIsoRack, alturaDe, vacio } from './isorack.js';
 
@@ -13,6 +13,7 @@ const nf = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleStr
 export function ConfiguracionIsoRack() {
   const { db, version } = useApp();
   const [tick, setTick] = useState(0);
+  const [temp, setTemp] = useState('all');
   const { msg, run, busy } = useRunner();
   const { data, error } = useLoad(async () => {
     const [players, anthropometry, rack] = await Promise.all([db.players.toArray(), db.anthropometry.toArray(), listIsoRack(db)]);
@@ -22,7 +23,10 @@ export function ConfiguracionIsoRack() {
   if (!data) return html`<p>Cargando…</p>`;
   const { players, anthropometry, rack } = data;
   // Todos los jugadores por orden alfabético (los inactivos también, marcados: el rack no deja de estar configurado porque el jugador no esté activo).
-  const lista = players.slice().sort((a, b) => baseName(a).localeCompare(baseName(b), 'es', { sensitivity: 'base', numeric: true }));
+  // 15/12/2026, pedido del usuario: mismo filtro de temporada que en el resto. Con una temporada elegida la lista se ordena por dorsal, que es
+  // el orden en el que la quiere sobre el papel; sin filtro se mantiene el alfabético de siempre.
+  const visibles = temp === 'all' ? players : players.filter((p) => temporadaDe(p) === temp);
+  const lista = visibles.slice().sort(temp === 'all' ? (a, b) => baseName(a).localeCompare(baseName(b), 'es', { sensitivity: 'base', numeric: true }) : ordenDorsal);
   const guardar = (playerId, key, patch) => run(async () => { await setIsoRack(db, playerId, key, patch); setTick((t) => t + 1); }, 'Guardado.')();
 
   // Lo que se está escribiendo se guarda en un borrador hasta salir de la casilla. Así, si se escribe la altura y se toca el desplegable sin salir
@@ -50,13 +54,14 @@ export function ConfiguracionIsoRack() {
       <p class="muted">A qué altura se configura el rack para cada iso-push y si el test se hace descalzo o con zapatillas. Es un dato permanente, no una medición: no lleva fecha ni historial, y cada cambio sustituye a lo anterior. Se guarda solo al salir de la casilla.</p>
       <p class="muted">La altura del rack se escribe tal cual la uses (un número de agujero, centímetros…): el dashboard no le supone ninguna unidad ni la usa en ningún cálculo. La altura del jugador la pone el sistema con su medición de altura más reciente, que se edita en la ficha del jugador.</p>
     <//>
+    <div class="filters"><label>Season <select value=${temp} onChange=${(e) => setTemp(e.target.value)}><option value="all">Todas</option><option value="actual">Actual</option><option value="previous">Previous</option></select></label></div>
     <${Msg} msg=${msg} />
     ${lista.length === 0 ? html`<p class="muted">Todavía no hay jugadores.</p>` : html`<div class="table-wrap"><table class="isorack">
       <thead><tr><th scope="col">Jugador</th><th scope="col">Altura del jugador</th>${ISO_RACK_TESTS.map((t) => html`<th scope="col" key=${t.key}>${t.label}</th>`)}</tr></thead>
       <tbody>${lista.map((p) => {
         const alt = alturaDe(anthropometry, p.id);
         return html`<tr key=${p.id}>
-          <th scope="row"><a href=${`#jugador-${p.id}`}>${playerLabel(p)}</a>${p.active === false ? html` <span class="muted">(inactivo)</span>` : null}</th>
+          <th scope="row"><a href=${`#jugador-${p.id}`}>${playerLabel(p)}</a>${temporadaDe(p) === 'previous' ? html` <span class="muted">(previous)</span>` : null}</th>
           <td class="rack-altura-jugador" title=${alt ? `Medición del ${fmtDay(alt.date)}` : 'Sin medición de altura en su antropometría'}>${alt ? `${nf(alt.value)}${alt.unit ? ' ' + alt.unit : ''}` : html`<span class="muted">—</span>`}</td>
           ${ISO_RACK_TESTS.map((t) => celda(p, t))}</tr>`;
       })}</tbody></table></div>`}

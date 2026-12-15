@@ -11,7 +11,7 @@ const check = (name, cond, extra = '') => { console.log(`${cond ? 'OK  ' : 'FAIL
 // 1. Base y esquema
 const db = D.createDb('test-1b');
 await D.initDb(db);
-check('esquema 10 con 23 tablas (sin targets, retirados el 26/11/2026; con copiasAuto desde el 5/12/2026 y con intervencion desde el 12/12/2026)', db.verno === 10 && db.tables.map((t) => t.name).sort().join() === 'anthropometry,auditLog,blocks,copiasAuto,formulaHistory,fvProfiles,importBatches,importMappings,intervencion,isoRack,local,manifestations,meta,playerAliases,playerPositions,players,positions,protocols,sessions,settings,tests,variables,zones');
+check('esquema 11 con 23 tablas (sin targets, retirados el 26/11/2026; copiasAuto desde el 5/12/2026, intervencion desde el 12/12/2026; la 11 no añade tablas)', db.verno === 11 && db.tables.map((t) => t.name).sort().join() === 'anthropometry,auditLog,blocks,copiasAuto,formulaHistory,fvProfiles,importBatches,importMappings,intervencion,isoRack,local,manifestations,meta,playerAliases,playerPositions,players,positions,protocols,sessions,settings,tests,variables,zones');
 check('meta.createdAt y auditoría inicial', !!(await db.meta.get('createdAt')) && (await db.auditLog.count()) === 1);
 check('la copia excluye «local» y «copiasAuto» (si entraran, cada copia contendría las anteriores)', B.backupTableNames(db).join() === 'anthropometry,auditLog,blocks,formulaHistory,fvProfiles,importBatches,importMappings,intervencion,isoRack,manifestations,meta,playerAliases,playerPositions,players,positions,protocols,sessions,settings,tests,variables,zones');
 

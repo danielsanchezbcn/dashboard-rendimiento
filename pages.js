@@ -42,7 +42,7 @@ export function Inicio({ embebido = false }) {
     (async () => {
       const [lastBackup, persistence, estimate, createdAt, audits, days, players, activePlayers, positions] = await Promise.all([
         getLocal(db, 'lastBackup'), getLocal(db, 'persistence'), storageEstimate(), db.meta.get('createdAt'), db.auditLog.count(), getSetting(db, 'backupReminderDays'),
-        db.players.count(), db.players.filter((p) => p.active).count(), db.positions.count(),
+        db.players.count(), db.players.filter((p) => (p.season ?? 'actual') !== 'previous').count(), db.positions.count(),
       ]);
       if (alive) setInfo({ lastBackup, persistence, estimate, createdAt: createdAt?.value, audits, days, players, activePlayers, positions });
     })();

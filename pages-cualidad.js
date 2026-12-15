@@ -21,7 +21,7 @@ import { MIN_N_DEFAULT, BANDS, bandFor, evaluate } from './percentiles.js';
 import { CUALIDADES, UMBRALES_DEFAULT, T, calcular, alturaDropJump } from './composite.js';
 import { testsDelComposite, medidasNormales } from './pages-composite.js';
 import { buildHash, replaceQuery } from './rutas.js';
-import { playerLabel } from './jugadores.js';
+import { playerLabel, temporadaDe } from './jugadores.js';
 import { Migas } from './pages-test.js';
 import { buildCsv } from './exportar.js';
 import { downloadBlob } from './io.js';
@@ -96,7 +96,11 @@ export function CualidadTodos({ query = {} }) {
   const orden = ORDENES.some(([k]) => k === query.o) ? query.o : 'alta';
   const origen = query.j ? Number(query.j) : null;
   const nombre = (f) => playerLabel(f.player);
-  const filas = ordenarCualidad(data.filas, orden, nombre);
+  // 15/12/2026, pedido del usuario: el filtro de temporada se aplica aquí, sobre el resultado ya calculado, no en la carga: cambiarlo no
+  // rehace la cuenta de toda la plantilla. Y no toca la REFERENCIA: los percentiles de cada jugador se siguen midiendo contra todos.
+  const temp = query.temp ?? 'all';
+  const visibles = temp === 'all' ? data.filas : data.filas.filter((f) => temporadaDe(f.player) === temp);
+  const filas = ordenarCualidad(visibles, orden, nombre);
   const { puestoDe, total } = puestos(data.filas);
   // El percentil de la PUNTUACIÓN dentro de la plantilla, con las reglas de siempre: sin datos sintéticos en la referencia y sin el propio jugador.
   const entradas = data.filas.filter((f) => f.score !== null && !f.player.synthetic).map((f) => ({ playerId: f.playerId, value: f.score }));
@@ -125,6 +129,7 @@ export function CualidadTodos({ query = {} }) {
     <${Migas} items=${crumbs} />
     <p class="muted">Score for <strong>${cualidad.nombre}</strong> across the squad, computed with the same functions as each player's profile: ${cualidad.scores.map((sc) => `${dn(sc.variable)}${sc.rel ? ' (relative to mass)' : ''} (weight ${nf(sc.peso, 2)})`).join(' · ')}.</p>
     <div class="filters">
+      <label>Season <select value=${temp} onChange=${(e) => replaceQuery(RUTA, { ...query, temp: e.target.value })}><option value="all">Todas</option><option value="actual">Actual</option><option value="previous">Previous</option></select></label>
       <label>Quality <select value=${cualidad.id} onChange=${(e) => replaceQuery(RUTA, { ...query, c: e.target.value })}>${CUALIDADES.map((c) => html`<option key=${c.id} value=${c.id}>${c.nombre}</option>`)}</select></label>
       <label>Value <select value=${base} onChange=${(e) => replaceQuery(RUTA, { ...query, b: e.target.value })}>${BASES.map(([k, n]) => html`<option key=${k} value=${k}>${n}</option>`)}</select></label>
       <label>Sort by <select value=${orden} onChange=${(e) => replaceQuery(RUTA, { ...query, o: e.target.value })}>${ORDENES.map(([k, n]) => html`<option key=${k} value=${k}>${n}</option>`)}</select></label>
