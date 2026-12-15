@@ -2,7 +2,7 @@
 // el gráfico grande y cada miniatura salen de la MISMA función, `calculoVariable`, así que no pueden contar cosas distintas de la misma variable.
 // Antes el cálculo vivía suelto dentro del componente; con la rejilla habría que ejecutarlo N veces, y escribirlo dos veces es el error que este
 // proyecto ya ha pagado otras veces. Estas comprobaciones fijan: misma entrada → mismo resultado, los filtros mandan en todas, y los lados.
-import { calculoVariable } from './pages-evolucion.js';
+import { calculoVariable, conCrucesCero } from './pages-evolucion.js';
 
 let failed = 0;
 const check = (name, cond, extra = '') => { console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`); if (!cond) failed++; };
@@ -57,6 +57,36 @@ check('y el eje abarca los valores del jugador', a.yMin <= 29 && a.yMax >= 34, `
   try { out = calculoVariable({ ...base, variable: vJh, f, refData }); } catch (e) { err = e.message; }
   check('con datos de plantilla el cálculo no revienta', err === null, String(err));
   check('y sigue devolviendo eje y series', !!out && Number.isFinite(out.yMin) && out.series.S.valid.length === 4, err ? '' : `${out?.yMin}..${out?.yMax}`);
+}
+
+// ---- Gráficos de asimetría (14/12/2026, pedido del usuario): el signo ES la pierna, así que el eje se centra en el cero y el color del tramo
+// cambia EN EL CRUCE, no en la sesión siguiente. Sin el punto interpolado, medio tramo quedaría pintado de la pierna equivocada.
+{
+  const sinCruce = conCrucesCero([{ x: 0, y: -6 }, { x: 10, y: -12 }]);
+  check('sin cambio de lado no se inventa ningún punto', sinCruce.length === 2, String(sinCruce.length));
+
+  const uno = conCrucesCero([{ x: 0, y: -9 }, { x: 10, y: 3 }]);
+  check('al cambiar de pierna se inserta el cruce', uno.length === 3 && uno[1].cruce === true, JSON.stringify(uno));
+  check('el cruce vale exactamente cero', uno[1].y === 0, String(uno[1].y));
+  check('y cae donde toca por interpolación', Math.abs(uno[1].x - 7.5) < 1e-9, String(uno[1].x));
+
+  const dos = conCrucesCero([{ x: 0, y: 4 }, { x: 10, y: -4 }, { x: 20, y: 8 }]);
+  check('dos cambios de lado dan dos cruces', dos.filter((d) => d.cruce).length === 2, JSON.stringify(dos.map((d) => d.x)));
+  check('y el orden de los puntos se mantiene', dos.map((d) => d.x).every((x, i, a) => i === 0 || x >= a[i - 1]), JSON.stringify(dos.map((d) => d.x)));
+
+  const tocando = conCrucesCero([{ x: 0, y: 0 }, { x: 10, y: 5 }]);
+  check('un valor que ya es cero no genera un cruce extra', tocando.length === 2, String(tocando.length));
+  check('un hueco sin dato no rompe el recorrido', conCrucesCero([{ x: 0, y: -5 }, { x: 10, y: null }, { x: 20, y: 5 }]).length === 3);
+
+  // El eje: una variable de asimetría se centra en el cero; una normal conserva su rango.
+  const vAsym = { id: 12, testId: 1, name: 'Peak Force Asym', unit: '%', sides: 'S', direction: null };
+  const catAsym = { variables: [vAsym], tests: [test] };
+  const sesAsym = [1, 2, 3, 4].map((i) => ({ id: i, testId: 1, playerId: 7, date: `2026-0${i}-10`, time: '10:00', status: 'ok', protocolId: null,
+    values: { 12: { S: [-6, -12, -9, 4][i - 1] } } }));
+  const ejeA = calculoVariable({ variable: vAsym, sessions: sesAsym, f, catalog: catAsym, test, refData: null, playerId: 7, positionId: null, posNombre: undefined, chosen: [] });
+  check('el eje de una asimetría queda centrado en el cero', Math.abs(ejeA.yMin + ejeA.yMax) < 1e-9, `${ejeA.yMin}..${ejeA.yMax}`);
+  check('y sigue abarcando el valor más lejano', ejeA.yMax >= 12, `${ejeA.yMin}..${ejeA.yMax}`);
+  check('una variable normal NO se centra en el cero', a.yMin > 0, `${a.yMin}..${a.yMax}`);
 }
 
 console.log(failed ? `\n${failed} comprobaciones han fallado` : '\nTodas las comprobaciones han pasado');

@@ -39,7 +39,7 @@ const comun = { sessions, players: playersById, histories: {}, minN: 10 };
 
 const cols = columnasDeTest(cat, sessions, test.id);
 check('las columnas de un test son sus variables con datos, una por pierna MÁS la media de las dos (incluidas las relativas)',
-  cols.length === 6 && cols.filter((c) => c.variable.id === pf.id).map((c) => c.side).join() === 'L,R,M' && cols.some((c) => /relativo/i.test(c.variable.name)), JSON.stringify(cols.map((c) => c.label)));
+  cols.length === 6 && cols.filter((c) => c.variable.id === pf.id).map((c) => c.side).join() === 'L,R,M' && cols.some((c) => /^Relative /i.test(c.variable.name)), JSON.stringify(cols.map((c) => c.label)));
 const iPF = { L: cols.findIndex((c) => c.variable.id === pf.id && c.side === 'L'), R: cols.findIndex((c) => c.variable.id === pf.id && c.side === 'R') };
 const colPF = cols[iPF.L];
 // 4/12/2026 — SE REVIERTE la decisión de no ofrecer la media. La razón que se dio entonces (la referencia de percentiles junta izquierda y derecha,

@@ -172,7 +172,7 @@ const server = http.createServer((req, res) => {
   if (CAP) await page.locator('section.panorama').first().screenshot({ path: path.join(CAP, 'isohold-nb.png') });
   const iso = await page.evaluate(() => ({ primero: document.querySelector('.evo')?.firstElementChild?.className ?? '', cab: [...document.querySelectorAll('table.pano thead tr:first-child th')].map((x) => x.innerText.split('\n')[0].trim()), fil: Object.fromEntries([...document.querySelectorAll('table.pano tbody tr')].map((r) => [r.querySelector('th').innerText.trim(), [...r.querySelectorAll('td')].map((d) => d.innerText.trim())])) }));
   check('Iso-Hold: Normative Benchmarking es lo primero del test', iso.primero === 'panorama', iso.primero);
-  check('Iso-Hold: columnas en el orden pedido (MVIC, carga, %PIMA, %BW/%SW)', iso.cab.join('|') === 'mvic iso-push (kg)|carga externa (kg)|%pima|%bw', iso.cab.join('|'));
+  check('Iso-Hold: columnas en el orden pedido (MVIC, carga, %PIMA, %BW/%SW)', iso.cab.join('|') === 'mvic iso-push (kg)|external load (kg)|%pima|%bw', iso.cab.join('|'));
   check('Iso-Hold: las cuatro variables, calculadas incluidas, tienen percentil de La Liga', (iso.fil['La Liga percentile'] ?? []).length === 4 && (iso.fil['La Liga percentile'] ?? []).every((x) => /^(\d+|n<\d+)$/.test(x)), JSON.stringify(iso.fil));
 
   // Mismo test renombrado con el prefijo «Run-Specific» (como en la base del usuario): debe seguir encontrando su Iso-Push y calcular MVIC y %PIMA.
@@ -264,7 +264,7 @@ const server = http.createServer((req, res) => {
 
   // ---- Tabla de comparación entre jugadores: columna de Natera, todo centrado y sin desplazamiento horizontal
   {
-    const vSW = Object.entries(ids.vars).find(([, v]) => v.testId === t.hip && /relativo \(SW\)/i.test(v.name));
+    const vSW = Object.entries(ids.vars).find(([, v]) => v.testId === t.hip && /^relative peak force \(SW\)$/i.test(v.name));
     await go(`#test-${t.hip}?v=${vSW[0]}`, 'table.tabla-comp', 1500);
     if (CAP) await page.locator('.tabla-wrap-comp').first().screenshot({ path: path.join(CAP, 'tabla-comp.png') });
     const tc = await page.evaluate(() => { const w = document.querySelector('.tabla-wrap-comp'); const tb = w.querySelector('table.tabla-comp'); const al = (e) => getComputedStyle(e).textAlign; return { grupos: [...tb.querySelectorAll('thead tr:first-child th')].map((x) => x.innerText.trim()), desborda: w.scrollWidth > w.clientWidth + 1, pagina: document.documentElement.scrollWidth > window.innerWidth + 1, centrado: [...tb.querySelectorAll('thead th:not([scope="row"])')].every((x) => al(x) === 'center') && [...tb.querySelectorAll('tbody td')].every((x) => al(x) === 'center'), nat: [...tb.querySelectorAll('tbody tr:first-child td')].map((x) => x.innerText.trim()).slice(-2) }; });
@@ -485,7 +485,7 @@ const server = http.createServer((req, res) => {
   const def10 = await page.evaluate(() => [...document.querySelectorAll('table.deficits tbody tr.fila-crit-percentil')].filter((r) => !/asymmetry/i.test(r.children[2]?.innerText ?? '')).map((r) => Number(r.querySelector('td:first-child .band')?.innerText)));
   const vars = await page.evaluate(() => [...document.querySelectorAll('table.deficits tbody tr.fila-crit-percentil')].map((r) => r.children[2].innerText.trim().toLowerCase()));
   check('Déficits: fuera Torque, Force at 100 ms y RFD at 100 ms', !vars.some((v) => /torque|(force|rfd) at 100/.test(v)), JSON.stringify(vars.slice(0, 12)));
-  check('Déficits: con la relativa al peso presente, no se lista la absoluta', !(vars.includes('peak force') && vars.includes('peak force relativo (bw)')) && !(vars.includes('max force') && vars.includes('max force relativo (bw)')), JSON.stringify(vars.filter((v) => /force/.test(v))));
+  check('Déficits: con la relativa al peso presente, no se lista la absoluta', !(vars.includes('peak force') && vars.includes('relative peak force (bw)')) && !(vars.includes('max force') && vars.includes('relative max force (bw)')), JSON.stringify(vars.filter((v) => /force/.test(v))));
   check('Déficits: al bajar el umbral a 10 solo quedan los percentiles ≤ 10', def10.every((x) => Number.isFinite(x) && x <= 10) && def10.length <= def.pct.length, JSON.stringify(def10));
   // El percentil que sale aquí debe ser EL MISMO que muestra Normative Benchmarking de ese test (una sola función de cálculo)
   // 26/11/2026: el enlace al test está en el título de su tabla, no en la fila.
@@ -1030,7 +1030,7 @@ const server = http.createServer((req, res) => {
     const k = await leeIso();
     check('Knee Iso-Push: aparece el cuadro «Strength vs. Perimeters»', !!k.filas, JSON.stringify(k.titulos));
     check('Knee Iso-Push: lleva la medida relativa y los tres perímetros del muslo, en ese orden',
-      (k.filas ?? []).map((f) => f[0].split(' · ')[0]).join('|').toLowerCase() === 'peak force relativo (bw)|middle thight perimeter|10 cm above patella perimeter|5 cm above patella perimeter', JSON.stringify((k.filas ?? []).map((f) => f[0])));
+      (k.filas ?? []).map((f) => f[0].split(' · ')[0]).join('|').toLowerCase() === 'relative peak force (bw)|middle thight perimeter|10 cm above patella perimeter|5 cm above patella perimeter', JSON.stringify((k.filas ?? []).map((f) => f[0])));
     check('Knee Iso-Push: la tabla va con izquierda, derecha, asimetría y conclusión en su columna', k.cab.toLowerCase() === 'measure|left|right|asymmetry|conclusion', k.cab);
     check('Knee Iso-Push: cada celda enseña su percentil con su color', (k.bandas ?? []).length === 12 && (k.bandas ?? []).every((b) => b !== 'sin color') && (k.filas ?? []).every((f) => /^P\d+/.test(f[1]) && /^P\d+/.test(f[2])), JSON.stringify([k.bandas, (k.filas ?? []).map((f) => f.slice(1))]));
     check('Knee Iso-Push: la asimetría de cada medida lleva su grado de Cohen, con el porcentaje debajo',
@@ -1103,7 +1103,7 @@ const server = http.createServer((req, res) => {
     await go(`#jugador-${P}?t=${t.apush}&b=fuerza`, '.evo');
     const a = await leeIso();
     check('Ankle Iso-Push: el cuadro lleva la medida relativa y solo el perímetro máximo del gemelo',
-      (a.filas ?? []).map((f) => f[0].split(' · ')[0]).join('|').toLowerCase() === 'peak force relativo (bw)|maximum calf perimeter', JSON.stringify((a.filas ?? []).map((f) => f[0])));
+      (a.filas ?? []).map((f) => f[0].split(' · ')[0]).join('|').toLowerCase() === 'relative peak force (bw)|maximum calf perimeter', JSON.stringify((a.filas ?? []).map((f) => f[0])));
     check('Ankle Iso-Push: también lleva el ratio knee ÷ ankle, justo antes de Timeline',
       a.titulos.findIndex((x) => /Knee : Ankle/i.test(x)) + 1 === a.titulos.findIndex((x) => /^Timeline$/i.test(x)), JSON.stringify(a.titulos));
     check('Ankle Iso-Push: el ratio es el mismo número que en la pantalla del knee (es el mismo cociente)',
@@ -1214,6 +1214,40 @@ const server = http.createServer((req, res) => {
       check(`gráfico longitudinal: …y no del color de la otra pierna`, ajeno < propio / 5, JSON.stringify(t2));
       check(`gráfico longitudinal (${lado} arriba): el relleno no tapa las líneas, que siguen a pleno color`, (t2?.lineaAzul ?? 0) > 100 && (t2?.lineaNaranja ?? 0) > 100, JSON.stringify(t2));
       if (CAP) await page.locator('.evo .chart-box').first().screenshot({ path: path.join(CAP, `longitudinal-relleno-${lado}.png`) });
+    }
+
+    // ---- Gráficos de asimetría (14/12/2026, pedido del usuario): el signo ES la pierna (derecha positiva), así que la serie se pinta con el código
+    // de color del dashboard —azul la izquierda, naranja la derecha— y el área hasta el cero va teñida igual. Antes la línea era neutra y había que
+    // acordarse de qué lado era el positivo. Se busca una variable de asimetría con valores de cada signo y se comprueba que sale el color que toca.
+    {
+      const asimDianas = await page.evaluate(async (pid) => {
+        const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); });
+        const all = (st) => new Promise((ok) => { const rq = db.transaction(st).objectStore(st).getAll(); rq.onsuccess = () => ok(rq.result); });
+        const vars = await all('variables'), ses = await all('sessions');
+        const out = { pos: null, neg: null };
+        for (const v of vars.filter((x) => x.sides !== 'LR' && !x.archived && /asym|asimetr/i.test(x.name))) {
+          const vals = ses.filter((s) => s.playerId === pid && s.testId === v.testId && s.status === 'valid' && Number.isFinite(s.values?.[v.id]?.S)).map((s) => s.values[v.id].S);
+          if (vals.length < 2) continue;
+          const cand = { testId: v.testId, varId: v.id, name: v.name, n: vals.length };
+          if (vals.every((x) => x > 0) && !out.pos) out.pos = cand;
+          if (vals.every((x) => x < 0) && !out.neg) out.neg = cand;
+          if (out.pos && out.neg) break;
+        }
+        return out;
+      }, P);
+      check('asimetría: hay con qué probar los dos lados (una variable positiva y otra negativa)', !!asimDianas.pos && !!asimDianas.neg, JSON.stringify(asimDianas));
+      for (const [signo, d] of [['derecha', asimDianas.pos], ['izquierda', asimDianas.neg]]) {
+        if (!d) continue;
+        await go(`#jugador-${P}?t=${d.testId}&v=${d.varId}&b=fuerza`, '.evo .chart-box canvas', 2000);
+        const t = await tintes();
+        const propioL = signo === 'derecha' ? (t?.lineaNaranja ?? 0) : (t?.lineaAzul ?? 0);
+        const ajenoL = signo === 'derecha' ? (t?.lineaAzul ?? 0) : (t?.lineaNaranja ?? 0);
+        const propioA = signo === 'derecha' ? (t?.naranja ?? 0) : (t?.azul ?? 0);
+        check(`asimetría (a favor de la ${signo}): la serie se pinta de su color, no en neutro`, propioL > 0, JSON.stringify({ ...t, v: d.name }));
+        check(`asimetría (a favor de la ${signo}): …y no del color de la otra pierna`, ajenoL < propioL / 5, JSON.stringify({ ...t, v: d.name }));
+        check(`asimetría (a favor de la ${signo}): el área hasta el cero va teñida de ese lado`, propioA > 0, JSON.stringify({ ...t, v: d.name }));
+        if (CAP) await page.locator('.evo .chart-box').first().screenshot({ path: path.join(CAP, `asimetria-${signo}.png`) });
+      }
     }
 
     // ---- Rejilla «All variables» del bloque longitudinal (14/12/2026, pedido del usuario): todas las variables con dato a la vez, con los mismos
@@ -1483,13 +1517,13 @@ const server = http.createServer((req, res) => {
   }, lab);
   const filaPanoColor = async (lab) => page.evaluate((l) => { const r = [...document.querySelectorAll('table.pano tbody tr')].find((x) => x.querySelector('th').innerText.trim() === l); return r ? r.querySelectorAll('.asim-l, .asim-r').length : 0; }, lab);
   await go(`#jugador-${P}?t=${t.per}&b=perimetros`, 'table.pano');
-  check('Perímetros: filas Value · La Liga percentile · Asymmetry · percentil de asimetría', (await texts('table.pano tbody th')).join('|') === 'Value (% change vs previous session)|La Liga percentile|La Liga (position) percentile|Asymmetry|Asymmetry (Cohen grade)', (await texts('table.pano tbody th')).join('|'));
+  check('Perímetros: filas Value · La Liga percentile · Asymmetry · percentil de asimetría', (await texts('table.pano tbody th')).join('|') === 'Value (% change vs previous session)|La Liga percentile|La Liga (position) percentile|Asymmetry|Asymmetry (SD grade)', (await texts('table.pano tbody th')).join('|'));
   check('Perímetros: 5 variables y texto de asimetría en color', (await page.locator('table.pano thead tr:first-child th').count()) === 5 && (await filaPanoColor('Asymmetry')) >= 1);
   // 10/12/2026: esta comprobación exigía que las CINCO celdas trajeran grado, y eso depende de los datos sintéticos: sus valores se generan a partir
   // del id de cada variable, así que al añadir variables en cualquier parte del catálogo cambian los números y alguna asimetría deja de entrar en
   // banda. «sin grado» es un estado legítimo (hay asimetría medida, pero no cae en ninguna banda) y lleva su propia explicación al pasar el ratón.
   // Ahora se comprueba la FORMA, que es lo que de verdad puede romperse: cada celda es un grado con su distancia en SD o el texto «sin grado».
-  const gradosPer = await filaPano('Asymmetry (Cohen grade)');
+  const gradosPer = await filaPano('Asymmetry (SD grade)');
   const formaOk = (x) => /^(NORMAL|MOD HIGH|HIGH)\n[+−]\d+(,\d)? SD$/.test(x) || x === 'no grade' || x === '—';
   check('Perímetros: el grado de asimetría sale con su nombre y su distancia en SD', gradosPer.length === 5 && gradosPer.every(formaOk) && gradosPer.filter((x) => /SD$/.test(x)).length >= 1, `${gradosPer.length} celda(s): ${JSON.stringify(gradosPer)}`);
   await shot('perimetros');
@@ -1498,7 +1532,7 @@ const server = http.createServer((req, res) => {
   await go(`#jugador-${P}?t=${t.jur}&b=nme`, 'table.pano');
   // 3/12/2026: el grado de Cohen SÍ se calcula en grados, centímetros y puntos, cosa que el percentil de asimetría no podía hacer (la media y la
   // desviación típica funcionan en cualquier unidad). Así que el Jurdan ya tiene su fila de grado.
-  check('Jurdan: filas Value · La Liga percentile · Asymmetry (°) · grado de Cohen, que sí funciona en grados', (await texts('table.pano tbody th')).join('|') === 'Value (% change vs previous session)|La Liga percentile|La Liga (position) percentile|Asymmetry|Asymmetry (Cohen grade)', (await texts('table.pano tbody th')).join('|'));
+  check('Jurdan: filas Value · La Liga percentile · Asymmetry (°) · grado de Cohen, que sí funciona en grados', (await texts('table.pano tbody th')).join('|') === 'Value (% change vs previous session)|La Liga percentile|La Liga (position) percentile|Asymmetry|Asymmetry (SD grade)', (await texts('table.pano tbody th')).join('|'));
   check('Jurdan: 4 variables, con L y R por separado (izquierda a la izquierda) en valor y percentil', (await page.locator('table.pano thead tr:first-child th').count()) === 4 && (await page.locator('table.pano thead tr.lados th').allInnerTexts()).join('') === 'LRLRLRLR' && (await filaPano('La Liga percentile')).length === 8);
   check('Jurdan: asimetría en grados con letra de lado y color', (await filaPano('Asymmetry')).every((x) => /^\d+(,\d+)? ° [LR]$|^0 °$/.test(x)) && (await filaPanoColor('Asymmetry')) >= 1, (await filaPano('Asymmetry')).join(','));
   check('Jurdan: sin opción Personal Best (ángulos sin dirección)', !(await texts('section.panorama fieldset.modes label')).some((x) => /Personal Best/.test(x)));

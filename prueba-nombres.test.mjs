@@ -94,7 +94,7 @@ const RENOMBRES = {
   'Double-Leg Hop Test': 'DL Hop Test', 'Double-Leg Leg Press 45° 8RM': 'DL Leg Press 45° 8RM',
 };
 const premierDe = (c2, nombre) => { const t = c2.tests.find((x) => x.name === nombre); const v = c2.variables.find((x) => x.testId === t.id && lc(x.name) === 'peak force'); return !!(v && findPremier(t, v)); };
-const nateraDe = (c2, nombre) => { const t = c2.tests.find((x) => x.name === nombre); const v = c2.variables.find((x) => x.testId === t.id && /^Peak Force relativo/.test(x.name)); return !!(v && findNatera(t, v)); };
+const nateraDe = (c2, nombre) => { const t = c2.tests.find((x) => x.name === nombre); const v = c2.variables.find((x) => x.testId === t.id && /^Relative Peak Force/.test(x.name)); return !!(v && findNatera(t, v)); };
 const isoPushAntes = ['Run-Specific Hip Iso-Push', 'Run-Specific Knee Iso-Push', 'Run-Specific Ankle Iso-Push'];
 check('antes de renombrar: los tres iso-push tienen referencia de la Premier League y de Natera', isoPushAntes.every((n) => premierDe(cat, n) && nateraDe(cat, n)));
 for (const [de, a] of Object.entries(RENOMBRES)) { const t = cat.tests.find((x) => x.name === de); if (t) await updateTest(db, t.id, { name: a }); }

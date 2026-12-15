@@ -131,6 +131,10 @@ fieldset.player-choice label { color: var(--text); }
 .chart-box { position: relative; height: 16rem; }
 /* Rejilla «All variables» del bloque longitudinal (14/12/2026): una miniatura por variable, con los mismos filtros que el gráfico grande. */
 .fila-rejilla { margin-top: .35rem; }
+/* Lecturas de causa de Load Monitoring (14/12/2026): hipótesis sobre el patrón de la última sesión, debajo de la síntesis por bloques. */
+.fatiga-lecturas { margin-top: .6rem; border-top: 1px solid var(--line); padding-top: .5rem; }
+.fatiga-lecturas ul { margin: .3rem 0 0; padding-left: 1.1rem; }
+.fatiga-lecturas li { margin: .2rem 0; }
 .rejilla-variables { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: .6rem; margin: .4rem 0 .8rem; }
 .rejilla-variables .mini { border: 1px solid var(--line); border-radius: .5rem; padding: .35rem .45rem .25rem; min-width: 0; }
 .rejilla-variables .mini .chart-box { height: 9rem; max-width: none; }

@@ -35,8 +35,8 @@ const ankle = cat.tests.find((t) => t.name === ANKLE_ISO);
 check('los dos iso-push están en el catálogo', !!knee && !!ankle);
 
 const relK = variableRelativa(cat.variables, knee.id), relA = variableRelativa(cat.variables, ankle.id);
-check('la medida relativa del knee es su Peak Force relativo (BW)', relK?.name === 'Peak Force relativo (BW)' && relK.unit === 'BW' && relK.formula.op === 'REL_BW');
-check('…y la del ankle también', relA?.name === 'Peak Force relativo (BW)' && relA.formula.op === 'REL_BW');
+check('la medida relativa del knee es su Relative Peak Force (BW)', relK?.name === 'Relative Peak Force (BW)' && relK.unit === 'BW' && relK.formula.op === 'REL_BW');
+check('…y la del ankle también', relA?.name === 'Relative Peak Force (BW)' && relA.formula.op === 'REL_BW');
 check('se busca por la fórmula, no por el nombre (renombrarla no deja el cuadro vacío)',
   variableRelativa([{ testId: 9, name: 'Lo que sea', formula: { op: 'REL_BW' } }], 9)?.name === 'Lo que sea');
 check('una variable absoluta no se confunde con la relativa', variableRelativa([{ testId: 9, name: 'Peak Force', formula: null }], 9) === null);

@@ -12,7 +12,7 @@ check('sin duplicados (test + variable)', new Set(P.PREMIER_REFERENCES.flatMap((
 const t = (name) => ({ name }), v = (name) => ({ name });
 const k = P.findPremier(t('Run-Specific Knee Iso-Push'), v('Peak Force'));
 check('Knee Iso-Push in-season (no pre-season): 1779 / 2299 / 2667 / 3002 / 3530', k.cuts.join() === '1779,2299,2667,3002,3530');
-check('sin coincidencia → null (p. ej. variable relativa, SW, test sin tabla)', P.findPremier(t('Run-Specific Knee Iso-Push'), v('Peak Force relativo (BW)')) === null && P.findPremier(t('Hip Iso-Hold 20 s'), v('Peak Force')) === null && P.findPremier(t('CMJ'), v('CON RFD 100ms')) === null);
+check('sin coincidencia → null (p. ej. variable relativa, SW, test sin tabla)', P.findPremier(t('Run-Specific Knee Iso-Push'), v('Relative Peak Force (BW)')) === null && P.findPremier(t('Hip Iso-Hold 20 s'), v('Peak Force')) === null && P.findPremier(t('CMJ'), v('CON RFD 100ms')) === null);
 check('coincidencia sin distinguir mayúsculas', P.findPremier(t('cmj'), v('jh (imp-mom)')).cuts[2] === 38.9);
 check('conversión s → ms solo donde procede (CMJ Concentric Duration)', P.findPremier(t('CMJ'), v('CONCENTRIC DURATION')).cuts.join() === '310,280,250,220,190' && P.findPremier(t('Double-Leg Hop Test'), v('MEAN CONTACT TIME')).cuts.join() === '200,180,170,160,140' && P.findPremier(t('DL Drop Jump 30 cm'), v('CONTACT TIME')).cuts.join() === '0.24,0.2,0.19,0.17,0.15');
 check('el Drop Jump de 30 y 45 cm comparten referencia', P.findPremier(t('DL Drop Jump 45 cm'), v('RSI (FLIGHT TIME / CONTACT TIME)')).cuts[2] === 2.93);

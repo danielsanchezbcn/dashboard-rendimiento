@@ -14,7 +14,7 @@ const p1 = await db.players.add({ jerseyName: 'A' });
 const an = [{ id: 1, playerId: p1, date: '2026-01-01', bodyMass: { value: 80, unit: 'kg' } }, { id: 2, playerId: p1, date: '2026-03-01', bodyMass: { value: 90, unit: 'kg' } }];
 const today = '2026-04-01';
 const push = (testName, id, date, L, R, reps = { L: 3, R: 3, total: 6 }, status = 'valid') => ({ id, playerId: p1, testId: T(testName).id, date, values: { [V(testName, 'Peak Force').id]: { L, R } }, reps, status });
-const hold = (testName, id, load, date = '2026-03-20') => ({ id, playerId: p1, testId: T(testName).id, date, values: { [V(testName, 'Carga externa (kg)').id]: { S: load } }, reps: {}, status: 'valid' });
+const hold = (testName, id, load, date = '2026-03-20') => ({ id, playerId: p1, testId: T(testName).id, date, values: { [V(testName, 'External Load (kg)').id]: { S: load } }, reps: {}, status: 'valid' });
 async function run(holdName, pushName, pushes, holds, anthro = an) {
   const all = pushes.concat(holds); const ctx = { tests, allSessions: all };
   return expandRelative(variables, T(holdName).id, holds, anthro, ctx, today);

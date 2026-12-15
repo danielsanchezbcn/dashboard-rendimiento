@@ -35,7 +35,7 @@ check('auditoría: campos corregidos y ningún valor', lastAudit.length === 2 &&
 const hold = T('Hip Iso-Hold 20 s'), rm = T('Single-Leg Standing Calf Raise 12RM');
 const id1 = await addManualLoad(db, { playerId: p, testId: hold.id, date: '2026-03-20', load: '42,5' });
 const row = await db.sessions.get(id1);
-check('alta manual Iso-Hold: sesión con Carga externa, origen manual y sin repeticiones', row.values[V('Hip Iso-Hold 20 s', 'Carga externa (kg)').id].S === 42.5 && row.source === 'manual' && row.status === 'valid' && Object.keys(row.reps).length === 0);
+check('alta manual Iso-Hold: sesión con Carga externa, origen manual y sin repeticiones', row.values[V('Hip Iso-Hold 20 s', 'External Load (kg)').id].S === 42.5 && row.source === 'manual' && row.status === 'valid' && Object.keys(row.reps).length === 0);
 // 24/11/2026: en los RM la carga va por pierna (todos menos el Double-Leg Leg Press), así que el alta manual pide izquierda y derecha.
 const id2 = await addManualLoad(db, { playerId: p, testId: rm.id, date: '2026-03-20', loadL: 60, loadR: 62 });
 check('alta manual RM: Carga máxima por pierna', JSON.stringify((await db.sessions.get(id2)).values[V('Single-Leg Standing Calf Raise 12RM', 'Carga máxima (kg)').id]) === JSON.stringify({ L: 60, R: 62 }));
@@ -60,5 +60,5 @@ check(`máximo ${RADAR_MAX_AXES} ejes`, makeProfile('CMJ', Array.from({ length: 
 await setSetting(db, 'radarConfig', { test: 'CMJ', variables: ['A', 'B', 'C'] });
 check('ajuste guardado se recupera', (await getSetting(db, 'radarConfig')).variables.length === 3);
 const zero = await addManualLoad(db, { playerId: p, testId: hold.id, date: '2026-04-01', load: 0 });
-check('alta manual: carga 0 (sin carga añadida) es válida', (await db.sessions.get(zero)).values[V('Hip Iso-Hold 20 s', 'Carga externa (kg)').id].S === 0);
+check('alta manual: carga 0 (sin carga añadida) es válida', (await db.sessions.get(zero)).values[V('Hip Iso-Hold 20 s', 'External Load (kg)').id].S === 0);
 process.exit(fail);

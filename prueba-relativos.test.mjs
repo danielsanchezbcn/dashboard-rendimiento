@@ -5,8 +5,8 @@ const check = (n, ok, d = '') => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${n} ${o
 const G = 9.80665; const close = (a, b) => Math.abs(a - b) < 1e-9;
 const vars = [
   { id: 1, testId: 1, name: 'Peak Force', kind: 'raw', sides: 'LR', unit: 'N' },
-  { id: 2, testId: 1, name: 'Peak Force relativo (BW)', kind: 'derived', sides: 'LR', unit: 'BW', formula: { op: 'REL_BW', operands: [1], params: {} } },
-  { id: 3, testId: 1, name: 'Peak Force relativo (SW)', kind: 'derived', sides: 'LR', unit: 'SW', formula: { op: 'REL_SW', operands: [1], params: { factor: 0.29 } } },
+  { id: 2, testId: 1, name: 'Relative Peak Force (BW)', kind: 'derived', sides: 'LR', unit: 'BW', formula: { op: 'REL_BW', operands: [1], params: {} } },
+  { id: 3, testId: 1, name: 'Relative Peak Force (SW)', kind: 'derived', sides: 'LR', unit: 'SW', formula: { op: 'REL_SW', operands: [1], params: { factor: 0.29 } } },
   { id: 4, testId: 1, name: 'Asimetría', kind: 'derived', sides: 'single', unit: '%', formula: { op: 'ASIMETRIA', operands: [1], params: {} } },
   { id: 5, testId: 2, name: 'Otra', kind: 'derived', sides: 'LR', unit: 'BW', formula: { op: 'REL_BW', operands: [9], params: {} } },
 ];
