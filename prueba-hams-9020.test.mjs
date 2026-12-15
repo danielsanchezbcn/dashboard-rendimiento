@@ -22,10 +22,10 @@ const vp = (n) => vars.find((v) => v.name === n);
 
 check('el test tiene variables (antes estaba vacío y el fichero no se podía importar)', vars.length === 5, vars.map((v) => v.name).join(' · '));
 check('Peak Force por pierna', vp('Peak Force')?.sides === 'LR' && vp('Peak Force').unit === 'N');
-check('relativo al SW, igual que el 90°/90°', vp('Peak Force relativo (SW)')?.formula.op === 'REL_SW' && vp('Peak Force relativo (SW)').formula.params.factor === 0.29);
-check('asimetría calculada por el dashboard, no importada', vp('Peak Force asimetría (%)')?.formula.op === 'ASIMETRIA');
+check('relativo al SW, igual que el 90°/90°', vp('Relative Peak Force (SW)')?.formula.op === 'REL_SW' && vp('Relative Peak Force (SW)').formula.params.factor === 0.29);
+check('asimetría calculada por el dashboard, no importada', vp('Peak Force Asymmetry (%)')?.formula.op === 'ASIMETRIA');
 check('RFD y Force at 100 ms', vp('RFD at 100 ms')?.unit === 'N/s' && vp('Force at 100 ms')?.unit === 'N');
-check('las variables de fuerza tienen dirección «más alto es mejor»', vp('Peak Force').direction === 'higher' && vp('Peak Force relativo (SW)').direction === 'higher');
+check('las variables de fuerza tienen dirección «más alto es mejor»', vp('Peak Force').direction === 'higher' && vp('Relative Peak Force (SW)').direction === 'higher');
 // El mismo juego de variables que su test hermano: si uno cambia y el otro no, se leerían distinto.
 const h = cat.tests.find((x) => x.name === 'Supine Isometric 90°/90° Leg Curl Test');
 const nombres = (id) => cat.variables.filter((v) => v.testId === id).map((v) => v.name).sort().join('|');

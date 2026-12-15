@@ -12,7 +12,7 @@ import { quantile, perfQuantile, median } from './percentiles.js';
 check('cuantil: interpolación lineal y mediana coincidente', quantile([1, 2, 3, 4, 5], 0.75) === 4 && quantile([1, 2, 3, 4], 0.5) === median([1, 2, 3, 4]) && quantile([], 0.5) === null && quantile([7], 0.75) === 7);
 check('P75 de rendimiento: con «más bajo es mejor» es el cuantil estadístico P25', perfQuantile([1, 2, 3, 4, 5], 0.75, 'lower') === 2 && perfQuantile([1, 2, 3, 4, 5], 0.75, 'higher') === 4);
 import { orderVars } from './relativos.js';
-const vs = [{ id: 1, kind: 'raw', name: 'Peak Force' }, { id: 2, kind: 'derived', formula: { op: 'REL_BW', operands: [1] }, name: 'Peak Force relativo (BW)' }, { id: 3, kind: 'raw', name: 'RFD at 100 ms' }];
+const vs = [{ id: 1, kind: 'raw', name: 'Peak Force' }, { id: 2, kind: 'derived', formula: { op: 'REL_BW', operands: [1] }, name: 'Relative Peak Force (BW)' }, { id: 3, kind: 'raw', name: 'RFD at 100 ms' }];
 check('isométricos: la medida relativa va antes que su valor absoluto (y es la de por defecto)', orderVars(vs).map((v) => v.id).join() === '2,1,3' && orderVars([vs[0], vs[2]]).map((v) => v.id).join() === '1,3');
 const e = 2762 / (77 * 9.80665);
 check('ejemplo del usuario: 77 kg y 2762 N = 3,66 BW', Math.round(e * 100) / 100 === 3.66);

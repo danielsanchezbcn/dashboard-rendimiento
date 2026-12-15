@@ -18,7 +18,7 @@ const tob = { name: 'WEIGHT BEARING ANKLE DORSIFLEXION', escala: ESCALA_TOBILLO 
 const ely = { name: "PASSIVE ELY'S TEST", textoPorLado: true };
 const psoas = { name: 'JURDAN PSOAS (THIGH ANGLE = FÉMUR vs HORIZONTAL)' };
 const hams = { name: 'JURDAN HAMS (SHIN ANGLE = TIBIA vs HORIZONTAL)' };
-const fuerza = { name: 'Peak Force relativo (BW)', direction: 'higher' };
+const fuerza = { name: 'Relative Peak Force (BW)', direction: 'higher' };
 
 check('la cadera se invierte: más puntos = más limitación, así que domina el que tiene menos', signoDominancia(hip) === -1 && signoDominancia(imp) === -1);
 check("passive Ely's se invierte: más centímetros = menos flexible", signoDominancia(ely) === -1);

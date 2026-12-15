@@ -85,7 +85,7 @@ check('el test de verdad tiene más variables con dirección (si no, la prueba n
 
 // Un iso-hold: igual. Aquí el %BW y el %PIMA son los dos relativos, y aun así solo sale el %BW.
 const hold = cat.tests.find((t) => t.name === 'Knee Iso-Hold 20 s');
-const cargaHold = cat.variables.find((v) => v.testId === hold.id && v.name === 'Carga externa (kg)');
+const cargaHold = cat.variables.find((v) => v.testId === hold.id && v.name === 'External Load (kg)');
 for (let i = 0; i < 14; i++) {
   await db.sessions.add({ playerId: ids[i], testId: hold.id, protocolId: null, date: '2026-11-21', time: '', values: { [cargaHold.id]: { S: i === 0 ? 4 : 20 + i } }, reps: {}, status: 'valid', source: 'manual', createdAt: now });
 }

@@ -47,7 +47,7 @@ import { dn, mismoTest } from './nombres.js';
 
 const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
 // Etiqueta de una variable en los selectores (el de arriba y los que hay bajo cada título): nombre, unidad si no viene ya en el nombre, y «I/D» si tiene dos lados.
-const varLabel = (v) => `${dn(v.name)}${v.unit && !v.name.includes(`(${v.unit})`) ? ` (${v.unit})` : ''}${v.sides === 'LR' ? ' · I/D' : ''}`;
+const varLabel = (v) => `${dn(v.name)}${v.unit && !v.name.includes(`(${v.unit})`) ? ` (${v.unit})` : ''}${v.sides === 'LR' ? ' · L/R' : ''}`;
 const dayNum = (iso) => Date.parse(iso + 'T00:00:00Z') / 86400000;
 const dayFromNum = (n) => new Date(n * 86400000).toISOString().slice(0, 10);
 
@@ -90,6 +90,23 @@ function Grafico({ build, label, deps, nombre = 'grafico', alto, onPoint = null 
   return html`<${Copiable} nombre=${nombre} omitir=${(e) => !!(onPoint && hit.current?.chart && hit.current.punto(hit.current.chart.getElementsAtEventForMode(e, 'nearest', { intersect: true }, false)))}><div class="chart-box doc" style=${alto ? `height:${alto}` : ''}><canvas ref=${ref} role="img" aria-label=${label}></canvas></div><//>`;
 }
 
+// Puntos donde una serie con signo cruza el cero. Sin ellos el color del tramo tendría que decidirse en el punto de dato y medio tramo quedaría
+// pintado del lado equivocado: el gráfico diría que la asimetría es de una pierna cuando ya es de la otra. Se interpola la fecha del cruce y se
+// marca `cruce` para que ese punto no lleve marcador ni salga en el tooltip: es geometría, no una sesión (14/12/2026, pedido del usuario).
+export function conCrucesCero(datos) {
+  const out = [];
+  for (let i = 0; i < datos.length; i++) {
+    const a = datos[i], b = datos[i + 1];
+    out.push(a);
+    if (!b || !Number.isFinite(a.y) || !Number.isFinite(b.y)) continue;
+    if ((a.y < 0 && b.y > 0) || (a.y > 0 && b.y < 0)) {
+      const t = a.y / (a.y - b.y); // proporción del tramo hasta el cero
+      out.push({ x: a.x + (b.x - a.x) * t, y: 0, cruce: true });
+    }
+  }
+  return out;
+}
+
 const baseOptions = (c, unit, yMin, yMax) => ({
   responsive: true, maintainAspectRatio: false, animation: false,
   plugins: { legend: { labels: { color: c.text, usePointStyle: false, boxWidth: 28 } }, tooltip: { callbacks: { title: (items) => fmtDay(dayFromNum(items[0].parsed.x)) } } },
@@ -100,7 +117,7 @@ const baseOptions = (c, unit, yMin, yMax) => ({
 });
 
 // Gráfico único con los dos lados (azul = izquierda, naranja = derecha): sesiones, Personal Average (discontinua) y Personal Best (punteada).
-function lineConfig(c, { sides, series, unit, yMin, yMax, refLines = [], info, sel = [], relleno = true }) {
+function lineConfig(c, { sides, series, unit, yMin, yMax, refLines = [], info, sel = [], relleno = true, asimetria = false }) {
   const lr = sides.length === 2;
   const sfx = (sd) => (lr ? ` (${sd})` : '');
   const all = sides.flatMap((sd) => series[sd].valid.map((p) => dayNum(p.date)));
@@ -108,7 +125,20 @@ function lineConfig(c, { sides, series, unit, yMin, yMax, refLines = [], info, s
   const datasets = [];
   for (const sd of sides) {
     const col = colorLado(sd);
-    datasets.push({ side: sd, label: `Session average${sfx(sd)}`, data: series[sd].valid.map((p) => ({ x: dayNum(p.date), y: p.value, p })), borderColor: col, backgroundColor: col, pointRadius: series[sd].valid.map((p) => (sel.includes(sd + ':' + p.sessionId) ? 9 : 4)), pointBorderColor: series[sd].valid.map((p) => (sel.includes(sd + ':' + p.sessionId) ? '#FFFFFF' : col)), pointBorderWidth: series[sd].valid.map((p) => (sel.includes(sd + ':' + p.sessionId) ? 3 : 1)), hitRadius: 12, tension: 0, borderWidth: 2 });
+    // 14/12/2026, pedido del usuario: en una variable de asimetría el signo ES la pierna (derecha positiva), así que la serie se pinta con el código
+    // de color del resto del dashboard —azul la izquierda, naranja la derecha— y cambia EN EL CRUCE del cero, no en la sesión siguiente.
+    const datos = asimetria ? conCrucesCero(series[sd].valid.map((p) => ({ x: dayNum(p.date), y: p.value, p }))) : series[sd].valid.map((p) => ({ x: dayNum(p.date), y: p.value, p }));
+    const colorSigno = (y) => colorLado(y >= 0 ? 'R' : 'L');
+    const marca = (d, grande, normal) => (d.cruce ? 0 : sel.includes(sd + ':' + d.p.sessionId) ? grande : normal);
+    if (asimetria) datasets.push({ side: sd, label: `Session average${sfx(sd)}`, data: datos,
+      borderColor: PAL.texto, backgroundColor: PAL.texto,
+      segment: { borderColor: (x) => colorSigno((x.p0.parsed.y + x.p1.parsed.y) / 2) },
+      pointBackgroundColor: datos.map((d) => (d.cruce ? 'transparent' : colorSigno(d.y))),
+      pointBorderColor: datos.map((d) => (d.cruce ? 'transparent' : sel.includes(sd + ':' + d.p.sessionId) ? '#FFFFFF' : colorSigno(d.y))),
+      pointBorderWidth: datos.map((d) => marca(d, 3, 1)), pointRadius: datos.map((d) => marca(d, 9, 4)),
+      fill: relleno ? { value: 0, above: colorLadoSuave('R'), below: colorLadoSuave('L') } : false,
+      hitRadius: 12, tension: 0, borderWidth: 2 });
+    else datasets.push({ side: sd, label: `Session average${sfx(sd)}`, data: datos, borderColor: col, backgroundColor: col, pointRadius: series[sd].valid.map((p) => (sel.includes(sd + ':' + p.sessionId) ? 9 : 4)), pointBorderColor: series[sd].valid.map((p) => (sel.includes(sd + ':' + p.sessionId) ? '#FFFFFF' : col)), pointBorderWidth: series[sd].valid.map((p) => (sel.includes(sd + ':' + p.sessionId) ? 3 : 1)), hitRadius: 12, tension: 0, borderWidth: 2 });
     if (series[sd].excluded.length) datasets.push({ label: `Excluded session${sfx(sd)}`, data: series[sd].excluded.map((p) => ({ x: dayNum(p.date), y: p.value })), showLine: false, borderColor: PAL.texto, backgroundColor: 'transparent', pointStyle: 'crossRot', pointRadius: 6, borderWidth: 2 });
     // el Personal Best no se dibuja como línea (es el punto más alto) y el Personal Average solo si se marca entre las líneas de referencia (10/11/2026)
   }
@@ -124,13 +154,26 @@ function lineConfig(c, { sides, series, unit, yMin, yMax, refLines = [], info, s
     if (iL >= 0 && iR >= 0) datasets[iL].fill = { target: iR, above: colorLadoSuave('L'), below: colorLadoSuave('R') };
   }
   refLines.forEach((r) => datasets.push({ label: r.label, data: [{ x: x0, y: r.value }, { x: x1 === x0 ? x0 + 1 : x1, y: r.value }], borderColor: r.color, borderDash: r.dash, pointRadius: 0, borderWidth: r.w, fill: false }));
+  // El cero es la línea más importante de un gráfico de asimetría, porque es donde cambia la pierna, y hasta hoy era una raya de rejilla más. Se
+  // dibuja aparte (no como dataset) para que no aparezca en la leyenda ni en el tooltip, junto a los rótulos que dicen qué lado es cada extremo:
+  // así no hay que recordar que el positivo es la derecha (14/12/2026, pedido del usuario).
+  const ladosCero = { id: 'asimetriaLados', afterDatasetsDraw(ch) {
+    const { ctx: g, chartArea: ar, scales } = ch; const y0 = scales.y.getPixelForValue(0);
+    g.save();
+    if (y0 >= ar.top && y0 <= ar.bottom) { g.strokeStyle = PAL.texto; g.lineWidth = 1.5; g.beginPath(); g.moveTo(ar.left, y0); g.lineTo(ar.right, y0); g.stroke(); }
+    g.font = `${Chart.defaults.font.size}px ${FUENTE_GRAFICOS}`; g.textAlign = 'right';
+    g.fillStyle = colorLado('R'); g.textBaseline = 'top'; g.fillText('Right higher', ar.right - 4, ar.top + 3);
+    g.fillStyle = colorLado('L'); g.textBaseline = 'bottom'; g.fillText('Left higher', ar.right - 4, ar.bottom - 3);
+    g.restore();
+  } };
   const o = baseOptions(c, unit, yMin, yMax);
+  if (asimetria) o.plugins.tooltip.filter = (it) => !it.raw?.cruce; // los cruces son geometría, no sesiones
   o.plugins.tooltip.callbacks.label = (it) => {
     const p = it.raw?.p;
     return p ? `${it.dataset.label}: ${nf(p.value)} ${unit ?? ''} · ${p.reps ?? '?'} reps` : `${it.dataset.label}: ${nf(it.parsed.y)} ${unit ?? ''}`;
   };
   o.plugins.tooltip.callbacks.afterLabel = (it) => (it.raw?.p && info ? info(it.raw.p.value) : []); // percentil de La Liga y zona de la Premier League del punto
-  return { type: 'line', data: { datasets }, options: o };
+  return { type: 'line', data: { datasets }, options: o, plugins: asimetria ? [ladosCero] : [] };
 }
 
 const numIn = (t) => { const x = String(t ?? '').trim(); return x === '' ? null : Number(x.replace(',', '.')); };
@@ -297,7 +340,12 @@ export function calculoVariable({ variable, sessions, f, catalog, test, refData,
     const all = sides.flatMap((sd) => [...series[sd].valid, ...series[sd].excluded].map((p) => p.value)).concat(refLines.map((r) => r.value));
     const global = refData ? rangoGlobal(refData.sessions, variable, Object.fromEntries(refData.players.map((p) => [p.id, p]))) : { defined: false }; // refData llega un instante después
     const eje = ejeLongitudinal({ global, valores: all });
-    const yMin = eje.min, yMax = eje.max; // mismo eje para ambos lados
+    // 14/12/2026, pedido del usuario: en una variable de asimetría el eje se centra en el cero. Con el rango global tal cual el cero caía a una
+    // altura cualquiera (en la captura del usuario, al 46 %) y un 6 % de la izquierda no ocupaba lo mismo en pantalla que un 6 % de la derecha,
+    // que es justo la comparación que el gráfico tiene que permitir. Se toma el extremo más lejano y se espeja: la escala no se encoge, se equilibra.
+    const simetrico = isAsymVariable(variable) && Number.isFinite(eje.min) && Number.isFinite(eje.max);
+    const medio = simetrico ? Math.max(Math.abs(eje.min), Math.abs(eje.max)) : null;
+    const yMin = simetrico ? -medio : eje.min, yMax = simetrico ? medio : eje.max; // mismo eje para ambos lados
   return { sides, series, stats, srcVar, ctx, opts, refLines, yMin, yMax };
 }
 
@@ -315,7 +363,7 @@ function RejillaVariables({ vars, sessions, f, catalog, test, refData, playerId,
         ${hay
           ? html`<${Grafico} deps=${[claveBase, 'mini', v.id, c.refLines.map((r) => r.k + r.value).join()]} nombre=${`evolucion-${v.name}`}
               label=${`Evolución de ${dn(v.name)}: ${c.sides.map((sd) => `${c.series[sd].valid.length} sesiones`).join(', ')}`}
-              build=${(col) => { const cfg = lineConfig(col, { sides: c.sides, series: c.series, unit: v.unit, yMin: c.yMin, yMax: c.yMax, refLines: c.refLines });
+              build=${(col) => { const cfg = lineConfig(col, { sides: c.sides, series: c.series, unit: v.unit, yMin: c.yMin, yMax: c.yMax, refLines: c.refLines, asimetria: isAsymVariable(v) });
                 cfg.options.plugins.legend.display = false; cfg.options.scales.x.ticks.display = false; cfg.options.scales.y.ticks.display = false;
                 if (cfg.options.scales.y.title) cfg.options.scales.y.title.display = false;
                 return cfg; }} />`
@@ -409,7 +457,7 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
       ? html`<${RejillaVariables} vars=${vars} sessions=${sessions} f=${f} catalog=${catalog} test=${test} refData=${refData} playerId=${player.id}
           positionId=${positionId} posNombre=${posNombre} chosen=${chosen} claveBase=${key} elegir=${(id) => setQ({ v: id, rejilla: '0' })} />`
       : sides.some((sd) => series[sd].valid.length)
-      ? html`<${Grafico} onPoint=${onPoint} deps=${[key, 'lineas', refLines.map((r) => r.k + r.value).join(), !!ctx, selIds.join()]} nombre=${`evolucion-${variable.name}`} label=${`Evolución de ${dn(variable.name)}: ${sides.map((sd) => `${sideName[sd]} ${series[sd].valid.length} sesiones`).join(', ')}`} build=${(c) => lineConfig(c, { sides, series, unit: variable.unit, yMin, yMax, refLines, info: ctx ? (v) => ctx.info(v, 'last') : null, sel: selIds })} />`
+      ? html`<${Grafico} onPoint=${onPoint} deps=${[key, 'lineas', refLines.map((r) => r.k + r.value).join(), !!ctx, selIds.join()]} nombre=${`evolucion-${variable.name}`} label=${`Evolución de ${dn(variable.name)}: ${sides.map((sd) => `${sideName[sd]} ${series[sd].valid.length} sesiones`).join(', ')}`} build=${(c) => lineConfig(c, { sides, series, unit: variable.unit, yMin, yMax, refLines, asimetria: isAsymVariable(variable), info: ctx ? (v) => ctx.info(v, 'last') : null, sel: selIds })} />`
       : html`<p class="muted">No valid sessions in the period.</p>`}
     ${sides.some((sd) => series[sd].valid.length >= 2) ? html`<${CompararPanel} key=${'cmp' + variable.id} variable=${variable} sides=${sides} series=${series} cmp=${cmpV} setCmp=${setCmpV} stats=${stats} />` : null}
     ${!esCadera && asym && asym.length ? html`<section><h4 class="sec-titulo">Interlimb Asymmetry Over Time</h4>

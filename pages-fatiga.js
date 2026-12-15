@@ -15,6 +15,7 @@ import { dn, mismoTest } from './nombres.js';
 import { buildSeries } from './evolucion.js';
 import {
   SERIES_FATIGA, BLOQUES_FATIGA, TEST_FATIGA, defBandaFatiga, BANDAS_FATIGA, serieFatiga, sintesisSesion, lineaBase,
+  lecturasFatiga, bandaFatiga,
   senalRuido, MIN_BASE, BASE_FIABLE, NOTA_FATIGA, TEXTO_FALSAS_ALERTAS, TEXTO_SENAL_RUIDO, FUENTE_FATIGA, bandaFatiga as bandaDe,
   MODOS_BASE, MODO_BASE,
 } from './fatiga.js';
@@ -102,6 +103,13 @@ export function LoadMonitoring({ player, q = {}, setQ = null }) {
   const dUlt = defBandaFatiga(sUlt.banda);
 
   // ---- 1) Estado de la última sesión
+  // Lecturas de causa de la última sesión (14/12/2026, conceptos del usuario). Las bandas se sacan de las MISMAS celdas que pinta la tabla, para que
+  // una frase no pueda contradecir a la columna que tiene justo debajo. El valor con signo de la asimetría de aterrizaje se lee aparte: la serie se
+  // vigila en magnitud, así que el signo —que es el que dice la pierna— no está en la celda.
+  const bandasUlt = Object.fromEntries(filas.map((f) => { const c = celdaDe(f, ultima); return [f.sp.clave, c && c.suficiente ? bandaFatiga(c.z) : null]; }));
+  const plfUlt = (() => { const f = filas.find((x) => x.sp.clave === 'plf-asym'); const c = f ? celdaDe(f, ultima) : null; return Number.isFinite(c?.crudo) ? c.crudo : null; })(); // `crudo`, no `valor`: la serie se guarda en magnitud y el signo es el que dice la pierna
+  const lecturas = lecturasFatiga(bandasUlt, { plf: plfUlt });
+
   const Estado = () => html`<div class="fatiga-estado">
     <div class=${`fatiga-estado-banda band band-${dUlt ? dUlt.banda : 'verde-suave'}`}>
       <strong>${dUlt ? dUlt.titulo : 'SIN BASE'}</strong>
@@ -116,6 +124,10 @@ export function LoadMonitoring({ player, q = {}, setQ = null }) {
           ? html`<${Pildora} banda=${bandaDe(b.z)} /> <strong>${nz(b.z)} SD</strong> <span class="muted">(${b.n} serie${b.n === 1 ? '' : 's'})</span>`
           : html`<span class="muted">sin base suficiente</span>`}
       </li>`)}</ul>
+      ${lecturas.length ? html`<div class="fatiga-lecturas">
+        <p class="muted">Posibles lecturas de este patrón. Son hipótesis sobre la causa, no un diagnóstico: quien dice si la sesión se sale de lo normal es la síntesis de arriba.</p>
+        <ul>${lecturas.map((l) => html`<li key=${l.clave}>${l.texto}${l.matiz ? html` <span class="muted">${l.matiz}</span>` : null}</li>`)}</ul>
+      </div>` : null}
     </div>
   </div>`;
 

@@ -158,5 +158,34 @@ const cerca = (a, b, tol = 1e-9) => Number.isFinite(a) && Math.abs(a - b) <= tol
   check('hay texto explicativo para la pantalla', [F.NOTA_FATIGA, F.TEXTO_FALSAS_ALERTAS, F.TEXTO_SENAL_RUIDO, F.FUENTE_FATIGA].every((t) => typeof t === 'string' && t.length > 40));
 }
 
+// ---------- Lecturas de causa (14/12/2026, conceptos aportados por el usuario) ----------
+// Lo que se protege aquí es la traducción de sus reglas a bandas ORIENTADAS. En la duración de la fase de deceleración menos es mejor, así que
+// «se alarga la duración» —lo malo— es banda BAJA y «se acorta» es ALTA. Escrito al revés, la pantalla diría la causa contraria.
+{
+  const claves = (b, extra) => F.lecturasFatiga(b, extra).map((l) => l.clave).sort().join(',');
+
+  check('altura por encima: efecto positivo del trabajo de alta velocidad', claves({ jh: 'above', eccdur: 'low' }) === 'jh-sube');
+  check('…y lleva su matiz, que puede puntuar bien y estar fatigado',
+    F.lecturasFatiga({ jh: 'above', eccdur: 'low' })[0].matiz !== null);
+
+  check('baja la altura y se acorta la deceleración: fatiga por alta velocidad', claves({ jh: 'alert', eccdur: 'above' }) === 'hsr');
+  check('baja la altura con la deceleración normal: fatiga central y sin daño mecánico',
+    claves({ jh: 'low', eccdur: 'normal' }) === 'central,sin-dano', claves({ jh: 'low', eccdur: 'normal' }));
+  check('deceleración en su normalidad: no hay daño mecánico', claves({ eccdur: 'normal' }) === 'sin-dano');
+  check('RSI y altura normales con la deceleración alargada: no recupera',
+    claves({ rsi: 'normal', jh: 'normal', eccdur: 'alert' }) === 'no-recupera', claves({ rsi: 'normal', jh: 'normal', eccdur: 'alert' }));
+  check('con la deceleración alargada NO se dice que no haya daño mecánico', !claves({ eccdur: 'low' }).includes('sin-dano'));
+  check('sin bandas no se inventa ninguna lectura', claves({}) === '');
+  check('una serie sin base suficiente (banda nula) no dispara nada', claves({ jh: null, eccdur: null, rsi: null }) === '');
+
+  // El lado que evita: la asimetría va con signo y la derecha es positiva (aterriza con MÁS fuerza), así que la que descarga es la izquierda.
+  check('asimetría positiva: la que evita es la izquierda', F.ladoQueEvita(8) === 'L');
+  check('asimetría negativa: la que evita es la derecha', F.ladoQueEvita(-8) === 'R');
+  check('sin asimetría no se nombra ninguna pierna', F.ladoQueEvita(0) === null && F.ladoQueEvita(null) === null);
+  const conLado = F.lecturasFatiga({}, { plf: 8 });
+  check('la lectura del aterrizaje nombra la pierna que descarga', conLado.length === 1 && /izquierda/.test(conLado[0].texto), JSON.stringify(conLado));
+  check('…y dice que recibe menos fuerza, no más', /menos fuerza/.test(conLado[0].texto), conLado[0].texto);
+}
+
 console.log(failed ? `\n${failed} prueba(s) fallan` : '\nTodo correcto');
 process.exit(failed ? 1 : 0);

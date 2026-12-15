@@ -29,7 +29,7 @@ const items = p.rows.map((r) => ({ name: r.name, load: r.load, playerId: links[r
 const res = await commitLoads(db, { testId: hold.id, date: '2026-11-10', items });
 check('importa A (12,5), B (10) y D (0); el resto se omite', res.creadas === 3 && res.omitidas === 3, JSON.stringify(res));
 const ses = await db.sessions.where('testId').equals(hold.id).toArray();
-const v = cat.variables.find((x) => x.testId === hold.id && x.name === 'Carga externa (kg)');
+const v = cat.variables.find((x) => x.testId === hold.id && x.name === 'External Load (kg)');
 check('sesiones manuales con la carga y la fecha elegida', ses.length === 3 && ses.every((s) => s.source === 'manual' && s.date === '2026-11-10') && ses.find((s) => s.playerId === a).values[v.id].S === 12.5 && ses.find((s) => s.playerId === d).values[v.id].S === 0);
 const res2 = await commitLoads(db, { testId: hold.id, date: '2026-11-10', items });
 check('repetir la importación no duplica (3 duplicadas, 0 creadas)', res2.creadas === 0 && res2.duplicadas === 3 && (await db.sessions.where('testId').equals(hold.id).count()) === 3, JSON.stringify(res2));

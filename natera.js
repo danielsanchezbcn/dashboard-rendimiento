@@ -13,11 +13,15 @@ export const NATERA = [
 export const NATERA_HEX = { normal: '#ecc94b', good: '#9ae6b4', excellent: '#2f855a' };
 export const NATERA_CLASSES = { below: { text: 'Por debajo de Normal', band: 'rojo' }, normal: { text: 'Normal', band: 'amarillo' }, good: { text: 'Good', band: 'verde-suave' }, excellent: { text: 'Excellent', band: 'verde' } };
 
-// Solo variables relativas «Peak Force relativo (BW|SW)» de los tres tests y con la unidad correcta.
+// Solo variables relativas «Relative Peak Force (BW|SW)» de los tres tests y con la unidad correcta. Se admite también el nombre antiguo en
+// castellano («Peak Force relativo (BW)»), que es el que tienen las bases sembradas antes del 14/12/2026 y que la migración del catálogo renombra:
+// mientras una base no haya migrado, la referencia de Natera tiene que seguir apareciendo.
+const NOMBRE_RELATIVA = /^(?:Relative Peak Force|Peak Force relativo) \((BW|SW)\)$/;
 export function findNatera(test, variable) {
-  if (!test || !variable || !/^Peak Force relativo \((BW|SW)\)$/.test(variable.name)) return null;
+  const m = variable?.name ? NOMBRE_RELATIVA.exec(variable.name) : null;
+  if (!test || !m) return null;
   const r = NATERA.find((n) => mismoTest(n.test, test.name));
-  return r && variable.name === `Peak Force relativo (${r.unit})` ? r : null;
+  return r && m[1] === r.unit ? r : null;
 }
 export function classifyNatera(ref, value) {
   if (!ref || typeof value !== 'number' || !Number.isFinite(value)) return null;
