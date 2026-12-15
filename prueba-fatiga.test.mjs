@@ -187,5 +187,45 @@ const cerca = (a, b, tol = 1e-9) => Number.isFinite(a) && Math.abs(a - b) <= tol
   check('…y dice que recibe menos fuerza, no más', /menos fuerza/.test(conLado[0].texto), conLado[0].texto);
 }
 
+// ---------- Impulso concéntrico de 100 ms: bilateral y de dónde sale (15/12/2026, pedido del usuario) ----------
+// Lo que importa de estas comprobaciones: un bilateral que baja puede esconder una pierna que ha MEJORADO, y un bilateral normal puede estar
+// tapando una pierna que se descuelga. Si estas dos ramas se escriben al revés, la pantalla manda a trabajar la pierna equivocada.
+{
+  const L = (b) => F.lecturasImpulso100(b);
+  const claves = (b) => L(b).map((x) => x.clave).join(',');
+  const txt = (b, k) => (L(b).find((x) => x.clave === k) ?? {}).texto ?? '';
+
+  check('sin base para el bilateral no se dice nada del impulso', claves({}) === '' && claves({ 'ci100-l': 'low' }) === '');
+  check('con base, el bilateral se nombra siempre', claves({ ci100: 'normal' }).startsWith('ci100-bipodal'));
+  check('y el texto dice en qué banda está', /dentro de su normalidad/.test(txt({ ci100: 'normal' }, 'ci100-bipodal')));
+  check('…también cuando está por encima', /por encima/.test(txt({ ci100: 'above' }, 'ci100-bipodal')));
+  check('sin piernas con historial, se dice que aún no hay desglose',
+    claves({ ci100: 'low' }) === 'ci100-bipodal,ci100-sin-piernas');
+
+  // El caso que pidió el usuario: baja el bilateral y una pierna ha mejorado.
+  const div = { ci100: 'low', 'ci100-l': 'above', 'ci100-r': 'alert' };
+  check('baja el bilateral pero una pierna sube: se dice que la bajada no es general', claves(div) === 'ci100-bipodal,ci100-divergencia', claves(div));
+  check('…nombrando la que sube', /izquierda está por encima/.test(txt(div, 'ci100-divergencia')), txt(div, 'ci100-divergencia'));
+  check('…y la que baja', /derecha por debajo/.test(txt(div, 'ci100-divergencia')), txt(div, 'ci100-divergencia'));
+  check('…con el aviso de que el bilateral no es la suma de las piernas',
+    /no es la suma/.test((L(div).find((x) => x.clave === 'ci100-divergencia') ?? {}).matiz ?? ''));
+
+  check('bajan las dos piernas: se dice que no sale de una sola',
+    claves({ ci100: 'alert', 'ci100-l': 'low', 'ci100-r': 'alert' }) === 'ci100-bipodal,ci100-ambas');
+  check('baja solo una: se nombra la que se descuelga',
+    /derecha/.test(txt({ ci100: 'low', 'ci100-l': 'normal', 'ci100-r': 'low' }, 'ci100-una')));
+
+  // El espejo: el bilateral no delata una pierna por debajo.
+  const oculto = { ci100: 'normal', 'ci100-l': 'normal', 'ci100-r': 'alert' };
+  check('bilateral normal con una pierna por debajo: se avisa igualmente', claves(oculto) === 'ci100-bipodal,ci100-oculto', claves(oculto));
+  check('…nombrando la pierna que se descuelga', /derecha está por debajo/.test(txt(oculto, 'ci100-oculto')), txt(oculto, 'ci100-oculto'));
+  check('con todo en su normalidad no se añade desglose', claves({ ci100: 'normal', 'ci100-l': 'normal', 'ci100-r': 'normal' }) === 'ci100-bipodal');
+
+  // Y que la lectura del impulso encabeza el conjunto, por delante de las de causa.
+  const todas = F.lecturasFatiga({ ci100: 'low', 'ci100-l': 'above', 'ci100-r': 'low', jh: 'low', eccdur: 'normal' });
+  check('el impulso de 100 ms encabeza las lecturas', todas[0].clave === 'ci100-bipodal', todas.map((x) => x.clave).join(','));
+  check('y las lecturas de causa siguen saliendo detrás', todas.some((x) => x.clave === 'central'), todas.map((x) => x.clave).join(','));
+}
+
 console.log(failed ? `\n${failed} prueba(s) fallan` : '\nTodo correcto');
 process.exit(failed ? 1 : 0);

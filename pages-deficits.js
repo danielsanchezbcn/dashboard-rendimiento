@@ -235,11 +235,11 @@ function filasRatio({ ratio, fecha }) {
 
 const Criterio = ({ texto }) => html`<p class="deficit-criterio muted">${texto}</p>`;
 
-export function Deficits({ player }) {
-  const { db, version } = useApp();
-  const [base, setBase] = useState('last');
-  const [umbral, setUmbral] = useState(35);
-  const { data, error } = useLoad(async () => {
+
+// Carga y cálculo de los déficits de un jugador. Vivía dentro del componente; desde el 15/12/2026 vive aquí porque lo usan DOS pantallas: esta y el
+// botón de automatizar de Specific Intervention Proposal. Escrito dos veces, acabarían siendo dos criterios distintos de «déficit», que es justo lo
+// que el proyecto ya ha pagado otras veces. Ni una cuenta cambia: el cuerpo es el que estaba.
+export async function cargarDatosDeficits(db, player) {
     const catalog = await listCatalog(db);
     const [allSessions, players, records, positions, mn, anthropometry] = await Promise.all([
       db.sessions.toArray(), db.players.toArray(), db.playerPositions.toArray(), listPositions(db), getSetting(db, 'percentileMinN'), db.anthropometry.toArray(),
@@ -268,17 +268,34 @@ export function Deficits({ player }) {
     // Asimetrías de NME en diferencia absoluta, con el umbral de cada test (29/11/2026). Viven en su propio bloque, no mezcladas con las de porcentaje.
     const asimNme = deficitsAsimetriaNme({ catalog, sessions: allSessions.filter((s) => s.playerId === player.id) });
     return { catalog, refs, minN, hip, hipSesion, hipPrevia, tob, tobSesion, tobPrevia, asimNme };
-  }, [db, player.id, version]);
-  if (error) return html`<p class="status fail">${error}</p>`;
-  if (!data) return html`<p>Computing deficits…</p>`;
-  const { catalog, refs, minN, hip, hipSesion, hipPrevia, tob, tobSesion, tobPrevia, asimNme } = data;
-  const nAsimNme = (asimNme ?? []).reduce((n, b) => n + b.filas.length, 0);
+}
+
+
+// Las filas de déficit a partir de esos datos, con la base y el umbral elegidos. Separado del componente por lo mismo que `cargarDatosDeficits`:
+// el botón de automatizar de Specific Intervention Proposal tiene que aplicar EXACTAMENTE estos criterios, no una segunda versión parecida.
+export function calcularDeficits(data, { player, base = 'last', umbral = 35 } = {}) {
+  const { catalog, refs, hip, hipSesion, hipPrevia, tob, tobSesion, tobPrevia, asimNme } = data;
   const tobDef = tob?.porClave?.tobillo ? deficitsTobillo({ variable: tob.porClave.tobillo, sesion: tobSesion, previa: tobPrevia }) : { fecha: null, nota: '', filas: [], asimetria: { defined: false } };
   const hipDef = hip ? deficitsHip({ variables: catalog.variables, testId: hip.test.id, sesion: hipSesion, previa: hipPrevia }) : { fecha: null, nota: '', filas: [], explorado: 0 };
   const u = Number.isFinite(Number(umbral)) ? Math.min(99, Math.max(1, Number(umbral))) : 35;
   const porTest = refs.map(([test, refData]) => deficitsDeTest({ player, test, catalog, refData, base, umbral: u }));
   const filas = porTest.flatMap((x) => x.filas);
   const sinMuestra = porTest.flatMap((x) => x.sinMuestra);
+  return { filas, sinMuestra, hipDef, tobDef, asimNme, umbral: u };
+}
+
+export function Deficits({ player }) {
+  const { db, version } = useApp();
+  const [base, setBase] = useState('last');
+  const [umbral, setUmbral] = useState(35);
+  const { data, error } = useLoad(async () => {
+    return cargarDatosDeficits(db, player);
+  }, [db, player.id, version]);
+  if (error) return html`<p class="status fail">${error}</p>`;
+  if (!data) return html`<p>Computing deficits…</p>`;
+  const { catalog, refs, minN, hip, hipSesion, hipPrevia, tob, tobSesion, tobPrevia, asimNme } = data;
+  const nAsimNme = (asimNme ?? []).reduce((n, b) => n + b.filas.length, 0);
+  const { filas, sinMuestra, hipDef, tobDef, umbral: u } = calcularDeficits(data, { player, base, umbral });
   // 26/11/2026 (pedido del usuario): la lista se organiza POR BLOQUES, igual que «Asimetrías» —bloque → subcategoría (manifestación) → test—, en vez de
   // ir del percentil más bajo al más alto. Con muchos déficits, una lista ordenada por percentil mezcla tobillo con cadera y salto con fuerza isométrica,
   // y cuesta leer de qué va el problema; por categorías se ve de un vistazo dónde se concentra. La información de cada fila no cambia: el nombre del test

@@ -10,7 +10,8 @@ import { useLoad, Card, useRunner, Msg } from './componentes.js';
 import { listCatalog } from './catalogo.js';
 import { BotonesImagen } from './copiar.js';
 import { playerLabel } from './jugadores.js';
-import { filasIntervencion, trocearNegritas, partesEtiqueta, leerIntervencion, guardarIntervencion, TITULO_BLOQUE } from './intervencion.js';
+import { filasIntervencion, trocearNegritas, partesEtiqueta, leerIntervencion, guardarIntervencion, textosAutomaticos, aplicaAutomatico, TITULO_BLOQUE } from './intervencion.js';
+import { cargarDatosDeficits, calcularDeficits } from './pages-deficits.js';
 
 // Una línea del texto, con sus negritas. El marcado lo monta htm a partir de trozos, nunca con innerHTML: lo que él escriba es texto, no código.
 function Linea({ partes }) {
@@ -46,6 +47,24 @@ export function PropuestaIntervencion({ player }) {
   const { filas, textos } = data;
 
   const abrirEdicion = () => { setBorrador({ ...textos }); setEditando(true); };
+  // «Automate» (15/12/2026, pedido del usuario): trae los déficits ya analizados y rellena SOLO las filas vacías. Nunca pisa texto suyo, y lo que
+  // escribe queda fijo y editable. Los déficits salen del mismo cálculo que la pestaña Déficits, con sus criterios por defecto (percentil ≤ 35,
+  // asimetrías con SD grade HIGH o MOD HIGH, y los hallazgos de NME por criterio clínico): no hay aquí una segunda definición de «déficit».
+  const [auto, setAuto] = useState(null);
+  const automatizar = async () => {
+    setAuto({ cargando: true, msg: 'Looking up the analysed deficits…' });
+    try {
+      const datos = await cargarDatosDeficits(db, player);
+      const def = calcularDeficits(datos, { player });
+      const propuesta = textosAutomaticos({ ...def, hipTest: datos.hip?.test ?? null, tobTest: datos.tob?.test ?? null }, datos.catalog);
+      const { textos: nuevos, tocadas } = aplicaAutomatico(borrador ?? {}, propuesta);
+      setBorrador(nuevos);
+      const conDeficit = Object.keys(propuesta).length;
+      setAuto({ cargando: false, msg: !conDeficit ? 'No deficits found for this player with the usual criteria.'
+        : !tocadas.length ? `${conDeficit} row(s) have deficits, but none was empty: clear a row and press again to fill it.`
+        : `${tocadas.length} empty row(s) filled. Review the text before saving; your own rows were left untouched.` });
+    } catch (e) { setAuto({ cargando: false, msg: `Could not read the deficits: ${e.message}` }); }
+  };
   const guardar = run(async () => {
     await guardarIntervencion(db, player.id, borrador ?? {});
     setEditando(false); setBorrador(null); setTick((t) => t + 1);
@@ -69,8 +88,11 @@ export function PropuestaIntervencion({ player }) {
       asterisk is left unpaired, the line is shown as typed so you can spot it.</p>
     <div class="acciones">
       <button type="submit" disabled=${busy}>Save</button>
+      <button type="button" class="ghost" disabled=${busy || auto?.cargando} onClick=${automatizar}
+        title="Fill the empty rows with the deficits from the Deficits tab. Rows you have written are left untouched.">Automate</button>
       <button type="button" class="ghost" onClick=${() => { setEditando(false); setBorrador(null); }}>Cancel</button>
     </div>
+    ${auto?.msg ? html`<p class="status">${auto.msg}</p>` : null}
     <${Msg} msg=${msg} />
   </form>`;
 
