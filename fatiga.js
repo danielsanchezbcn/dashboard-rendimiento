@@ -152,8 +152,8 @@ export const TEST_FATIGA = 'CMJ';
 export const VAR_CI100_PIERNA = 'CON IMPULSE 100ms PER LIMB';
 export const VAR_PLF_ASIM = 'PEAK LANDING FORCE ASYM';
 export const SERIES_FATIGA = [
-  { clave: 'rsi', variable: 'RSI MOD', lado: 'S', etiqueta: 'RSI modificado', corto: 'RSI mod', bloque: 'impulso' },
-  { clave: 'ci100', variable: 'CON IMPULSE 100ms', lado: 'S', etiqueta: 'Impulso concéntrico 100 ms', corto: 'Imp. con. 100 ms', bloque: 'impulso' },
+  { clave: 'rsi', variable: 'RSI MOD', lado: 'S', etiqueta: 'RSI modificado', corto: 'RSI mod', bloque: 'impulso', nota: 'Refleja los cambios: es la serie que antes se mueve.' },
+  { clave: 'ci100', variable: 'CON IMPULSE 100ms', lado: 'S', etiqueta: 'Impulso concéntrico 100 ms', corto: 'Imp. con. 100 ms', bloque: 'impulso', nota: 'Métrica clave de rendimiento.' },
   { clave: 'ci100-l', variable: VAR_CI100_PIERNA, lado: 'L', etiqueta: 'Impulso concéntrico 100 ms · izquierda', corto: 'Imp. 100 ms izq.', bloque: 'impulso' },
   { clave: 'ci100-r', variable: VAR_CI100_PIERNA, lado: 'R', etiqueta: 'Impulso concéntrico 100 ms · derecha', corto: 'Imp. 100 ms der.', bloque: 'impulso' },
   { clave: 'eccdur', variable: 'ECC DECEL PHASE DURATION', lado: 'S', etiqueta: 'Duración de la fase de deceleración', corto: 'Dur. deceleración', bloque: 'impulso' },
@@ -210,6 +210,49 @@ export function sintesisSesion(celdas = []) {
     z, banda: bandaFatiga(z), bloques, bloquesConDato: conDato.length, series: utiles.length,
     avisos: avisos.length, clavesAviso: avisos.map((c) => c.clave),
   };
+}
+
+// ---------- Lecturas de causa (14/12/2026, conceptos aportados por el usuario) ----------
+// El método dice que una sesión se sale de la normalidad y POR DÓNDE; no dice por qué. Estas lecturas son lo que el usuario interpreta a partir de
+// qué series se mueven juntas, y se muestran como hipótesis, nunca como diagnóstico. Dos avisos que no hay que perder de vista:
+//   · El usuario pidió (14/12/2026) que salgan SIEMPRE que se cumpla el patrón, también en sesiones dentro de la normalidad. La síntesis por
+//     bloques sigue siendo quien dice si la sesión se sale: estas frases explican una posible causa, no declaran fatiga por su cuenta.
+//   · La Z que se mira aquí está ORIENTADA (negativa = peor que su normalidad). En la duración de la fase de deceleración, donde menos es mejor,
+//     «aumenta la duración» —que es lo malo— es una Z BAJA, no alta. Escribir las reglas en bandas y no en el valor crudo evita ese tropiezo.
+// Umbrales: las bandas que ya están en pantalla (decisión del usuario, 14/12/2026). Baja = LOW o ALERT · Normal = NORMAL · Alta = ABOVE.
+const BAJA = ['low', 'alert'], NORMAL = ['normal'], ALTA = ['above'];
+const enc = (b, conj) => !!b && conj.includes(b);
+
+export const LECTURAS_FATIGA = [
+  { clave: 'jh-sube', cuando: (b) => enc(b.jh, ALTA),
+    texto: 'La altura de salto está por encima de su normalidad: efecto positivo del trabajo de alta velocidad.',
+    matiz: 'Un jugador que se centra en este parámetro puede puntuar bien aquí mientras otras series delatan la fatiga.' },
+  { clave: 'hsr', cuando: (b) => enc(b.jh, BAJA) && enc(b.eccdur, ALTA),
+    texto: 'Baja la altura de salto y se acorta la fase de deceleración: la fatiga podría venir del trabajo de alta velocidad.' },
+  { clave: 'central', cuando: (b) => enc(b.jh, BAJA) && enc(b.eccdur, NORMAL),
+    texto: 'Baja la altura de salto con la fase de deceleración en su normalidad: apunta a fatiga central, por volumen o carga general.' },
+  { clave: 'sin-dano', cuando: (b) => enc(b.eccdur, NORMAL),
+    texto: 'La fase de deceleración está en su normalidad: no hay señal de daño mecánico por deceleraciones ni por carga excéntrica.' },
+  { clave: 'no-recupera', cuando: (b) => enc(b.rsi, NORMAL) && enc(b.jh, NORMAL) && enc(b.eccdur, BAJA),
+    texto: 'RSI y altura en su normalidad pero la fase de deceleración se alarga: no está recuperando de las deceleraciones ni de la carga excéntrica.' },
+];
+
+// Qué pierna evita al aterrizar. La serie de aterrizaje se vigila en MAGNITUD, así que el signo —que es el que dice el lado— se pierde por el
+// camino y hay que leerlo del valor crudo de la sesión. Convenio del dashboard: la asimetría va con signo y la derecha es positiva, es decir,
+// positivo = la derecha aterriza con MÁS fuerza. Y la que evita es la que recibe MENOS (decisión del usuario, 14/12/2026), o sea la contraria:
+// positivo → evita la izquierda. Es una inversión fácil de equivocar, por eso va aquí con su prueba y no escrita en la pantalla.
+export function ladoQueEvita(valorAsimetria) {
+  if (!Number.isFinite(valorAsimetria) || valorAsimetria === 0) return null;
+  return valorAsimetria > 0 ? 'L' : 'R';
+}
+
+// Lecturas aplicables a una sesión. `bandas` es la banda de cada serie por su clave; `plf` es el valor CON SIGNO de la asimetría de aterrizaje.
+export function lecturasFatiga(bandas = {}, { plf = null } = {}) {
+  const out = LECTURAS_FATIGA.filter((l) => l.cuando(bandas)).map(({ clave, texto, matiz }) => ({ clave, texto, matiz: matiz ?? null }));
+  const lado = ladoQueEvita(plf);
+  if (lado) out.push({ clave: 'aterrizaje', matiz: null,
+    texto: `Al aterrizar descarga la pierna ${lado === 'L' ? 'izquierda' : 'derecha'}: recibe menos fuerza que la ${lado === 'L' ? 'derecha' : 'izquierda'}.` });
+  return out;
 }
 
 // Falsas alarmas MEDIDAS por simulación (3/12/2026), para que la pantalla pueda decir cuánto vale una bandera:

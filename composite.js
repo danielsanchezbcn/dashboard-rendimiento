@@ -12,7 +12,7 @@ export const T = { cmj: 'CMJ', knee: 'Run-Specific Knee Iso-Push', hop: 'Double-
 export const V = {
   jh: 'JH (imp-mom)', cpp: 'CON PEAK POWER/BM', conImp: 'CON IMPULSE', conImp100: 'CON IMPULSE 100ms', eccImp: 'ECC DECELERATION IMPULSE',
   eccPp: 'ECC PEAK POWER/BM', eccRfd: 'ECC DECEL RFD', eccDur: 'ECC DECEL PHASE DURATION', rsiMod: 'RSI MOD', stiff: 'COM STIFFNESS', ct: 'CONTRACTION TIME', depth: 'DEPTH',
-  f0: 'FORCE AT 0 VELOCITY', kneeRel: 'Peak Force relativo (BW)', conDur: 'CONCENTRIC DURATION', sjJh: 'JH (imp-mom)', cargaBw: '%BW',
+  f0: 'FORCE AT 0 VELOCITY', kneeRel: 'Relative Peak Force (BW)', conDur: 'CONCENTRIC DURATION', sjJh: 'JH (imp-mom)', cargaBw: '%BW',
   djRsi: 'RSI (FLIGHT TIME / CONTACT TIME)', djCt: 'CONTACT TIME', djJh: 'JUMP HEIGHT (Flight Time - cm)',
   hopRsi: 'MEAN RSI (FLIGHT TIME / CONTACT TIME)', hopCt: 'MEAN CONTACT TIME', hopJh: 'MEAN JUMP HEIGHT (Flight Time) (cm)',
 };

@@ -1,5 +1,5 @@
 {
-"version": "10i-0.73.0",
+"version": "10i-0.77.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -122,8 +122,8 @@
 "sha": "1233f013fe906d21"
 },
 "catalogo-inicial.js": {
-"bytes": 75477,
-"sha": "091c25c9ca97606d"
+"bytes": 78229,
+"sha": "52272d0afbac8c54"
 },
 "catalogo.js": {
 "bytes": 28481,
@@ -151,7 +151,7 @@
 },
 "composite.js": {
 "bytes": 21292,
-"sha": "4e3eb56b8fc45e02"
+"sha": "39a5c1a73b82005e"
 },
 "comprobar.html": {
 "bytes": 13363,
@@ -179,7 +179,7 @@
 },
 "db.js": {
 "bytes": 9106,
-"sha": "2265cac87ad90d38"
+"sha": "d66b86acc036ef9e"
 },
 "dominancia.js": {
 "bytes": 4058,
@@ -210,8 +210,8 @@
 "sha": "16123bf573028834"
 },
 "fatiga.js": {
-"bytes": 21553,
-"sha": "accb53161837c7f5"
+"bytes": 25469,
+"sha": "ac8ab0f10958fccd"
 },
 "fechas.js": {
 "bytes": 855,
@@ -270,8 +270,8 @@
 "sha": "c9a5fce6a7a24ffc"
 },
 "isohold.js": {
-"bytes": 12560,
-"sha": "29de332d7d324039"
+"bytes": 12866,
+"sha": "611346c72b485508"
 },
 "isorack.js": {
 "bytes": 3495,
@@ -298,8 +298,8 @@
 "sha": "845aee3881fa2e91"
 },
 "natera.js": {
-"bytes": 2172,
-"sha": "f9fa1f8a6f5e0854"
+"bytes": 2511,
+"sha": "0a70374e7811d5f6"
 },
 "nme-asimetrias.js": {
 "bytes": 6431,
@@ -334,8 +334,8 @@
 "sha": "e46174959fc33716"
 },
 "pages-asimetrias.js": {
-"bytes": 23648,
-"sha": "b1b19e726d30c26a"
+"bytes": 23662,
+"sha": "42171ae4ef851b7e"
 },
 "pages-asociaciones.js": {
 "bytes": 53855,
@@ -378,12 +378,12 @@
 "sha": "f11562df87f9452f"
 },
 "pages-evolucion.js": {
-"bytes": 65906,
-"sha": "61b35bd636e10561"
+"bytes": 70106,
+"sha": "9605661b7498e86e"
 },
 "pages-fatiga.js": {
-"bytes": 14336,
-"sha": "927126809bd9ef30"
+"bytes": 15680,
+"sha": "e7dccae5da6eb8f2"
 },
 "pages-fiabilidad.js": {
 "bytes": 7235,
@@ -426,8 +426,8 @@
 "sha": "c9d59d955c1be9e7"
 },
 "pages-normativo.js": {
-"bytes": 25151,
-"sha": "efcf44b85a864f1a"
+"bytes": 25160,
+"sha": "caf3a02591a5276d"
 },
 "pages-percentiles.js": {
 "bytes": 20190,
@@ -447,7 +447,7 @@
 },
 "pages-test.js": {
 "bytes": 32313,
-"sha": "e3d44a307496207f"
+"sha": "306bb63f77677b1a"
 },
 "pages.js": {
 "bytes": 18087,
@@ -494,8 +494,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 120197,
-"sha": "f4335d8b546bbf9f"
+"bytes": 120542,
+"sha": "d1f21db30e5e76bf"
 },
 "teamwide.js": {
 "bytes": 21050,

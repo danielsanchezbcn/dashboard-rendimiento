@@ -121,7 +121,9 @@ export async function pairContext(db, tests, test) {
 // Carga 0 = sin carga añadida (solo el peso corporal): es un dato válido, igual que en los Excel del usuario.
 // Alta manual de la carga (D5, mejora del 8/11/2026): crea UNA sesión con la variable de carga del test (Carga externa o Carga máxima).
 // Sin repeticiones ni protocolo; origen «manual». Rechaza duplicados exactos de jugador, test, fecha y hora.
-export const LOAD_VARIABLE_NAMES = ['Carga externa (kg)', 'Carga máxima (kg)'];
+// 15/12/2026: «Carga externa (kg)» pasó a «External Load (kg)». Se mantiene el nombre antiguo en la lista porque este módulo busca la variable
+// POR NOMBRE: mientras una base no haya pasado la migración del catálogo, el alta manual de carga tiene que seguir encontrándola.
+export const LOAD_VARIABLE_NAMES = ['External Load (kg)', 'Carga externa (kg)', 'Carga máxima (kg)'];
 // Tests cuya medida es una CARGA EXTERNA que introduce el usuario: los iso-hold y todos los RM. Se reconocen por su estructura —tienen una variable de
 // carga medida—, no por una lista de nombres, así que cualquier test de carga que se añada en el futuro entra solo. En «Déficits» de estos tests solo se
 // lista el %BW (petición del usuario, 25/11/2026): los kilos no se pueden comparar entre jugadores de distinto tamaño, y el MVIC iso-push, el %PIMA y el

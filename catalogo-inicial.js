@@ -16,7 +16,7 @@ import { mismoTest } from './nombres.js';
 import { HIP_TEST, ESCALA_ROM, ESCALA_IMPINGEMENT, ESCALA_TOBILLO } from './hip.js';
 import { TOBILLO_TEST, TOBILLO_VARIABLE } from './tobillo.js';
 
-export const CATALOG_SEED_VERSION = 26; // 26 (12/12/2026): se asegura «CON IMPULSE 100ms» del Squat Jump, que el COMPOSITE pasa a puntuar al 25 %.
+export const CATALOG_SEED_VERSION = 29; // 29 (15/12/2026): «Carga externa (kg)» de los Iso-Hold pasa a «External Load (kg)». 28 (14/12/2026): las relativas y «Peak Force asimetría (%)» pasaron al inglés. // 26 (12/12/2026): se asegura «CON IMPULSE 100ms» del Squat Jump, que el COMPOSITE pasa a puntuar al 25 %.
 // 25 (10/12/2026): // 25 (10/12/2026): el Squat Jump gana la potencia de pico relativa, el impulso concéntrico y los dos impulsos por pierna
 
 const BLOCKS = [
@@ -144,7 +144,7 @@ const MAX_LOAD = [{ name: 'Carga máxima (kg)', unit: 'kg', sides: 'single', man
 export const LEG_PRESS_BILATERAL = 'Double-Leg Leg Press 45° 8RM';
 export const LEG_PRESS_UNILATERAL = 'Single-Leg Leg Press 45° 8RM';
 const MAX_LOAD_LR = [{ name: 'Carga máxima (kg)', unit: 'kg', sides: 'LR', manifestation: HDS, notes: LOAD_NOTE + ' Carga máxima movilizada por pierna hasta el momento; sin Personal Average.' }];
-const HOLD_LOAD = [{ name: 'Carga externa (kg)', unit: 'kg', sides: 'single', manifestation: MAXISO, notes: LOAD_NOTE + ' Carga externa añadida con la que se han trabajado 3 series de 20 s; sin Personal Average.' }];
+const HOLD_LOAD = [{ name: 'External Load (kg)', unit: 'kg', sides: 'single', manifestation: MAXISO, notes: LOAD_NOTE + ' Carga externa añadida con la que se han trabajado 3 series de 20 s; sin Personal Average.' }];
 // Tests cuyo ORDEN de variables se ha revisado y hay que renumerar en las bases que ya existen (3/12/2026).
 const ORDEN_REVISADO = ['CMJ', 'SL CMJ'];
 // 4/12/2026: se exporta para que las pruebas puedan comprobar contra el catálogo DE VERDAD en lugar de contra una lista copiada a mano. Una lista
@@ -176,15 +176,15 @@ const VARIABLES_RETIRADAS = [
 
 // Run-Specific Iso-Push: Peak Force (N), relativo (SW en Hip, BW en Knee y Ankle) y asimetría; RFD at 100 ms sin unidad ni fórmula.
 const ISO_PUSH = {
-  'Run-Specific Hip Iso-Push': { rel: 'REL_SW', relName: 'Peak Force relativo (SW)', relUnit: 'SW' },
-  'Run-Specific Knee Iso-Push': { rel: 'REL_BW', relName: 'Peak Force relativo (BW)', relUnit: 'BW' },
-  'Run-Specific Ankle Iso-Push': { rel: 'REL_BW', relName: 'Peak Force relativo (BW)', relUnit: 'BW' },
+  'Run-Specific Hip Iso-Push': { rel: 'REL_SW', relName: 'Relative Peak Force (SW)', relUnit: 'SW' },
+  'Run-Specific Knee Iso-Push': { rel: 'REL_BW', relName: 'Relative Peak Force (BW)', relUnit: 'BW' },
+  'Run-Specific Ankle Iso-Push': { rel: 'REL_BW', relName: 'Relative Peak Force (BW)', relUnit: 'BW' },
   // 7 de noviembre de 2026: las mismas variables se aplican a estos dos tests. Hip → SW (29 %); el calf raise sentado usa otra variante de SW (5 % del peso corporal).
-  'Supine Isometric 90°/90° Leg Curl Test': { rel: 'REL_SW', relName: 'Peak Force relativo (SW)', relUnit: 'SW' },
-  'Seated Calf Raise Iso-Push': { rel: 'REL_SW', relName: 'Peak Force relativo (SW)', relUnit: 'SW', factor: 0.05, relNotes: 'SW de este test = 5 % del peso corporal (variante indicada por el usuario el 7/11; sin fuente verificada).' },
+  'Supine Isometric 90°/90° Leg Curl Test': { rel: 'REL_SW', relName: 'Relative Peak Force (SW)', relUnit: 'SW' },
+  'Seated Calf Raise Iso-Push': { rel: 'REL_SW', relName: 'Relative Peak Force (SW)', relUnit: 'SW', factor: 0.05, relNotes: 'SW de este test = 5 % del peso corporal (variante indicada por el usuario el 7/11; sin fuente verificada).' },
   // 25/11/2026: el isométrico de isquios de pie 90°/20° (código SLHNTI de VALD) recibe las mismas variables que el 90°/90°, con el relativo al SW del
   // 29 % elegido por el usuario. SW y BW son proporcionales (SW = 0,29 × masa), así que la elección cambia la escala del número, no el percentil.
-  'Standing Isometric 90°/20° Hamstring Test': { rel: 'REL_SW', relName: 'Peak Force relativo (SW)', relUnit: 'SW' },
+  'Standing Isometric 90°/20° Hamstring Test': { rel: 'REL_SW', relName: 'Relative Peak Force (SW)', relUnit: 'SW' },
 };
 
 // Variables explosivas del Run-Specific Iso-Push (PDF de VALD): RFD at 100 ms (N/s) y Force at 100 ms (N); ambas en Explosive Strength.
@@ -262,7 +262,7 @@ async function sembrarCatalogo(db) {
         const peak = await addVar(t, { name: 'Peak Force', unit: 'N', sides: 'LR', manifestationId: manId['Max Isometric Strength'] });
         const params = cfg.rel === 'REL_SW' ? { factor: cfg.factor ?? SW_FACTOR_DEFAULT } : {};
         await addVar(t, { name: cfg.relName, unit: cfg.relUnit, sides: 'LR', kind: 'derived', manifestationId: manId['Max Isometric Strength'], notes: cfg.relNotes ?? '', formula: { op: cfg.rel, operands: [peak], params, text: '' } });
-        await addVar(t, { name: 'Peak Force asimetría (%)', unit: '%', sides: 'single', kind: 'derived', manifestationId: manId['Max Isometric Strength'], formula: { op: 'ASIMETRIA', operands: [peak], params: {}, text: '' } });
+        await addVar(t, { name: 'Peak Force Asymmetry (%)', unit: '%', sides: 'single', kind: 'derived', manifestationId: manId['Max Isometric Strength'], formula: { op: 'ASIMETRIA', operands: [peak], params: {}, text: '' } });
         for (const e of ISO_EXPLOSIVE) await addVar(t, { name: e.name, unit: e.unit, sides: e.sides, manifestationId: manId[e.manifestation], notes: e.notes });
       }
       for (const [test, vars] of Object.entries(VARIABLES_BY_TEST)) for (const x of vars) if (testIds[test]) await addVar(testIds[test], { ...x, manifestationId: x.manifestation ? manId[x.manifestation] : x.manifestationId });
@@ -607,11 +607,11 @@ async function ensureDerived(db, ts, counts) {
   for (const [holdName, pushName] of Object.entries(ISO_PAIRS)) {
     const hold = tByName(holdName), push = tByName(pushName);
     if (!hold) continue;
-    await make(hold, 'Carga externa (kg)', 'MVIC iso-push (kg)', 'ISO_MVIC', MAXISO, {}, `Calculada con el Personal Average de «${pushName}» y la masa de cada sesión de Iso-Push (D5).`);
-    await make(hold, 'Carga externa (kg)', '%PIMA', 'ISO_PIMA', MAXISO, {}, 'Carga externa ÷ MVIC iso-push (kg). La sigla se conserva como la escribe el usuario.');
+    await make(hold, 'External Load (kg)', 'MVIC iso-push (kg)', 'ISO_MVIC', MAXISO, {}, `Calculada con el Personal Average de «${pushName}» y la masa de cada sesión de Iso-Push (D5).`);
+    await make(hold, 'External Load (kg)', '%PIMA', 'ISO_PIMA', MAXISO, {}, 'Carga externa ÷ MVIC iso-push (kg). La sigla se conserva como la escribe el usuario.');
     // Todos los iso-hold usan %BW (14/11/2026, decisión del usuario): el %SW del talón sentado salía en miles por ciento, porque comparaba una carga
     // de decenas de kilos con el 5 % de la masa corporal. Con el peso corporal como referencia los cuatro iso-hold se leen y se comparan igual.
-    await make(hold, 'Carga externa (kg)', '%BW', 'ISO_LOAD_BW', MAXISO, {}, 'Carga externa ÷ masa corporal; masa medida más cercana a hoy.');
+    await make(hold, 'External Load (kg)', '%BW', 'ISO_LOAD_BW', MAXISO, {}, 'Carga externa ÷ masa corporal; masa medida más cercana a hoy.');
   }
   // Cada test con 1RM estimado trae sus propios parámetros (25/11/2026): de pie participa toda la masa corporal y sentado solo el 5 %.
   for (const e of RM_EST_TESTS) { const t = tByName(e.test); if (t) await make(t, 'Carga máxima (kg)', '1RM estimado (kg)', 'RM_EST', HDS, { factor: e.factor, massFactor: e.massFactor }, e.nota); }
@@ -643,7 +643,7 @@ async function ensureGroinAnkle(db, ts, counts) {
         const id = await db.variables.add({ testId: t.id, name: 'Peak Force', unit: 'N', sides, direction: 'higher', manifestationId: man, kind: 'raw', formula: null, formulaVersion: 0, notes: '', archived: false, order: ++order, createdAt: ts, updatedAt: ts, source: 'inicial' });
         peak = { id }; bump();
       }
-      const relName = single ? 'Peak Force relativo (N·m/kg)' : 'Peak Force relativo (BW)';
+      const relName = single ? 'Relative Peak Force (N·m/kg)' : 'Relative Peak Force (BW)';
       if (!vars.some((x) => lc(x.name) === lc(relName))) {
         const formula = { op: single ? 'REL_LEVER' : 'REL_BW', operands: [peak.id], params: {}, text: '' };
         const id = await db.variables.add({ testId: t.id, name: relName, unit: single ? 'N·m/kg' : 'BW', sides, direction: 'higher', manifestationId: man, kind: 'derived', formula, formulaVersion: 1, notes: single ? 'Peak Force (N) × longitud de pierna / palanca (m) ÷ masa corporal (kg).' : '', archived: false, order: ++order, createdAt: ts, updatedAt: ts, source: 'inicial' });
@@ -713,10 +713,10 @@ async function ensureNordicRelative(db, ts, counts) {
   if (!t) return;
   const vars = await db.variables.where('testId').equals(t.id).toArray();
   const mf = vars.find((x) => lc(x.name) === 'max force' && x.kind === 'raw');
-  if (!mf || vars.some((x) => lc(x.name) === 'max force relativo (bw)')) return;
+  if (!mf || vars.some((x) => ['max force relativo (bw)', 'relative max force (bw)'].includes(lc(x.name)))) return;
   let order = (await db.variables.orderBy('order').last())?.order ?? 0;
   const formula = { op: 'REL_BW', operands: [mf.id], params: {}, text: '' };
-  const id = await db.variables.add({ testId: t.id, name: 'Max Force relativo (BW)', unit: 'BW', sides: 'LR', direction: 'higher', manifestationId: mf.manifestationId ?? null, kind: 'derived', formula, formulaVersion: 1, notes: 'Max Force (N) ÷ (masa corporal × 9,80665), por pierna. Añadida el 10/11/2026 a petición del usuario.', archived: false, order: ++order, createdAt: ts, updatedAt: ts, source: 'inicial' });
+  const id = await db.variables.add({ testId: t.id, name: 'Relative Max Force (BW)', unit: 'BW', sides: 'LR', direction: 'higher', manifestationId: mf.manifestationId ?? null, kind: 'derived', formula, formulaVersion: 1, notes: 'Max Force (N) ÷ (masa corporal × 9,80665), por pierna. Añadida el 10/11/2026 a petición del usuario.', archived: false, order: ++order, createdAt: ts, updatedAt: ts, source: 'inicial' });
   await db.formulaHistory.add({ variableId: id, version: 1, formula, at: ts, reason: 'Catálogo inicial (10/11/2026)' });
   counts.variablesAnadidas = (counts.variablesAnadidas ?? 0) + 1; counts.variables = (counts.variables ?? 0) + (counts.tests !== undefined ? 1 : 0);
 }
@@ -725,6 +725,35 @@ async function ensureNordicRelative(db, ts, counts) {
 // solo rellena unidades y tipos de valor que estén sin definir, añade las variables que falten, mueve los Iso-Hold a
 // Max Isometric Strength si siguen en la manifestación antigua y elimina el duplicado «Run-Specific Ankle Iso-Hold 20 s»
 // si no tiene variables, protocolos ni datos. Se ejecuta una sola vez (versión de la semilla en la tabla meta).
+// 14/12/2026, pedido del usuario: las variables relativas se llamaban «Peak Force relativo (BW)» y la palabra del medio estaba en castellano, a la
+// vista en los selectores y en los títulos de los gráficos. El nombre vive en el catálogo del usuario, no en el código, así que no basta con cambiar
+// la semilla: hay que renombrar las que ya existen en su base. Se renombran por nombre exacto y se conserva el id, de modo que ni las sesiones ni el
+// historial se mueven; lo que sí hay que mantener en pie es el literal con el que el COMPOSITE busca esta variable (`composite.js`, `kneeRel`).
+const RENOMBRES_CASTELLANO = [
+  ['peak force relativo (sw)', 'Relative Peak Force (SW)'],
+  ['peak force relativo (bw)', 'Relative Peak Force (BW)'],
+  ['peak force relativo (n·m/kg)', 'Relative Peak Force (N·m/kg)'],
+  ['max force relativo (bw)', 'Relative Max Force (BW)'],
+  ['peak force asimetría (%)', 'Peak Force Asymmetry (%)'],
+  ['carga externa (kg)', 'External Load (kg)'], // 15/12/2026: los cuatro Iso-Hold de 20 s. «Carga máxima (kg)» de los RM se queda, por decisión del usuario // 14/12/2026: misma clase que las relativas, nombre del catálogo en castellano
+];
+async function renombraCastellano(db, ts, res) {
+  const lc = (x) => String(x ?? '').trim().toLowerCase();
+  let n = 0;
+  for (const v of await db.variables.toArray()) {
+    const par = RENOMBRES_CASTELLANO.find(([viejo]) => lc(v.name) === viejo);
+    if (!par) continue;
+    // Si en el mismo test ya existe otra con EXACTAMENTE el nombre destino de ESTA, no se crea un duplicado: se deja como está y que lo resuelva el
+    // usuario en el Catálogo. Mirar si alguna hermana tiene «algún» nombre nuevo sería demasiado amplio: en el 90°/20° conviven la asimetría y la
+    // relativa, y esa comprobación saltaba el renombrado de la asimetría por culpa de su vecina (14/12/2026).
+    const hermanas = await db.variables.where('testId').equals(v.testId).toArray();
+    if (hermanas.some((x) => x.id !== v.id && lc(x.name) === lc(par[1]))) continue;
+    await db.variables.update(v.id, { name: par[1], updatedAt: ts });
+    n++;
+  }
+  res.nombresRenombrados = n;
+}
+
 async function migrateCatalog(db, prev) {
   if ((prev.value?.version ?? 1) >= CATALOG_SEED_VERSION) return { migrado: false };
   const res = { migrado: true, variablesAnadidas: 0, unidadesRellenadas: 0, unidadesAlineadas: 0, direccionesAsignadas: 0, isoHoldMovidos: 0, duplicadoEliminado: false, duplicadoConservado: false };
@@ -738,6 +767,11 @@ async function migrateCatalog(db, prev) {
     const manByName = (n) => mans.find((m) => lc(m.name) === lc(n));
     let tests = await db.tests.toArray();
     const testByName = (n) => tests.find((t) => lc(t.name) === lc(n));
+
+    // 0) Nombres del catálogo que quedaban en castellano. Va ANTES que todo lo demás a propósito: los pasos `ensure*` de más abajo añaden las
+    // variables que faltan, así que si el renombrado fuera después verían el nombre viejo, crearían una segunda variable con el nombre nuevo y
+    // acabaríamos con las dos (14/12/2026).
+    await renombraCastellano(db, ts, res);
 
     // 1) Iso-Hold → Max Isometric Strength (solo si siguen en la manifestación antigua)
     const heavy = manByName('Heavy Dynamic Strength');
@@ -849,7 +883,7 @@ async function migrateCatalog(db, prev) {
         };
         const peak = await mk({ name: 'Peak Force', unit: 'N', sides: 'LR', manifestationId: maxIsoId });
         await mk({ name: cfg.relName, unit: cfg.relUnit, sides: 'LR', kind: 'derived', manifestationId: maxIsoId, notes: cfg.relNotes ?? '', formula: { op: cfg.rel, operands: [peak], params: cfg.rel === 'REL_SW' ? { factor: cfg.factor ?? SW_FACTOR_DEFAULT } : {}, text: '' } });
-        await mk({ name: 'Peak Force asimetría (%)', unit: '%', sides: 'single', kind: 'derived', manifestationId: maxIsoId, formula: { op: 'ASIMETRIA', operands: [peak], params: {}, text: '' } });
+        await mk({ name: 'Peak Force Asymmetry (%)', unit: '%', sides: 'single', kind: 'derived', manifestationId: maxIsoId, formula: { op: 'ASIMETRIA', operands: [peak], params: {}, text: '' } });
         for (const e of ISO_EXPLOSIVE) await mk({ name: e.name, unit: e.unit, sides: e.sides, manifestationId: manByName(e.manifestation)?.id ?? null, notes: e.notes });
       } else await apply(name, ISO_EXPLOSIVE);
     }
