@@ -286,4 +286,21 @@ check('los nombres dicen que son por kilo', nombres === 'CON IMPULSE/BM,CON IMPU
 const soloInterp = puntuarCualidad(cual('isometric'), (d) => (d.tipo ? { pct: 99 } : medidaDe(TODO)(d)), UMBRALES_DEFAULT, {});
 check('una interpretativa no entra en la media', soloInterp.score === 60);
 
+// ---------- Redondeo del score (16/12/2026, tras el repaso de cálculos) ----------
+// El score se redondea con el mismo margen de 1e-9 que usan las bandas de Cohen y las de fatiga. Sin él, un empate exacto a «,5» no lo decidía la
+// regla sino cómo acumulaba los decimales el ordenador: el caso de abajo vale 40,5 justo y se representa como 40,49999999999999.
+{
+  const cual = { id: 'x', nombre: 'X', scores: [{ peso: 0.5, t: 'a' }, { peso: 0.3, t: 'b' }, { peso: 0.1, t: 'c' }, { peso: 0.1, t: 'd' }], orientCualidad: [] };
+  const pct = { a: 2, b: 96, c: 53, d: 54 };
+  const r = puntuarCualidad(cual, (s) => ({ pct: pct[s.t] }));
+  check('el empate exacto a ,5 se redondea hacia arriba, no según el ruido de coma flotante', r.score === 41, String(r.score));
+
+  const mitad = { id: 'y', nombre: 'Y', scores: [{ peso: 1, t: 'a' }], orientCualidad: [] };
+  check('un ,5 limpio también sube', puntuarCualidad(mitad, () => ({ pct: 40.5 })).score === 41, String(puntuarCualidad(mitad, () => ({ pct: 40.5 })).score));
+  check('un valor por debajo de ,5 NO sube', puntuarCualidad(mitad, () => ({ pct: 40.4 })).score === 40);
+  check('el margen no mueve un valor que ya era entero', puntuarCualidad(mitad, () => ({ pct: 73 })).score === 73);
+  check('el margen es minúsculo: no altera un 40,4999 de verdad', puntuarCualidad(mitad, () => ({ pct: 40.4999 })).score === 40);
+}
+
+
 process.exit(fail);

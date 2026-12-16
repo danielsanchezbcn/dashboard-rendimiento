@@ -10,6 +10,7 @@
 //
 // EL HUECO ENTRE LAS COLUMNAS NO ES DECORATIVO. El percentil del CMJ se calcula contra la distribución de valores BILATERALES y el del SL CMJ contra
 // la de piernas sueltas: son dos referencias distintas y sus colores no son comparables entre sí. La separación lo recuerda a la vista.
+import { cambioReal, dentroDelRuido } from './ruido.js';
 import { html, useRef } from './libs.js';
 import { orderVars, isViewable, hasData } from './relativos.js';
 import { isAsymVariable, asymSideLetter, esDiferenciaAbsoluta, unidadAsimetria } from './catalogo.js';
@@ -168,6 +169,21 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
   // uno por línea pase lo que pase con su `display`, así que las líneas no pueden fundirse. Se hizo así el 6/12/2026 porque al usuario se le juntaron
   // el valor y el percentil en un mismo renglón («287P61 P60») en las celdas sin % de cambio, y la maquetación no debe depender de ganar una pelea
   // de especificidad en CSS. Las tres líneas: valor + unidad · (cambio en % y en SD) · los dos percentiles y la banda de la Premier.
+  // 16/12/2026, pedido del usuario: el suelo de ruido llega a la tabla. El margen sale del mapa que `useRefData` calcula por test con las parejas
+  // de sesiones próximas de toda la plantilla; se busca en los dos mapas (bilateral y unilateral) porque la clave lleva el test dentro, así que
+  // solo uno puede responder. Sin parejas suficientes no hay entrada y no se escribe nada: un hueco es honesto, una etiqueta inventada no.
+  const ruidoDe = (clave) => refDataBil?.ruido?.get(clave) ?? refDataUni?.ruido?.get(clave)
+    ?? refDataBil?.ruidoAsim?.get(clave) ?? refDataUni?.ruidoAsim?.get(clave) ?? null;
+  const etiquetaCambio = (col, sd, l) => {
+    const r = ruidoDe(`${col.v.testId}.${col.v.id}.${sd}`);
+    const antes = base === 'last' ? l.prev?.value : l.x?.value;
+    const real = r && l.act ? cambioReal(antes, l.act.value, r.te) : null;
+    if (real === null) return null; // no se sabe: ni «ruido» ni «cambio real»
+    return html`<span class=${real ? 'nu-ruido real' : 'nu-ruido'}
+      title=${`Measurement margin of this variable: ± ${nf(r.margen, 1)} ${col.v.unit ?? ''}. A change counts as real when it exceeds ${nf(r.mdc95, 1)} (MDC95), measured from ${r.n} close session pairs across the squad.`}
+      >${real ? 'real change' : '≈ within noise'}</span>`;
+  };
+
   const trio = (col, colPos, sd) => {
     const l = col.lado[sd];
     const evPos = colPos?.lado[sd]?.ev ?? null;
@@ -178,6 +194,7 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
       banda: manda?.banda ?? null,
       cuerpo: html`<span class="nu-caja">
         <span class="nu-val" title=${tipVal(col, sd)}><strong>${nf(l.x.value)}</strong>${col.v.unit ? html`<span class="nu-u">${col.v.unit}</span>` : null}</span>
+        ${etiquetaCambio(col, sd, l)}
         ${pct || sdTxt ? html`<span class="nu-cmp" title=${`The change of the latest session against ${base === 'last' ? 'the previous session' : base === 'pa' ? 'their Personal Average' : 'their Personal Best'}. In SD: the same change in standard deviations of the squad, so it can be compared across different variables.`}>(${[pct ? `${pct} ${CONTRA[base]}` : null, sdTxt].filter(Boolean).join(' · ')})</span>` : null}
         <span class="nu-p">
           ${manda ? html`<strong title=${manda.tip ?? `La Liga percentile · ${refPos ? nombrePos : 'all positions'}`}>${manda.txt}</strong>` : html`<strong class="muted">—</strong>`}
@@ -210,6 +227,11 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
     const dm = pctDominancia(col.v, col.asim);
     return html`<td class="nu-c nu-asim"><span class="nu-caja">
       <span class=${'nu-asim-t ' + (asimClase(dm) || '')} title=${dominanciaInvertida(col.v) ? NOTA_DOMINANCIA : undefined}><${AsimTexto} pct=${dm} texto=${esDiferenciaAbsoluta(col.v) ? `${nf(Math.abs(dm), 1)} ${unidadAsimetria(col.v)}${asymSideLetter(dm) ? ' ' + asymSideLetter(dm) : ''}` : null} /></span>
+      ${(() => { const r = ruidoDe(`${col.v.testId}.${col.v.id}.ASIM`); if (!r) return null;
+        const dentro = dentroDelRuido(col.asim, r.te);
+        return html`<span class=${dentro ? 'nu-ruido' : 'nu-margen'}
+          title=${`Measurement margin of this asymmetry: ± ${nf(r.margen, 1)}, from ${r.n} close session pairs across the squad. Below it, the asymmetry cannot be told apart from zero.`}
+          >± ${nf(r.margen, 1)}${dentro ? ' · ≈ noise' : ''}</span>`; })()}
       ${col.evAsim ? html`<${GradoCohen} ev=${col.evAsim} />` : null}
     </span></td>`;
   };

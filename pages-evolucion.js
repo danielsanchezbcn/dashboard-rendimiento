@@ -117,7 +117,7 @@ const baseOptions = (c, unit, yMin, yMax) => ({
 });
 
 // Gráfico único con los dos lados (azul = izquierda, naranja = derecha): sesiones, Personal Average (discontinua) y Personal Best (punteada).
-function lineConfig(c, { sides, series, unit, yMin, yMax, refLines = [], info, sel = [], relleno = true, asimetria = false }) {
+function lineConfig(c, { sides, series, unit, yMin, yMax, refLines = [], info, sel = [], relleno = true, asimetria = false, margenRuido = null }) {
   const lr = sides.length === 2;
   const sfx = (sd) => (lr ? ` (${sd})` : '');
   const all = sides.flatMap((sd) => series[sd].valid.map((p) => dayNum(p.date)));
@@ -157,13 +157,25 @@ function lineConfig(c, { sides, series, unit, yMin, yMax, refLines = [], info, s
   // El cero es la línea más importante de un gráfico de asimetría, porque es donde cambia la pierna, y hasta hoy era una raya de rejilla más. Se
   // dibuja aparte (no como dataset) para que no aparezca en la leyenda ni en el tooltip, junto a los rótulos que dicen qué lado es cada extremo:
   // así no hay que recordar que el positivo es la derecha (14/12/2026, pedido del usuario).
-  const ladosCero = { id: 'asimetriaLados', afterDatasetsDraw(ch) {
+  const ladosCero = { id: 'asimetriaLados', beforeDatasetsDraw(ch) {
+    // La banda del suelo de ruido va DEBAJO de las series: marca la zona indistinguible de cero, donde el vaivén no es información
+    // (16/12/2026, pedido del usuario). Solo se pinta si hay margen medido; si no, no hay banda.
+    if (!Number.isFinite(margenRuido) || margenRuido <= 0) return;
+    const { ctx: g, chartArea: ar, scales } = ch;
+    const yA = scales.y.getPixelForValue(margenRuido), yB = scales.y.getPixelForValue(-margenRuido);
+    g.save(); g.fillStyle = PAL.ruido; g.fillRect(ar.left, Math.min(yA, yB), ar.right - ar.left, Math.abs(yB - yA)); g.restore();
+  },
+  afterDatasetsDraw(ch) {
     const { ctx: g, chartArea: ar, scales } = ch; const y0 = scales.y.getPixelForValue(0);
     g.save();
     if (y0 >= ar.top && y0 <= ar.bottom) { g.strokeStyle = PAL.texto; g.lineWidth = 1.5; g.beginPath(); g.moveTo(ar.left, y0); g.lineTo(ar.right, y0); g.stroke(); }
     g.font = `${Chart.defaults.font.size}px ${FUENTE_GRAFICOS}`; g.textAlign = 'right';
     g.fillStyle = colorLado('R'); g.textBaseline = 'top'; g.fillText('Right higher', ar.right - 4, ar.top + 3);
     g.fillStyle = colorLado('L'); g.textBaseline = 'bottom'; g.fillText('Left higher', ar.right - 4, ar.bottom - 3);
+    if (Number.isFinite(margenRuido) && margenRuido > 0) {
+      g.fillStyle = PAL.muted; g.textAlign = 'left'; g.textBaseline = 'top';
+      g.fillText(`± ${nf(margenRuido, 1)} · measurement margin`, ar.left + 4, ar.top + 3);
+    }
     g.restore();
   } };
   const o = baseOptions(c, unit, yMin, yMax);
@@ -346,7 +358,12 @@ export function calculoVariable({ variable, sessions, f, catalog, test, refData,
     const simetrico = isAsymVariable(variable) && Number.isFinite(eje.min) && Number.isFinite(eje.max);
     const medio = simetrico ? Math.max(Math.abs(eje.min), Math.abs(eje.max)) : null;
     const yMin = simetrico ? -medio : eje.min, yMax = simetrico ? medio : eje.max; // mismo eje para ambos lados
-  return { sides, series, stats, srcVar, ctx, opts, refLines, yMin, yMax };
+  // 16/12/2026, pedido del usuario: margen de medida de ESTA variable, para dibujar la banda de ruido en las asimetrías. Sale del mapa que
+  // `useRefData` calcula una vez por test a partir de las parejas de sesiones próximas de toda la plantilla. `null` cuando no hay parejas
+  // suficientes: un hueco es honesto, una banda inventada no. Se mide sobre el lado único de la variable, que es como se guarda la asimetría.
+  const ruidoVar = refData?.ruido?.get(`${test?.id}.${variable.id}.S`) ?? null;
+  const margenRuido = Number.isFinite(ruidoVar?.margen) ? ruidoVar.margen : null;
+  return { sides, series, stats, srcVar, ctx, opts, refLines, yMin, yMax, margenRuido, ruidoVar };
 }
 
 // Rejilla «All variables» (14/12/2026, pedido del usuario): una miniatura por variable CON DATO, todas con los mismos filtros y las mismas
@@ -363,7 +380,7 @@ function RejillaVariables({ vars, sessions, f, catalog, test, refData, playerId,
         ${hay
           ? html`<${Grafico} deps=${[claveBase, 'mini', v.id, c.refLines.map((r) => r.k + r.value).join()]} nombre=${`evolucion-${v.name}`}
               label=${`Evolución de ${dn(v.name)}: ${c.sides.map((sd) => `${c.series[sd].valid.length} sesiones`).join(', ')}`}
-              build=${(col) => { const cfg = lineConfig(col, { sides: c.sides, series: c.series, unit: v.unit, yMin: c.yMin, yMax: c.yMax, refLines: c.refLines, asimetria: isAsymVariable(v) });
+              build=${(col) => { const cfg = lineConfig(col, { sides: c.sides, series: c.series, unit: v.unit, yMin: c.yMin, yMax: c.yMax, refLines: c.refLines, asimetria: isAsymVariable(v), margenRuido: c.margenRuido });
                 cfg.options.plugins.legend.display = false; cfg.options.scales.x.ticks.display = false; cfg.options.scales.y.ticks.display = false;
                 if (cfg.options.scales.y.title) cfg.options.scales.y.title.display = false;
                 return cfg; }} />`
@@ -395,7 +412,7 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
   const chosen = q.rl === undefined ? ['p50'] : String(q.rl).split(',').filter((x) => x && x !== 'none');
   const rejilla = q.rejilla === '1'; // 14/12/2026: ver todas las variables a la vez, con estos mismos filtros
   // El cálculo de la variable seleccionada sale de `calculoVariable`, la misma función con la que se dibuja cada miniatura de la rejilla.
-  const { sides, series, stats, srcVar, ctx, opts, refLines, yMin, yMax } = calculoVariable({ variable, sessions, f, catalog, test, refData, playerId: player.id, positionId, posNombre, chosen });
+  const { sides, series, stats, srcVar, ctx, opts, refLines, yMin, yMax, margenRuido } = calculoVariable({ variable, sessions, f, catalog, test, refData, playerId: player.id, positionId, posNombre, chosen });
   const abs = srcVar ? (() => { const ser = Object.fromEntries(sides.map((sd) => [sd, buildSeries(sessions, srcVar.id, sd, f)])); return { variable: srcVar, stats: Object.fromEntries(sides.map((sd) => [sd, { pa: personalAverage(ser[sd].valid), pb: personalBestFor(sessions, srcVar, sd, f) }])), current: Object.fromEntries(sides.map((sd) => [sd, currentResult(ser[sd].valid)])) }; })() : null;
   // Asimetrías del test (13/11/2026, pedido por el usuario): entran tanto las variables por lados (asimetría calculada) como las variables de asimetría
   // que VALD ya trae calculadas (CMJ, Hop, Drop Jump: un valor con signo). Se eligen con un selector propio, independiente de la variable de la página.
@@ -457,7 +474,7 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
       ? html`<${RejillaVariables} vars=${vars} sessions=${sessions} f=${f} catalog=${catalog} test=${test} refData=${refData} playerId=${player.id}
           positionId=${positionId} posNombre=${posNombre} chosen=${chosen} claveBase=${key} elegir=${(id) => setQ({ v: id, rejilla: '0' })} />`
       : sides.some((sd) => series[sd].valid.length)
-      ? html`<${Grafico} onPoint=${onPoint} deps=${[key, 'lineas', refLines.map((r) => r.k + r.value).join(), !!ctx, selIds.join()]} nombre=${`evolucion-${variable.name}`} label=${`Evolución de ${dn(variable.name)}: ${sides.map((sd) => `${sideName[sd]} ${series[sd].valid.length} sesiones`).join(', ')}`} build=${(c) => lineConfig(c, { sides, series, unit: variable.unit, yMin, yMax, refLines, asimetria: isAsymVariable(variable), info: ctx ? (v) => ctx.info(v, 'last') : null, sel: selIds })} />`
+      ? html`<${Grafico} onPoint=${onPoint} deps=${[key, 'lineas', refLines.map((r) => r.k + r.value).join(), !!ctx, selIds.join()]} nombre=${`evolucion-${variable.name}`} label=${`Evolución de ${dn(variable.name)}: ${sides.map((sd) => `${sideName[sd]} ${series[sd].valid.length} sesiones`).join(', ')}`} build=${(c) => lineConfig(c, { sides, series, unit: variable.unit, yMin, yMax, refLines, asimetria: isAsymVariable(variable), margenRuido, info: ctx ? (v) => ctx.info(v, 'last') : null, sel: selIds })} />`
       : html`<p class="muted">No valid sessions in the period.</p>`}
     ${sides.some((sd) => series[sd].valid.length >= 2) ? html`<${CompararPanel} key=${'cmp' + variable.id} variable=${variable} sides=${sides} series=${series} cmp=${cmpV} setCmp=${setCmpV} stats=${stats} />` : null}
     ${!esCadera && asym && asym.length ? html`<section><h4 class="sec-titulo">Interlimb Asymmetry Over Time</h4>

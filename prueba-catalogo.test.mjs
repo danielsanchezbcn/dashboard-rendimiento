@@ -254,6 +254,23 @@ check('migración: alinea la unidad escrita a mano con la definitiva y lo deja e
   check('y no se vuelve a sembrar', r3.sembrado === false && (await db.tests.count()) === 42);
 }
 
+// ---------- Asimetría con valores negativos (16/12/2026, aviso del usuario: en SL CMJ no salía la del depth) ----------
+// La causa era que `asymmetryPct` dividía por max(L, R) y con las dos piernas en negativo ese máximo no es positivo. Ahora, cuando las DOS son
+// negativas, se compara en magnitud: «R» significa «la derecha tiene el valor mayor en magnitud», que en el depth es «baja más».
+{
+  const a = C.asymmetryPct;
+  check('con las dos piernas en negativo ya hay asimetría', Math.abs(a(-30, -35) - 100 * 5 / 35) < 1e-9, String(a(-30, -35)));
+  check('la derecha que baja más sale positiva', a(-30, -35) > 0, String(a(-30, -35)));
+  check('la izquierda que baja más sale negativa', a(-40, -32) < 0, String(a(-40, -32)));
+  check('la magnitud es la misma que con los valores en positivo', Math.abs(a(-30, -35) - a(30, 35)) < 1e-9);
+  check('dos piernas iguales siguen dando cero', a(-33.4, -33.4) === 0, String(a(-33.4, -33.4)));
+  check('con valores positivos no cambia nada', Math.abs(a(100, 80) - (-20)) < 1e-9, String(a(100, 80)));
+  check('con signos mezclados se devuelve vacío, no un 150 %', a(-5, 10) === null && a(10, -5) === null);
+  check('sin uno de los dos valores, vacío', a(null, -30) === null && a(-30, undefined) === null);
+  check('dos ceros siguen sin dar asimetría', a(0, 0) === null, String(a(0, 0)));
+}
+
+
 console.log(failed ? `\n${failed} prueba(s) fallan` : '\nTodas las pruebas del catálogo pasan');
 // Exclusiones del bloque Déficits (12/11/2026): por defecto Torque y Force/RFD at 100 ms; se puede forzar a mano por variable.
 check('Déficits: Torque y Force/RFD at 100 ms quedan fuera por defecto; el resto entra', C.variableExcluidaDeDeficits({ name: 'Torque' }) && C.variableExcluidaDeDeficits({ name: 'Force at 100 ms' }) && C.variableExcluidaDeDeficits({ name: 'RFD at 100 ms' }) && !C.variableExcluidaDeDeficits({ name: 'Peak Force' }) && !C.variableExcluidaDeDeficits({ name: 'Relative Peak Force (BW)' }));

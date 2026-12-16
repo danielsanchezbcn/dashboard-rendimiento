@@ -11,9 +11,10 @@ import { withReferenceWeights } from './relaciones.js';
 import { findPremier, estimateRelative, placeAgainstPremier } from './premier.js';
 import { findNatera } from './natera.js';
 import { listPositions } from './posiciones.js';
-import { asymmetryPct, asymText } from './catalogo.js';
+import { asymmetryPct, asymText, asimetriaLR } from './catalogo.js';
 import { asimClase } from './asim-ui.js';
 import { BANDS, MIN_N_DEFAULT, referenciaPlantilla, evaluate, playerValue, perfQuantile } from './percentiles.js';
+import { ruidoPorColumna, ruidoDerivado } from './ruido.js';
 import { PAL, colorLado } from './colores.js';
 import { isRelative, relFactor } from './relativos.js';
 import { Copiable } from './copiar.js';
@@ -104,7 +105,21 @@ export function useRefData(test) {
     if (!test) return null;
     const [raw, players, records, positions, minN, variables, anthropometry] = await Promise.all([db.sessions.where('testId').equals(test.id).toArray(), db.players.toArray(), db.playerPositions.toArray(), listPositions(db), getSetting(db, 'percentileMinN'), db.variables.toArray(), db.anthropometry.toArray()]);
     const sessions = expandRelative(variables, test.id, raw, withReferenceWeights(anthropometry, players), await pairContext(db, await db.tests.toArray(), test)).sessions;
-    return { sessions, players, records, positions, minN: Number.isInteger(minN) && minN >= 1 ? minN : MIN_N_DEFAULT };
+    // 16/12/2026, pedido del usuario: el suelo de ruido se calcula AQUÍ, una sola vez por test, y no dentro de cada variable: `ruidoPorColumna`
+    // recorre todas las sesiones de la plantilla y con 21 variables en la rejilla se repetiría veintiuna veces. El margen sale de las parejas de
+    // sesiones próximas en el tiempo de TODOS los jugadores (no solo del que se mira): con una mediana de 3 sesiones por jugador, un margen propio
+    // casi nunca llegaría al mínimo de parejas. La clave del mapa es `testId.variableId.lado`.
+    const ruido = ruidoPorColumna(sessions, {});
+    // El ruido de una ASIMETRÍA no es el de un lado: hay que medirlo sobre la propia asimetría, sesión a sesión. Mapa aparte, con la misma clave
+    // más el sufijo `.ASIM`, calculado solo para las variables que tienen las dos piernas.
+    const ruidoAsim = new Map();
+    for (const v of variables.filter((x) => x.testId === test.id && !x.archived)) {
+      const r = ruidoDerivado(sessions, { testId: test.id,
+        valorDe: (s) => { const c = s.values?.[v.id]; const l = Number(c?.L), r = Number(c?.R);
+          return Number.isFinite(l) && Number.isFinite(r) ? asimetriaLR(v, l, r) : null; } });
+      if (r) ruidoAsim.set(`${test.id}.${v.id}.ASIM`, r);
+    }
+    return { sessions, players, records, positions, ruido, ruidoAsim, minN: Number.isInteger(minN) && minN >= 1 ? minN : MIN_N_DEFAULT };
   }, [db, test?.id ?? null, version]);
   return data;
 }
