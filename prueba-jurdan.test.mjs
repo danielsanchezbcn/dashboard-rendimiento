@@ -4,7 +4,7 @@ import { webcrypto } from 'node:crypto';
 if (!globalThis.crypto?.subtle) globalThis.crypto = webcrypto;
 import * as D from './db.js';
 import * as CI from './catalogo-inicial.js';
-import { listCatalog } from './catalogo.js';
+import { listCatalog, esDiferenciaAbsoluta } from './catalogo.js';
 import * as I from './importacion.js';
 import { createPlayer } from './jugadores.js';
 import { asymmetrySeries } from './evolucion.js';
@@ -49,7 +49,14 @@ check('valores en su variable y lado', s1.values[vars[1].id].L === -11 && s1.val
 const sess = await db.sessions.where('playerId').equals(a).toArray();
 const as = asymmetrySeries(sess, vars[1].id, { diff: true });
 check('asimetría en grados: psoas −14 − (−11) = −3 (gana la izquierda)', as.length === 1 && Math.abs(as[0].pct + 3) < 1e-9, JSON.stringify(as));
-check('en % no existiría con ángulos negativos', asymmetrySeries(sess, vars[1].id, {}).length === 0);
+// 16/12/2026: desde que la asimetría admite las dos piernas en negativo, el camino del PORCENTAJE sí da número con ángulos negativos
+// (|−14| frente a |−11| = 21,4 %). Lo que importa no es que exista, sino que para los grados la aplicación NO usa ese camino: usa la
+// diferencia en la propia unidad, que es lo que el usuario razona. Eso lo decide `esDiferenciaAbsoluta`, y es lo que se comprueba aquí.
+{
+  const pct = asymmetrySeries(sess, vars[1].id, {});
+  check('el porcentaje con ángulos negativos ya existe y compara magnitudes', pct.length === 1 && Math.abs(pct[0].pct - 100 * 3 / 14) < 1e-9, JSON.stringify(pct));
+  check('pero para una variable en grados la aplicación usa la diferencia, no el porcentaje', esDiferenciaAbsoluta(vars[1]) === true);
+}
 // Toe-Touch: se importa con su propio test desde la misma hoja (el resto de columnas no son de ese test)
 const ttm = I.suggestMapping(h, ttv);
 check('Toe-Touch: propone solo su columna', ttm[1].role === 'valor' && ttm[1].variableId === ttv[0].id && ttm[1].side === 'S' && ttm.slice(2).every((x) => x.role === 'ignorar'), JSON.stringify(ttm.map((x) => x.role)));

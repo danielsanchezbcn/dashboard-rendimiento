@@ -154,5 +154,41 @@ check('sin error típico, un cambio no se puede juzgar', R.cambioReal(10, 50, nu
   check('ampliar la ventana nunca da menos parejas', larga.n >= corta.n);
 }
 
+// ---------- El suelo de ruido llegando a las pantallas (16/12/2026, pedido del usuario) ----------
+// Lo que se protege no son las cuentas (ya estaban probadas) sino las dos reglas de uso: el margen sale de las parejas de TODA la plantilla, y
+// cuando no hay parejas suficientes NO se dice nada —ni «ruido» ni «cambio real»—, porque un hueco es honesto y una etiqueta inventada no.
+{
+  const ses = (id, playerId, fecha, l, r) => ({ id, playerId, testId: 1, date: fecha, status: 'valid', values: { 7: { L: l, R: r } } });
+  // Seis jugadores con dos sesiones próximas cada uno: 6 parejas, por debajo del mínimo de 10.
+  const pocas = [];
+  for (let p = 1; p <= 6; p++) pocas.push(ses(p * 2 - 1, p, '2026-03-02', 100 + p, 90 + p), ses(p * 2, p, '2026-03-05', 102 + p, 89 + p));
+  check('con pocas parejas no hay margen para esa columna', R.ruidoPorColumna(pocas, {}).size === 0, String(R.ruidoPorColumna(pocas, {}).size));
+
+  const muchas = [];
+  // Las diferencias tienen que variar entre jugadores: si todas fueran idénticas el error típico sería 0 y no habría nada que medir.
+  const salto = [1.4, -0.8, 2.3, 0.2, -1.7, 3.1, -0.4, 1.9, -2.2, 0.9, 2.6, -1.1, 0.5, -0.3];
+  for (let p = 1; p <= 14; p++) muchas.push(ses(p * 2 - 1, p, '2026-03-02', 100 + p, 90 + p), ses(p * 2, p, '2026-03-05', 100 + p + salto[p - 1], 90 + p - salto[p - 1] / 2));
+  const mapa = R.ruidoPorColumna(muchas, {});
+  check('con parejas de toda la plantilla sí lo hay', mapa.size === 2, String(mapa.size));
+  const izq = mapa.get('1.7.L');
+  check('la clave es test.variable.lado', !!izq, [...mapa.keys()].join(', '));
+  check('el margen es 1,96 veces el error típico', Math.abs(izq.margen - izq.te * 1.96) < 1e-9, String(izq.margen));
+  check('y junta a los 14 jugadores, no solo a uno', izq.n === 14, String(izq.n));
+
+  // El ruido de la asimetría se mide sobre la propia asimetría, no sobre un lado.
+  const asim = R.ruidoDerivado(muchas, { testId: 1,
+    valorDe: (s) => { const c = s.values[7]; return ((c.R - c.L) / Math.max(c.L, c.R)) * 100; } });
+  check('la asimetría tiene su propio margen', !!asim && Number.isFinite(asim.margen), JSON.stringify(asim && { n: asim.n, margen: asim.margen }));
+  check('…y no es el mismo que el de un lado', Math.abs(asim.margen - izq.margen) > 1e-9, `${asim.margen} vs ${izq.margen}`);
+
+  // Las dos lecturas que se enseñan.
+  check('un cambio menor que el MDC95 no es un cambio real', R.cambioReal(100, 100 + R.mdc95(izq.te) * 0.5, izq.te) === false);
+  check('uno mayor sí lo es', R.cambioReal(100, 100 + R.mdc95(izq.te) * 1.5, izq.te) === true);
+  check('sin error típico no se opina', R.cambioReal(100, 140, null) === null && R.dentroDelRuido(3, null) === null);
+  check('una asimetría menor que el margen queda dentro del ruido', R.dentroDelRuido(izq.margen * 0.5, izq.te) === true);
+  check('y una mayor, fuera', R.dentroDelRuido(izq.margen * 1.5, izq.te) === false);
+}
+
+
 console.log(failed ? `FALLOS: ${failed}` : 'TODO OK');
 process.exit(failed ? 1 : 0);

@@ -131,6 +131,10 @@ fieldset.player-choice label { color: var(--text); }
 .chart-box { position: relative; height: 16rem; }
 /* Rejilla «All variables» del bloque longitudinal (14/12/2026): una miniatura por variable, con los mismos filtros que el gráfico grande. */
 .fila-rejilla { margin-top: .35rem; }
+/* Suelo de ruido en la tabla (16/12/2026): dice si un cambio supera el error de medida y cuánto vale el margen de una asimetría. Va en gris y en
+   cuerpo pequeño a propósito: es contexto del número de al lado, no un dato que compita con él. */
+.nu-ruido, .nu-margen { display: block; font-size: .78em; color: var(--muted); line-height: 1.25; white-space: nowrap; }
+.nu-ruido.real { color: var(--ok); }
 /* Lecturas de causa de Load Monitoring (14/12/2026): hipótesis sobre el patrón de la última sesión, debajo de la síntesis por bloques. */
 .fatiga-lecturas { margin-top: .6rem; border-top: 1px solid var(--line); padding-top: .5rem; }
 .fatiga-lecturas ul { margin: .3rem 0 0; padding-left: 1.1rem; }
