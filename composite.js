@@ -215,6 +215,14 @@ export function testsNecesarios(cualidades = CUALIDADES) {
 export const claveDesc = (d) => (d.tipo ? `@${d.tipo}${d.id ? ':' + d.id : ''}` : `${d.orz ? '@orz' : d.test}|${d.variable}${d.rel ? '/BM' : ''}`);
 
 // Pesos guardados por el usuario (3.10): { [cualidad]: [pesos en el orden de los scores] }. Un peso inválido o negativo se ignora.
+// 16/12/2026, tras el repaso de cálculos: el score se redondea con el MISMO margen que ya usan `cohen.js` y `fatiga.js` para sus bandas. Sin él, el
+// redondeo de los empates exactos no lo decidía la regla sino el ruido de la coma flotante: con pesos redondos (0,5 / 0,3 / 0,1) y percentiles
+// enteros, el 7,9 % de las puntuaciones cae justo en un «,5», y en el 0,14 % de los casos el valor verdadero (40,5) se representaba como
+// 40,49999999999999 y el score bajaba un punto. Medido sobre 257.884 puntuaciones aleatorias. Con el margen, el borde exacto cae siempre del mismo
+// lado y el número es reproducible a partir de la regla, que es lo que se le pide a una puntuación que se enseña.
+const EPS = 1e-9;
+const redondea = (x) => Math.round(x + EPS);
+
 export function pesosDe(cual, pesos) {
   const g0 = pesos?.[cual.id];
   // 12/12/2026: si la lista guardada no tiene tantos pesos como scores tiene ahora la cualidad, es de una composición ANTERIOR y se descarta
@@ -237,7 +245,7 @@ export function puntuarCualidad(cual, medida, umbrales = UMBRALES_DEFAULT, pesos
   const faltaCritica = scores.some((s) => s.desc.critico && !(s.med && Number.isFinite(s.med.pct)));
   const sumaPesos = conDato.reduce((a, s) => a + s.peso, 0);
   let score = null;
-  if (!faltaCritica && conDato.length && sumaPesos > 0) score = Math.round(conDato.reduce((a, s) => a + s.peso * s.med.pct, 0) / sumaPesos);
+  if (!faltaCritica && conDato.length && sumaPesos > 0) score = redondea(conDato.reduce((a, s) => a + s.peso * s.med.pct, 0) / sumaPesos);
   // Las 6 cualidades puntúan siempre que haya datos (14/11/2026): ya no hay reglas que anulen una cualidad, solo textos de orientación.
   const estado = score === null ? 'sin-datos' : 'ok';
   const orientacion = estado === 'ok' ? (cual.orientCualidad ?? []).map((r) => (cumple(r.op, score, u[r.u]) ? r.texto : null)).find(Boolean) ?? null : null;
@@ -260,7 +268,7 @@ export function referenciaPosicional(cual, pctDe, pesos = {}) {
   const ps = pesosDe(cual, pesos);
   const con = cual.scores.map((s, i) => ({ peso: ps[i], pct: pctDe(s) })).filter((x) => Number.isFinite(x.pct) && x.peso > 0);
   const suma = con.reduce((a, x) => a + x.peso, 0);
-  return suma > 0 ? Math.round(con.reduce((a, x) => a + x.peso * x.pct, 0) / suma) : null;
+  return suma > 0 ? redondea(con.reduce((a, x) => a + x.peso * x.pct, 0) / suma) : null;
 }
 
 // Altura del Drop Jump que se usa (3.4): la de la ORZ; con una sola altura testada, esa; con empate exacto de RSI, las dos (media de sus percentiles).

@@ -68,6 +68,17 @@ export function asymmetryPct(left, right) {
   const l = numeroFinito(left);
   const r = numeroFinito(right);
   if (l === null || r === null) return null;
+  // 16/12/2026, aviso del usuario: en SL CMJ no salía la asimetría del depth. La causa era esta función: dividía por `max(L, R)` y, con las dos
+  // piernas en negativo —el depth y la velocidad excéntrica lo son en el 100 % de sus 135 sesiones—, ese máximo no era positivo y devolvía vacío.
+  // La guarda estaba para evitar un signo invertido, pero el precio era perder la variable sin decirlo. Cuando las DOS son negativas se compara en
+  // magnitud: así «R» significa «la derecha tiene el valor mayor en magnitud», que en el depth es «baja más». Con valores positivos la cuenta es
+  // idéntica a la de siempre, así que ninguna de las otras variables se mueve. Con signos MEZCLADOS se sigue devolviendo vacío: ahí el porcentaje
+  // no significaría nada y es mejor un hueco que un número que nadie puede interpretar.
+  if (l < 0 && r < 0) {
+    const m = Math.max(Math.abs(l), Math.abs(r));
+    return m > 0 ? ((Math.abs(r) - Math.abs(l)) / m) * 100 : null;
+  }
+  if ((l < 0) !== (r < 0) && l !== 0 && r !== 0) return null; // signos mezclados: el porcentaje no significaría nada (no ocurre en los datos del usuario)
   const m = Math.max(l, r);
   if (m <= 0) return null;
   return ((r - l) / m) * 100;

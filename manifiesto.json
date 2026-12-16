@@ -1,5 +1,5 @@
 {
-"version": "10i-0.83.0",
+"version": "10i-0.86.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -126,16 +126,16 @@
 "sha": "52272d0afbac8c54"
 },
 "catalogo.js": {
-"bytes": 28481,
-"sha": "0875770af5b4cd59"
+"bytes": 29630,
+"sha": "09844c1cd37c8d0f"
 },
 "cohen.js": {
 "bytes": 25387,
 "sha": "24a4c464b89fad53"
 },
 "colores.js": {
-"bytes": 2833,
-"sha": "a8549708fe585689"
+"bytes": 3053,
+"sha": "a90c019b56759777"
 },
 "comparacion-saltos.js": {
 "bytes": 21296,
@@ -150,8 +150,8 @@
 "sha": "4a2a9cc6d0013151"
 },
 "composite.js": {
-"bytes": 21292,
-"sha": "39a5c1a73b82005e"
+"bytes": 22054,
+"sha": "082fc88b10b2fc53"
 },
 "comprobar.html": {
 "bytes": 13363,
@@ -179,7 +179,7 @@
 },
 "db.js": {
 "bytes": 9980,
-"sha": "846250bf94c5d752"
+"sha": "7956bcc5ba7a094a"
 },
 "dominancia.js": {
 "bytes": 4058,
@@ -378,8 +378,8 @@
 "sha": "f11562df87f9452f"
 },
 "pages-evolucion.js": {
-"bytes": 70106,
-"sha": "9605661b7498e86e"
+"bytes": 71638,
+"sha": "a43e03b8a29b9776"
 },
 "pages-fatiga.js": {
 "bytes": 15680,
@@ -422,16 +422,16 @@
 "sha": "0b5a18e1ab53ddc5"
 },
 "pages-normativo-unificado.js": {
-"bytes": 23079,
-"sha": "c9d59d955c1be9e7"
+"bytes": 24954,
+"sha": "09d666bc6d80a4c9"
 },
 "pages-normativo.js": {
-"bytes": 25160,
-"sha": "caf3a02591a5276d"
+"bytes": 25193,
+"sha": "cd2656959f7f9567"
 },
 "pages-percentiles.js": {
-"bytes": 20190,
-"sha": "2f681c972c474a01"
+"bytes": 21545,
+"sha": "2e969cfc33f71e43"
 },
 "pages-radar.js": {
 "bytes": 27600,
@@ -494,8 +494,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 123787,
-"sha": "01a03238545ce82a"
+"bytes": 124197,
+"sha": "0ebfa8ce7f4f5138"
 },
 "teamwide.js": {
 "bytes": 21050,

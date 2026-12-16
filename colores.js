@@ -11,6 +11,8 @@ export const PAL = {
   lila: '#B8A2C9',
   gris1: '#FFFFFF', gris2: '#B3B3B3', gris3: '#7A7A7A', // escala de grises sin connotación para series del jugador en barras (última sesión, Personal Best, Personal Average)
   rejilla: 'rgba(255,255,255,0.22)',
+  ruido: 'rgba(255,255,255,0.13)',   // banda del suelo de ruido (16/12/2026): más tenue que la rejilla, para que no compita con las series
+  muted: 'rgba(255,255,255,0.62)',   // rótulos secundarios dentro del lienzo
 };
 export const colorLado = (side) => (side === 'L' ? PAL.izq : side === 'R' ? PAL.der : PAL.jugador);
 
