@@ -14,6 +14,10 @@ import { expandRelative } from './relativos.js';
 import { withReferenceWeights } from './relaciones.js';
 import { variableOptions, crossSectional, withinPlayer, BASES_TW, etiquetaVariable } from './asociaciones.js';
 import { columnasDeTest, tablaPlantilla, rankingVariable, matrizCorrelaciones, columnasAsimetria, asimetriasPlantilla, barrasGemelas, seriesPorColumna, ordenarMatriz, escalonCorrelacion } from './teamwide.js';
+import { ruidoPorColumna } from './ruido.js';
+import { PerfilPosicionPanel } from './pages-perfil-posicion.js';
+import { TEMPORADAS_FILTRO, esFiltroTemporada, correspondenciaAnonima } from './poblacion.js';
+import { playerLabel, ordenDorsal } from './jugadores.js';
 import { dn } from './nombres.js';
 import { BANDA_HEX, PAL } from './colores.js';
 import { asymText } from './catalogo.js';
@@ -29,17 +33,59 @@ function niceTicks(min, max, n = 5) {
   return Array.from({ length: n }, (_, i) => lo + ((hi - lo) * i) / (n - 1));
 }
 
-function Dispersion({ res, xo, yo }) {
-  const W = 640, H = 400, L = 64, R = 16, T = 12, B = 52;
+// 17/12/2026, pedido del usuario a partir de un cuadro de otro departamento: la nube se parte por las dos MEDIANAS y cada esquina dice cuántos
+// jugadores caen en ella. Lo que esa idea no traía, y aquí sí, es el MARGEN DE MEDIDA: un jugador a 31,4 y otro a 31,6 no son tipos opuestos, son
+// el mismo jugador medido dos veces. Por eso la cruz no es una línea sino una banda de ±margen, y quien cae dentro se aparta en lugar de
+// clasificarse: los porcentajes se calculan sobre los clasificables y debajo se dice cuántos quedaron fuera (decisión del usuario).
+// El tinte de las esquinas DISCORDANTES —por encima de la mediana en una métrica y por debajo en la otra— es gris, no de color: el azul y el
+// naranja son la izquierda y la derecha, el amarillo es La Liga y el morado la Premier, y meter un quinto significado de color aquí estropearía
+// los otros cuatro. «Discordante» es además el concepto que las barras gemelas ya nombran, así que no se inventa vocabulario nuevo.
+export function cuadrantes(obs, xo, yo, margenX, margenY) {
+  const med = (xs) => { const o = [...xs].sort((a, b) => a - b); return o.length ? (o.length % 2 ? o[(o.length - 1) / 2] : (o[o.length / 2 - 1] + o[o.length / 2]) / 2) : null; };
+  const mx = med(obs.map((o) => o.x)), my = med(obs.map((o) => o.y));
+  if (mx === null || my === null) return null;
+  const dudoso = (o) => (Number.isFinite(margenX) && Math.abs(o.x - mx) < margenX) || (Number.isFinite(margenY) && Math.abs(o.y - my) < margenY);
+  const clasificables = obs.filter((o) => !dudoso(o));
+  const cuenta = { aa: 0, ab: 0, ba: 0, bb: 0 };          // a = por encima de la mediana, b = por debajo
+  for (const o of clasificables) cuenta[`${o.x > mx ? 'a' : 'b'}${o.y > my ? 'a' : 'b'}`]++;
+  // Discordante solo tiene sentido si las dos variables tienen dirección en el catálogo: sin ella, «por encima» no quiere decir «mejor».
+  const dirX = xo?.variable?.direction ?? null, dirY = yo?.variable?.direction ?? null;
+  const hayDir = !!dirX && !!dirY;
+  const mejor = (dir, arriba) => (dir === 'lower' ? !arriba : arriba);
+  const esDis = (ex, ey) => hayDir && mejor(dirX, ex === 'a') !== mejor(dirY, ey === 'a');
+  return { mx, my, cuenta, n: clasificables.length, apartados: obs.length - clasificables.length, dudoso, hayDir, esDis };
+}
+
+// El margen de una columna sale del mapa calculado en el cargador. La media de las dos piernas («M») no tiene entrada propia —el mapa guarda los
+// lados tal como se miden— y devuelve null: sin margen no se dibuja banda y no se aparta a nadie, que es preferible a inventar uno.
+const margenDe = (ruido, o) => {
+  const e = o && o.side !== 'M' ? ruido?.get(`${o.test.id}.${o.variable.id}.${o.side}`) : null;
+  return Number.isFinite(e?.margen) ? e.margen : null;
+};
+
+function Dispersion({ res, xo, yo, margenX = null, margenY = null }) {
+  const W = 640, H = 400, L = 64, R = 16, T = 12;
+  const B = res.mode === 'cross' ? 68 : 52; // con cuadrantes hay una línea de leyenda debajo del rótulo del eje
   const xs = res.obs.map((o) => o.x), ys = res.obs.map((o) => o.y);
   const xt = niceTicks(Math.min(...xs), Math.max(...xs)), yt = niceTicks(Math.min(...ys), Math.max(...ys));
   const X = (v) => L + ((v - xt[0]) / (xt.at(-1) - xt[0])) * (W - L - R), Y = (v) => H - B - ((v - yt[0]) / (yt.at(-1) - yt[0])) * (H - B - T);
   const lines = res.mode === 'within' ? [...Map.groupBy(res.obs, (o) => o.id).values()].map((g) => g.sort((a, b) => a.x - b.x)) : [];
   // Qué observaciones llevan el alias escrito: todas en «entre jugadores»; en «dentro del jugador», la última de cada jugador.
   const etiquetado = new Set(res.mode === 'cross' ? res.obs.map((_, i) => i) : [...Map.groupBy(res.obs.map((o, i) => ({ o, i })), (r) => r.o.id).values()].map((g) => g.at(-1).i));
+  const q = res.mode === 'cross' ? cuadrantes(res.obs, xo, yo, margenX, margenY) : null;
   const xl = etiquetaVariable(xo);
   const yl = etiquetaVariable(yo);
   return html`<${Copiable} nombre="dispersion"><svg class="scatter" viewBox=${`0 0 ${W} ${H}`} width="100%" role="img" aria-label=${`Dispersión: ${xl} (horizontal) frente a ${yl} (vertical), ${res.n} observaciones`}>
+    ${q ? html`<g>
+      ${[['b', 'b', L, Y(q.my), X(q.mx) - L, H - B - Y(q.my)], ['a', 'b', X(q.mx), Y(q.my), W - R - X(q.mx), H - B - Y(q.my)],
+         ['b', 'a', L, T, X(q.mx) - L, Y(q.my) - T], ['a', 'a', X(q.mx), T, W - R - X(q.mx), Y(q.my) - T]]
+        .filter(([ex, ey]) => q.esDis(ex, ey))
+        .map(([ex, ey, x, y, w, h]) => html`<rect key=${ex + ey} x=${x} y=${y} width=${Math.max(0, w)} height=${Math.max(0, h)} fill=${PAL.cuadrante} />`)}
+      ${Number.isFinite(margenX) ? html`<rect x=${X(q.mx - margenX)} y=${T} width=${Math.max(0, X(q.mx + margenX) - X(q.mx - margenX))} height=${H - B - T} fill=${PAL.ruido} />` : null}
+      ${Number.isFinite(margenY) ? html`<rect x=${L} y=${Y(q.my + margenY)} width=${W - R - L} height=${Math.max(0, Y(q.my - margenY) - Y(q.my + margenY))} fill=${PAL.ruido} />` : null}
+      <line x1=${X(q.mx)} x2=${X(q.mx)} y1=${T} y2=${H - B} stroke=${PAL.texto} stroke-width="1.5" stroke-opacity="0.85" />
+      <line x1=${L} x2=${W - R} y1=${Y(q.my)} y2=${Y(q.my)} stroke=${PAL.texto} stroke-width="1.5" stroke-opacity="0.85" />
+    </g>` : null}
     ${xt.map((t) => html`<g key=${'x' + t}><line x1=${X(t)} x2=${X(t)} y1=${T} y2=${H - B} class="gridline" /><text x=${X(t)} y=${H - B + 16} text-anchor="middle">${nf(t, 1)}</text></g>`)}
     ${yt.map((t) => html`<g key=${'y' + t}><line x1=${L} x2=${W - R} y1=${Y(t)} y2=${Y(t)} class="gridline" /><text x=${L - 6} y=${Y(t) + 4} text-anchor="end">${nf(t, 1)}</text></g>`)}
     <line x1=${L} x2=${W - R} y1=${H - B} y2=${H - B} class="axis" /><line x1=${L} x2=${L} y1=${T} y2=${H - B} class="axis" />
@@ -48,9 +94,15 @@ function Dispersion({ res, xo, yo }) {
          En el análisis intra-jugador cada jugador aporta varios días unidos por una línea: ahí solo se rotula el último punto de cada línea, y los
          demás siguen siendo un punto pequeño, porque repetir el alias en cada día taparía el gráfico. */ ''}
     ${res.obs.map((o, i) => (etiquetado.has(i)
-      ? html`<text key=${i} x=${X(o.x)} y=${Y(o.y) + 3} text-anchor="middle" class="scatter-alias">${o.alias}<title>${o.name}${o.date ? ` · ${fmtDay(o.date)}` : ''}: ${nf(o.x)} ; ${nf(o.y)}${o.synthetic ? ' (sintético)' : ''}</title></text>`
-      : html`<circle key=${i} cx=${X(o.x)} cy=${Y(o.y)} r="2.5" class="scatter-pt"><title>${o.name}${o.date ? ` · ${fmtDay(o.date)}` : ''}: ${nf(o.x)} ; ${nf(o.y)}${o.synthetic ? ' (sintético)' : ''}</title></circle>`))}
-    <text x=${(L + W - R) / 2} y=${H - 8} text-anchor="middle" class="axlabel">${xl}</text>
+      ? html`<text key=${i} x=${X(o.x)} y=${Y(o.y) + 3} text-anchor="middle" class=${q && q.dudoso(o) ? 'scatter-alias dudoso' : 'scatter-alias'}>${o.alias}<title>${o.name}${o.date ? ` · ${fmtDay(o.date)}` : ''}: ${nf(o.x)} ; ${nf(o.y)}${o.synthetic ? ' (sintético)' : ''}</title></text>`
+      : html`<circle key=${i} cx=${X(o.x)} cy=${Y(o.y)} r="2.5" class=${q && q.dudoso(o) ? 'scatter-pt dudoso' : 'scatter-pt'}><title>${o.name}${o.date ? ` · ${fmtDay(o.date)}` : ''}: ${nf(o.x)} ; ${nf(o.y)}${o.synthetic ? ' (sintético)' : ''}</title></circle>`))}
+    ${q ? html`<g>${[['aa', W - R - 8, T + 15, 'end'], ['ba', L + 8, T + 15, 'start'], ['ab', W - R - 8, H - B - 9, 'end'], ['bb', L + 8, H - B - 9, 'start']]
+      .map(([k, x, y, an]) => html`<text key=${k} x=${x} y=${y} text-anchor=${an} class="g-eje" fill=${PAL.texto} fill-opacity="0.85"
+        paint-order="stroke" stroke=${PAL.fondo} stroke-width="3.5" stroke-linejoin="round"
+        >${q.cuenta[k]} · ${q.n ? Math.round((q.cuenta[k] / q.n) * 100) : 0} %</text>`)}</g>` : null}
+    ${q ? html`<text x=${L} y=${H - 6} class="g-eje" fill=${PAL.texto} fill-opacity="0.7"
+      >Cruz: las dos medianas${Number.isFinite(margenX) || Number.isFinite(margenY) ? '; banda: margen de medida' : '; sin margen de medida para estas variables'}${q.hayDir ? '; fondo gris: por encima de la mediana en una y por debajo en la otra' : '; sin dirección en el catálogo, no se marcan esquinas'}${q.apartados ? `; ${q.apartados} sin clasificar dentro del margen` : ''}</text>` : null}
+    <text x=${(L + W - R) / 2} y=${q ? H - 22 : H - 8} text-anchor="middle" class="axlabel">${xl}</text>
     <text transform=${`translate(14 ${(T + H - B) / 2}) rotate(-90)`} text-anchor="middle" class="axlabel">${yl}</text>
   </svg><//>`;
 }
@@ -265,7 +317,10 @@ export function Relaciones({ query = {} }) {
     let sessions = [];
     const anthro = withReferenceWeights(anthropometry, players);
     for (const t of catalog.tests) sessions = sessions.concat(expandRelative(catalog.variables, t.id, raw.filter((s) => s.testId === t.id), anthro, { tests: catalog.tests, allSessions: raw }).sessions);
-    return { catalog, sessions: sessions.filter((s) => s.status !== 'excluded'), players, records, positions, minN: Number.isInteger(mn) && mn >= 1 ? mn : MIN_N_DEFAULT };
+    const limpias = sessions.filter((s) => s.status !== 'excluded');
+    // Margen de medida por columna, para la banda de la dispersión. Se calcula una vez aquí: recorre todas las sesiones y no tiene sentido
+    // repetirlo cada vez que se mueve un menú.
+    return { catalog, sessions: limpias, players, records, positions, ruido: ruidoPorColumna(limpias, {}), minN: Number.isInteger(mn) && mn >= 1 ? mn : MIN_N_DEFAULT };
   }, [db, version]);
   if (!data) return html`<p>Cargando…</p>`;
   const set = (patch) => replaceQuery('relaciones', { ...query, ...patch });
@@ -273,21 +328,34 @@ export function Relaciones({ query = {} }) {
   const xo = opts.find((o) => o.key === query.x), yo = opts.find((o) => o.key === query.y);
   const mode = query.m === 'within' ? 'within' : 'cross';
   const posQ = query.pos ?? 'all', syn = query.syn === '1';
+  // 17/12/2026, pedido del usuario: qué jugadores salen y con qué nombre. La lista explícita (`js`) MANDA sobre posición y temporada —elegir seis
+  // jugadores y que salgan dos porque quedaba un filtro puesto sería desconcertante—, y por eso los otros dos menús se deshabilitan mientras hay lista.
+  const temp = esFiltroTemporada(query.temp) ? query.temp : 'all';
+  const ids = String(query.js ?? '').split(',').map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  const hayLista = ids.length > 0;
+  const anonimo = query.an === '1';
+  const pobl = { posQ: hayLista ? 'all' : posQ, season: hayLista ? 'all' : temp, ids: hayLista ? ids : null, anonimo };
   // Base de toda la sección (26/11/2026): con qué valor de cada jugador se trabaja. En «dentro del jugador» no se aplica: ahí cada observación es
   // un día concreto, no un resumen del jugador.
   const basis = BASES_TW.some(([k]) => k === query.tb) ? query.tb : 'pa';
   const playersById = Object.fromEntries(data.players.map((p) => [p.id, p]));
+  // La lista del menú va con el NOMBRE REAL aunque se estén ocultando en los gráficos: hay que poder elegir a alguien. Lo que no lleva nombres es
+  // el dibujo, que es lo que sale de la pantalla al exportarlo.
+  const jugadoresPosibles = data.players.filter((p) => syn || !p.synthetic).slice()
+    .sort((a, b) => ordenDorsal(a, b) || a.id - b.id)
+    .map((p) => ({ id: p.id, etiqueta: `${Number.isFinite(p.dorsal) ? `${p.dorsal} · ` : ''}${playerLabel(p)}${p.synthetic ? ' (sintético)' : ''}` }));
+  const quienEsQuien = correspondenciaAnonima(playersById, anonimo);
   const histories = {}; for (const r of data.records) (histories[r.playerId] ??= []).push(r);
   let res = null, problem = null;
   if (xo && yo) {
     if (xo.key === yo.key) problem = 'Elige dos variables distintas.';
     else {
-      const args = { sessions: data.sessions, players: playersById, histories, x: xo, y: yo, from: query.from, to: query.to, posQ, includeSynthetic: syn, minN: data.minN, basis };
+      const args = { sessions: data.sessions, players: playersById, histories, x: xo, y: yo, from: query.from, to: query.to, ...pobl, includeSynthetic: syn, minN: data.minN, basis };
       res = mode === 'cross' ? crossSectional(args) : withinPlayer(args);
     }
   }
   // Cuadros nuevos (26/11/2026): comparten base, población, periodo y datos sintéticos con la selección de arriba.
-  const comun = { sessions: data.sessions, players: playersById, histories, basis, posQ, includeSynthetic: syn, minN: data.minN, from: query.from || null, to: query.to || null };
+  const comun = { sessions: data.sessions, players: playersById, histories, basis, ...pobl, includeSynthetic: syn, minN: data.minN, from: query.from || null, to: query.to || null };
   const testsConDatos = data.catalog.tests.filter((t) => !t.archived && data.sessions.some((s) => s.testId === t.id));
   const selTest = (name, val) => html`<select value=${val ?? ''} onChange=${(e) => set({ [name]: e.target.value })}><option value="">— Elige un test —</option>${testsConDatos.map((t) => html`<option key=${t.id} value=${t.id}>${dn(t.name)}</option>`)}</select>`;
   const testCalor = query.tc ?? '';
@@ -301,7 +369,7 @@ export function Relaciones({ query = {} }) {
   const testEvo = query.te ?? '';
   const colsEvo = testEvo ? columnasDeTest(data.catalog, data.sessions, testEvo) : [];
   const resEvo = colsEvo.length
-    ? evolucionGrupo(seriesPorColumna({ sessions: data.sessions, players: playersById, histories, cols: colsEvo, posQ, includeSynthetic: syn, from: query.from || null, to: query.to || null }))
+    ? evolucionGrupo(seriesPorColumna({ sessions: data.sessions, players: playersById, histories, cols: colsEvo, ...pobl, includeSynthetic: syn, from: query.from || null, to: query.to || null }))
     : null;
   const colsA = testA ? columnasDeTest(data.catalog, data.sessions, testA) : [];
   const colsB = testB ? columnasDeTest(data.catalog, data.sessions, testB) : [];
@@ -356,7 +424,10 @@ export function Relaciones({ query = {} }) {
       <div class="filters">
         <label>Variable horizontal (X) ${select('x', query.x)}</label>
         <label>Variable vertical (Y) ${select('y', query.y)}</label>
-        <label>Posición <select value=${posQ} onChange=${(e) => set({ pos: e.target.value })}><option value="all">Todas</option><option value="none">Sin posición</option>${data.positions.map((p) => html`<option key=${p.id} value=${p.id}>${p.name}</option>`)}</select></label>
+        <label>Posición <select value=${posQ} disabled=${hayLista} onChange=${(e) => set({ pos: e.target.value })}><option value="all">Todas</option><option value="none">Sin posición</option>${data.positions.map((p) => html`<option key=${p.id} value=${p.id}>${p.name}</option>`)}</select></label>
+        <label>Temporada <select value=${temp} disabled=${hayLista} onChange=${(e) => set({ temp: e.target.value === 'all' ? undefined : e.target.value })}>
+          ${TEMPORADAS_FILTRO.map(([k, n]) => html`<option key=${k} value=${k}>${n === 'All' ? 'Todas' : n === 'Current' ? 'Actual' : 'Anterior'}</option>`)}
+        </select></label>
         <label>Desde <input type="date" value=${query.from ?? ''} onInput=${(e) => set({ from: e.target.value })} /></label>
         <label>Hasta <input type="date" value=${query.to ?? ''} onInput=${(e) => set({ to: e.target.value })} /></label>
       </div>
@@ -366,14 +437,34 @@ export function Relaciones({ query = {} }) {
         <label class="check"><input type="radio" name="am" checked=${mode === 'cross'} onChange=${() => set({ m: 'cross' })} /> Entre jugadores (una observación por jugador, con el valor elegido arriba)</label>
         <label class="check"><input type="radio" name="am" checked=${mode === 'within'} onChange=${() => set({ m: 'within' })} /> Dentro del jugador (pares del mismo jugador y el mismo día; correlación de medidas repetidas)</label>
       </fieldset>
+      ${/* 17/12/2026: la lista explícita de jugadores. Manda sobre posición y temporada, y mientras tenga a alguien esos dos menús salen apagados. */ ''}
+      <div class="filters filtros-jugadores">
+        <label class="sel-jugadores">Jugadores
+          <select multiple size="6" onChange=${(e) => set({ js: [...e.target.selectedOptions].map((o) => o.value).join(',') || undefined })}>
+            ${jugadoresPosibles.map((j) => html`<option key=${j.id} value=${j.id} selected=${ids.includes(j.id)}>${j.etiqueta}</option>`)}
+          </select>
+        </label>
+        <div class="col-jugadores">
+          <p class="muted">${hayLista ? `${ids.length} jugador${ids.length === 1 ? '' : 'es'} elegidos: mandan sobre posición y temporada.` : 'Sin nadie elegido mandan los menús de posición y temporada. Con control (o cmd) se eligen varios.'}</p>
+          ${hayLista ? html`<p><button type="button" class="btn" onClick=${() => set({ js: undefined })}>Quitar la selección</button></p>` : null}
+          <label class="check"><input type="checkbox" checked=${anonimo} onChange=${(e) => set({ an: e.target.checked ? '1' : undefined })} /> Ocultar los nombres en los gráficos (J1, J2…)</label>
+        </div>
+      </div>
       <label class="check"><input type="checkbox" checked=${syn} onChange=${(e) => set({ syn: e.target.checked ? '1' : undefined })} /> Incluir datos sintéticos (solo para probar)</label>
+      ${anonimo ? html`<${Desplegable} titulo=${`Quién es quién (${quienEsQuien.length})`}>
+        <p class="muted">Esta correspondencia está <strong>fuera</strong> de los gráficos: lo que se copia o se exporta de cada cuadro sigue sin nombres.
+          Los números se reparten por dorsal sobre toda la base, no sobre los jugadores filtrados, para que J4 sea siempre el mismo en todos los cuadros.</p>
+        <div class="table-wrap"><table><thead><tr><th>Etiqueta</th><th>Dorsal</th><th>Jugador</th></tr></thead>
+          <tbody>${quienEsQuien.map((q) => html`<tr key=${q.id}><th scope="row">${q.etiqueta}</th><td class="num">${q.dorsal ?? '—'}</td><td>${q.nombre}${q.synthetic ? ' (sintético)' : ''}</td></tr>`)}</tbody>
+        </table></div>
+      <//>` : null}
     <//>
     ${!opts.length ? html`<p class="muted">Aún no hay variables con datos.</p>` : !xo || !yo ? html`<p class="muted">Elige las dos variables para ver la relación. No hay selección por defecto.</p>` : problem ? html`<p class="status warn">${problem}</p>` : html`
     <${Card} titulo=${mode === 'cross' ? 'Entre jugadores' : 'Dentro del jugador'}>
       ${res.hasSynthetic ? html`<p class="status warn">Este gráfico incluye datos sintéticos de demostración.</p>` : null}
-      <p><strong>Población y periodo:</strong> ${posQ === 'all' ? 'todos los jugadores' : posQ === 'none' ? 'jugadores sin posición' : `posición ${data.positions.find((p) => String(p.id) === posQ)?.name ?? '—'}`}${syn ? '' : ' (sin datos sintéticos)'}; ${query.from || query.to ? `${query.from ? fmtDay(query.from) : 'inicio'} a ${query.to ? fmtDay(query.to) : 'hoy'}` : 'toda la historia'}. <strong>Observaciones:</strong> ${res.n}${res.mode === 'within' ? ` pares de ${res.players} jugadores` : ` jugadores`}.${res.mode === 'cross' ? html` <strong>Valor de cada jugador:</strong> ${BASES_TW.find(([k]) => k === basis)[1]}.` : ''}</p>
+      <p><strong>Población y periodo:</strong> ${hayLista ? `${ids.length} jugador${ids.length === 1 ? '' : 'es'} elegidos a mano` : `${posQ === 'all' ? 'todos los jugadores' : posQ === 'none' ? 'jugadores sin posición' : `posición ${data.positions.find((p) => String(p.id) === posQ)?.name ?? '—'}`}${temp === 'all' ? '' : temp === 'actual' ? ', temporada actual' : ', temporada anterior'}`}${syn ? '' : ' (sin datos sintéticos)'}; ${query.from || query.to ? `${query.from ? fmtDay(query.from) : 'inicio'} a ${query.to ? fmtDay(query.to) : 'hoy'}` : 'toda la historia'}. <strong>Observaciones:</strong> ${res.n}${res.mode === 'within' ? ` pares de ${res.players} jugadores` : ` jugadores`}.${res.mode === 'cross' ? html` <strong>Valor de cada jugador:</strong> ${BASES_TW.find(([k]) => k === basis)[1]}.` : ''}</p>
       ${!res.sufficient ? html`<p class="status warn">Muestra insuficiente: hay ${res.n} observaciones y el mínimo configurado es ${res.minN} (Configuración → «Muestra mínima»). No se calcula ningún coeficiente.${mode === 'within' ? ' En el análisis intra-jugador solo cuentan los jugadores con al menos 2 días en los que ambas variables se midieron.' : ''}</p>` : null}
-      ${res.n >= 2 ? html`<${Dispersion} res=${res} xo=${xo} yo=${yo} />` : null}
+      ${res.n >= 2 ? html`<${Dispersion} res=${res} xo=${xo} yo=${yo} margenX=${margenDe(data.ruido, xo)} margenY=${margenDe(data.ruido, yo)} />` : null}
       ${res.sufficient && mode === 'cross' ? html`<div class="table-wrap"><table><thead><tr><th>Método</th><th class="num">Coeficiente</th><th>IC 95 %</th><th class="num">n</th></tr></thead><tbody>
         <tr><th scope="row">Spearman ρ (principal)</th><td class="num">${res.spearman.defined ? nf(res.spearman.r) : '—'}</td><td>${res.spearman.defined ? ci(res.spearman.ci) : res.spearman.reason}</td><td class="num">${res.n}</td></tr>
         <tr><th scope="row">Pearson r (complementario)</th><td class="num">${res.pearson.defined ? nf(res.pearson.r) : '—'}</td><td>${res.pearson.defined ? ci(res.pearson.ci) : res.pearson.reason}</td><td class="num">${res.n}</td></tr></tbody></table></div>
@@ -462,6 +553,8 @@ export function Relaciones({ query = {} }) {
     <//>
 
     ${/* 3/12/2026, pedido del usuario a partir de un informe de un compañero suyo: cómo ha cambiado el grupo entre su primera y su última medición. */ ''}
+    <${PerfilPosicionPanel} anonimo=${anonimo} />
+
     <${Card} titulo="Evolución del grupo" id="evolucion-grupo">
       <p class="muted">Cómo ha cambiado la plantilla entre su <strong>primer</strong> y su <strong>último</strong> registro de un test, y si hay una
         tendencia sostenida con todas las fechas. Cada jugador es su propio control, así que las diferencias de nivel entre jugadores no estorban.

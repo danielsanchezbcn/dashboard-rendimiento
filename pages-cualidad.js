@@ -36,18 +36,45 @@ export const cualidadDe = (id) => CUALIDADES.find((c) => c.id === id) ?? CUALIDA
 
 // Puntuación de UNA cualidad para cada jugador de la plantilla, con la base elegida. El trabajo pesado (las columnas normativas de cada test) se
 // hace una vez por jugador, igual que en su ficha.
+// La parte CARA y la parte delicada de lo anterior, en un solo sitio (17/12/2026): resolver qué altura de Drop Jump le toca a este jugador y
+// construir sus columnas normativas. Lo usan esta pantalla y el «Perfil por posición»; antes de extraerlo, la segunda habría tenido que copiar la
+// resolución de la ORZ, que es justo el tipo de detalle que acaba divergiendo.
+export function medidaDeJugador({ player, catalog, tests, allSessions, anth, loc, base }) {
+  const mias = relationsFor({ loc, sessions: allSessions, anthropometry: anth, playerId: player.id });
+  const hayDj = (n) => !!tests[n] && tests[n].refData.sessions.some((s) => s.playerId === player.id);
+  const dj = alturaDropJump({ orz: mias.orz, hay30: hayDj(T.dj30), hay45: hayDj(T.dj45) });
+  const djTests = dj.alturas.map((h) => (h === 30 ? T.dj30 : T.dj45));
+  return { ...medidasNormales({ player, catalog, tests, djTests, base }), dj, djTests };
+}
+
 export function puntuacionesPlantilla({ cualidad, catalog, tests, players, allSessions, anth, loc, base, umbrales, pesos }) {
   const out = [];
   for (const player of players) {
-    const mias = relationsFor({ loc, sessions: allSessions, anthropometry: anth, playerId: player.id });
-    const hayDj = (n) => !!tests[n] && tests[n].refData.sessions.some((s) => s.playerId === player.id);
-    const dj = alturaDropJump({ orz: mias.orz, hay30: hayDj(T.dj30), hay45: hayDj(T.dj45) });
-    const djTests = dj.alturas.map((h) => (h === 30 ? T.dj30 : T.dj45));
-    const { medida } = medidasNormales({ player, catalog, tests, djTests, base });
+    const { medida } = medidaDeJugador({ player, catalog, tests, allSessions, anth, loc, base });
+    // Se puntúa SOLO esta cualidad, igual que antes de la extracción: pasarle las seis cambiaría los textos interpretativos que apuntan a otra
+    // cualidad («Energy Storage lee Propulsive»), y esta pantalla no los enseña pero sí los lleva en `detalle`.
     const q = calcular({ cualidades: [cualidad], medida, umbrales, pesos })[0];
     out.push({ player, playerId: player.id, score: q && q.estado === 'ok' ? q.score : null, estado: q?.estado ?? 'sin-datos', detalle: q ?? null });
   }
   return out;
+}
+
+// Las SEIS cualidades de cada jugador en una sola pasada, con la posición ya resuelta. Es lo que come `perfilPorPosicion`.
+// Aquí sí se pasan las seis a `calcular`: es su uso normal, el mismo de la ficha del jugador.
+export function cualidadesPlantilla({ catalog, tests, players, allSessions, anth, loc, base, umbrales, pesos, posDe, etq = null }) {
+  return players.map((player) => {
+    const { medida } = medidaDeJugador({ player, catalog, tests, allSessions, anth, loc, base });
+    // `etq` decide con qué nombre sale el jugador (17/12/2026): el alias de siempre, o J1, J2… si se están ocultando. Se sustituyen los DOS
+    // campos, alias y nombre, porque el nombre completo viaja en el texto emergente de cada punto y saldría con el gráfico al exportarlo.
+    const nombres = etq ? etq(player) : { alias: playerLabel(player), name: playerLabel(player) };
+    return {
+      playerId: player.id, player,
+      alias: nombres.alias,
+      name: nombres.name,
+      positionId: posDe ? posDe(player.id) : null,
+      cualidades: calcular({ cualidades: CUALIDADES, medida, umbrales, pesos }),
+    };
+  });
 }
 
 // Orden de la tabla. Un jugador sin puntuación siempre va al final, ordene como ordene: no tiene sitio en una comparación de puntuaciones.

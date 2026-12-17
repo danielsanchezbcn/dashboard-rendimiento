@@ -30,6 +30,7 @@ import { AsimTexto } from './asim-ui.js';
 import { Deficits } from './pages-deficits.js';
 import { PropuestaIntervencion } from './pages-intervencion.js';
 import { CompositeProfile } from './pages-composite.js';
+import { PerfilPosicionPanel } from './pages-perfil-posicion.js';
 import { LoadMonitoring } from './pages-fatiga.js';
 import { PanelAsimetrias } from './pages-asimetrias.js';
 import { BloquesCohenCmj } from './pages-cohen.js';
@@ -671,6 +672,6 @@ export function ResultadosJugador({ player, query = {}, edicion = null, antrop =
   return html`<${Card} titulo="Results by block">
     ${test ? html`<${Migas} items=${[{ label: 'Players', href: '#jugadores' }, { label: playerLabel(player) }, { label: dn(test.name) }]} />` : null}
     <div role="tablist" aria-label="Blocks" class="tabs">${BLOQUES.map(([k, n]) => html`<button type="button" role="tab" key=${k} aria-selected=${block === k} class=${block === k ? 'tab on' : 'tab'} onClick=${() => setQ({ b: k, t: undefined, v: undefined, va: undefined })}>${n}${['edicion', 'asimetrias', 'deficits', 'composite', 'carga', 'intervencion'].includes(k) ? '' : html` <span class="muted">(${allOf(k).filter(hasSessions).length})</span>`}</button>`)}</div>
-    ${block === 'edicion' ? edicion : block === 'intervencion' ? html`<${PropuestaIntervencion} player=${player} />` : block === 'composite' ? html`<${CompositeProfile} player=${player} positionId=${positionId} />` : block === 'carga' ? html`<${LoadMonitoring} player=${player} q=${query} setQ=${setQ} />` : block === 'deficits' ? html`<${Deficits} player=${player} />` : block === 'asimetrias' ? html`<${PanelAsimetrias} catalog=${catalog} sessions=${sessions} q=${query} setQ=${setQ} jugador=${playerLabel(player)} player=${player} />` : block === 'perimetros' ? html`${listaTests()}${antrop}` : listaTests()}
+    ${block === 'edicion' ? edicion : block === 'intervencion' ? html`<${PropuestaIntervencion} player=${player} />` : block === 'composite' ? html`<${CompositeProfile} player=${player} positionId=${positionId} /><${PerfilPosicionPanel} playerId=${player.id} titulo="Against his position" />` : block === 'carga' ? html`<${LoadMonitoring} player=${player} q=${query} setQ=${setQ} />` : block === 'deficits' ? html`<${Deficits} player=${player} />` : block === 'asimetrias' ? html`<${PanelAsimetrias} catalog=${catalog} sessions=${sessions} q=${query} setQ=${setQ} jugador=${playerLabel(player)} player=${player} />` : block === 'perimetros' ? html`${listaTests()}${antrop}` : listaTests()}
   <//>`;
 }
