@@ -1,5 +1,5 @@
 {
-"version": "10i-0.86.0",
+"version": "10i-0.89.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -86,8 +86,8 @@
 "sha": "b896997ac28c47a7"
 },
 "asociaciones.js": {
-"bytes": 7821,
-"sha": "2f374a81824b74d8"
+"bytes": 7686,
+"sha": "53f9ba35b6af4ff1"
 },
 "atletas.js": {
 "bytes": 6234,
@@ -134,8 +134,8 @@
 "sha": "24a4c464b89fad53"
 },
 "colores.js": {
-"bytes": 3053,
-"sha": "a90c019b56759777"
+"bytes": 3221,
+"sha": "20820243c2a2334d"
 },
 "comparacion-saltos.js": {
 "bytes": 21296,
@@ -179,7 +179,7 @@
 },
 "db.js": {
 "bytes": 9980,
-"sha": "7956bcc5ba7a094a"
+"sha": "a413e4bd9dca82b0"
 },
 "dominancia.js": {
 "bytes": 4058,
@@ -338,8 +338,8 @@
 "sha": "42171ae4ef851b7e"
 },
 "pages-asociaciones.js": {
-"bytes": 53855,
-"sha": "ebfc4195758fc757"
+"bytes": 63493,
+"sha": "f861747aeb7f4ea7"
 },
 "pages-cargas-dos.js": {
 "bytes": 10438,
@@ -362,8 +362,8 @@
 "sha": "2111bf1febfc7e49"
 },
 "pages-cualidad.js": {
-"bytes": 13086,
-"sha": "e50b37ecb0246f4e"
+"bytes": 15039,
+"sha": "bc596e40b06b3a27"
 },
 "pages-deficits.js": {
 "bytes": 44930,
@@ -378,8 +378,8 @@
 "sha": "f11562df87f9452f"
 },
 "pages-evolucion.js": {
-"bytes": 71638,
-"sha": "a43e03b8a29b9776"
+"bytes": 71782,
+"sha": "1b53470e5a6cae40"
 },
 "pages-fatiga.js": {
 "bytes": 15680,
@@ -433,6 +433,10 @@
 "bytes": 21545,
 "sha": "2e969cfc33f71e43"
 },
+"pages-perfil-posicion.js": {
+"bytes": 10083,
+"sha": "478f1d97255ad70e"
+},
 "pages-radar.js": {
 "bytes": 27600,
 "sha": "5b18b6a335b3a3d3"
@@ -456,6 +460,14 @@
 "percentiles.js": {
 "bytes": 16131,
 "sha": "b2d7d5ba59146a4a"
+},
+"perfil-posicion.js": {
+"bytes": 8461,
+"sha": "c21e7110a82d2621"
+},
+"poblacion.js": {
+"bytes": 4405,
+"sha": "e194279216d9c194"
 },
 "posiciones.js": {
 "bytes": 8601,
@@ -494,12 +506,12 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 124197,
-"sha": "0ebfa8ce7f4f5138"
+"bytes": 125979,
+"sha": "7cca2814280e2ce0"
 },
 "teamwide.js": {
-"bytes": 21050,
-"sha": "3d81152fa91ed49b"
+"bytes": 21191,
+"sha": "cfc21c61ac48780e"
 },
 "tobillo.js": {
 "bytes": 4974,
@@ -528,6 +540,10 @@
 "vision_wasm_nosimd_internal.js": {
 "bytes": 209735,
 "sha": "abe9b6fbeaf86fcb"
+},
+"vista-perfil-posicion.js": {
+"bytes": 4694,
+"sha": "e84aa10bb5a0667d"
 }
 },
 "grandes": [
