@@ -131,6 +131,8 @@ fieldset.player-choice label { color: var(--text); }
 .chart-box { position: relative; height: 16rem; }
 /* Rejilla «All variables» del bloque longitudinal (14/12/2026): una miniatura por variable, con los mismos filtros que el gráfico grande. */
 .fila-rejilla { margin-top: .35rem; }
+/* Dispersión: jugador demasiado cerca de una mediana para poder clasificarlo (17/12/2026). Se apaga, no se oculta: sigue siendo un dato. */
+.scatter .dudoso { opacity: .42; }
 /* Suelo de ruido en la tabla (16/12/2026): dice si un cambio supera el error de medida y cuánto vale el margen de una asimetría. Va en gris y en
    cuerpo pequeño a propósito: es contexto del número de al lado, no un dato que compita con él. */
 .nu-ruido, .nu-margen { display: block; font-size: .78em; color: var(--muted); line-height: 1.25; white-space: nowrap; }
@@ -913,6 +915,24 @@ table.matriz thead tr > th:first-child { background: transparent; border-bottom:
 /* Las barras del ranking son SVG: el color de banda se aplica con `fill`, no con `background`. Mismas variables que las píldoras de percentil. */
 svg.ranking rect.band-rojo { fill: var(--b1); } svg.ranking rect.band-naranja { fill: var(--b2); } svg.ranking rect.band-amarillo-suave { fill: var(--b3); }
 svg.ranking rect.band-amarillo { fill: var(--b4); } svg.ranking rect.band-verde-suave { fill: var(--b5); } svg.ranking rect.band-verde { fill: var(--b6); }
+/* Perfil por posición (17/12/2026): tira horizontal por posición, un punto por jugador en la banda de su percentil. El jugador destacado se
+   distingue por tamaño y anillo, no por color: la paleta ya tiene dueño (azul y naranja, las piernas; amarillo, La Liga; morado, la Premier). */
+svg.perfil-pos circle.band-rojo { fill: var(--b1); } svg.perfil-pos circle.band-naranja { fill: var(--b2); } svg.perfil-pos circle.band-amarillo-suave { fill: var(--b3); }
+svg.perfil-pos circle.band-amarillo { fill: var(--b4); } svg.perfil-pos circle.band-verde-suave { fill: var(--b5); } svg.perfil-pos circle.band-verde { fill: var(--b6); }
+svg.perfil-pos .perfil-eje { stroke: var(--line); stroke-width: 1; }
+svg.perfil-pos .perfil-centro { stroke: var(--muted); stroke-width: 1.5; }
+svg.perfil-pos .perfil-mediana { stroke: var(--text); stroke-width: 2.5; stroke-linecap: round; }
+svg.perfil-pos circle.perfil-pt { opacity: .9; }
+svg.perfil-pos circle.destacado { stroke: var(--text); stroke-width: 2.5; opacity: 1; }
+svg.perfil-pos .perfil-n { opacity: .7; }
+svg.perfil-pos .perfil-destacado-t { font-weight: 700; fill: var(--text); }
+svg.perfil-pos .corto circle.perfil-pt { opacity: .55; }
+.perfil-pie { margin-top: .4rem; }
+/* Selección de jugadores de Team-Wide (17/12/2026): la lista a la izquierda y, a su lado, lo que hace falta explicar. */
+.filtros-jugadores { align-items: flex-start; gap: 1rem; }
+.sel-jugadores select { min-width: 15rem; max-width: 22rem; }
+.col-jugadores { display: flex; flex-direction: column; gap: .5rem; max-width: 30rem; }
+.col-jugadores .check { align-self: flex-start; }
 table.calor td.band-rojo { color: var(--b1t); } table.calor td.band-naranja { color: var(--b2t); } table.calor td.band-amarillo-suave { color: var(--b3t); }
 table.calor td.band-amarillo { color: var(--b4t); } table.calor td.band-verde-suave { color: var(--b5t); } table.calor td.band-verde { color: var(--b6t); }
 table.calor td.calor-c.band-rojo, table.calor td.calor-c.band-naranja, table.calor td.calor-c.band-amarillo-suave,

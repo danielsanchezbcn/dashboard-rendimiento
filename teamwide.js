@@ -12,7 +12,7 @@ import { spearmanResult } from './estadistica.js';
 import { isViewable, hasData, orderVars } from './relativos.js';
 import { isAsymVariable, asymmetryPct, esDiferenciaAbsoluta, esGrados } from './catalogo.js';
 import { positionOnDate } from './posiciones.js';
-import { playerLabel, aliasOf } from './jugadores.js';
+import { poblacion, etiquetador } from './poblacion.js';
 import { valorDeJugador, puntosDeJugador, SIDE_LABEL } from './asociaciones.js';
 import { valorBase, buildSeries } from './evolucion.js';
 import { dn } from './nombres.js';
@@ -53,14 +53,12 @@ export function referenciaColumna({ sessions, players, col, basis = 'pa', histor
   return { ref, evalDe: (playerId, value) => (Number.isFinite(value) ? evaluate(ref, { playerId, value, direction: col.variable.direction, minN }) : null) };
 }
 
-const poblacion = ({ players, histories, posQ, includeSynthetic }) => {
-  const posOf = (id) => positionOnDate(histories[id] ?? []).principal?.positionId ?? null;
-  return Object.values(players).filter((p) => (includeSynthetic || !p.synthetic) && (posQ === 'all' || (posQ === 'none' ? posOf(p.id) === null : posOf(p.id) === Number(posQ))));
-};
+// 17/12/2026: el filtro de población y el nombre con el que sale cada jugador viven ahora en poblacion.js, compartidos con asociaciones.js.
 
 // Una fila por jugador y una celda por columna, con el valor y su percentil de La Liga. La referencia se construye UNA vez por columna.
-export function tablaPlantilla({ sessions, players, histories, cols, basis = 'pa', posQ = 'all', includeSynthetic = false, minN = MIN_N_DEFAULT, from = null, to = null }) {
-  const gente = poblacion({ players, histories, posQ, includeSynthetic });
+export function tablaPlantilla({ sessions, players, histories, cols, basis = 'pa', posQ = 'all', season = 'all', ids = null, anonimo = false, includeSynthetic = false, minN = MIN_N_DEFAULT, from = null, to = null }) {
+  const gente = poblacion({ players, histories, posQ, season, ids, includeSynthetic });
+  const etq = etiquetador(players, anonimo);
   const todos = Object.values(players);
   const refs = {};
   const porIdTodos = Object.fromEntries(todos.map((p) => [p.id, p]));
@@ -77,7 +75,7 @@ export function tablaPlantilla({ sessions, players, histories, cols, basis = 'pa
     // bandas lo que aquí ya está con seis y con el número del percentil escrito. El percentil medio, en cambio, ESCONDE la discordancia: promedia los
     // dos extremos y devuelve una media del montón.
     const quintiles = celdas.map((x) => (x.ev && x.ev.sufficient && !x.ev.positional ? quintilDe(x.ev.percentilePerf) : null));
-    return { id: p.id, name: playerLabel(p), alias: aliasOf(p) || playerLabel(p), synthetic: !!p.synthetic, celdas, quintiles, disc: discordanciaQuintiles(quintiles),
+    return { id: p.id, ...etq(p), synthetic: !!p.synthetic, celdas, quintiles, disc: discordanciaQuintiles(quintiles),
       medio: pcts.length ? pcts.reduce((a, b) => a + b, 0) / pcts.length : null, conDato: celdas.filter((x) => x.value !== null).length };
   }).filter((f) => f.conDato > 0);
   // Los peores arriba: es una pantalla de cribado. Los que no tienen ningún percentil calculable van al final.
@@ -101,8 +99,9 @@ export function rankingVariable(args) {
 }
 
 // Matriz de correlaciones de Spearman entre las columnas de A (filas) y las de B (columnas), con una observación por jugador.
-export function matrizCorrelaciones({ sessions, players, histories, filas: colsA, columnas: colsB, basis = 'pa', posQ = 'all', includeSynthetic = false, minN = MIN_N_DEFAULT, from = null, to = null }) {
-  const gente = poblacion({ players, histories, posQ, includeSynthetic });
+export function matrizCorrelaciones({ sessions, players, histories, filas: colsA, columnas: colsB, basis = 'pa', posQ = 'all', season = 'all', ids = null, anonimo = false, includeSynthetic = false, minN = MIN_N_DEFAULT, from = null, to = null }) {
+  const gente = poblacion({ players, histories, posQ, season, ids, includeSynthetic });
+  const etq = etiquetador(players, anonimo);
   const valor = {};
   for (const c of [...colsA, ...colsB]) {
     if (valor[c.key]) continue;
@@ -141,8 +140,9 @@ export function columnasAsimetria(catalog, sessions) {
   return out;
 }
 
-export function asimetriasPlantilla({ sessions, players, histories, col, basis = 'pa', posQ = 'all', includeSynthetic = false, minN = MIN_N_DEFAULT, from = null, to = null }) {
-  const gente = poblacion({ players, histories, posQ, includeSynthetic });
+export function asimetriasPlantilla({ sessions, players, histories, col, basis = 'pa', posQ = 'all', season = 'all', ids = null, anonimo = false, includeSynthetic = false, minN = MIN_N_DEFAULT, from = null, to = null }) {
+  const gente = poblacion({ players, histories, posQ, season, ids, includeSynthetic });
+  const etq = etiquetador(players, anonimo);
   const v = col.variable;
   const f = { from, to };
   // Hacia qué lado se dibuja la barra. En las asimetrías ya calculadas por VALD el signo ES la pierna y no se toca; en las variables por lado manda la
@@ -161,7 +161,7 @@ export function asimetriasPlantilla({ sessions, players, histories, col, basis =
       if (l && r) { pct = asymmetryPct(l.value, r.value); fecha = r.date ?? l.date; }
     }
     if (!Number.isFinite(pct)) continue;
-    filas.push({ id: p.id, name: playerLabel(p), alias: aliasOf(p) || playerLabel(p), synthetic: !!p.synthetic, pct, magnitud: Math.abs(pct), fecha,
+    filas.push({ id: p.id, ...etq(p), synthetic: !!p.synthetic, pct, magnitud: Math.abs(pct), fecha,
       pintar: pct * sg, lado: Math.abs(pct) < 0.05 ? '' : pct * sg > 0 ? 'R' : 'L' });
   }
   const bandas = bandasDe({ valores: filas.map((x) => x.magnitud), minN });
@@ -176,8 +176,9 @@ export function asimetriasPlantilla({ sessions, players, histories, col, basis =
 // Cohen enfrenta la altura de salto con el FT:CT —aquí, por decisión del usuario, el RSI— porque en élite esas dos variables apenas correlacionan
 // (r = 0,3): un jugador puede saltar alto y ser lento en hacerlo, o al revés. Lo que busca son los DISCORDANTES: por encima de la mediana de la
 // plantilla en una de las dos y por debajo en la otra. Ese cruce es el que no se ve mirando cada ranking por separado.
-export function barrasGemelas({ sessions, players, histories, colA, colB, basis = 'pa', posQ = 'all', includeSynthetic = false, minN = MIN_N_DEFAULT, from = null, to = null }) {
-  const gente = poblacion({ players, histories, posQ, includeSynthetic });
+export function barrasGemelas({ sessions, players, histories, colA, colB, basis = 'pa', posQ = 'all', season = 'all', ids = null, anonimo = false, includeSynthetic = false, minN = MIN_N_DEFAULT, from = null, to = null }) {
+  const gente = poblacion({ players, histories, posQ, season, ids, includeSynthetic });
+  const etq = etiquetador(players, anonimo);
   const porId = Object.fromEntries(Object.values(players).map((p) => [p.id, p]));
   const refDe = (c) => referenciaColumna({ sessions, players: porId, col: c, basis, histories, from, to, minN });
   const rA = refDe(colA), rB = refDe(colB);
@@ -191,7 +192,7 @@ export function barrasGemelas({ sessions, players, histories, colA, colB, basis 
     const pA = evA?.sufficient && !evA.positional ? evA.percentilePerf : null;
     const pB = evB?.sufficient && !evB.positional ? evB.percentilePerf : null;
     const altoA = pA === null ? null : pA >= 50, altoB = pB === null ? null : pB >= 50;
-    filas.push({ id: p.id, name: playerLabel(p), alias: aliasOf(p) || playerLabel(p), synthetic: !!p.synthetic,
+    filas.push({ id: p.id, ...etq(p), synthetic: !!p.synthetic,
       a: a.value, b: b.value, evA, evB, pA, pB, altoA, altoB,
       discordante: altoA !== null && altoB !== null && altoA !== altoB });
   }
@@ -261,8 +262,9 @@ export function ordenarMatriz(res) {
 // Devuelve, por cada columna del test, la serie temporal de cada jugador de la población. No resume nada: el resumen lo hace grupo.js. La base
 // (Latest / Personal Average / Personal Best) NO se aplica aquí a propósito: este cuadro mira cómo cambia un jugador con el tiempo, así que
 // necesita todas sus fechas, no un valor por jugador. Es la misma excepción que ya hace «dentro del jugador» en la dispersión.
-export function seriesPorColumna({ sessions, players, histories, cols, posQ = 'all', includeSynthetic = false, from = null, to = null }) {
-  const gente = poblacion({ players, histories, posQ, includeSynthetic });
+export function seriesPorColumna({ sessions, players, histories, cols, posQ = 'all', season = 'all', ids = null, anonimo = false, includeSynthetic = false, from = null, to = null }) {
+  const gente = poblacion({ players, histories, posQ, season, ids, includeSynthetic });
+  const etq = etiquetador(players, anonimo);
   return (cols ?? []).map((c) => ({
     clave: c.key,
     etiqueta: `${dn(c.variable.name)}${c.side !== 'S' ? ` · ${c.side === 'L' ? 'izq.' : c.side === 'R' ? 'der.' : 'media'}` : ''}`,
@@ -272,7 +274,7 @@ export function seriesPorColumna({ sessions, players, histories, cols, posQ = 'a
     side: c.side,
     jugadores: gente.map((p) => ({
       playerId: p.id,
-      alias: p.jerseyName ?? p.fullName ?? String(p.id),
+      alias: etq(p).alias,
       // Con lado «M» los puntos son la media de las dos piernas de cada sesión, con la MISMA función que usa el resto del dashboard.
       puntos: puntosDeJugador(sessions, p.id, c, from, to).map((x) => ({ fecha: x.date, valor: x.value })),
     })),

@@ -3381,6 +3381,235 @@ const server = http.createServer((req, res) => {
       JSON.stringify({ antes: trasCopias.length, despues: finalCopias.length, motivos: finalCopias.map((c) => c.motivo).slice(-2) }));
   }
 
+  // ---- PERFIL POR POSICIÓN (17/12/2026). Dos entradas, una sola implementación, así que se acciona en las dos.
+  // El invariante que de verdad importa: el panel AGRUPA, no recalcula. El valor que enseña de un jugador en una cualidad tiene que ser, carácter a
+  // carácter, el que su propia ficha acaba de enseñar en la tabla del COMPOSITE con la misma base.
+  {
+    await go(`#jugador-${P}?b=composite`, 'table.composite', 4000);
+    const tabla = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('table.composite > tbody > tr')]
+      .filter((tr) => tr.querySelector('th button.fila-abre')) // solo las filas de cualidad: un desglose abierto también es un <tr> con th y td
+      .map((tr) => [tr.querySelector('th button.fila-abre').textContent.trim(), (tr.querySelector('td .band') ?? tr.querySelector('td')).textContent.trim()])));
+    const tarjeta = page.locator('#perfil-posicion');
+    check('Perfil por posición: la ficha del jugador trae el panel', (await tarjeta.count()) === 1 && /against his position/i.test(await tarjeta.innerText()), String(await tarjeta.count()));
+    await tarjeta.locator('button', { hasText: 'Compute the profile' }).click();
+    await page.waitForSelector('svg.perfil-pos', { timeout: 30000 });
+    await page.waitForTimeout(900);
+    const leido = await page.evaluate(() => {
+      const sec = [...document.querySelectorAll('section.perfil-cualidad')];
+      return {
+        cualidades: sec.map((x) => x.querySelector('h4').textContent.trim()),
+        tiras: document.querySelectorAll('svg.perfil-pos').length,
+        destacados: document.querySelectorAll('svg.perfil-pos circle.destacado').length,
+        // «70 against 55 for Central (+15): …» — el primer número es el del jugador.
+        lecturas: Object.fromEntries(sec.map((x) => [x.querySelector('h4').textContent.trim(), (x.querySelector('p.perfil-lectura strong')?.textContent ?? '').trim()])),
+      };
+    });
+    check('Perfil por posición: hay una tira por cada cualidad del COMPOSITE', leido.cualidades.length === 6 && leido.tiras >= 6,
+      JSON.stringify({ n: leido.cualidades.length, tiras: leido.tiras }));
+    check('Perfil por posición: en la ficha, el jugador sale destacado sin tener que elegirlo', leido.destacados >= 1, String(leido.destacados));
+    const pares = leido.cualidades.filter((c) => tabla[c] !== undefined && leido.lecturas[c]);
+    check('Perfil por posición: hay cualidades que comparar con la tabla del COMPOSITE', pares.length >= 3, JSON.stringify({ pares: pares.length, tabla: Object.keys(tabla) }));
+    const discrepan = pares.filter((c) => leido.lecturas[c] !== tabla[c]);
+    check('Perfil por posición: el valor del jugador es EXACTAMENTE el de su tabla del COMPOSITE (no se recalcula)',
+      discrepan.length === 0, JSON.stringify(discrepan.map((c) => ({ c, panel: leido.lecturas[c], ficha: tabla[c] }))));
+
+    // Las variables de una cualidad, con su peso, y que cada tira dibuje un punto por jugador con dato.
+    await page.locator('summary', { hasText: 'Variables behind' }).first().click();
+    await page.waitForTimeout(600);
+    const vars = await page.evaluate(() => {
+      const d = [...document.querySelectorAll('section.perfil-cualidad details')].find((x) => x.open);
+      if (!d) return null;
+      const tiras = [...d.querySelectorAll('svg.perfil-pos')];
+      return { titulos: [...d.querySelectorAll('.perfil-variable-t')].map((t) => t.textContent.trim()), tiras: tiras.length,
+        puntos: tiras.map((s) => s.querySelectorAll('circle.perfil-pt').length),
+        ns: tiras.map((s) => [...s.querySelectorAll('.perfil-n')].reduce((a, t) => a + Number((t.textContent.match(/n = (\d+)/) ?? [0, 0])[1]), 0)) };
+    });
+    check('Perfil por posición: al abrir una cualidad salen sus variables con el peso', !!vars && vars.tiras >= 1 && vars.titulos.every((t) => /weight/.test(t)),
+      JSON.stringify(vars && { tiras: vars.tiras, t: vars.titulos.slice(0, 2) }));
+    check('Perfil por posición: cada tira dibuja un punto por jugador contado en su n',
+      !!vars && vars.puntos.every((p, i) => p === vars.ns[i]), JSON.stringify(vars && { puntos: vars.puntos, ns: vars.ns }));
+  }
+
+  // La segunda entrada: Team-Wide Analysis, donde el jugador se elige a mano.
+  {
+    await go('#relaciones', '.page-title', 2500);
+    const tarjeta = page.locator('#perfil-posicion');
+    check('Perfil por posición: Team-Wide trae el mismo panel', (await tarjeta.count()) === 1 && /profile by position/i.test(await tarjeta.innerText()), String(await tarjeta.count()));
+    await tarjeta.locator('button', { hasText: 'Compute the profile' }).click();
+    await page.waitForSelector('svg.perfil-pos', { timeout: 30000 });
+    await page.waitForTimeout(900);
+    const antes = await page.evaluate(() => document.querySelectorAll('svg.perfil-pos circle.destacado').length);
+    check('Perfil por posición: en Team-Wide no hay nadie destacado hasta que se elige', antes === 0, String(antes));
+    const sel = tarjeta.locator('label', { hasText: 'Highlight player' }).locator('select');
+    const quien = await page.evaluate(() => {
+      const et = [...document.querySelectorAll('.card label')].find((l) => /Highlight player/.test(l.textContent));
+      const o = et ? [...et.querySelector('select').options].filter((x) => x.value) : [];
+      return o.length ? { v: o[0].value, t: o[0].textContent.trim() } : null;
+    });
+    if (quien) {
+      await sel.selectOption(quien.v);
+      await page.waitForTimeout(700);
+      const tras = await page.evaluate(() => ({
+        destacados: document.querySelectorAll('svg.perfil-pos circle.destacado').length,
+        lectura: (document.querySelector('p.perfil-lectura')?.textContent ?? '').trim().slice(0, 40),
+      }));
+      check('Perfil por posición: al elegir un jugador se destaca en las tiras y aparece su lectura',
+        tras.destacados >= 1 && tras.lectura.length > 0, JSON.stringify(tras));
+    }
+  }
+
+  // ---- SELECCIÓN DE JUGADORES Y NOMBRES OCULTOS (17/12/2026, pedido del usuario).
+  // Los jugadores sembrados se llaman «J1»…«J12», que es justo la forma de las etiquetas anónimas, así que a uno se le pone un nombre completo
+  // reconocible para poder distinguir. Al terminar se le quita: ninguna comprobación posterior debe heredarlo.
+  {
+    const SECRETO = 'Zzyzx Secreto';
+    const quien = await page.evaluate(async (nom) => {
+      const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); });
+      const todos = await new Promise((ok) => { const r = db.transaction('players').objectStore('players').getAll(); r.onsuccess = () => ok(r.result); });
+      const p = todos.find((x) => !x.synthetic);
+      await new Promise((ok) => { const r = db.transaction('players', 'readwrite').objectStore('players').put({ ...p, fullName: nom }); r.onsuccess = () => ok(); });
+      return { id: p.id, antes: p.fullName ?? null };
+    }, SECRETO);
+
+    // Hay que pasar por otra pantalla: el bloque anterior acaba en «#relaciones» y `go` a la MISMA ruta no dispara navegación, así que la página
+    // seguiría con los jugadores cargados ANTES del renombrado de arriba y la comprobación no mediría nada.
+    await go('#configuracion', '.ver', 400);
+    await go('#relaciones', '.filters select', 2500);
+    const opciones = await page.evaluate(() => {
+      const et = [...document.querySelectorAll('.filters label')].find((l) => /Variable horizontal/.test(l.textContent));
+      return et ? [...et.querySelector('select').options].map((o) => ({ v: o.value, t: o.textContent })).filter((o) => o.v) : [];
+    });
+    const ox = opciones.find((o) => /CMJ/.test(o.t)) ?? opciones[0];
+    const oy = opciones.find((o) => /Hop/.test(o.t) && o.v !== ox.v) ?? opciones.find((o) => o.v !== ox.v);
+    await page.locator('label', { hasText: 'Variable horizontal (X)' }).locator('select').selectOption(ox.v);
+    await page.locator('label', { hasText: 'Variable vertical (Y)' }).locator('select').selectOption(oy.v);
+    await page.waitForTimeout(1200);
+
+    // Todo el texto de TODOS los gráficos de la pantalla, incluido lo que va en los textos emergentes: es lo que viaja al exportar un cuadro.
+    const textoDeGraficos = () => page.evaluate(() => [...document.querySelectorAll('svg')].map((s) => s.textContent).join(' '));
+    check('Nombres: con los nombres a la vista, el gráfico lleva el nombre del jugador', (await textoDeGraficos()).includes('Zzyzx'), '');
+
+    await page.evaluate(() => {
+      const et = [...document.querySelectorAll('label.check')].find((l) => /Ocultar los nombres/.test(l.textContent));
+      et.querySelector('input').click();
+    });
+    await page.waitForTimeout(1400);
+    const tras = await textoDeGraficos();
+    check('Nombres ocultos: NINGÚN gráfico conserva el nombre real, tampoco en los textos emergentes', !tras.includes('Zzyzx'), tras.slice(0, 120));
+    // Las etiquetas de la dispersión, una por una: todas tienen que ser J + número. Leer el texto del SVG entero no vale, porque alias y textos
+    // emergentes salen pegados («J1J1: 31») y cualquier expresión con límites de palabra falla por eso, no por el código.
+    const etiquetas = await page.evaluate(() => [...document.querySelectorAll('svg[aria-label^="Dispersi"] text.scatter-alias')]
+      .map((t) => (t.childNodes[0]?.nodeValue ?? '').trim())); // `textContent` se traga también el <title> de dentro
+    check('Nombres ocultos: todas las etiquetas del gráfico son J + número', etiquetas.length > 0 && etiquetas.every((t) => /^J\d+$/.test(t)),
+      JSON.stringify(etiquetas.slice(0, 6)));
+    const correspondencia = await page.evaluate(() => {
+      const d = [...document.querySelectorAll('details')].find((x) => /Quién es quién/.test(x.textContent));
+      if (!d) return null;
+      const dentro = d.querySelector('summary').nextElementSibling ? d.textContent : '';
+      return { abierto: d.open, lleva: /Zzyzx/.test(dentro), enGrafico: !!d.querySelector('svg') };
+    });
+    check('Nombres ocultos: la correspondencia existe, está CERRADA y fuera de los gráficos',
+      !!correspondencia && correspondencia.abierto === false && correspondencia.lleva === true && correspondencia.enGrafico === false,
+      JSON.stringify(correspondencia));
+
+    // Selección explícita de jugadores: manda sobre posición y temporada.
+    const sel = await page.evaluate(() => {
+      const et = [...document.querySelectorAll('label')].find((l) => /^Jugadores/.test(l.textContent.trim()));
+      if (!et) return null;
+      const s = et.querySelector('select');
+      return { n: s.options.length, ids: [...s.options].slice(0, 3).map((o) => o.value) };
+    });
+    check('Selección: hay una lista con todos los jugadores', !!sel && sel.n >= 5, JSON.stringify(sel && { n: sel.n }));
+    if (sel) {
+      await page.locator('label.sel-jugadores select').selectOption(sel.ids.map((v) => ({ value: v })));
+      await page.waitForTimeout(1400);
+      const estado = await page.evaluate(() => ({
+        puntos: document.querySelector('svg[aria-label^="Dispersi"]')?.querySelectorAll('.scatter-pt, .scatter-alias').length ?? -1,
+        poblacion: ([...document.querySelectorAll('p')].map((p) => p.textContent).find((t) => /Población y periodo/.test(t)) ?? '').slice(0, 70),
+        posApagada: !![...document.querySelectorAll('label')].find((l) => /^Posición/.test(l.textContent.trim()))?.querySelector('select')?.disabled,
+        tempApagada: !![...document.querySelectorAll('label')].find((l) => /^Temporada/.test(l.textContent.trim()))?.querySelector('select')?.disabled,
+      }));
+      check('Selección: la dispersión se queda con los jugadores elegidos', estado.puntos === 3, JSON.stringify({ puntos: estado.puntos }));
+      check('Selección: la pantalla dice que la población es una selección a mano', /elegidos a mano/.test(estado.poblacion), estado.poblacion);
+      check('Selección: mientras hay lista, posición y temporada salen apagadas', estado.posApagada && estado.tempApagada,
+        JSON.stringify({ pos: estado.posApagada, temp: estado.tempApagada }));
+      await page.locator('button', { hasText: 'Quitar la selección' }).click();
+      await page.waitForTimeout(1200);
+      const vuelta = await page.evaluate(() => ({
+        puntos: document.querySelector('svg[aria-label^="Dispersi"]')?.querySelectorAll('.scatter-pt, .scatter-alias').length ?? -1,
+        posApagada: !![...document.querySelectorAll('label')].find((l) => /^Posición/.test(l.textContent.trim()))?.querySelector('select')?.disabled,
+      }));
+      check('Selección: al quitarla vuelve la plantilla y se reactivan los menús', vuelta.puntos > 3 && !vuelta.posApagada, JSON.stringify(vuelta));
+    }
+
+    // Temporada: con «previous» no puede quedar ningún jugador de la actual.
+    await page.evaluate(() => {
+      const et = [...document.querySelectorAll('label')].find((l) => /^Temporada/.test(l.textContent.trim()));
+      const s = et.querySelector('select'); s.value = 'previous'; s.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await page.waitForTimeout(1200);
+    const prev = await page.evaluate(() => ({
+      puntos: document.querySelector('svg[aria-label^="Dispersi"]')?.querySelectorAll('.scatter-pt, .scatter-alias').length ?? 0,
+      poblacion: ([...document.querySelectorAll('p')].map((p) => p.textContent).find((t) => /Población y periodo/.test(t)) ?? '').slice(0, 80),
+    }));
+    check('Temporada: el filtro cambia la población y la pantalla lo dice',
+      /temporada anterior/.test(prev.poblacion) && prev.puntos === 0, JSON.stringify(prev));
+
+    await page.evaluate(async ([id, antes]) => {
+      const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); });
+      const p = await new Promise((ok) => { const r = db.transaction('players').objectStore('players').get(id); r.onsuccess = () => ok(r.result); });
+      const limpio = { ...p }; if (antes === null) delete limpio.fullName; else limpio.fullName = antes;
+      await new Promise((ok) => { const r = db.transaction('players', 'readwrite').objectStore('players').put(limpio); r.onsuccess = () => ok(); });
+    }, [quien.id, quien.antes]);
+  }
+
+  // ---- CUADRANTES DE LA DISPERSIÓN (17/12/2026). Va antes del bloque de copias para no depender de su base restaurada.
+  // Acciona el cuadro de verdad: elige dos variables en los menús, pone el análisis «entre jugadores» y comprueba sobre el SVG dibujado que la cruz
+  // existe, que las cuatro esquinas suman EXACTAMENTE los puntos que no están apartados y que al reducir el margen a cero no se aparta a nadie.
+  {
+    await go('#relaciones', '.filters select', 2500);
+    // OJO: el primer `.filters select` de la pantalla es «Variable de partida», no la X. Hay que ir por la etiqueta.
+    const selX = page.locator('label', { hasText: 'Variable horizontal (X)' }).locator('select');
+    const selY = page.locator('label', { hasText: 'Variable vertical (Y)' }).locator('select');
+    const opciones = await page.evaluate(() => {
+      const et = [...document.querySelectorAll('.filters label')].find((l) => /Variable horizontal/.test(l.textContent));
+      return et ? [...et.querySelector('select').options].map((o) => ({ v: o.value, t: o.textContent })).filter((o) => o.v) : [];
+    });
+    check('Cuadrantes: la pantalla de relaciones ofrece al menos dos variables', opciones.length >= 2, String(opciones.length));
+    if (opciones.length >= 2) {
+      // Dos variables que la siembra da a los 12 jugadores, para que haya nube de verdad.
+      const ox = opciones.find((o) => /CMJ/.test(o.t)) ?? opciones[0];
+      const oy = opciones.find((o) => /Hop/.test(o.t) && o.v !== ox.v) ?? opciones.find((o) => o.v !== ox.v);
+      await selX.selectOption(ox.v);
+      await selY.selectOption(oy.v);
+      await page.locator('fieldset.modes', { hasText: 'Tipo de análisis' }).locator('input[type="radio"]').first().check();
+      await page.waitForTimeout(1200);
+      const svg = await page.evaluate(() => {
+        const s = document.querySelector('svg[aria-label^="Dispersi"]'); // el cuadro de dispersión, no el ranking ni las barras
+        if (!s) return null;
+        const t = [...s.querySelectorAll('text')].map((x) => x.textContent.trim());
+        return {
+          lineas: s.querySelectorAll('line:not(.gridline)').length,
+          esquinas: t.filter((x) => /^\d+ · \d+ %$/.test(x)),
+          leyenda: t.find((x) => x.startsWith('Cruz:')) ?? null,
+          puntos: s.querySelectorAll('.scatter-pt, .scatter-alias').length,
+          apagados: s.querySelectorAll('.dudoso').length,
+          tintes: [...s.querySelectorAll('rect')].length,
+        };
+      });
+      check('Cuadrantes: se dibuja la cruz de las dos medianas', !!svg && svg.lineas >= 2, JSON.stringify(svg && { lineas: svg.lineas }));
+      check('Cuadrantes: hay un rótulo de recuento en cada una de las cuatro esquinas', !!svg && svg.esquinas.length === 4, JSON.stringify(svg && svg.esquinas));
+      check('Cuadrantes: la leyenda explica qué es la cruz', !!svg && !!svg.leyenda, (svg && svg.leyenda) || 'sin leyenda');
+      // El invariante que de verdad importa: nadie se cuenta dos veces y nadie desaparece.
+      const suma = svg ? svg.esquinas.reduce((a, x) => a + Number(x.split(' ')[0]), 0) : -1;
+      check('Cuadrantes: las cuatro esquinas suman los puntos que no están apartados por el margen',
+        !!svg && suma === svg.puntos - svg.apagados, JSON.stringify(svg && { suma, puntos: svg.puntos, apagados: svg.apagados }));
+      const pct = svg ? svg.esquinas.reduce((a, x) => a + Number(x.split('· ')[1].replace(' %', '')), 0) : -1;
+      check('Cuadrantes: los porcentajes se reparten sobre los clasificables (suman 100 ± 2 por el redondeo)',
+        !!svg && Math.abs(pct - 100) <= 2, String(pct));
+    }
+  }
+
   check('política de seguridad: una petición a internet queda bloqueada', externo === 'bloqueado', externo);
   const propios = logs.filter((l) => !/example\.com/.test(l));
   check('sin errores de consola durante toda la prueba', propios.length === 0, JSON.stringify(propios.slice(0, 3)));

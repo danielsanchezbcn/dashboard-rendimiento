@@ -29,6 +29,8 @@ const TRADUCIDOS = [
   'pages-evolucion.js', 'evolucion.js', 'pages-fv.js', 'fuerzavelocidad.js',
   // 12/12/2026: «Specific Intervention Proposal» nace ya en inglés, así que entra en el guardia desde el primer día.
   'intervencion.js', 'pages-intervencion.js',
+  // 17/12/2026: «Profile by position» nace en inglés —vive dentro de la ficha del jugador, que ya lo está— y entra en el guardia desde el primer día.
+  'perfil-posicion.js', 'vista-perfil-posicion.js', 'pages-perfil-posicion.js',
 ];
 
 // Palabras que delatan español en una frase. Se exigen DOS pistas o un acento, para no marcar por un «no» o un «la» que también existen en inglés
