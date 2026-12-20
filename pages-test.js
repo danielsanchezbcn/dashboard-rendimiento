@@ -23,6 +23,8 @@ import { playerLabel, temporadaDe } from './jugadores.js';
 import { dn } from './nombres.js';
 import { findNatera, classifyNatera } from './natera.js';
 import { testSessionsSummary, deleteTestSessions } from './evolucion.js';
+import { ruidoPorColumna } from './ruido.js';
+import { clasificarCambio, mdcDe, resumenCambios } from './cambio.js';
 
 const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
 export const Migas = ({ items }) => html`<nav aria-label="Ruta de navegación"><ol class="crumbs">${items.map((it, i) => html`<li key=${i}>${it.href ? html`<a href=${it.href}>${it.label}</a>` : html`<span aria-current="page">${it.label}</span>`}</li>`)}</ol></nav>`;
@@ -41,9 +43,11 @@ export const parejaDeCarga = (variables, variable) => {
 
 // G4 en su forma básica: escala horizontal MIN–MAX de la variable con un marcador por jugador (círculo blanco sin lado; azul «L» y naranja «R» por lado).
 // Sin referencias externas (llegan en la fase 5c). Los mismos datos están en la tabla.
-function EscalaG4({ groups, sides, unit, originId, hrefFor }) {
+function EscalaG4({ groups, sides, unit, originId, hrefFor, cambioDe = null }) {
   const rows = groups.flatMap((g) => g.rows.map((r) => ({ ...r, gname: g.name, first: r === g.rows[0] })));
-  const vals = rows.flatMap((r) => sides.map((s) => r.cells[s]?.value).filter((v) => v != null));
+  // 20/12/2026: con el dato previo la escala tiene que abarcar TAMBIÉN los valores anteriores, o un jugador que ha bajado mucho se saldría por la
+  // izquierda sin que se vea de dónde venía.
+  const vals = rows.flatMap((r) => sides.flatMap((s) => [r.cells[s]?.value, cambioDe ? r.prev?.[s]?.value : null]).filter((v) => v != null));
   if (!vals.length) return null;
   const min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1;
   const W = 640, left = 150, right = 20, rowH = 22, top = 24;
@@ -55,9 +59,17 @@ function EscalaG4({ groups, sides, unit, originId, hrefFor }) {
     out.push(html`<g key=${'r' + r.playerId + '-' + y + r.date}><a href=${hrefFor(r.playerId)}>
       <text x="4" y=${y + 4} font-weight=${r.playerId === originId ? 700 : 400}>${r.playerName.length > 20 ? r.playerName.slice(0, 19) + '…' : r.playerName}</text>
       <line x1=${left} x2=${W - right} y1=${y} y2=${y} class="axis" />
-      ${sides.map((s) => r.cells[s]?.value == null ? null : html`<g key=${s}><title>${r.playerName} · ${sideName[s]} ${nf(r.cells[s].value)} ${unit ?? ''}${r.cells[s].date ? ` (${fmtDay(r.cells[s].date)})` : ''}</title>
+      ${sides.map((s) => {
+        if (r.cells[s]?.value == null) return null;
+        const col = s === 'L' ? 'var(--side-l)' : s === 'R' ? 'var(--side-r)' : 'var(--text)';
+        const prev = cambioDe ? r.prev?.[s] ?? null : null;
+        const c = prev?.value == null ? null : cambioDe(r, s);
+        return html`<g key=${s}><title>${r.playerName} · ${sideName[s]} ${nf(r.cells[s].value)} ${unit ?? ''}${r.cells[s].date ? ` (${fmtDay(r.cells[s].date)})` : ''}${c ? ` · ${TEXTO_CAMBIO[c.estado]}: ${c.delta > 0 ? '+' : ''}${nf(c.delta)} ${unit ?? ''} desde ${nf(prev.value)} (${fmtDay(prev.date)})${c.verificado ? '' : ' · sin margen de medición para esta variable'}` : cambioDe ? ' · sin sesión anterior' : ''}</title>
+        ${c ? html`<line x1=${x(prev.value)} x2=${x(r.cells[s].value)} y1=${y} y2=${y} class=${`esc-cambio esc-${c.estado}${c.verificado ? '' : ' esc-sin-margen'}`} />
+          <circle cx=${x(prev.value)} cy=${y} r="6" class="esc-previo" stroke=${col} />` : null}
         <circle cx=${x(r.cells[s].value)} cy=${y} r="8" fill=${s === 'L' ? 'var(--side-l)' : s === 'R' ? 'var(--side-r)' : 'var(--surface)'} stroke=${s === 'S' ? 'var(--text)' : 'none'} stroke-width="1.5" />
-        ${s === 'S' ? null : html`<text x=${x(r.cells[s].value)} y=${y + 3} text-anchor="middle" style="fill:var(--side-text);font-size:9px;font-weight:700">${s}</text>`}</g>`)}
+        ${s === 'S' ? null : html`<text x=${x(r.cells[s].value)} y=${y + 3} text-anchor="middle" class="esc-lado">${s}</text>`}</g>`;
+      })}
     </a></g>`);
     y += rowH;
   }
@@ -67,7 +79,39 @@ function EscalaG4({ groups, sides, unit, originId, hrefFor }) {
       ${out}
       <text x=${left} y=${H - 6} text-anchor="start">${nf(min)} ${unit ?? ''}</text><text x=${W - right} y=${H - 6} text-anchor="end">${nf(max)} ${unit ?? ''}</text>
     </svg>
-    <p class="muted">Sin referencias externas (percentiles y «La Liga» llegan en la fase 5c). Cada marcador abre el jugador en este test.</p></section>`;
+    <p class="muted">Sin referencias externas (percentiles y «La Liga» llegan en la fase 5c). Cada marcador abre el jugador en este test.</p>
+    ${cambioDe ? html`<${LeyendaCambio} rows=${rows} sides=${sides} cambioDe=${cambioDe} />` : null}</section>`;
+}
+
+const TEXTO_CAMBIO = { mejora: 'Mejora', empeora: 'Empeora', ruido: 'Dentro del margen de medición', 'sin-direccion': 'Cambia' };
+
+// El pie del gráfico. Dice lo que significan el círculo hueco y los colores, y cuántos jugadores hay en cada caso: sin ese recuento, un gráfico
+// mayoritariamente gris parece roto, cuando lo que dice es que la mayoría de los cambios no superan lo que el test es capaz de detectar.
+function LeyendaCambio({ rows, sides, cambioDe }) {
+  const cs = [];
+  let sinAnterior = 0;
+  for (const r of rows) for (const s of sides) {
+    if (r.cells[s]?.value == null) continue;
+    if (r.prev?.[s]?.value == null) { sinAnterior += 1; continue; }
+    cs.push(cambioDe(r, s));
+  }
+  const n = resumenCambios(cs, sinAnterior);
+  const trozos = [
+    n.mejora ? `${n.mejora} mejoran` : null,
+    n.empeora ? `${n.empeora} empeoran` : null,
+    n.ruido ? `${n.ruido} dentro del margen de medición` : null,
+    n['sin-direccion'] ? `${n['sin-direccion']} cambian (la variable no dice si más es mejor)` : null,
+    n.sinAnterior ? `${n.sinAnterior} sin sesión anterior` : null,
+  ].filter(Boolean);
+  return html`<p class="muted esc-leyenda">
+    <span class="esc-k"><svg viewBox="0 0 34 12" width="34" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" class="esc-previo" stroke="var(--text)" /><circle cx="28" cy="6" r="5" fill="var(--surface)" stroke="var(--text)" stroke-width="1.5" /></svg> sesión anterior → última</span>
+    <span class="esc-k"><svg viewBox="0 0 22 12" width="22" height="12" aria-hidden="true"><line x1="2" x2="20" y1="6" y2="6" class="esc-cambio esc-mejora" /></svg> mejora</span>
+    <span class="esc-k"><svg viewBox="0 0 22 12" width="22" height="12" aria-hidden="true"><line x1="2" x2="20" y1="6" y2="6" class="esc-cambio esc-empeora" /></svg> empeora</span>
+    <span class="esc-k"><svg viewBox="0 0 22 12" width="22" height="12" aria-hidden="true"><line x1="2" x2="20" y1="6" y2="6" class="esc-cambio esc-ruido" /></svg> dentro del margen</span>
+    <span class="esc-k"><svg viewBox="0 0 22 12" width="22" height="12" aria-hidden="true"><line x1="2" x2="20" y1="6" y2="6" class="esc-cambio esc-mejora esc-sin-margen" /></svg> a trazos: sin margen conocido</span>
+    ${trozos.length ? html`<span class="esc-cuenta">${trozos.join(' · ')}.</span>` : null}
+    ${n.sinMargen ? html`<span class="esc-cuenta">De los cambios dibujados, ${n.sinMargen} son de variables sin estimación del error de medición (hacen falta al menos 10 parejas de sesiones próximas de la plantilla): se enseñan, pero no se han podido comprobar contra nada.</span>` : null}
+  </p>`;
 }
 
 // Quién falta en un percentil relativo al peso: con los nombres, no solo el número (12/11/2026). Solo se nombra a quien tiene datos de ESTE test.
@@ -154,6 +198,14 @@ export function VistaTest({ id, query = {} }) {
   // así el mismo valor da el mismo percentil en las dos pantallas, y una sola copia de la regla «Latest se compara con el Personal Average de los demás».
   const pool = pctOn ? referenciaPlantilla({ sessions, variable, sides: res.sides, players: playersById, histories, basis: mode, protocolId, from: query.from || null, to: query.to || null, minN }) : null;
   const pctOf = (r, sd) => (pool ? pool.evalDe(r.playerId, r.cells[sd]?.value) : null);
+  // Cambio respecto a la sesión anterior, solo en «Latest» (20/12/2026). En Personal Average la fecha que se enseña es el final de un promedio de
+  // varias sesiones, así que «la sesión anterior» cae DENTRO de ese promedio y la comparación no querría decir nada; en Personal Best, el mejor de
+  // un jugador solo puede subir. Son los dos modos donde el dibujo engañaría, así que allí no se dibuja.
+  // El suelo de ruido se calcula una sola vez por pantalla, no por variable: recorre las sesiones de toda la plantilla buscando parejas próximas.
+  const ruido = mode === 'last' ? ruidoPorColumna(sessions, {}) : null;
+  const cambioDe = ruido
+    ? (r, sd) => clasificarCambio({ previo: r.prev?.[sd]?.value, actual: r.cells[sd]?.value, direction: variable.direction, mdc: mdcDe(ruido, test.id, variable.id, sd) })
+    : null;
   const unit = variable.unit ? ` ${variable.unit}` : '';
   // Zona de la Premier League (sin interpolar; en medida relativa es una estimación, como en el perfil del jugador).
   const srcVar = isRelative(variable) ? catalog.variables.find((v) => v.id === variable.formula.operands[0]) ?? null : null;
@@ -225,7 +277,7 @@ export function VistaTest({ id, query = {} }) {
       <tbody>${excluded.map((s) => html`<tr key=${s.id} class="excluded"><th scope="row">${(playersById[s.playerId] ? playerLabel(playersById[s.playerId]) : '—')}</th><td>${fmtDay(s.date)}</td>${res.sides.map((sd) => html`<td key=${sd} class="num">${isAsymVariable(variable) ? asymText(s.values[variable.id]?.[sd]) : html`${nf(s.values[variable.id]?.[sd])}${unit}`}</td>`)}<td>${s.excludedReason || '—'}</td></tr>`)}</tbody></table></div>` : html`<p class="muted">No hay sesiones excluidas con estos filtros.</p>`) : null}
     ${pctOn ? html`<details class="notas"><summary>Cómo se calcula el percentil</summary><p class="muted">Percentil de rendimiento frente a «La Liga» (todas las posiciones; sin datos sintéticos ni el propio jugador; mínimo ${minN} jugadores; rango medio). Referencia única con las dos piernas juntas (un valor por jugador y lado), la misma que en el perfil del jugador. La última sesión y el Personal Average se comparan con el Personal Average de los demás; el Personal Best con sus Personal Best.</p></details>` : null}
     ${lr ? html`<${Desplegable} titulo="Cómo se calcula la asimetría"><p class="muted">Asimetría como en VALD: |D − I| ÷ máx × 100, con la letra del lado que tiene el valor más alto (L left, R right); calculada con los dos valores que se ven en la fila.</p><//>` : null}
-    <${EscalaG4} groups=${res.groups} sides=${res.sides} unit=${variable.unit} originId=${originId} hrefFor=${hrefFor} />
+    <${EscalaG4} groups=${res.groups} sides=${res.sides} unit=${variable.unit} originId=${originId} hrefFor=${hrefFor} cambioDe=${cambioDe} />
     <${BorrarSesionesTest} test=${test} />
   <//>`;
 }

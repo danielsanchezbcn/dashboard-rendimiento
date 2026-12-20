@@ -149,7 +149,7 @@ export function CompositeCard() {
     <p>Pesos de las variables de puntuación de cada cualidad (en %, sobre el total de la cualidad: si no suman 100 se reparten en proporción) y umbrales de los textos de orientación. Los valores de partida son los de la especificación.</p>
     <form class="fields" onSubmit=${guardar}>
       ${CUALIDADES.map((c) => html`<fieldset key=${c.id}><legend>${c.nombre}</legend>
-        ${c.scores.map((s, i) => html`<label key=${i}>${s.orz ? 'Drop Jump (ORZ) · ' : s.test + ' · '}${s.variable}${s.rel ? '/BM' : ''} <input type="number" min="0" max="100" step="0.1" value=${d.pesos[c.id][i]} onInput=${(e) => setPeso(c.id, i, e.target.value)} /></label>`)}
+        ${c.scores.map((s, i) => html`<label key=${i}>${s.tipo === 'fvpmax' ? 'Back Squat F–V · optimal power (W/kg)' : html`${s.orz ? 'Drop Jump (ORZ) · ' : s.test + ' · '}${s.variable}${s.rel ? '/BM' : ''}`} <input type="number" min="0" max="100" step="0.1" value=${d.pesos[c.id][i]} onInput=${(e) => setPeso(c.id, i, e.target.value)} /></label>`)}
       </fieldset>`)}
       <fieldset><legend>Umbrales de los textos de orientación (percentil)</legend>
         <label>Umbral bajo (p35): jump height, Knee Iso-Push, Dynamic Strength, DSI, depth y contraction time <input type="number" min="0" max="100" value=${d.umbrales.p35} onInput=${(e) => set({ umbrales: { ...d.umbrales, p35: e.target.value } })} /></label>

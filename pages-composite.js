@@ -12,8 +12,8 @@ import { expandRelative } from './relativos.js';
 import { withReferenceWeights, massNearest, relationsFor, ratioReferences, strengthOrientation, locate } from './relaciones.js';
 import { columnasNormativas } from './pages-normativo.js';
 import { Banda } from './pages-percentiles.js';
-import { MIN_N_DEFAULT, perfQuantile, bandFor, BANDS } from './percentiles.js';
-import { fitLoadVelocity, classText } from './fuerzavelocidad.js';
+import { MIN_N_DEFAULT, perfQuantile, bandFor, BANDS, evaluate } from './percentiles.js';
+import { fitLoadVelocity, classText, pmaxRelativoPorJugador } from './fuerzavelocidad.js';
 import { CUALIDADES, UMBRALES_DEFAULT, T, TEND_MARGEN, testsNecesarios, claveDesc, calcular, referenciaPosicional, pesosDe, expandirImpulsos, alturaDropJump, orientacionDe, tendencia, DESC_IMP100, DESC_CPP, DESC_DJ_CT, DESC_DJ_JH, DESC_DEPTH, DESC_CT, CUALIDAD_REACTIVA, CUALIDAD_PROPULSIVA } from './composite.js';
 import { orientacionCualidades, corroboracionDropJump, UMBRAL_MEDIA, SEPARACION_MINIMA } from './cohen.js';
 import { BotonesImagen, Copiable, chartToBlob } from './copiar.js';
@@ -252,12 +252,22 @@ export function CompositeProfile({ player, positionId = null }) {
     const bs = testDe(BACK_SQUAT);
     const perfiles = fvProfiles.filter((p) => p.playerId === player.id && bs && (p.testId ?? null) === bs.id).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
     const fv = perfiles.length ? fitLoadVelocity(perfiles[0].points, { fdmVelocity: perfiles[0].fdmVelocity, mass: massNearest(anth.filter((a) => a.playerId === player.id), perfiles[0].date)?.kg ?? null }) : null;
+    // Pmax del perfil carga-velocidad, relativo a la masa (19/12/2026): no es una variable guardada, así que la referencia de plantilla se
+    // construye aquí ajustando el perfil más reciente de CADA jugador. Sin el mínimo de jugadores, `evaluate` lo deja sin percentil y su 10 %
+    // se reparte entre las demás variables de Propulsive, como cualquier otra que falte.
+    const masaDe = (pid, fecha) => massNearest(anth.filter((x) => x.playerId === pid), fecha)?.kg ?? null;
+    const entradasPmax = pmaxRelativoPorJugador({
+      fvProfiles, testId: bs ? bs.id : null, masaDe,
+      fitear: (pf, kg) => fitLoadVelocity(pf.points, { fdmVelocity: pf.fdmVelocity, mass: kg }),
+    });
+    const miPmax = entradasPmax.find((e) => e.playerId === player.id) ?? null;
+    const pmaxEv = miPmax ? evaluate(entradasPmax, { playerId: player.id, value: miPmax.value, direction: 'higher', minN }) : null;
     const posActual = positionOnDate(records.filter((r) => r.playerId === player.id)).principal?.positionId ?? positionId;
-    return { catalog, tests, faltan, minN, rel, mias, fv, fvFecha: perfiles[0]?.date ?? null, posActual, positions, cfg: cfg ?? {}, nJugadores: players.filter((p) => !p.synthetic).length };
+    return { catalog, tests, faltan, minN, rel, mias, fv, fvFecha: perfiles[0]?.date ?? null, pmaxEv, pmaxValor: miPmax ? miPmax.value : null, pmaxFecha: miPmax ? miPmax.date : null, posActual, positions, cfg: cfg ?? {}, nJugadores: players.filter((p) => !p.synthetic).length };
   }, [db, player.id, version]);
   if (error) return html`<p class="status fail">${error}</p>`;
   if (!data) return html`<p>Computing the profile…</p>`;
-  const { catalog, tests, faltan, minN, rel, mias, fv, fvFecha, posActual, positions, cfg } = data;
+  const { catalog, tests, faltan, minN, rel, mias, fv, fvFecha, pmaxEv, pmaxValor, pmaxFecha, posActual, positions, cfg } = data;
   const umbrales = { ...UMBRALES_DEFAULT, ...(cfg.umbrales ?? {}) };
   const pesos = cfg.pesos ?? {};
 
@@ -316,6 +326,12 @@ export function CompositeProfile({ player, positionId = null }) {
       return { tipo: 'eur', defined: e.defined, value: e.defined ? e.value : null, ev: rel.eur, etiqueta: strengthOrientation('eur', rel.eur)?.text ?? null, razon: e.defined ? null : e.reason };
     }
     if (d.tipo === 'fv') return { tipo: 'fv', etiqueta: fv && fv.ok ? classText(fv.class) : null, fecha: fvFecha, razon: !fv ? 'No data' : fv.ok ? null : fv.reason };
+    // A diferencia de las demás especiales, esta PUNTÚA: devuelve percentil. Sin perfil, sin masa o sin jugadores suficientes para comparar,
+    // devuelve null y `puntuarCualidad` reparte su peso entre el resto, en proporción, que es la regla del usuario.
+    if (d.tipo === 'fvpmax') {
+      if (!pmaxEv || !pmaxEv.sufficient || !Number.isFinite(pmaxEv.percentilePerf)) return null;
+      return { tipo: 'fvpmax', pct: pmaxEv.percentilePerf, value: pmaxValor, ev: pmaxEv, fecha: pmaxFecha, v: { unit: 'W/kg' }, partes: [], n: pmaxEv.n };
+    }
     // Interpretativa que mira la puntuación de OTRA cualidad (Reactivity lee Dynamic Strength; Propulsive lee Reactivity): el número ya está calculado.
     if (d.tipo === 'cualidad') { const q = porId[d.id]; return q && q.score !== null ? { tipo: 'cualidad', pct: q.score } : null; }
     return null;
@@ -378,7 +394,7 @@ export function CompositeProfile({ player, positionId = null }) {
   const toggleRef = (k) => setRefs(refs.includes(k) ? refs.filter((x) => x !== k) : [...refs, k]);
   // Nunca se quedan las tres sin marcar: un radar sin ningún polígono del jugador no diría nada.
   const toggleCapa = (k) => setCapas(capas.includes(k) ? (capas.length > 1 ? capas.filter((x) => x !== k) : capas) : [...capas, k]);
-  const etiquetaVar = (d, med) => (d.tipo === 'dsi' ? 'DSI' : d.tipo === 'eur' ? 'EUR' : d.tipo === 'fv' ? 'Back Squat load–velocity profile' : d.tipo === 'cualidad' ? porId[d.id]?.nombre ?? d.id : `${d.orz ? (med?.varias ? '30 + 45 cm' : `${dj.alturas[0] ?? '—'} cm`) + ' · ' : ''}${d.variable}${d.rel ? '/BM' : ''}`);
+  const etiquetaVar = (d, med) => (d.tipo === 'dsi' ? 'DSI' : d.tipo === 'eur' ? 'EUR' : d.tipo === 'fv' ? 'Back Squat load–velocity profile' : d.tipo === 'fvpmax' ? 'Back Squat F–V · optimal power (W/kg)' : d.tipo === 'cualidad' ? porId[d.id]?.nombre ?? d.id : `${d.orz ? (med?.varias ? '30 + 45 cm' : `${dj.alturas[0] ?? '—'} cm`) + ' · ' : ''}${d.variable}${d.rel ? '/BM' : ''}`);
 
   // ---- Comparación propulsivo / explosivo (14/11/2026): se decide con los percentiles de los dos impulsos, no con los valores.
   const textoTendencia = () => tendencia(medida);
@@ -421,6 +437,12 @@ export function CompositeProfile({ player, positionId = null }) {
       variable: html`Back Squat load–velocity profile<${Metaforas} metaforas=${metGrupo.fv} />`, percentil: null, valor: null,
       orientacion: med.etiqueta, nota: med.razon, fecha: med.fecha ? fmtDay(med.fecha) : null, peso: html`<span class="muted">interpretativa</span>`,
     });
+    if (d.tipo === 'fvpmax') return fila('fvpmax', {
+      variable: etiquetaVar(d), percentil: med?.ev ? html`<${Banda} ev=${med.ev} />` : null,
+      valor: med && Number.isFinite(med.value) ? `${nf(med.value)} W/kg` : null,
+      orientacion: null, nota: med ? null : (pmaxEv ? pmaxEv.reason : 'No load–velocity profile'),
+      fecha: med?.fecha ? fmtDay(med.fecha) : null, peso: pesoTexto(peso),
+    });
     if (d.tipo === 'cualidad') return fila('q' + d.id, {
       variable: etiquetaVar(d), percentil: med && Number.isFinite(med.pct) ? pc(med.pct) : null, valor: null,
       orientacion: orientacionDe(d, med?.pct, umbrales), fecha: null, peso: html`<span class="muted">quality score</span>`,
@@ -433,6 +455,7 @@ export function CompositeProfile({ player, positionId = null }) {
       valor: p.x ? `${nf(p.x.value)}${u}` : null,
       comp: fmtVar(p.vari),
       orientacion: orientacionDe(d, p.pct, umbrales) ?? (d.tendencia && i === 0 ? textoTendencia() : null),
+      nota: i === 0 ? d.nota ?? null : null,
       fecha: p.x ? fechaTexto(p.x) : null,
       peso: i === 0 ? pesoTexto(peso) ?? html`<span class="muted">interpretativa</span>` : null,
     }));
@@ -499,7 +522,8 @@ export function CompositeProfile({ player, positionId = null }) {
         return [
           html`<tr key=${q.id} class=${abierta ? 'abierta' : ''}>
             <th scope="row"><button type="button" class="fila-abre" aria-expanded=${abierta} aria-controls=${`det-${q.id}`} onClick=${() => alternar(q.id)}><span class="caret" aria-hidden="true"></span>${q.nombre}</button><${Metaforas} metaforas=${metaforas[q.id]} /></th>
-            <td><${Puntuacion} q=${q} /></td>
+            <td><${Puntuacion} q=${q} />${q.estado !== 'sin-datos' && q.usadas < q.total
+              ? html` <abbr class="parcial" title=${`Partial score: ${q.usadas} of ${q.total} scoring variables. The missing weight is shared out among the others, in proportion.`}>partial</abbr>` : null}</td>
             ${referencias.map((r) => html`<td key=${r.clave} class="ref">${celdaRef(r.vals[i], q)}</td>`)}</tr>`,
           abierta ? html`<tr key=${`${q.id}-det`} class="fila-det"><td id=${`det-${q.id}`} colSpan=${2 + referencias.length}>${desglose(q)}</td></tr>` : null,
         ];
