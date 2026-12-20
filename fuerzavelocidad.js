@@ -91,6 +91,28 @@ export const FV_CLASSES = [
   { min: 1, label: 'Moderate FORCE profile' },
 ];
 export const FV_INVALID = 'INVALID data';
+
+// Potencia óptima RELATIVA a la masa corporal (W/kg), para que el COMPOSITE pueda compararla entre jugadores (19/12/2026, especificación del
+// usuario: «Pmax relativo (W/kg, Optimal Power)», 10 % de Propulsive). `pmaxW` ya está en vatios; dividirlo por la masa es lo que evita que la
+// variable sea un ranking de peso corporal, igual que se hizo con los impulsos del CMJ.
+// Devuelve una entrada por jugador con perfil válido, lista para `evaluate`: el jugador sin perfil, sin masa o con un ajuste inválido no entra.
+export function pmaxRelativoPorJugador({ fvProfiles = [], testId = null, masaDe, fitear }) {
+  const porJugador = new Map();
+  for (const pf of fvProfiles) {
+    if (testId !== null && (pf.testId ?? null) !== testId) continue;
+    const prev = porJugador.get(pf.playerId);
+    if (!prev || String(pf.date) > String(prev.date) || (String(pf.date) === String(prev.date) && pf.id > prev.id)) porJugador.set(pf.playerId, pf);
+  }
+  const out = [];
+  for (const [playerId, pf] of porJugador) {
+    const kg = masaDe(playerId, pf.date);
+    if (!Number.isFinite(kg) || kg <= 0) continue;
+    const fit = fitear(pf, kg);
+    if (!fit || !fit.ok || !Number.isFinite(fit.pmaxW)) continue;
+    out.push({ playerId, value: fit.pmaxW / kg, date: pf.date });
+  }
+  return out;
+}
 // Nombres alternativos que el usuario quiere ver junto a cada perfil (8/11/2026): «Force profile» = déficit de fuerza con cargas ligeras; «Velocity profile» = déficit de fuerza con cargas elevadas.
 export const FV_ALIASES = { 'Moderate VELOCITY profile': 'strength deficit with heavy loads', 'Slight VELOCITY profile': 'strength deficit with heavy loads', 'Slight FORCE profile': 'strength deficit with light loads', 'Moderate FORCE profile': 'strength deficit with light loads' };
 export const classText = (label) => (FV_ALIASES[label] ? `${label} (${FV_ALIASES[label]})` : label);

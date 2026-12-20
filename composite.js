@@ -8,7 +8,7 @@ import { massNearest } from './relaciones.js';
 // Nombres de los tests y variables tal como están en el catálogo.
 export const T = { cmj: 'CMJ', knee: 'Run-Specific Knee Iso-Push', hop: 'Double-Leg Hop Test', dj30: 'DL Drop Jump 30 cm', dj45: 'DL Drop Jump 45 cm',
   sj: 'Squat Jump', lpDl: 'Double-Leg Leg Press 45° 8RM', lpSl: 'Single-Leg Leg Press 45° 8RM',
-  kneeHold: 'Knee Iso-Hold 20 s' };
+  kneeHold: 'Knee Iso-Hold 20 s', slcmj: 'SL CMJ' };
 export const V = {
   jh: 'JH (imp-mom)', cpp: 'CON PEAK POWER/BM', conImp: 'CON IMPULSE', conImp100: 'CON IMPULSE 100ms', eccImp: 'ECC DECELERATION IMPULSE',
   eccPp: 'ECC PEAK POWER/BM', eccRfd: 'ECC DECEL RFD', eccDur: 'ECC DECEL PHASE DURATION', rsiMod: 'RSI MOD', stiff: 'COM STIFFNESS', ct: 'CONTRACTION TIME', depth: 'DEPTH',
@@ -36,6 +36,11 @@ const m = (test, variable, extra = {}) => ({ test, variable, ...extra });
 const rel = (test, name) => ({ test, variable: name, rel: true });
 const relCmj = (name) => rel(T.cmj, name);
 const orzM = (variable) => ({ orz: true, variable });
+// 19/12/2026, especificación del usuario: cada variable del CMJ que puntúa entra también en su versión del SL CMJ. Comprobado sobre sus datos que
+// la gemela unilateral coincide con la bilateral entre 0,54 y 0,64, que es la banda en la que aporta sin repetir. El SL CMJ guarda un valor por
+// pierna, así que la medida es la media de las dos, como en el iso-push.
+const sl = (name) => ({ test: T.slcmj, variable: name });
+const relSl = (name) => ({ test: T.slcmj, variable: name, rel: true });
 
 // ---- Textos de orientación (especificación del usuario del 14/11/2026). Cada uno se evalúa sobre el percentil de su propia medida, salvo los que
 // comparan dos variables («tendencia») o miran la puntuación de otra cualidad. Sustituyen al antiguo «No aplicable»: ahora las 6 cualidades
@@ -87,9 +92,14 @@ export const CUALIDADES = [
     scores: [
       // 12/12/2026: el usuario mete el Squat Jump con un 10 % y lo saca de los dos primeros, 5 % de cada uno (antes 55 / 35 / 10).
       { ...m(T.cmj, V.jh), peso: 0.5, critico: true },
-      { ...m(T.cmj, V.cpp), peso: 0.3, tendencia: 'corta' },
-      { ...relCmj(V.conImp), peso: 0.1 },
+      // 19/12/2026: el usuario conserva el impulso concéntrico con un 5 % como recordatorio del concepto, sabiendo que es LA MISMA MEDIDA que la
+      // altura (la altura por impulso-momento sale de la velocidad de despegue, que es este impulso dividido por la masa: coinciden al 99,9 % en
+      // su plantilla). El reparto real es por tanto 55 % a la altura. La nota lo dice en pantalla para que el desglose no engañe.
+      { ...relCmj(V.conImp), peso: 0.05, nota: 'Same measurement as jump height, read as impulse' },
+      { ...m(T.cmj, V.cpp), peso: 0.15, tendencia: 'corta' },
       { ...m(T.sj, V.sjJh), peso: 0.1 },
+      { ...sl(V.jh), peso: 0.1 },
+      { tipo: 'fvpmax', peso: 0.1 },
     ],
     interp: [
       { ...m(T.cmj, V.depth), orient: DEPTH_ORI },
@@ -108,19 +118,25 @@ export const CUALIDADES = [
     scores: [
       // 10/12/2026: pesos del usuario 33 / 33 / 30 / 4. ECC DECEL PHASE DURATION deja de ser informativa y pasa a puntuar con un 4 %; no lleva
       // texto de aviso (el usuario lo confirmó): solo aporta su percentil.
-      { ...m(T.cmj, V.eccPp), peso: 0.33, orient: ECC_PP_ORI },
-      { ...relCmj(V.eccImp), peso: 0.33, orient: ECC_IMP_ORI },
-      { ...m(T.cmj, V.eccRfd), peso: 0.3, orient: ECC_RFD_ORI },
-      { ...m(T.cmj, V.eccDur), peso: 0.04 },
+      // 19/12/2026: el usuario pasa a 60 / 25 / 15 y saca del marcador la duración de la fase de frenado, que con su 4 % solo podía mover 4 puntos
+      // de percentil —menos que el error de medida de la propia cualidad— y va muy pegada al ECC DECEL RFD. Queda como interpretativa.
+      // Sobre el 25 % del impulso excéntrico: en sus datos ese número va exactamente de la mano de a qué velocidad se dejó caer el jugador, así que
+      // la cualidad incluye parte de estrategia de bajada. El usuario lo mantiene a sabiendas, porque es lo que impide que Eccentric acabe siendo
+      // una copia de Explosive.
+      { ...m(T.cmj, V.eccPp), peso: 0.6, orient: ECC_PP_ORI },
+      { ...relCmj(V.eccImp), peso: 0.25, orient: ECC_IMP_ORI },
+      { ...m(T.cmj, V.eccRfd), peso: 0.15, orient: ECC_RFD_ORI },
     ],
-    interp: [],
+    interp: [m(T.cmj, V.eccDur)],
     orientCualidad: [],
   },
   {
     id: 'reactivity', nombre: 'Energy Storage / Reactivity',
     scores: [
-      { ...m(T.cmj, V.rsiMod), peso: 0.8, critico: true },
-      { ...m(T.cmj, V.stiff), peso: 0.2 },
+      { ...m(T.cmj, V.rsiMod), peso: 0.7, critico: true },
+      { ...sl(V.rsiMod), peso: 0.1 },
+      { ...m(T.cmj, V.stiff), peso: 0.15 },
+      { ...sl(V.stiff), peso: 0.05 },
     ],
     interp: [
       { tipo: 'eur' },
@@ -139,11 +155,12 @@ export const CUALIDADES = [
       // 10/12/2026: el usuario reparte 60 / 7,5 / 7,5 / 25 y mete el Squat Jump. Solo CON IMPULSE 100ms sigue siendo imprescindible: si falta el
       // Squat Jump (muy común), su 25 % se reparte entre las otras tres y la cualidad sigue puntuando, que es lo que él eligió.
       { ...relCmj(V.conImp100), peso: 0.6, critico: true, tendencia: 'corta' },
-      { ...m(T.cmj, V.ct), peso: 0.075, orient: CT_ORI },
-      { ...m(T.cmj, V.conDur), peso: 0.075 },
+      { ...rel(T.sj, V.conImp100), peso: 0.15 },
+      { ...relSl(V.conImp100), peso: 0.15 },
+      { ...m(T.cmj, V.ct), peso: 0.05, orient: CT_ORI },
+      { ...m(T.cmj, V.conDur), peso: 0.05 },
       // 12/12/2026: ese 25 % deja de ser la altura del Squat Jump y pasa a su IMPULSO A 100 ms, relativizado a la masa como el del CMJ (decisión
       // del 13/11/2026: en el COMPOSITE los impulsos van en N·s/kg). En absolutos, esta variable premiaría al jugador más pesado.
-      { ...rel(T.sj, V.conImp100), peso: 0.25 },
     ],
     interp: [
       m(T.cmj, V.stiff),

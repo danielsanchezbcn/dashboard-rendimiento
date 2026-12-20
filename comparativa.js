@@ -60,7 +60,15 @@ export function compareTest({ sessions, variable, players, histories, positions,
       const lastId = all[0].sessionId;
       const cells = {};
       for (const sd of sides) { const p = series[sd].find((x) => x.sessionId === lastId); cells[sd] = p ? { value: p.value, date: p.date, reps: p.reps } : null; }
-      rows.push(mk(cells, posKey(playerId, all[0].date), all[0].date));
+      // 20/12/2026: de dónde viene el jugador. La sesión anterior a la que se enseña, con los mismos filtros (periodo, protocolo, posición) que la
+      // mostrada: si se calculara aparte en la pantalla, acabaría siendo «la anterior» de otro conjunto de sesiones. Un jugador con una sola sesión
+      // no tiene `prev`, y eso se ve en pantalla como un marcador suelto.
+      const anterior = all.find((x) => x.sessionId !== lastId);
+      const prev = anterior ? Object.fromEntries(sides.map((sd) => {
+        const p = series[sd].find((x) => x.sessionId === anterior.sessionId);
+        return [sd, p ? { value: p.value, date: p.date, reps: p.reps } : null];
+      })) : null;
+      rows.push(mk(cells, posKey(playerId, all[0].date), all[0].date, { prev }));
     } else { // hist
       const ids = [...new Set(sides.flatMap((sd) => series[sd].map((p) => p.sessionId)))];
       for (const id of ids) {
