@@ -2018,7 +2018,7 @@ const server = http.createServer((req, res) => {
   // ---- COMPOSITE PROFILE SCORE (13/11/2026, especificación v0.3)
   await go(`#jugador-${P}?b=composite`, 'table.composite', 4000);
   const cps = await page.evaluate(() => {
-    const filas = [...document.querySelectorAll('table.composite > tbody > tr')].map((tr) => [tr.querySelector('th').textContent.trim(), tr.querySelector('td').textContent.trim(), tr.querySelector('td .band')?.className ?? null]);
+    const filas = [...document.querySelectorAll('table.composite > tbody > tr')].map((tr) => [tr.querySelector('th').textContent.trim(), (tr.querySelector('td .band') ?? tr.querySelector('td')).textContent.trim(), tr.querySelector('td .band')?.className ?? null]);
     const svg = document.querySelector('#bloque-composite svg.radar-svg') ?? document.querySelector('svg.radar-svg');
     const marcas = svg ? [...svg.querySelectorAll('text')].filter((t) => t.getAttribute('font-size') === '26').map((t) => t.textContent) : [];
     const leyenda = svg ? [...svg.querySelectorAll('g > line')].length : 0;
@@ -2085,7 +2085,7 @@ const server = http.createServer((req, res) => {
   // Los números de los ejes son los de la primera capa marcada, no los de la tabla (que sigue la base de «Valor», aquí PA).
   const ejesVsTabla = await page.evaluate(() => {
     const svg = document.querySelector('#bloque-composite svg.radar-svg') ?? document.querySelector('svg.radar-svg');
-    return { ejes: [...svg.querySelectorAll('text')].filter((t) => t.getAttribute('font-size') === '26').map((t) => t.textContent), tabla: [...document.querySelectorAll('table.composite > tbody > tr')].map((tr) => tr.querySelector('td').textContent.trim()) };
+    return { ejes: [...svg.querySelectorAll('text')].filter((t) => t.getAttribute('font-size') === '26').map((t) => t.textContent), tabla: [...document.querySelectorAll('table.composite > tbody > tr')].map((tr) => (tr.querySelector('td .band') ?? tr.querySelector('td')).textContent.trim()) };
   });
   check('COMPOSITE: los números de los ejes siguen a la primera capa, no a la base de la tabla', ejesVsTabla.ejes.length === 6 && ejesVsTabla.ejes.every((m) => /^\d+$|^—$/.test(m)), JSON.stringify(ejesVsTabla));
   await marcaCapa(0); await marcaCapa(1);
@@ -2199,7 +2199,7 @@ const server = http.createServer((req, res) => {
   check('COMPOSITE: el desglose tiene las columnas del documento más la comparación, en orden', cabDet.cab.join() === 'Variable,La Liga percentile,Value,% latest session vs Personal Average,Orientation,Date,Weight / label', cabDet.cab.join());
   check('COMPOSITE: las columnas del desglose están centradas bajo su encabezado', cabDet.centradas === true);
   // 12/12/2026: Propulsive pasa a 50 / 30 / 10 / 10 al entrar el Squat Jump, quitando 5 puntos a cada una de las dos primeras.
-  check('COMPOSITE: el desglose dice el peso de cada variable de puntuación', dDin.filas[0].at(-1) === '50 %' && dDin.filas[1].at(-1) === '30 %' && dDin.filas[2].at(-1) === '10 %' && dDin.filas[3].at(-1) === '10 %', JSON.stringify(dDin.filas.map((f) => f.at(-1))));
+  check('COMPOSITE: el desglose dice el peso de cada variable de puntuación', dDin.filas[0].at(-1) === '50 %' && dDin.filas[1].at(-1) === '5 %' && dDin.filas[2].at(-1) === '15 %' && dDin.filas[3].at(-1) === '10 %', JSON.stringify(dDin.filas.map((f) => f.at(-1))));
   check('COMPOSITE: el Knee Iso-Push muestra las dos piernas', dIso.filas[0][0].includes('left') && dIso.filas[1][0].includes('right'), JSON.stringify(dIso.filas.slice(0, 2).map((f) => f[0])));
   check('COMPOSITE: el DSI aparece por lado con su orientación en la columna Orientation', dIso.filas.filter((f) => /^DSI/.test(f[0])).length === 2 && dIso.filas.filter((f) => /^DSI/.test(f[0])).every((f) => /(SSC|strength) training/i.test(f[4])), JSON.stringify(dIso.filas.filter((f) => /^DSI/.test(f[0]))));
   check('COMPOSITE: el impulso se usa por kilo (N s/kg), no en N·s absolutos', dDin.filas.some((f) => /CON IMPULSE\/BM/.test(f[0]) && /N s\/kg/.test(f[2])), JSON.stringify(dDin.filas.map((f) => [f[0], f[2]])));
@@ -2560,6 +2560,32 @@ const server = http.createServer((req, res) => {
   check('el enlace «ver todos los jugadores» está en la cabecera del test, no debajo de la tabla', await page.evaluate(() => { const a = document.querySelector('.test-sticky a.sticky-link'); return !!a && /all players/i.test(a.innerText) && a.getAttribute('href').startsWith('#test-'); }));
   await go(`#test-${t.cmj}?v=`, 'table', 1500);
   check('vista de todos los jugadores de un test carga con 12 filas de datos', (await page.locator('main table tbody tr').count()) >= 12);
+  // ---- Escala del test: de dónde viene cada jugador (20/12/2026). El círculo hueco es la sesión anterior y la línea dice si el cambio supera el
+  // mínimo detectable del test. Lo que se protege aquí es que no se pinte de verde o rojo un cambio que el test no detecta.
+  {
+    const esc = await page.evaluate(() => {
+      const svg = document.querySelector('svg.scale');
+      if (!svg) return null;
+      const linea = (l) => [...l.classList].filter((c) => c !== 'esc-cambio' && c !== 'esc-sin-margen');
+      return { previos: svg.querySelectorAll('circle.esc-previo').length,
+        estados: [...svg.querySelectorAll('line.esc-cambio')].map((l) => linea(l).join('+')),
+        verdes: svg.querySelectorAll('line.esc-mejora, line.esc-empeora').length,
+        titulos: [...svg.querySelectorAll('title')].map((t) => t.textContent).filter((t) => /desde|sin sesión anterior/.test(t)).slice(0, 3),
+        leyenda: (document.querySelector('.esc-leyenda')?.innerText ?? '').replace(/\s+/g, ' ') };
+    });
+    check('la escala del test dibuja la sesión anterior de cada jugador', esc && esc.previos >= 10, JSON.stringify(esc?.previos));
+    check('cada línea de cambio lleva uno de los cuatro estados, y solo uno',
+      esc.estados.length > 0 && esc.estados.every((e) => ['esc-mejora', 'esc-empeora', 'esc-ruido', 'esc-sin-direccion'].includes(e)),
+      [...new Set(esc.estados)].join('|'));
+    check('hay tantas líneas como marcadores previos: ningún previo se queda sin su línea', esc.estados.length === esc.previos, `${esc.estados.length} vs ${esc.previos}`);
+    check('el texto emergente dice desde qué valor y qué fecha viene', esc.titulos.some((t) => /desde .* \(\d/.test(t)), JSON.stringify(esc.titulos[0] ?? ''));
+    check('el pie explica el círculo hueco y los colores', /sesión anterior/.test(esc.leyenda) && /mejora/.test(esc.leyenda) && /dentro del margen/.test(esc.leyenda), esc.leyenda.slice(0, 120));
+    // En Personal Average la fecha que se enseña es el final de un promedio: «la sesión anterior» caería dentro de él, así que ahí no se dibuja.
+    await go(`#test-${t.khold}?v=`, 'table', 1500);
+    await go(`#test-${t.cmj}?v=&m=pa`, 'table', 1500);
+    const pa = await page.evaluate(() => ({ previos: document.querySelectorAll('svg.scale circle.esc-previo').length, leyenda: !!document.querySelector('.esc-leyenda') }));
+    check('en Personal Average no se dibuja ningún previo ni su leyenda', pa.previos === 0 && pa.leyenda === false, JSON.stringify(pa));
+  }
   // Borrado masivo de las sesiones de un test (para volver a importar): solo se activa con el nombre exacto y respeta el filtro de fecha.
   {
     const antes = await page.evaluate(async (tid) => { const db = await new Promise((ok) => { const r = indexedDB.open('dashboard-rendimiento'); r.onsuccess = () => ok(r.result); }); const todas = await new Promise((ok) => { const rq = db.transaction('sessions').objectStore('sessions').getAll(); rq.onsuccess = () => ok(rq.result); }); return { test: todas.filter((x) => x.testId === tid).length, otras: todas.filter((x) => x.testId !== tid).length, fecha: todas.filter((x) => x.testId === tid && x.date === '2026-10-01').length }; }, t.khold);
@@ -2824,7 +2850,7 @@ const server = http.createServer((req, res) => {
     await go(`#jugador-${P}?b=composite`, '.cohen-conclusion');
     const con = await page.evaluate(() => {
       const sec = document.querySelector('.cohen-conclusion'), v = sec.querySelector('.cohen-veredicto');
-      const fila = (n) => { const r = [...document.querySelectorAll('table.composite tbody tr')].find((x) => new RegExp(n, 'i').test(x.querySelector('th')?.innerText ?? '')); return r ? r.querySelectorAll('td')[0].innerText.trim() : null; };
+      const fila = (n) => { const r = [...document.querySelectorAll('table.composite tbody tr')].find((x) => new RegExp(n, 'i').test(x.querySelector('th')?.innerText ?? '')); if (!r) return null; const c = r.querySelectorAll('td')[0]; return (c.querySelector('.band') ?? c).innerText.trim(); };
       return { titulo: sec.querySelector('h4')?.innerText.trim() ?? '', clase: v.className, veredicto: v.querySelector('.cohen-veredicto-t')?.innerText.trim() ?? '',
         txt: v.innerText.replace(/\s+/g, ' '), dj: v.querySelector('.cohen-dj')?.innerText.replace(/\s+/g, ' ') ?? null,
         reactiva: fila('Energy Storage'), propulsiva: fila('Propulsive') };

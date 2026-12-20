@@ -162,6 +162,17 @@ tr.origin td { background: var(--nav-active); font-weight: 600; }
 td small, .cell-date { color: var(--muted); display: block; font-size: .78rem; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .scale text { fill: var(--text); font-size: 11px; } .scale .axis { stroke: var(--line); } .scale .gname { font-weight: 600; fill: var(--muted); }
+/* 20/12/2026: de dónde viene cada jugador. Círculo hueco = sesión anterior; la línea que une las dos sesiones se pinta solo cuando el cambio supera
+   el mínimo detectable del test, y a trazos cuando esa variable no tiene estimación del error de medición. */
+.scale .esc-lado { fill: var(--side-text); font-size: 9px; font-weight: 700; }
+.esc-previo { fill: var(--surface); stroke-width: 1.5; }
+.esc-cambio { stroke-width: 3; stroke-linecap: round; }
+.esc-mejora { stroke: var(--ok); } .esc-empeora { stroke: var(--fail); }
+.esc-ruido, .esc-sin-direccion { stroke: var(--muted); }
+.esc-sin-margen { stroke-dasharray: 4 3; }
+.esc-leyenda { display: flex; flex-wrap: wrap; gap: .25rem .9rem; align-items: center; }
+.esc-k { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; }
+.esc-cuenta { flex-basis: 100%; }
 a.button { display: inline-block; padding: .4rem .8rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); text-decoration: none; }
 a.button:hover, a.button:focus-visible { border-color: var(--accent); }
 td a small, td a .cell-date { text-decoration: none; }
@@ -933,6 +944,8 @@ svg.perfil-pos .corto circle.perfil-pt { opacity: .55; }
 .sel-jugadores select { min-width: 15rem; max-width: 22rem; }
 .col-jugadores { display: flex; flex-direction: column; gap: .5rem; max-width: 30rem; }
 .col-jugadores .check { align-self: flex-start; }
+/* Marca de puntuación parcial en la tabla del COMPOSITE (19/12/2026): discreta, pero visible sin desplegar. */
+.parcial { font-size: .72em; text-transform: uppercase; letter-spacing: .04em; opacity: .7; border-bottom: 1px dotted currentColor; cursor: help; margin-left: .35rem; }
 table.calor td.band-rojo { color: var(--b1t); } table.calor td.band-naranja { color: var(--b2t); } table.calor td.band-amarillo-suave { color: var(--b3t); }
 table.calor td.band-amarillo { color: var(--b4t); } table.calor td.band-verde-suave { color: var(--b5t); } table.calor td.band-verde { color: var(--b6t); }
 table.calor td.calor-c.band-rojo, table.calor td.calor-c.band-naranja, table.calor td.calor-c.band-amarillo-suave,
