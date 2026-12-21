@@ -592,9 +592,11 @@ const server = http.createServer((req, res) => {
         JSON.stringify(copiaCalor));
       const varRk = await ponTest('Variable', 'Squad ranking'); await page.waitForTimeout(900);
       const rk = await page.evaluate(() => { const svg = document.querySelector('svg.ranking'); if (!svg) return null;
-        return { barras: svg.querySelectorAll('rect').length, nombres: [...svg.querySelectorAll('text.ranking-nm')].map((t) => t.textContent.trim()), refs: svg.querySelectorAll('.ranking-reft').length }; });
-      check('Team-Wide: el ranking dibuja una barra por jugador con su alias y las líneas P50 y P75',
-        !!rk && rk.barras > 0 && rk.barras === rk.nombres.length && rk.nombres.every((x) => x.length > 0) && rk.refs === 2, JSON.stringify({ ...rk, varRk }));
+        return { barras: svg.querySelectorAll('rect.ranking-b').length, medias: svg.querySelectorAll('line.rank-media').length,
+          nombres: [...svg.querySelectorAll('text.ranking-nm')].map((t) => t.textContent.trim()), refs: svg.querySelectorAll('.ranking-reft').length }; });
+      check('Team-Wide: el ranking dibuja una marca por jugador con su alias y las líneas P50 y P75',
+        !!rk && (rk.barras || rk.medias) === rk.nombres.length && rk.nombres.length > 0 && rk.nombres.every((x) => x.length > 0) && rk.refs === 2,
+        JSON.stringify({ ...rk, varRk }));
       await ponTest('Test (filas)', 'Correlation matrix'); await ponTest('Test (columnas)', 'Correlation matrix'); await page.waitForTimeout(1200);
       const mz = await page.evaluate(() => { const t = document.querySelector('table.matriz'); if (!t) return null;
         const tds = [...t.querySelectorAll('tbody td')];
@@ -700,6 +702,16 @@ const server = http.createServer((req, res) => {
               cabeceras: [...(tab?.querySelectorAll('table.tabla-comp thead th') ?? [])].map((x) => x.textContent.trim()).join('|') };
           });
           check('Team-Wide: el dot plot de la variable 1 se dibuja aquí', traidos.dot, JSON.stringify(traidos));
+          const rk = await page.evaluate(() => {
+            const c = [...document.querySelectorAll('.card')].find((x) => /Squad ranking/i.test(x.querySelector('h2')?.textContent ?? ''));
+            const svg = c?.querySelector('svg.ranking');
+            return { barras: svg?.querySelectorAll('rect.ranking-b').length ?? 0, izq: svg?.querySelectorAll('circle.rank-l').length ?? 0,
+              der: svg?.querySelectorAll('circle.rank-r').length ?? 0, media: svg?.querySelectorAll('line.rank-media').length ?? 0,
+              union: svg?.querySelectorAll('line.rank-union').length ?? 0 };
+          });
+          check('Team-Wide: el ranking de una variable con lados dibuja las dos piernas unidas', rk.izq > 0 && rk.izq === rk.der && rk.union > 0, JSON.stringify(rk));
+          check('Team-Wide: y la media, que es la que marca el puesto', rk.media === rk.izq && rk.barras === 0, JSON.stringify(rk));
+
           check('Team-Wide: la tabla de toda la plantilla llega con sus filas', traidos.filas >= 3, String(traidos.filas));
           check('Team-Wide: y con las referencias de La Liga, Premier y Natera cuando las hay',
             /Valor/.test(traidos.cabeceras), traidos.cabeceras.slice(0, 120));
@@ -713,6 +725,27 @@ const server = http.createServer((req, res) => {
             await new Promise((r) => setTimeout(r, 1200));
             return nombres.slice(0, 5);
           });
+          const conPct = await page.evaluate(() => {
+            const tab = [...document.querySelectorAll('.card')].find((x) => /Squad values/i.test(x.querySelector('h2')?.textContent ?? ''));
+            return (tab?.textContent ?? '').includes('Percentil');
+          });
+          const sinPct = await page.evaluate(async () => {
+            const et = [...document.querySelectorAll('label')].find((l) => /Ocultar los percentiles/.test(l.textContent));
+            if (!et) return null;
+            et.querySelector('input').click();
+            await new Promise((r) => setTimeout(r, 1500));
+            const card = (t) => [...document.querySelectorAll('.card')].find((x) => new RegExp(t, 'i').test(x.querySelector('h2')?.textContent ?? '')) ?? null;
+            const tab = card('Squad values'), cal = card('Percentile heat map');
+            const out = { tabla: (tab?.textContent ?? '').includes('Percentil'), pes: cal?.querySelectorAll('.calor-p:not(.muted)').length ?? 0,
+              colores: cal?.querySelectorAll('td.calor-c[class*="band-"]').length ?? 0, filas: tab?.querySelectorAll('table.tabla-comp tbody tr').length ?? 0 };
+            et.querySelector('input').click();
+            await new Promise((r) => setTimeout(r, 1200));
+            return out;
+          });
+          check('Team-Wide: hay una casilla para ocultar los percentiles', sinPct !== null);
+          check('Team-Wide: con ella marcada, la tabla pierde las columnas de percentil', conPct && sinPct && !sinPct.tabla, JSON.stringify({ antes: conPct, despues: sinPct?.tabla }));
+          check('Team-Wide: el mapa de calor se queda sin los números de percentil', sinPct && sinPct.pes === 0, String(sinPct?.pes));
+          check('Team-Wide: …pero conserva el color de la banda y los datos', sinPct && sinPct.colores > 0 && sinPct.filas >= 3, JSON.stringify({ colores: sinPct?.colores, filas: sinPct?.filas }));
           check('Team-Wide: al ocultar los nombres, la tabla traída también sale anónima',
             sinNombres.length > 0 && sinNombres.every((n) => /^J\d+$/.test(n)), JSON.stringify(sinNombres));
         }
@@ -2651,6 +2684,21 @@ const server = http.createServer((req, res) => {
         titulos: [...svg.querySelectorAll('title')].map((t) => t.textContent).filter((t) => /desde|sin sesión anterior/.test(t)).slice(0, 3),
         leyenda: (document.querySelector('.esc-leyenda')?.innerText ?? '').replace(/\s+/g, ' ') };
     });
+    // 21/12/2026, decisión del usuario: con dos lados se ven las dos piernas y la media aparte, en el dot plot y en la tabla.
+    {
+      const dos = await page.evaluate(() => {
+        const svg = document.querySelector('svg.scale');
+        const tab = document.querySelector('table.tabla-comp');
+        const cab = [...(tab?.querySelectorAll('thead th') ?? [])].map((x) => x.textContent.trim());
+        const fila = tab?.querySelector('tbody tr');
+        return { lados: svg?.querySelectorAll('text.esc-lado').length ?? 0, medias: svg?.querySelectorAll('line.esc-media').length ?? 0,
+          cabMedia: cab.includes('Media'), celdasMedia: fila?.querySelectorAll('td.media-lados').length ?? 0 };
+      });
+      if (dos.lados > 0) {
+        check('dot plot: cada jugador con las dos piernas lleva también la marca de la media', dos.medias > 0, JSON.stringify(dos));
+        check('tabla de plantilla: hay columna de media y se rellena', dos.cabMedia && dos.celdasMedia === 1, JSON.stringify(dos));
+      }
+    }
     check('la escala del test dibuja la sesión anterior de cada jugador', esc && esc.previos >= 10, JSON.stringify(esc?.previos));
     check('cada línea de cambio lleva uno de los cuatro estados, y solo uno',
       esc.estados.length > 0 && esc.estados.every((e) => ['esc-mejora', 'esc-empeora', 'esc-ruido', 'esc-sin-direccion'].includes(e)),

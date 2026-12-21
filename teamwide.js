@@ -85,18 +85,33 @@ export function tablaPlantilla({ sessions, players, histories, cols, basis = 'pa
 
 // Ranking de la plantilla en UNA columna: mejor arriba según la dirección de la variable, con el P50 y el P75 de la referencia.
 export function rankingVariable(args) {
-  const { cols, filas } = tablaPlantilla({ ...args, cols: [args.col] });
-  const dir = args.col.variable.direction;
-  const datos = filas.map((f) => ({ ...f, value: f.celdas[0].value, ev: f.celdas[0].ev })).filter((f) => f.value !== null);
+  // 21/12/2026, decisión del usuario: en una variable con lado se dibujan SIEMPRE las dos piernas, elijas Left, Right o Media, y el puesto de cada
+  // jugador lo decide la MEDIA de las dos. Antes el ranking enseñaba un solo lado, que es el nivel de media plantilla: con las dos y la línea que
+  // las une se leen a la vez las dos cosas que importan, quién rinde más y quién está descompensado.
+  const v = args.col.variable;
+  const dosLados = v.sides === 'LR';
+  const hermana = (side) => ({ ...args.col, side, key: colKey(v, side), label: `${v.name} · ${side}` });
+  const colsPedidas = dosLados ? [hermana('L'), hermana('R'), hermana('M')] : [args.col];
+  const { cols, filas } = tablaPlantilla({ ...args, cols: colsPedidas });
+  const dir = v.direction;
+  const iOrden = dosLados ? 2 : 0;   // con lados, el puesto sale de la media
+  const datos = filas.map((f) => ({ ...f,
+    value: f.celdas[iOrden].value, ev: f.celdas[iOrden].ev,
+    lados: dosLados ? { L: f.celdas[0], R: f.celdas[1], M: f.celdas[2] } : null,
+  })).filter((f) => f.value !== null);
   datos.sort((a, b) => (dir === 'lower' ? a.value - b.value : b.value - a.value));
   // P50 y P75 de la referencia: los mismos valores con los que se calculan los percentiles de la columna.
   const ref = referenciaColumna({
-    sessions: args.sessions, players: args.players, col: args.col, basis: args.basis ?? 'pa', histories: args.histories ?? {},
+    sessions: args.sessions, players: args.players, col: colsPedidas[iOrden], basis: args.basis ?? 'pa', histories: args.histories ?? {},
     from: args.from ?? null, to: args.to ?? null, minN: args.minN ?? MIN_N_DEFAULT,
   }).ref.map((e) => e.value).sort((a, b) => a - b);
   const cuantil = (q) => (ref.length ? ref[Math.min(ref.length - 1, Math.floor(q * (ref.length - 1)))] : null);
-  return { col: cols[0], filas: datos, n: datos.length, nRef: ref.length, p50: cuantil(0.5), p75: cuantil(0.75), direccion: dir ?? null };
+  return { col: cols[iOrden], filas: datos, n: datos.length, nRef: ref.length, p50: cuantil(0.5), p75: cuantil(0.75), direccion: dir ?? null, dosLados };
 }
+
+// El signo de una correlación, en términos de rendimiento: en una variable donde «menos es mejor» el valor bruto va al revés que el rendimiento.
+export const tieneDireccion = (c) => c?.variable?.direction === 'higher' || c?.variable?.direction === 'lower';
+export const signoRendimiento = (c) => (c?.variable?.direction === 'lower' ? -1 : 1);
 
 // Matriz de correlaciones de Spearman entre las columnas de A (filas) y las de B (columnas), con una observación por jugador.
 export function matrizCorrelaciones({ sessions, players, histories, filas: colsA, columnas: colsB, basis = 'pa', posQ = 'all', season = 'all', ids = null, anonimo = false, includeSynthetic = false, minN = MIN_N_DEFAULT, from = null, to = null }) {
@@ -113,7 +128,15 @@ export function matrizCorrelaciones({ sessions, players, histories, filas: colsA
     const n = pares.length;
     if (n < minN) return { a: a.key, b: b.key, misma: false, n, r: null, sufficient: false, minN };
     const r = spearmanResult(pares.map((x) => x[0]), pares.map((x) => x[1]));
-    return { a: a.key, b: b.key, misma: false, n, r: r.defined ? r.r : null, ci: r.defined ? r.ci : null, sufficient: true, razon: r.defined ? null : r.reason };
+    // 21/12/2026, a petición del usuario: el signo va en términos de RENDIMIENTO, no de número bruto. Correlacionando los valores tal cual, el RSI
+    // y el tiempo de contracción salían con signo negativo —más tiempo, menos RSI—, y la lectura que hace falta aquí es la contraria: quien es bueno
+    // en uno, ¿lo es en el otro? En una variable donde MENOS es mejor se invierte el signo, que es exactamente lo mismo que correlacionar los
+    // percentiles de rendimiento: Spearman trabaja con rangos, así que pasar del valor al percentil no cambia la magnitud, solo el signo. Las
+    // variables sin dirección definida (ni «más es mejor» ni «menos es mejor») no se pueden girar: se marcan y se leen como valores.
+    const sg = signoRendimiento(a) * signoRendimiento(b);
+    const sinDir = !tieneDireccion(a) || !tieneDireccion(b);
+    return { a: a.key, b: b.key, misma: false, n, r: r.defined ? r.r * sg : null,
+      ci: r.defined && Array.isArray(r.ci) ? (sg < 0 ? [-r.ci[1], -r.ci[0]] : r.ci) : null, sinDireccion: sinDir, sufficient: true, razon: r.defined ? null : r.reason };
   }));
   return { filas: colsA, columnas: colsB, celdas, n: gente.length, minN };
 }

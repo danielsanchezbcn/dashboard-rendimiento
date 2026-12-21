@@ -89,7 +89,14 @@ check('un jugador sin ninguna sesión del test no aparece', (await (async () => 
 const rk = rankingVariable({ ...comun, col: colPF, basis: 'pa' });
 check('ranking: el mejor arriba (Peak Force: más alto es mejor)', rk.filas.length === 14 && rk.filas[0].value >= rk.filas.at(-1).value && rk.direccion === 'higher', JSON.stringify(rk.filas.map((f) => f.value)));
 check('ranking: el P50 y el P75 salen de la referencia y P75 ≥ P50', rk.p50 !== null && rk.p75 !== null && rk.p75 >= rk.p50, `${rk.p50} / ${rk.p75}`);
-check('ranking: la referencia junta los dos lados (28 valores de 14 jugadores)', rk.nRef === 28, String(rk.nRef));
+// 21/12/2026: el ranking de una variable con lados ordena por la MEDIA de las dos piernas (decisión del usuario), así que la referencia de los
+// cuantiles es la distribución de MEDIAS, una por jugador. Comparar la media contra un saco de piernas sueltas daría un percentil distorsionado:
+// la distribución de medias es más estrecha que la de piernas.
+check('ranking: la referencia es la de MEDIAS, una por jugador, que es el número que ordena', rk.nRef === 14, String(rk.nRef));
+check('ranking: con dos lados se dibujan las dos piernas y la media', rk.dosLados === true && !!rk.filas[0].lados.L && !!rk.filas[0].lados.R, JSON.stringify(rk.filas[0]?.lados && Object.keys(rk.filas[0].lados)));
+check('ranking: el valor que ordena es la media de las dos piernas',
+  Math.abs(rk.filas[0].value - (rk.filas[0].lados.L.value + rk.filas[0].lados.R.value) / 2) < 1e-9,
+  JSON.stringify({ media: rk.filas[0].value, L: rk.filas[0].lados.L.value, R: rk.filas[0].lados.R.value }));
 check('ranking: cada fila lleva el alias del jugador', rk.filas.every((f) => f.alias && f.alias.length > 0 && f.alias !== f.name), JSON.stringify(rk.filas.slice(0, 2).map((f) => [f.alias, f.name])));
 
 // ---- Matriz: correlación entre las dos piernas de la misma variable (tiene que ser alta y positiva por construcción).
