@@ -14,7 +14,7 @@ export const NONE_KEY = 'none';
 
 const timeKey = (p) => p.date + (p.time || '');
 
-export function compareTest({ sessions, variable, players, histories, positions, mode = 'pa', protocolId, from = null, to = null, sort = 'player', agrupar = true }) {
+export function compareTest({ sessions, variable, players, histories, positions, mode = 'pa', protocolId, from = null, to = null, sort = 'player', agrupar = true, etq = null }) {
   const sides = variable.sides === 'LR' ? ['L', 'R'] : ['S'];
   const filters = { from, to, protocolId };
   const posKey = (playerId, date) => positionOnDate(histories[playerId] ?? [], date).principal?.positionId ?? NONE_KEY;
@@ -30,7 +30,7 @@ export function compareTest({ sessions, variable, players, histories, positions,
     withData++;
     const mk = (cells, groupKey, date, extra = {}) => {
       const asym = sides.length === 2 && cells.L?.value != null && cells.R?.value != null ? asimetriaLR(variable, cells.L.value, cells.R.value) : null; // grados (R − L) en variables angulares; % D25 en el resto
-      return { playerId, playerName: playerLabel(player), groupKey, date, cells, asym, ...extra };
+      return { playerId, playerName: etq ? etq(player).alias : playerLabel(player), groupKey, date, cells, asym, ...extra };
     };
     if (mode === 'pa') {
       const keys = new Set(sides.flatMap((sd) => series[sd].map((p) => posKey(playerId, p.date))));
