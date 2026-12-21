@@ -60,6 +60,14 @@ function EscalaG4({ groups, sides, unit, originId, hrefFor, cambioDe = null, con
     out.push(html`<g key=${'r' + r.playerId + '-' + y + r.date}><a href=${hrefFor(r.playerId)}>
       <text x="4" y=${y + 4} font-weight=${r.playerId === originId ? 700 : 400}>${r.playerName.length > 20 ? r.playerName.slice(0, 19) + '…' : r.playerName}</text>
       <line x1=${left} x2=${W - right} y1=${y} y2=${y} class="axis" />
+      ${(() => {
+        if (sides.length !== 2) return null;
+        const a2 = r.cells[sides[0]]?.value, b2 = r.cells[sides[1]]?.value;
+        if (a2 == null || b2 == null) return null;
+        const m = (a2 + b2) / 2;
+        return html`<g><title>${r.playerName} · media de las dos piernas ${nf(m)} ${unit ?? ''}</title>
+          <line x1=${x(m)} x2=${x(m)} y1=${y - 9} y2=${y + 9} class="esc-media" /></g>`;
+      })()}
       ${sides.map((s) => {
         if (r.cells[s]?.value == null) return null;
         const col = s === 'L' ? 'var(--side-l)' : s === 'R' ? 'var(--side-r)' : 'var(--text)';
@@ -148,7 +156,7 @@ export function NotaRelativa({ variable, omitted = {}, catalog }) {
 // —que es como nacen las discrepancias que llevamos tres días quitando—, el componente aprende a dibujarse en dos sitios: `modo` dice si es la
 // pantalla entera (con sus filtros, su CSV y su borrado) o solo los dos cuadros dentro de otra pantalla, que ademas manda su propia seleccion de
 // jugadores (`ids`) y si los nombres van ocultos (`anonimo`).
-export function VistaTest({ id, query = {}, modo = 'pagina', ids = null, anonimo = false }) {
+export function VistaTest({ id, query = {}, modo = 'pagina', ids = null, anonimo = false, sinPct = false }) {
   const enTw = modo === 'teamwide';
   const { db, version } = useApp();
   const { data, error } = useLoad(async () => {
@@ -207,6 +215,10 @@ export function VistaTest({ id, query = {}, modo = 'pagina', ids = null, anonimo
   const valorPar = (playerId, s) => celdasPar?.get(playerId)?.[s]?.value ?? null;
   // Percentil frente a La Liga (todas las posiciones) en los modos que lo definen: Personal Average, Personal Best y Última sesión.
   const pctOn = mode === 'pa' || mode === 'last' || mode === 'pb';
+  const pctVisible = pctOn && !sinPct;
+  // La media de las dos piernas, que el usuario quiere ver «aparte» (21/12/2026). Solo con los dos lados medidos: media de una pierna sola no es media.
+  const dosLados = res.sides.length === 2;
+  const mediaDe = (r) => { const a = r.cells[res.sides[0]]?.value, b = r.cells[res.sides[1]]?.value; return a == null || b == null ? null : (a + b) / 2; };
   // Referencia ÚNICA con ambos lados juntos (un valor por jugador y lado), la MISMA función que usa el perfil del jugador (`referenciaPlantilla`, 25/11/2026):
   // así el mismo valor da el mismo percentil en las dos pantallas, y una sola copia de la regla «Latest se compara con el Personal Average de los demás».
   const pool = pctOn ? referenciaPlantilla({ sessions, variable, sides: res.sides, players: playersById, histories, basis: mode, protocolId, from: query.from || null, to: query.to || null, minN }) : null;
@@ -257,19 +269,20 @@ export function VistaTest({ id, query = {}, modo = 'pagina', ids = null, anonimo
   const dotPlot = html`<${EscalaG4} groups=${res.groups} sides=${res.sides} unit=${variable.unit} originId=${originId} hrefFor=${hrefFor} cambioDe=${cambioDe} conTitulo=${!enTw} />`;
   const tablaPlantilla = html`
     ${!res.rows ? html`<p class="muted">Sin datos para estos filtros.</p>` : res.groups.map((g) => html`<div class="table-wrap tabla-wrap-comp" key=${g.key}><table class="tabla-comp"><caption>${g.name}</caption>
-      <thead><tr><th rowspan="2" scope="col">Jugador</th><th colspan=${res.sides.length} scope="colgroup">Valor${variable.unit ? ` (${variable.unit})` : ''}</th>${resPar ? html`<th colspan=${res.sides.length} scope="colgroup" title=${`${dn(pareja.name)}: el otro lado de la misma medida, para leer el dato en bruto junto al relativo`}>${dn(pareja.name)}${pareja.unit && !pareja.name.includes(`(${pareja.unit})`) ? ` (${pareja.unit})` : ''}</th>` : null}${lr ? html`<th rowspan="2" scope="col" class="num" title="|right − left| ÷ máx × 100 y la letra del lado con el valor más alto (como VALD), con los dos valores mostrados">Asimetría</th>` : null}${pctOn ? html`<th colspan=${res.sides.length} scope="colgroup">Percentil La Liga</th>` : null}${pctOn ? html`<th colspan=${res.sides.length} scope="colgroup" title=${plRef ? `Zona entre los cortes publicados de la Premier League ${PREMIER_SEASON}${plRef.estimated ? ' (ESTIMADA en medida relativa)' : ''}` : 'Esta variable no figura en las tablas de la Premier League aportadas'}>Premier League</th>` : null}${natRef ? html`<th colspan=${res.sides.length} scope="colgroup" title=${`Clasificación de Natera (${natRef.unit}): Normal desde ${nf(natRef.normal, 2)} · Good desde ${nf(natRef.good, 2)} · Excellent desde ${nf(natRef.excellent, 2)}`}>Natera</th>` : null}</tr>
-        <tr>${res.sides.map((s) => html`<th key=${'v' + s} scope="col" class="num">${sideName[s]}</th>`)}${resPar ? res.sides.map((s) => html`<th key=${'k' + s} scope="col" class="num">${sideName[s]}</th>`) : null}${pctOn ? res.sides.map((s) => html`<th key=${'p' + s} scope="col">${sideName[s]}</th>`) : null}${pctOn ? res.sides.map((s) => html`<th key=${'q' + s} scope="col">${sideName[s]}</th>`) : null}${natRef ? res.sides.map((s) => html`<th key=${'n' + s} scope="col">${sideName[s]}</th>`) : null}</tr>
-        ${pctOn ? html`<tr class="media-grupo"><th scope="row">Percentil medio La Liga (${g.name})</th>${res.sides.map((s) => html`<td key=${'m' + s}></td>`)}${resPar ? res.sides.map((s) => html`<td key=${'mk' + s}></td>`) : null}${lr ? html`<td></td>` : null}${res.sides.map((s) => { const m = mediaPct(g, s); return html`<td key=${'mp' + s} title=${m ? `Media del percentil de rendimiento de ${m.n} jugador(es) con muestra suficiente` : 'Sin jugadores con percentil calculable'}>${m ? html`<strong>${nf(m.mean, 0)}</strong> <small class="muted">n=${m.n}</small>` : '—'}</td>`; })}${res.sides.map((s) => html`<td key=${'mq' + s}></td>`)}${natRef ? res.sides.map((s) => html`<td key=${'mn' + s}></td>`) : null}</tr>` : null}</thead>
+      <thead><tr><th rowspan="2" scope="col">Jugador</th><th colspan=${res.sides.length + (dosLados ? 1 : 0)} scope="colgroup">Valor${variable.unit ? ` (${variable.unit})` : ''}</th>${resPar ? html`<th colspan=${res.sides.length} scope="colgroup" title=${`${dn(pareja.name)}: el otro lado de la misma medida, para leer el dato en bruto junto al relativo`}>${dn(pareja.name)}${pareja.unit && !pareja.name.includes(`(${pareja.unit})`) ? ` (${pareja.unit})` : ''}</th>` : null}${lr ? html`<th rowspan="2" scope="col" class="num" title="|right − left| ÷ máx × 100 y la letra del lado con el valor más alto (como VALD), con los dos valores mostrados">Asimetría</th>` : null}${pctVisible ? html`<th colspan=${res.sides.length} scope="colgroup">Percentil La Liga</th>` : null}${pctVisible ? html`<th colspan=${res.sides.length} scope="colgroup" title=${plRef ? `Zona entre los cortes publicados de la Premier League ${PREMIER_SEASON}${plRef.estimated ? ' (ESTIMADA en medida relativa)' : ''}` : 'Esta variable no figura en las tablas de la Premier League aportadas'}>Premier League</th>` : null}${natRef && !sinPct ? html`<th colspan=${res.sides.length} scope="colgroup" title=${`Clasificación de Natera (${natRef.unit}): Normal desde ${nf(natRef.normal, 2)} · Good desde ${nf(natRef.good, 2)} · Excellent desde ${nf(natRef.excellent, 2)}`}>Natera</th>` : null}</tr>
+        <tr>${res.sides.map((s) => html`<th key=${'v' + s} scope="col" class="num">${sideName[s]}</th>`)}${dosLados ? html`<th scope="col" class="num">Media</th>` : null}${resPar ? res.sides.map((s) => html`<th key=${'k' + s} scope="col" class="num">${sideName[s]}</th>`) : null}${pctVisible ? res.sides.map((s) => html`<th key=${'p' + s} scope="col">${sideName[s]}</th>`) : null}${pctVisible ? res.sides.map((s) => html`<th key=${'q' + s} scope="col">${sideName[s]}</th>`) : null}${natRef && !sinPct ? res.sides.map((s) => html`<th key=${'n' + s} scope="col">${sideName[s]}</th>`) : null}</tr>
+        ${pctVisible ? html`<tr class="media-grupo"><th scope="row">Percentil medio La Liga (${g.name})</th>${res.sides.map((s) => html`<td key=${'m' + s}></td>`)}${resPar ? res.sides.map((s) => html`<td key=${'mk' + s}></td>`) : null}${lr ? html`<td></td>` : null}${res.sides.map((s) => { const m = mediaPct(g, s); return html`<td key=${'mp' + s} title=${m ? `Media del percentil de rendimiento de ${m.n} jugador(es) con muestra suficiente` : 'Sin jugadores con percentil calculable'}>${m ? html`<strong>${nf(m.mean, 0)}</strong> <small class="muted">n=${m.n}</small>` : '—'}</td>`; })}${res.sides.map((s) => html`<td key=${'mq' + s}></td>`)}${natRef ? res.sides.map((s) => html`<td key=${'mn' + s}></td>`) : null}</tr>` : null}</thead>
       <tbody>${g.rows.map((r, i) => html`<tr key=${i} class=${r.playerId === originId ? 'origin' : ''}>
         <th scope="row"><a href=${hrefFor(r.playerId)}>${r.playerName}</a>${r.playerId === originId ? html` <span class="muted">(origen)</span>` : ''}${r.multi ? html`<small class="cell-date">ocupó varias posiciones</small>` : ''}<small class="cell-date">${repsOf(r)}</small></th>
         ${res.sides.map((s) => html`<td key=${s} class="num"><a href=${hrefFor(r.playerId)}>${cell(r.cells[s])}</a></td>`)}
+        ${dosLados ? html`<td class="num media-lados">${mediaDe(r) === null ? SIN_DATOS : nf(mediaDe(r))}</td>` : null}
         ${resPar ? res.sides.map((s) => html`<td key=${'k' + s} class="num">${nf(valorPar(r.playerId, s))}</td>`) : null}
         ${/* 30/11/2026: letra y color del lado DOMINANTE (en movilidad, el del número más bajo); la magnitud es la misma. */ ''}
         ${lr ? html`<td class="num" title=${dominanciaInvertida(variable) ? NOTA_DOMINANCIA : undefined}>${r.asym == null ? '—' : (() => { const dm = pctDominancia(variable, r.asym); return html`<${AsimTexto} pct=${dm} texto=${esDiferenciaAbsoluta(variable) ? `${nf(Math.abs(dm))} ${unidadAsimetria(variable)}${asymSideLetter(dm) ? ' ' + asymSideLetter(dm) : ''}` : null} />`; })()}</td>` : null}
-        ${pctOn ? res.sides.map((s) => html`<td key=${'p' + s}><${CeldaPercentil} ev=${pctOf(r, s)} /></td>`) : null}
-        ${pctOn ? res.sides.map((s) => html`<td key=${'q' + s}><${CeldaPremier} pl=${plOf(r, s)} /></td>`) : null}
-        ${natRef ? res.sides.map((s) => html`<td key=${'n' + s}><${CeldaNatera} value=${r.cells[s]?.value} /></td>`) : null}</tr>`)}</tbody></table></div>`)}
-    ${pctOn ? html`<details class="notas"><summary>Cómo se calcula el percentil</summary><p class="muted">Percentil de rendimiento frente a «La Liga» (todas las posiciones; sin datos sintéticos ni el propio jugador; mínimo ${minN} jugadores; rango medio). Referencia única con las dos piernas juntas (un valor por jugador y lado), la misma que en el perfil del jugador. La última sesión y el Personal Average se comparan con el Personal Average de los demás; el Personal Best con sus Personal Best.</p></details>` : null}
+        ${pctVisible ? res.sides.map((s) => html`<td key=${'p' + s}><${CeldaPercentil} ev=${pctOf(r, s)} /></td>`) : null}
+        ${pctVisible ? res.sides.map((s) => html`<td key=${'q' + s}><${CeldaPremier} pl=${plOf(r, s)} /></td>`) : null}
+        ${natRef && !sinPct ? res.sides.map((s) => html`<td key=${'n' + s}><${CeldaNatera} value=${r.cells[s]?.value} /></td>`) : null}</tr>`)}</tbody></table></div>`)}
+    ${pctVisible ? html`<details class="notas"><summary>Cómo se calcula el percentil</summary><p class="muted">Percentil de rendimiento frente a «La Liga» (todas las posiciones; sin datos sintéticos ni el propio jugador; mínimo ${minN} jugadores; rango medio). Referencia única con las dos piernas juntas (un valor por jugador y lado), la misma que en el perfil del jugador. La última sesión y el Personal Average se comparan con el Personal Average de los demás; el Personal Best con sus Personal Best.</p></details>` : null}
     ${lr ? html`<${Desplegable} titulo="Cómo se calcula la asimetría"><p class="muted">Asimetría como en VALD: |D − I| ÷ máx × 100, con la letra del lado que tiene el valor más alto (L left, R right); calculada con los dos valores que se ven en la fila.</p><//>` : null}
   `;
   if (enTw) return html`

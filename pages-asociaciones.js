@@ -69,13 +69,19 @@ function Dispersion({ res, xo, yo, margenX = null, margenY = null }) {
   const B = res.mode === 'cross' ? 68 : 52; // con cuadrantes hay una línea de leyenda debajo del rótulo del eje
   const xs = res.obs.map((o) => o.x), ys = res.obs.map((o) => o.y);
   const xt = niceTicks(Math.min(...xs), Math.max(...xs)), yt = niceTicks(Math.min(...ys), Math.max(...ys));
-  const X = (v) => L + ((v - xt[0]) / (xt.at(-1) - xt[0])) * (W - L - R), Y = (v) => H - B - ((v - yt[0]) / (yt.at(-1) - yt[0])) * (H - B - T);
+  // 21/12/2026: en una variable donde MENOS es mejor, el eje va al revés, de modo que «mejor» queda siempre arriba y a la derecha. Las marcas del eje
+  // siguen llevando el valor real, solo cambia hacia dónde crece. Sin esto, el coeficiente (que sí aplica el criterio de dirección) contradiría a la
+  // nube: una nube bajando con un signo positivo al lado.
+  const invX = !!res.invX, invY = !!res.invY;
+  const prop = (v, t) => (v - t[0]) / (t.at(-1) - t[0]);
+  const X = (v) => L + (invX ? 1 - prop(v, xt) : prop(v, xt)) * (W - L - R), Y = (v) => H - B - (invY ? 1 - prop(v, yt) : prop(v, yt)) * (H - B - T);
   const lines = res.mode === 'within' ? [...Map.groupBy(res.obs, (o) => o.id).values()].map((g) => g.sort((a, b) => a.x - b.x)) : [];
   // Qué observaciones llevan el alias escrito: todas en «entre jugadores»; en «dentro del jugador», la última de cada jugador.
   const etiquetado = new Set(res.mode === 'cross' ? res.obs.map((_, i) => i) : [...Map.groupBy(res.obs.map((o, i) => ({ o, i })), (r) => r.o.id).values()].map((g) => g.at(-1).i));
   const q = res.mode === 'cross' ? cuadrantes(res.obs, xo, yo, margenX, margenY) : null;
-  const xl = etiquetaVariable(xo);
-  const yl = etiquetaVariable(yo);
+  const sufijoInv = ' · menos es mejor, eje invertido';
+  const xl = etiquetaVariable(xo) + (invX ? sufijoInv : '');
+  const yl = etiquetaVariable(yo) + (invY ? sufijoInv : '');
   return html`<${Copiable} nombre="dispersion"><svg class="scatter" viewBox=${`0 0 ${W} ${H}`} width="100%" role="img" aria-label=${`Dispersión: ${xl} (horizontal) frente a ${yl} (vertical), ${res.n} observaciones`}>
     ${q ? html`<g>
       ${[['b', 'b', L, Y(q.my), X(q.mx) - L, H - B - Y(q.my)], ['a', 'b', X(q.mx), Y(q.my), W - R - X(q.mx), H - B - Y(q.my)],
@@ -120,7 +126,7 @@ export const marcaLado = (side) => (side && side !== 'S' && CLASE_LADO[side]
 
 // ---- Mapa de calor de percentiles (26/11/2026): una fila por jugador, una columna por variable y lado. El color es la banda del percentil de La
 // Liga y el número de dentro, el valor en sus unidades: el color nunca es el único canal de información.
-function MapaCalor({ tabla, unidadDe }) {
+function MapaCalor({ tabla, unidadDe, sinPct = false }) {
   if (!tabla.filas.length) return html`<p class="muted">Ningún jugador de esta población tiene datos de este test.</p>`;
   return html`<${Copiable} nombre="mapa-calor">${/* 5/12/2026 — `alto-limitado` da a la caja su propio alto y su propio desplazamiento, que es
     LO QUE PERMITE que la fila de variables se quede fija al bajar. Sin alto limitado la caja nunca se desplaza por dentro, y una cabecera
@@ -129,7 +135,7 @@ function MapaCalor({ tabla, unidadDe }) {
     <thead><tr><th scope="col">Jugador</th>${tabla.cols.map((c) => html`<th key=${c.key} scope="col"><span class="rot-v"><span class="calor-var">${dn(c.variable.name)}</span>${marcaLado(c.side)}${unidadDe(c) ? html`<small>${unidadDe(c)}</small>` : null}</span></th>`)}<th scope="col" class="num"><span class="rot-v">Percentil medio</span></th><th scope="col" class="num" title=${TEXTO_DISCORDANCIA}><span class="rot-v">Quintiles</span></th></tr></thead>
     <tbody>${tabla.filas.map((f) => html`<tr key=${f.id} class=${f.disc.discordante ? 'fila-discordante' : null}><th scope="row" title=${f.name}>${f.alias}${f.synthetic ? html` <span class="muted">(sintético)</span>` : null}</th>
       ${f.celdas.map((x) => html`<td key=${x.key} class=${'calor-c' + (x.ev && x.ev.band !== null ? ' band-' + BANDAS[x.ev.band] : '')} title=${x.value === null ? (x.razon ?? 'Sin dato') : x.ev && !x.ev.sufficient ? `Muestra insuficiente: ${x.ev.n} de ${x.ev.minN}` : ''}>
-        ${x.value === null ? html`<span class="muted">—</span>` : html`<span class="calor-v">${nf(x.value)}</span>${x.ev && x.ev.sufficient && x.ev.percentilePerf !== null ? html`<small class="calor-p">p${nf(x.ev.percentilePerf, 0)}</small>` : html`<small class="calor-p muted">n&lt;${x.ev?.minN ?? ''}</small>`}`}</td>`)}
+        ${x.value === null ? html`<span class="muted">—</span>` : html`<span class="calor-v">${nf(x.value)}</span>${sinPct ? null : x.ev && x.ev.sufficient && x.ev.percentilePerf !== null ? html`<small class="calor-p">p${nf(x.ev.percentilePerf, 0)}</small>` : html`<small class="calor-p muted">n&lt;${x.ev?.minN ?? ''}</small>`}`}</td>`)}
       <td class="num">${f.medio === null ? html`<span class="muted">—</span>` : nf(f.medio, 0)}</td>
       ${/* 3/12/2026 (Cohen): el recorrido de quintiles del jugador. Q1–Q5 en la misma fila es justo lo que el percentil medio no deja ver. */ ''}
       <td class="num">${f.disc.min === null ? html`<span class="muted">—</span>`
@@ -140,7 +146,8 @@ function MapaCalor({ tabla, unidadDe }) {
 // ---- Ranking de la plantilla en una variable: una barra por jugador, mejor arriba, con el P50 y el P75 de la referencia marcados.
 function Ranking({ res, etiqueta }) {
   if (!res.filas.length) return html`<p class="muted">Ningún jugador de esta población tiene datos de esta variable.</p>`;
-  const vals = res.filas.map((f) => f.value).concat([res.p50, res.p75].filter((x) => x !== null));
+  const vals = res.filas.flatMap((f) => [f.value, f.lados?.L?.value, f.lados?.R?.value]).filter((v) => v !== null && v !== undefined)
+    .concat([res.p50, res.p75].filter((x) => x !== null));
   const min = Math.min(0, ...vals), max = Math.max(...vals) * 1.02 || 1;
   const W = 640, filaH = 22, T = 30, B = 28, L = 86, R = 58;
   const H = T + res.filas.length * filaH + B;
@@ -149,10 +156,28 @@ function Ranking({ res, etiqueta }) {
     ${/* Las dos referencias pueden caer casi encima: la del P75 se escribe una línea más abajo para que no se solapen. */ ''}
     ${[['p50', res.p50, 'P50', T - 15], ['p75', res.p75, 'P75', T - 4]].filter(([, v]) => v !== null).map(([k, v, t, yt]) => html`<g key=${k}>
       <line x1=${X(v)} x2=${X(v)} y1=${T - 1} y2=${H - B} class="gridline ranking-ref" /><text x=${X(v)} y=${yt} text-anchor="middle" class="ranking-reft">${t} ${nf(v, 2)}</text></g>`)}
-    ${res.filas.map((f, i) => { const y = T + i * filaH; const banda = f.ev && f.ev.band !== null ? BANDAS[f.ev.band] : null; return html`<g key=${f.id}>
+    ${/* 21/12/2026, decisión del usuario: con una variable de dos lados, cada jugador es una MANCUERNA —punto azul la izquierda, naranja la derecha,
+         unidos por una línea— y el puesto lo marca la media, dibujada como una marca fina entre los dos. La longitud de la línea es su asimetría,
+         así que el mismo gráfico contesta quién rinde más y quién está descompensado. Sin lados, la barra de siempre. */ ''}
+    ${res.filas.map((f, i) => { const y = T + i * filaH; const banda = f.ev && f.ev.band !== null ? BANDAS[f.ev.band] : null;
+      const cy = y + (filaH - 4) / 2;
+      const pct = f.ev && f.ev.sufficient && f.ev.percentilePerf !== null ? ` · p${nf(f.ev.percentilePerf, 0)}` : '';
+      if (res.dosLados) {
+        const L1 = f.lados.L?.value ?? null, R1 = f.lados.R?.value ?? null;
+        const hay = [L1, R1].filter((v) => v !== null);
+        return html`<g key=${f.id}>
+          <text x=${L - 6} y=${y + 13} text-anchor="end" class="ranking-nm">${f.alias}</text>
+          <title>${f.name}: media ${nf(f.value)}${pct}${L1 !== null ? ` · izquierda ${nf(L1)}` : ''}${R1 !== null ? ` · derecha ${nf(R1)}` : ''}</title>
+          ${hay.length === 2 ? html`<line x1=${X(L1)} x2=${X(R1)} y1=${cy} y2=${cy} class="rank-union" />` : null}
+          ${L1 !== null ? html`<circle cx=${X(L1)} cy=${cy} r="5" class="rank-l" />` : null}
+          ${R1 !== null ? html`<circle cx=${X(R1)} cy=${cy} r="5" class="rank-r" />` : null}
+          <line x1=${X(f.value)} x2=${X(f.value)} y1=${cy - 7} y2=${cy + 7} class=${'rank-media' + (banda ? ' band-' + banda : '')} />
+          <text x=${Math.max(X(f.value), ...hay.map(X)) + 8} y=${y + 13} class="ranking-v">${nf(f.value)}${pct}</text></g>`;
+      }
+      return html`<g key=${f.id}>
       <text x=${L - 6} y=${y + 13} text-anchor="end" class="ranking-nm">${f.alias}</text>
-      <rect x=${L} y=${y + 4} width=${Math.max(1, X(f.value) - L)} height=${filaH - 9} class=${'ranking-b' + (banda ? ' band-' + banda : '')}><title>${f.name}: ${nf(f.value)}${f.ev && f.ev.sufficient ? ` · percentil ${nf(f.ev.percentilePerf, 0)}` : ''}</title></rect>
-      <text x=${X(f.value) + 5} y=${y + 13} class="ranking-v">${nf(f.value)}${f.ev && f.ev.sufficient && f.ev.percentilePerf !== null ? ` · p${nf(f.ev.percentilePerf, 0)}` : ''}</text></g>`; })}
+      <rect x=${L} y=${y + 4} width=${Math.max(1, X(f.value) - L)} height=${filaH - 9} class=${'ranking-b' + (banda ? ' band-' + banda : '')}><title>${f.name}: ${nf(f.value)}${pct}</title></rect>
+      <text x=${X(f.value) + 5} y=${y + 13} class="ranking-v">${nf(f.value)}${pct}</text></g>`; })}
     <line x1=${L} x2=${L} y1=${T - 4} y2=${H - B + 2} class="axis" />
     <text x=${(L + W - R) / 2} y=${H - 8} text-anchor="middle" class="axlabel">${etiqueta}</text>
   </svg><//>`;
@@ -263,6 +288,7 @@ function Matriz({ res, agrupar, setAgrupar, minN }) {
       <label class="check"><input type="checkbox" checked=${agrupar} onChange=${(e) => setAgrupar(e.target.checked)} /> Agrupar por similitud</label>
       <${LeyendaCorr} />
     </div>
+    <${AvisoSigno} res=${res} />
     <${Copiable} nombre="matriz"><div class="table-wrap"><table class=${'matriz' + (grande ? ' matriz-grande' : '')}>
       ${/* 5/12/2026 — Cabeceras EN VERTICAL, como la referencia que trajo. No es estética: con 17 variables en horizontal la tabla se sale de la
            pantalla y hay que desplazarla, con lo que nunca se ve el mapa entero, que es justo para lo que sirve. En vertical el ancho de la
@@ -275,6 +301,16 @@ function Matriz({ res, agrupar, setAgrupar, minN }) {
 }
 
 // La leyenda de la escala. Sin ella, un mapa de calor con signo no se puede leer.
+function AvisoSigno({ res }) {
+  const sinDir = new Set();
+  for (const fila of res.celdas) for (const c of fila) if (c.sinDireccion && !c.misma) { sinDir.add(c.a); sinDir.add(c.b); }
+  const nombres = [...res.filas, ...res.columnas].filter((c) => sinDir.has(c.key)).map((c) => c.variable.name);
+  return html`<p class="muted">El signo está en términos de <strong>rendimiento</strong>: rojo quiere decir que quien está bien en una suele estarlo
+    en la otra, y azul que lo uno va con lo otro al revés. En las variables donde <em>menos es mejor</em> (tiempo de contracción, duraciones) se
+    invierte el signo del valor bruto, que es lo mismo que correlacionar percentiles.
+    ${nombres.length ? html` Sin dirección definida, y por tanto leídas como valores: <strong>${[...new Set(nombres)].join(', ')}</strong>.` : null}</p>`;
+}
+
 function LeyendaCorr() {
   const pasos = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6];
   return html`<div class="corr-leyenda" aria-hidden="true"><span class="muted">−1</span>
@@ -335,6 +371,7 @@ export function Relaciones({ query = {} }) {
   const ids = String(query.js ?? '').split(',').map(Number).filter((n) => Number.isFinite(n) && n > 0);
   const hayLista = ids.length > 0;
   const anonimo = query.an === '1';
+  const sinPct = query.np === '1';
   const pobl = { posQ: hayLista ? 'all' : posQ, season: hayLista ? 'all' : temp, ids: hayLista ? ids : null, anonimo };
   // Base de toda la sección (26/11/2026): con qué valor de cada jugador se trabaja. En «dentro del jugador» no se aplica: ahí cada observación es
   // un día concreto, no un resumen del jugador.
@@ -457,6 +494,7 @@ export function Relaciones({ query = {} }) {
           <p class="muted">${hayLista ? `${ids.length} jugador${ids.length === 1 ? '' : 'es'} elegidos: mandan sobre posición y temporada.` : 'Sin nadie elegido mandan los menús de posición y temporada. Con control (o cmd) se eligen varios.'}</p>
           ${hayLista ? html`<p><button type="button" class="btn" onClick=${() => set({ js: undefined })}>Quitar la selección</button></p>` : null}
           <label class="check"><input type="checkbox" checked=${anonimo} onChange=${(e) => set({ an: e.target.checked ? '1' : undefined })} /> Ocultar los nombres en los gráficos (J1, J2…)</label>
+          <label class="check"><input type="checkbox" checked=${sinPct} onChange=${(e) => set({ np: e.target.checked ? '1' : undefined })} /> Ocultar los percentiles</label>
         </div>
       </div>
       <label class="check"><input type="checkbox" checked=${syn} onChange=${(e) => set({ syn: e.target.checked ? '1' : undefined })} /> Incluir datos sintéticos (solo para probar)</label>
@@ -483,14 +521,14 @@ export function Relaciones({ query = {} }) {
     ${/* 21/12/2026, a peticion del usuario: la tabla de toda la plantilla y el dot plot vienen de «see all players in this test», dibujados por el
          MISMO componente (pages-test.js, modo «teamwide») en vez de copiarlos aqui. Reciben la variable 1 y la seleccion de esta pantalla:
          posicion, temporada, fechas, base, lista de jugadores y nombres ocultos. */ ''}
-    ${partida ? html`<${VistaTest} id=${partida.test.id} modo="teamwide" ids=${ids.length ? ids : null} anonimo=${anonimo}
+    ${partida ? html`<${VistaTest} id=${partida.test.id} modo="teamwide" ids=${ids.length ? ids : null} anonimo=${anonimo} sinPct=${sinPct}
       query=${{ v: String(partida.variable.id), pos: hayLista ? 'all' : posQ, temp: hayLista ? 'all' : temp, from: query.from, to: query.to, m: basis }} />`
     : html`<${Card} titulo="Squad dot plot (one variable)"><p class="muted">Elige la variable 1 arriba para ver a toda la plantilla en ella.</p><//>`}
 
     <${Card} titulo="Percentile heat map (one test)">
       <p class="muted">Una fila por jugador y una columna por variable y pierna: el número es el valor en sus unidades y el color, la banda del percentil de La Liga. Los jugadores van del percentil medio más bajo al más alto, para ver primero dónde hay que mirar. No se usa la media de las dos piernas: la referencia junta izquierda y derecha, así que cada pierna lleva su columna. La última columna da el <strong>recorrido de quintiles</strong> del jugador: cuando va de Q1 a Q4 o más, queda <strong>marcado como discordante</strong>, porque destaca en unas variables y falla en otras y su percentil medio no lo deja ver.</p>
       <div class="filters"><label>Test ${selTest('tc', testCalor)}</label></div>
-      ${!colsCalor.length ? html`<p class="muted">Elige un test con datos.</p>` : html`<${MapaCalor} tabla=${tablaCalor} unidadDe=${(c) => c.unit} />`}
+      ${!colsCalor.length ? html`<p class="muted">Elige un test con datos.</p>` : html`<${MapaCalor} tabla=${tablaCalor} unidadDe=${(c) => c.unit} sinPct=${sinPct} />`}
     <//>
 
     ${/* 1/12/2026: primera vista grupal del método de Cohen, elegida por el usuario. Se añade AL FINAL para que ninguno de los cuadros anteriores
@@ -541,6 +579,7 @@ export function Relaciones({ query = {} }) {
       <p><strong>Población y periodo:</strong> ${hayLista ? `${ids.length} jugador${ids.length === 1 ? '' : 'es'} elegidos a mano` : `${posQ === 'all' ? 'todos los jugadores' : posQ === 'none' ? 'jugadores sin posición' : `posición ${data.positions.find((p) => String(p.id) === posQ)?.name ?? '—'}`}${temp === 'all' ? '' : temp === 'actual' ? ', temporada actual' : ', temporada anterior'}`}${syn ? '' : ' (sin datos sintéticos)'}; ${query.from || query.to ? `${query.from ? fmtDay(query.from) : 'inicio'} a ${query.to ? fmtDay(query.to) : 'hoy'}` : 'toda la historia'}. <strong>Observaciones:</strong> ${res.n}${res.mode === 'within' ? ` pares de ${res.players} jugadores` : ` jugadores`}.${res.mode === 'cross' ? html` <strong>Valor de cada jugador:</strong> ${BASES_TW.find(([k]) => k === basis)[1]}.` : ''}</p>
       ${!res.sufficient ? html`<p class="status warn">Muestra insuficiente: hay ${res.n} observaciones y el mínimo configurado es ${res.minN} (Configuración → «Muestra mínima»). No se calcula ningún coeficiente.${mode === 'within' ? ' En el análisis intra-jugador solo cuentan los jugadores con al menos 2 días en los que ambas variables se midieron.' : ''}</p>` : null}
       ${res.n >= 2 ? html`<${Dispersion} res=${res} xo=${xo} yo=${yo} margenX=${margenDe(data.ruido, xo)} margenY=${margenDe(data.ruido, yo)} />` : null}
+      ${res.sufficient && mode === 'cross' && (res.invX || res.invY) ? html`<p class="muted">Signo en términos de <strong>rendimiento</strong>, el mismo criterio que la matriz de correlaciones: ${[res.invX ? 'el eje horizontal' : null, res.invY ? 'el eje vertical' : null].filter(Boolean).join(' y ')} ${res.invX && res.invY ? 'son de variables' : 'es de una variable'} donde menos es mejor, así que ${res.invX && res.invY ? 'van' : 'va'} con el eje invertido y «mejor» queda arriba y a la derecha.</p>` : null}
       ${res.sufficient && mode === 'cross' ? html`<div class="table-wrap"><table><thead><tr><th>Método</th><th class="num">Coeficiente</th><th>IC 95 %</th><th class="num">n</th></tr></thead><tbody>
         <tr><th scope="row">Spearman ρ (principal)</th><td class="num">${res.spearman.defined ? nf(res.spearman.r) : '—'}</td><td>${res.spearman.defined ? ci(res.spearman.ci) : res.spearman.reason}</td><td class="num">${res.n}</td></tr>
         <tr><th scope="row">Pearson r (complementario)</th><td class="num">${res.pearson.defined ? nf(res.pearson.r) : '—'}</td><td>${res.pearson.defined ? ci(res.pearson.ci) : res.pearson.reason}</td><td class="num">${res.n}</td></tr></tbody></table></div>
