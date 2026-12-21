@@ -5,7 +5,7 @@
 import { html, useMemo } from './libs.js';
 import { orderVars, isViewable, hasData, isRelative, expandRelative } from './relativos.js';
 import { isAsymVariable, asymText, esDiferenciaAbsoluta, unidadAsimetria, asimetriaLR, testExcluidoDeAsimetrias, variableExcluidaDeAsimetrias } from './catalogo.js';
-import { valorBase, valorPrevio, variacionBase, fmtVar, fmtPuntos, rotuloComp, TIP_COMP } from './evolucion.js';
+import { valorBase, valorPrevio, variacionBase, fmtVar, fmtPuntos, rotuloComp, TIP_COMP, asimetriaDeBases } from './evolucion.js';
 import { AsimTexto, GradoCohen } from './asim-ui.js';
 import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominancia.js';
 import { fmtDay } from './fechas.js';
@@ -45,6 +45,7 @@ const puntosBase = (sessions, v, side, base) => {
 // y las variables Torque, Force at 100 ms y RFD at 100 ms. Solo afecta a esta pestaña.
 const candidatas = (test, catalog) => (testExcluidoDeAsimetrias(test) ? [] : catalog.variables.filter((v) => v.testId === test.id && !v.archived && !variableExcluidaDeAsimetrias(v) && (v.sides === 'LR' || isAsymVariable(v))));
 export function filasAsimetria(test, catalog, tsess, base) {
+  const sinAsimetria = [];
   const conDatos = candidatas(test, catalog).filter((v) => isViewable(v) && hasData(v, tsess));
   // 26/11/2026 (pedido del usuario, igual que en Déficits): en los tests cuya medida es una carga externa —los iso-hold y todos los RM— solo se lista
   // el %BW. La carga en kilos, el 1RM estimado y el %PIMA se calculan desde esa misma carga, así que su asimetría es EXACTAMENTE la misma y la tabla
@@ -58,7 +59,10 @@ export function filasAsimetria(test, catalog, tsess, base) {
       const L = own(tsess, v, 'L', base), R = own(tsess, v, 'R', base);
       if (!L || !R) continue;
       const deg = esDiferenciaAbsoluta(v); // «deg» quiere decir, desde el 29/11/2026, «se mide en diferencia absoluta», no solo grados
-      const pct = asimetriaLR(v, L.value, R.value);
+      // 20/12/2026: la MISMA regla que Normative Benchmarking y que la referencia de plantilla. Si los dos lados no son de la misma medición no hay
+      // asimetría que calcular; la variable no desaparece sin más, se recoge en `sinAsimetria` para decirlo al pie de la pantalla.
+      const { pct, reason } = asimetriaDeBases(v, L, R, base);
+      if (reason) { sinAsimetria.push({ v, reason }); continue; }
       if (pct === null || !Number.isFinite(pct)) continue;
       // Comparación de la última sesión con la base mostrada, por lado (misma definición que Normative Benchmarking).
       rows.push({ v, deg, uni: unidadAsimetria(v), pct, dom: pctDominancia(v, pct), invertida: dominanciaInvertida(v), L: L.value, R: R.value, date: [L.date, R.date].sort().at(-1), from: [L.from, R.from].sort()[0], variL: variacionBase(tsess, v, 'L', base), variR: variacionBase(tsess, v, 'R', base) });
@@ -68,6 +72,7 @@ export function filasAsimetria(test, catalog, tsess, base) {
       if (S && Number.isFinite(S.value)) rows.push({ v, deg: false, pct: S.value, dom: S.value, invertida: false, L: null, R: null, date: S.date, from: S.from ?? S.date, vald: true, variPuntos: puntosBase(tsess, v, 'S', base) });
     }
   }
+  rows.sinAsimetria = sinAsimetria; // va pegado a las filas para no cambiar la firma de una función que usan tres pantallas
   return rows;
 }
 
@@ -206,7 +211,7 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador, player })
                 : fmtVar(r.variL) || fmtVar(r.variR)
                   ? html`<span class="asim-l">L ${fmtVar(r.variL) ?? '—'}</span> · <span class="asim-r">R ${fmtVar(r.variR) ?? '—'}</span>`
                   : '—'}</td>
-              <td class="num muted asim-fecha">${base === 'last' ? fmtDay(r.date) : base === 'pb' ? `Personal Best · ${fmtDay(r.date)}` : `Personal Average · ${r.from === r.date ? fmtDay(r.date) : `${fmtDay(r.from)} – ${fmtDay(r.date)}`}`}</td></tr>`; })}</tbody></table>${falta.length ? html`<p class="muted asim-falta">No values for this player: ${falta.map((v) => dn(v.name)).join(', ')}. Those VALD columns must be imported into the session to see them.</p>` : null}</div>
+              <td class="num muted asim-fecha">${base === 'last' ? fmtDay(r.date) : base === 'pb' ? `Personal Best · ${fmtDay(r.date)}` : `Personal Average · ${r.from === r.date ? fmtDay(r.date) : `${fmtDay(r.from)} – ${fmtDay(r.date)}`}`}</td></tr>`; })}</tbody></table>${falta.length ? html`<p class="muted asim-falta">No values for this player: ${falta.map((v) => dn(v.name)).join(', ')}. Those VALD columns must be imported into the session to see them.</p>` : null}${rows.sinAsimetria?.length ? html`<p class="muted asim-falta">No asymmetry for: ${rows.sinAsimetria.map((x) => dn(x.v.name)).join(', ')}. The two legs are not from the same measurement, and an asymmetry needs both legs from the same one.</p>` : null}</div>
           <//>
           ${/* 10/12/2026 (pedido del usuario): «Strength vs. Perimeters» sale también aquí, justo DEBAJO del Knee Iso-Push y del Ankle Iso-Push,
                dentro de su propio grupo. Es el MISMO componente de la página del test, reutilizado entero: si las cuentas se duplicaran, las dos

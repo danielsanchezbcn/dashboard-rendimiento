@@ -27,10 +27,16 @@ const css = (name) => getComputedStyle(document.documentElement).getPropertyValu
 const SIDE = { L: 'Left', R: 'Right', S: 'Value' };
 const BASIS = { pa: 'Personal Average', last: 'Latest' };
 
-export function Banda({ ev }) {
+// LA insignia de percentil del dashboard: el número que enseña es SIEMPRE `percentilePerf`, el percentil ya corregido por la dirección de la
+// variable. 20/12/2026 (decisión del usuario): «Relaciones» y «DSI / EUR» dibujaban su propia insignia, con el mismo aspecto pero con el percentil
+// EN BRUTO; hoy los dos números coinciden en esas pantallas, pero el día que llegue a ellas una variable donde menos es mejor, la insignia saldría
+// con el color de «bueno» y el número de «malo». `detalle` deja que cada pantalla añada su explicación al texto emergente sin tener que rehacer la
+// insignia, que era la razón por la que existían las copias.
+export function Banda({ ev, detalle = null }) {
   if (!ev || ev.band === null) return null;
   const b = BANDS[ev.band];
-  return html`<span class=${'band band-' + b.key} title=${`${b.name} (P${b.range})${ev.positional ? ' · colour from the position in La Liga: the variable has no better/worse direction' : ''}`}>${nf(ev.percentilePerf, 0)}</span>`;
+  const tip = `${detalle ? detalle + ' · ' : ''}${b.name} (P${b.range})${ev.positional ? ' · colour from the position in La Liga: the variable has no better/worse direction' : ''}`;
+  return html`<span class=${'band band-' + b.key} title=${tip} aria-label=${tip}>${nf(ev.percentilePerf, 0)}</span>`;
 }
 
 // Resultado de un percentil para una celda: número siempre visible (el color nunca es el único canal).

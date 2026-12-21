@@ -10,7 +10,8 @@
 //
 // EL HUECO ENTRE LAS COLUMNAS NO ES DECORATIVO. El percentil del CMJ se calcula contra la distribución de valores BILATERALES y el del SL CMJ contra
 // la de piernas sueltas: son dos referencias distintas y sus colores no son comparables entre sí. La separación lo recuerda a la vista.
-import { cambioReal, dentroDelRuido } from './ruido.js';
+import { dentroDelRuido } from './ruido.js';
+import { MarcaCambio } from './ruido-ui.js';
 import { html, useRef } from './libs.js';
 import { orderVars, isViewable, hasData } from './relativos.js';
 import { isAsymVariable, asymSideLetter, esDiferenciaAbsoluta, unidadAsimetria } from './catalogo.js';
@@ -174,15 +175,9 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
   // solo uno puede responder. Sin parejas suficientes no hay entrada y no se escribe nada: un hueco es honesto, una etiqueta inventada no.
   const ruidoDe = (clave) => refDataBil?.ruido?.get(clave) ?? refDataUni?.ruido?.get(clave)
     ?? refDataBil?.ruidoAsim?.get(clave) ?? refDataUni?.ruidoAsim?.get(clave) ?? null;
-  const etiquetaCambio = (col, sd, l) => {
-    const r = ruidoDe(`${col.v.testId}.${col.v.id}.${sd}`);
-    const antes = base === 'last' ? l.prev?.value : l.x?.value;
-    const real = r && l.act ? cambioReal(antes, l.act.value, r.te) : null;
-    if (real === null) return null; // no se sabe: ni «ruido» ni «cambio real»
-    return html`<span class=${real ? 'nu-ruido real' : 'nu-ruido'}
-      title=${`Measurement margin of this variable: ± ${nf(r.margen, 1)} ${col.v.unit ?? ''}. A change counts as real when it exceeds ${nf(r.mdc95, 1)} (MDC95), measured from ${r.n} close session pairs across the squad.`}
-      >${real ? 'real change' : '≈ within noise'}</span>`;
-  };
+  // 20/12/2026: el cálculo y las palabras vienen de `columnasNormativas` y de `MarcaCambio`. Antes este cuadro repetía aquí la llamada a
+  // `cambioReal` y escribía su propio texto: la misma pregunta contestada en dos sitios, que es como empiezan las discrepancias.
+  const etiquetaCambio = (col, sd, l) => html`<${MarcaCambio} ruido=${l.ruido ?? ruidoDe(`${col.v.testId}.${col.v.id}.${sd}`)} real=${l.real} />`;
 
   const trio = (col, colPos, sd) => {
     const l = col.lado[sd];

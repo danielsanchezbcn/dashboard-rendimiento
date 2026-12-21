@@ -6,8 +6,10 @@
 import { html, useState, useEffect, useRef } from './libs.js';
 import { orderVars, isViewable, hasData, isRelative } from './relativos.js';
 import { isIsoDerived, LOAD_VARIABLE_NAMES } from './isohold.js';
-import { isAsymVariable, asimetriaLR, asymText, asymSideLetter, esDiferenciaAbsoluta, unidadAsimetria, usaPanelColumnas } from './catalogo.js';
-import { valorBase, valorPrevio, variacionPct, personalBestFor, fmtVar, rotuloComp, TIP_COMP } from './evolucion.js';
+import { isAsymVariable, asymText, asymSideLetter, esDiferenciaAbsoluta, unidadAsimetria, usaPanelColumnas } from './catalogo.js';
+import { MarcaCambio } from './ruido-ui.js';
+import { ruidoPorColumna, cambioReal } from './ruido.js';
+import { valorBase, valorPrevio, variacionPct, personalBestFor, fmtVar, rotuloComp, TIP_COMP, asimetriaDeBases } from './evolucion.js';
 import { refContext, Banda } from './pages-percentiles.js';
 import { evaluate, asimetriaCohen } from './percentiles.js';
 import { cambioEnSd, textoSd } from './cohen.js';
@@ -75,6 +77,8 @@ export function columnasNormativas({ player, test, catalog, sessions, refData, v
   // vive en percentiles.js (`asimetriaCohen`), compartido con «Strength vs. Perimeters», «Asimetrías» y «Déficits», para que la misma asimetría no
   // pueda recibir dos grados distintos según la pantalla. A diferencia del percentil, ahora también se calcula para las medidas que van en diferencia
   // absoluta (grados, centímetros, puntos): la media y la SD funcionan en cualquier unidad.
+  // El suelo de ruido de este test, una sola vez por llamada (recorre las sesiones de la plantilla buscando parejas próximas).
+  const ruidoCol = ruidoPorColumna(refData.sessions ?? [], {});
   const gradoAsim = (v, magnitud) => asimetriaCohen({ sessions: refData.sessions, variable: v, players: playersById, histories, basis: base, positionId, from, to, protocolId: f.protocolId, minN, magnitud });
   return vars.map((v) => {
     const sides = v.sides === 'LR' ? ['L', 'R'] : ['S'];
@@ -94,12 +98,19 @@ export function columnasNormativas({ player, test, catalog, sessions, refData, v
       const refVari = base === 'last' ? prev?.value : x?.value;
       const variSd = act ? cambioEnSd({ actual: act.value, referencia: refVari, valoresGrupo: ctx.entries('pa', null).filter((e) => e.playerId !== player.id).map((e) => e.value) }) : null;
       const pbReason = base === 'pb' && !x && act ? personalBestFor(sessions, v, sd, f).reason ?? null : null;
-      lado[sd] = { x, act, prev, vari, variSd, pbReason, ev: x ? ctx.evalValor(x.value, base, positionId) : null, pl: x && ctx.plRef ? placeAgainstPremier(ctx.plRef, x.value) : null, nat: nat && x ? classifyNatera(nat, x.value) : null };
+      // 20/12/2026, decisión del usuario: la variación se marca en TODAS las pantallas cuando no supera el error de medición, y no solo en
+      // Asimetrías y el cuadro unificado. Se calcula aquí, junto al porcentaje que acompaña, con la misma `cambioReal` de ruido.js, y así
+      // Normative, el COMPOSITE, Déficits y el cuadro unificado reciben la misma respuesta en vez de pedírsela cada uno por su cuenta.
+      const rn = ruidoCol.get(`${v.testId}.${v.id}.${sd}`) ?? null;
+      const real = act ? cambioReal(refVari, act.value, rn?.te) : null;
+      lado[sd] = { x, act, prev, vari, variSd, pbReason, ruido: rn, real, ev: x ? ctx.evalValor(x.value, base, positionId) : null, pl: x && ctx.plRef ? placeAgainstPremier(ctx.plRef, x.value) : null, nat: nat && x ? classifyNatera(nat, x.value) : null };
     }
     const L = lado.L?.x, R = lado.R?.x;
-    const asim = L && R ? asimetriaLR(v, L.value, R.value) : null;
+    // 20/12/2026: la regla de «misma medición» vive en `asimetriaDeBases`, compartida con la pantalla de Asimetrías y con la referencia de
+    // plantilla. Cuando los dos lados no son de la misma sesión no hay asimetría, y `asimReason` dice por qué en vez de dejar un hueco mudo.
+    const { pct: asim, reason: asimReason } = asimetriaDeBases(v, L, R, base);
     const evAsim = Number.isFinite(asim) && sides.length === 2 ? gradoAsim(v, asim) : null;
-    return { v, sides, span: sides.length, lado, asim, evAsim, ctx, nat, hayPl: !!ctx.plRef, est: !!ctx.plRef?.estimated, asy: isAsymVariable(v) };
+    return { v, sides, span: sides.length, lado, asim, asimReason, evAsim, ctx, nat, hayPl: !!ctx.plRef, est: !!ctx.plRef?.estimated, asy: isAsymVariable(v) };
   });
 }
 
@@ -158,7 +169,7 @@ export function NormativeBenchmarking({ player, test, catalog, sessions, refData
     <thead><tr><td class="pano-lab"></td>${blk.map((c) => html`<th key=${c.v.id} colSpan=${c.span} scope="colgroup" class=${c.v.id === selectedId ? 'sel' : ''}><button type="button" class="pano-th" aria-pressed=${c.v.id === selectedId} title="Show the longitudinal chart and the rest of the analysis for this variable" onClick=${() => pick(c.v.id)}><span class="pano-nm">${dn(c.v.name)}</span>${c.v.unit ? html`<small>${c.v.unit}</small>` : null}</button></th>`)}</tr>
       ${blk.some((c) => c.sides.length === 2) ? html`<tr class="lados"><td class="pano-lab"></td>${blk.flatMap((c) => (c.sides.length === 2 ? [html`<th key=${c.v.id + 'L'} scope="col" class="l"><abbr title="Left">L</abbr></th>`, html`<th key=${c.v.id + 'R'} scope="col" class="r"><abbr title="Right">R</abbr></th>`] : [html`<th key=${c.v.id + 'S'} scope="col" class="sr">Value</th>`]))}</tr>` : null}</thead>
     <tbody>
-      <tr><th scope="row" class="pano-lab" title=${tipVar}>${rotuloVar}</th>${blk.flatMap((c) => celdasLado(c, (l, sd) => (l.x ? html`<span class=${'val ' + (sd === 'L' ? 'l' : sd === 'R' ? 'r' : '') + (c.asy ? ' ' + asimClase(l.x.value) : '')} title=${tipVal(c, sd)}><strong>${valorTxt(c, l)}</strong>${fmtVar(l.vari) ? html` <small class="var">(${fmtVar(l.vari)})</small>` : null}${textoSd(l.variSd) ? html`<small class="var-sd" title="The same change, in standard deviations of the squad for this variable. It lets you compare progress across different variables: 5 % of jump height and 5 % of RFD are not the same thing, but 1 SD and 1 SD are.">${textoSd(l.variSd)}</small>` : null}</span>` : html`<span class="muted" title=${l.pbReason ?? ''}>—</span>`), 'num'))}</tr>
+      <tr><th scope="row" class="pano-lab" title=${tipVar}>${rotuloVar}</th>${blk.flatMap((c) => celdasLado(c, (l, sd) => (l.x ? html`<span class=${'val ' + (sd === 'L' ? 'l' : sd === 'R' ? 'r' : '') + (c.asy ? ' ' + asimClase(l.x.value) : '')} title=${tipVal(c, sd)}><strong>${valorTxt(c, l)}</strong>${fmtVar(l.vari) ? html` <small class="var">(${fmtVar(l.vari)})</small>` : null}${fmtVar(l.vari) ? html`<${MarcaCambio} ruido=${l.ruido} real=${l.real} />` : null}${textoSd(l.variSd) ? html`<small class="var-sd" title="The same change, in standard deviations of the squad for this variable. It lets you compare progress across different variables: 5 % of jump height and 5 % of RFD are not the same thing, but 1 SD and 1 SD are.">${textoSd(l.variSd)}</small>` : null}</span>` : html`<span class="muted" title=${l.pbReason ?? ''}>—</span>`), 'num'))}</tr>
       <tr><th scope="row" class="pano-lab" title="Percentile of each leg against the La Liga reference (both legs of every player pooled), for the selected basis">La Liga percentile</th>${blk.flatMap((c) => celdasLado(c, (l) => celdaPercentil(l.ev)))}</tr>
       <tr><th scope="row" class="pano-lab" title=${colsPos ? `Percentile within the player's main position (${nombrePos}), same calculation with the sample restricted to that position` : 'This player has no main position assigned: assign it on their profile'}>La Liga ${nombrePos ?? '(position)'} percentile</th>${colsPos
         ? blk.flatMap((c) => { const cp = colsPos.find((x) => x.v.id === c.v.id); return celdasLado(c, (l, sd) => (cp?.lado[sd] ? celdaPercentil(cp.lado[sd].ev) : html`<span class="muted">—</span>`)); })
@@ -166,7 +177,7 @@ export function NormativeBenchmarking({ player, test, catalog, sessions, refData
       ${tienePl ? html`<tr><th scope="row" class="pano-lab" title="The Premier League publishes cut-offs (P5, P25, P50, P75, P95): the zone is shown, without interpolation. For relative measures it is an estimate (*).">Premier League percentile</th>${blk.flatMap((c) => (!c.hayPl ? [celdaUnica(c, html`<span class="muted" title="No Premier League reference">—</span>`)] : celdasLado(c, (l) => (l.pl?.placed ? html`<span class=${`badge band-${l.pl.band}`}>${l.pl.text}${c.est ? '*' : ''}</span>` : l.x ? html`<span class="muted">not placed</span>` : html`<span class="muted">—</span>`))))}</tr>` : null}
       ${tieneNat ? html`<tr><th scope="row" class="pano-lab" title="Natera classification (Run-Specific Iso-Push only, relative maximal strength)">Natera benchmarks</th>${blk.flatMap((c) => (!c.nat ? [celdaUnica(c, html`<span class="muted">—</span>`)] : celdasLado(c, (l) => (l.nat ? html`<span class=${`badge band-${l.nat.band}`}>${l.nat.text}</span>` : html`<span class="muted">—</span>`))))}</tr>` : null}
       ${/* 30/11/2026: la letra y el color son los del lado DOMINANTE; en las medidas de movilidad ese es el del número más bajo. La magnitud no cambia. */ ''}
-      ${tieneLR ? html`<tr><th scope="row" class="pano-lab" title=${'Interlimb asymmetry: |R − L| ÷ the greater of the two in magnitude × 100, with the letter of the dominant side (for variables in degrees or clinical scales: R − L, in its unit). ' + NOTA_DOMINANCIA}>Asymmetry</th>${blk.map((c) => { const dm = pctDominancia(c.v, c.asim); return celdaUnica(c, c.sides.length === 2 && Number.isFinite(c.asim) ? html`<span title=${dominanciaInvertida(c.v) ? NOTA_DOMINANCIA : undefined}><${AsimTexto} pct=${dm} texto=${esDiferenciaAbsoluta(c.v) ? `${nf(Math.abs(dm), 1)} ${unidadAsimetria(c.v)}${asymSideLetter(dm) ? ' ' + asymSideLetter(dm) : ''}` : null} /></span>` : '—'); })}</tr>` : null}
+      ${tieneLR ? html`<tr><th scope="row" class="pano-lab" title=${'Interlimb asymmetry: |R − L| ÷ the greater of the two in magnitude × 100, with the letter of the dominant side (for variables in degrees or clinical scales: R − L, in its unit). ' + NOTA_DOMINANCIA}>Asymmetry</th>${blk.map((c) => { const dm = pctDominancia(c.v, c.asim); return celdaUnica(c, c.sides.length === 2 && Number.isFinite(c.asim) ? html`<span title=${dominanciaInvertida(c.v) ? NOTA_DOMINANCIA : undefined}><${AsimTexto} pct=${dm} texto=${esDiferenciaAbsoluta(c.v) ? `${nf(Math.abs(dm), 1)} ${unidadAsimetria(c.v)}${asymSideLetter(dm) ? ' ' + asymSideLetter(dm) : ''}` : null} /></span>` : c.asimReason ? html`<span class="muted" title=${c.asimReason}>different days</span>` : '—'); })}</tr>` : null}
       ${tieneEvAsim ? html`<tr><th scope="row" class="pano-lab" title="SD grade (Daniel Cohen's method) for this asymmetry, against the same measure in the rest of the squad: NORMAL up to mean + 0.5 SD, MOD HIGH up to mean + 1 SD, HIGH above that. The number below is how far it is from the squad mean, in standard deviations.">Asymmetry (SD grade)</th>${blk.map((c) => celdaUnica(c, c.evAsim ? html`<${GradoCohen} ev=${c.evAsim} />` : '—'))}</tr>` : null}
     </tbody></table></div>`;
   // Motivos por los que no hay Personal Best (se listan en las notas; en la tabla la celda lleva el motivo como ayuda).

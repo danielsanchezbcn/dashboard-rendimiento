@@ -11,6 +11,7 @@ import { getSetting } from './db.js';
 import { expandRelative } from './relativos.js';
 import { withReferenceWeights, massNearest, relationsFor, ratioReferences, strengthOrientation, locate } from './relaciones.js';
 import { columnasNormativas } from './pages-normativo.js';
+import { MarcaCambio } from './ruido-ui.js';
 import { Banda } from './pages-percentiles.js';
 import { MIN_N_DEFAULT, perfQuantile, bandFor, BANDS, evaluate } from './percentiles.js';
 import { fitLoadVelocity, classText, pmaxRelativoPorJugador } from './fuerzavelocidad.js';
@@ -172,7 +173,7 @@ export function medidasNormales({ player, catalog, tests, djTests, base: b }) {
       const l = col.lado[sd] ?? {};
       const pct = l.ev && l.ev.sufficient && Number.isFinite(l.ev.percentilePerf) ? l.ev.percentilePerf : null;
       // `vari`: la comparación de la última sesión con la base elegida que ya calcula `columnasNormativas` (con «Latest», con la sesión anterior).
-      return { sd, x: l.x ?? null, ev: l.ev ?? null, pct, vari: l.vari ?? null };
+      return { sd, x: l.x ?? null, ev: l.ev ?? null, pct, vari: l.vari ?? null, ruido: l.ruido ?? null, real: l.real ?? null };
     });
     const con = partes.filter((p) => p.pct !== null);
     return { pct: con.length ? con.reduce((a, p) => a + p.pct, 0) / con.length : null, partes, v: col.v, test: nombre, n: partes.find((p) => p.ev)?.ev?.n ?? 0 };
@@ -262,12 +263,19 @@ export function CompositeProfile({ player, positionId = null }) {
     });
     const miPmax = entradasPmax.find((e) => e.playerId === player.id) ?? null;
     const pmaxEv = miPmax ? evaluate(entradasPmax, { playerId: player.id, value: miPmax.value, direction: 'higher', minN }) : null;
+    // 20/12/2026: por qué ESTE jugador no entra. Antes las tres causas salían con el mismo texto («No load–velocity profile»), que manda a buscar
+    // donde no es cuando el perfil sí está y lo que falta es el peso. El ajuste y la masa son los mismos que usa la fila interpretativa de arriba.
+    const miMasa = perfiles.length ? massNearest(anth.filter((a) => a.playerId === player.id), perfiles[0].date)?.kg ?? null : null;
+    const pmaxRazon = !perfiles.length ? 'No load–velocity profile'
+      : !Number.isFinite(miMasa) || miMasa <= 0 ? 'Load–velocity profile recorded, but no body mass near its date'
+        : !fv || !fv.ok ? (fv?.reason ?? 'The load–velocity profile could not be fitted')
+          : null;
     const posActual = positionOnDate(records.filter((r) => r.playerId === player.id)).principal?.positionId ?? positionId;
-    return { catalog, tests, faltan, minN, rel, mias, fv, fvFecha: perfiles[0]?.date ?? null, pmaxEv, pmaxValor: miPmax ? miPmax.value : null, pmaxFecha: miPmax ? miPmax.date : null, posActual, positions, cfg: cfg ?? {}, nJugadores: players.filter((p) => !p.synthetic).length };
+    return { catalog, tests, faltan, minN, rel, mias, fv, fvFecha: perfiles[0]?.date ?? null, pmaxEv, pmaxRazon, pmaxValor: miPmax ? miPmax.value : null, pmaxFecha: miPmax ? miPmax.date : null, posActual, positions, cfg: cfg ?? {}, nJugadores: players.filter((p) => !p.synthetic).length };
   }, [db, player.id, version]);
   if (error) return html`<p class="status fail">${error}</p>`;
   if (!data) return html`<p>Computing the profile…</p>`;
-  const { catalog, tests, faltan, minN, rel, mias, fv, fvFecha, pmaxEv, pmaxValor, pmaxFecha, posActual, positions, cfg } = data;
+  const { catalog, tests, faltan, minN, rel, mias, fv, fvFecha, pmaxEv, pmaxRazon, pmaxValor, pmaxFecha, posActual, positions, cfg } = data;
   const umbrales = { ...UMBRALES_DEFAULT, ...(cfg.umbrales ?? {}) };
   const pesos = cfg.pesos ?? {};
 
@@ -416,10 +424,19 @@ export function CompositeProfile({ player, positionId = null }) {
     <td>${percentil ?? html`<span class="muted">${SIN_DATOS}</span>`}</td>
     <td class="num">${valor ?? html`<span class="muted">${SIN_DATOS}</span>`}</td>
     <td class="num muted" title=${TIP_COMP[base]}>${comp ?? SIN_DATOS}</td>
-    <td>${orientacion ? html`<span title=${nota ?? ''}>${orientacion}</span>` : html`<span class="muted">${SIN_DATOS}</span>`}</td>
+    ${/* 20/12/2026: la nota se dibujaba SOLO como texto emergente de la orientación, así que en una fila sin orientación no se veía en ninguna parte.
+         Ahí es justo donde más falta hace: es la que explica por qué la fila está vacía. Ahora ocupa la celda cuando no hay orientación. */ ''}
+    <td>${orientacion ? html`<span title=${nota ?? ''}>${orientacion}</span>` : nota ? html`<span class="muted nota-fila">${nota}</span>` : html`<span class="muted">${SIN_DATOS}</span>`}</td>
     <td>${fecha ?? html`<span class="muted">${SIN_DATOS}</span>`}</td>
     <td>${peso ?? html`<span class="muted">${SIN_DATOS}</span>`}</td></tr>`;
   const pesoTexto = (peso) => (peso === null ? null : html`<span class="muted">${pc(peso * 100)} %</span>`);
+  // Con qué número entra una variable de dos piernas: la media de los percentiles de las piernas medidas. Con una sola pierna medida no es una
+  // media, así que se dice cuál es; y si no hay ninguna, no hay nada que escribir.
+  const textoMediaPiernas = (med) => {
+    const con = (med?.partes ?? []).filter((p) => Number.isFinite(p.pct));
+    if (!con.length || !Number.isFinite(med.pct)) return null;
+    return html`<span class="muted">${con.length > 1 ? `scores on the mean of both legs: ${pc(med.pct)}` : `scores on the ${con[0].sd === 'L' ? 'left' : 'right'} leg only: ${pc(med.pct)}`}</span>`;
+  };
 
   const filaMedida = (d, med, peso = null) => {
     if (d.tipo === 'dsi') return med.filas.map((f) => fila('dsi' + f.sd, {
@@ -437,11 +454,13 @@ export function CompositeProfile({ player, positionId = null }) {
       variable: html`Back Squat load–velocity profile<${Metaforas} metaforas=${metGrupo.fv} />`, percentil: null, valor: null,
       orientacion: med.etiqueta, nota: med.razon, fecha: med.fecha ? fmtDay(med.fecha) : null, peso: html`<span class="muted">interpretativa</span>`,
     });
+    // El valor del jugador es SUYO y no depende de la plantilla: se enseña aunque no haya jugadores suficientes para darle percentil (20/12/2026).
+    // Sin percentil sigue sin puntuar —eso no cambia—, así que su peso se reparte igual entre las demás variables de la cualidad.
     if (d.tipo === 'fvpmax') return fila('fvpmax', {
       variable: etiquetaVar(d), percentil: med?.ev ? html`<${Banda} ev=${med.ev} />` : null,
-      valor: med && Number.isFinite(med.value) ? `${nf(med.value)} W/kg` : null,
-      orientacion: null, nota: med ? null : (pmaxEv ? pmaxEv.reason : 'No load–velocity profile'),
-      fecha: med?.fecha ? fmtDay(med.fecha) : null, peso: pesoTexto(peso),
+      valor: med && Number.isFinite(med.value) ? `${nf(med.value)} W/kg` : Number.isFinite(pmaxValor) ? html`<span class="muted">${nf(pmaxValor)} W/kg</span>` : null,
+      orientacion: null, nota: med ? null : (pmaxRazon ?? pmaxEv?.reason ?? 'No load–velocity profile'),
+      fecha: med?.fecha ? fmtDay(med.fecha) : pmaxFecha ? fmtDay(pmaxFecha) : null, peso: pesoTexto(peso),
     });
     if (d.tipo === 'cualidad') return fila('q' + d.id, {
       variable: etiquetaVar(d), percentil: med && Number.isFinite(med.pct) ? pc(med.pct) : null, valor: null,
@@ -453,11 +472,14 @@ export function CompositeProfile({ player, positionId = null }) {
       variable: html`${i === 0 ? etiquetaVarHtml(d, med) : ''}${med.partes.length > 1 ? html` <span class="muted">${p.sd === 'L' ? 'left' : 'right'}</span>` : null}`,
       percentil: p.ev ? html`<${Banda} ev=${p.ev} />` : null,
       valor: p.x ? `${nf(p.x.value)}${u}` : null,
-      comp: fmtVar(p.vari),
+      comp: fmtVar(p.vari) ? html`${fmtVar(p.vari)}<${MarcaCambio} ruido=${p.ruido} real=${p.real} />` : null,
       orientacion: orientacionDe(d, p.pct, umbrales) ?? (d.tendencia && i === 0 ? textoTendencia() : null),
       nota: i === 0 ? d.nota ?? null : null,
       fecha: p.x ? fechaTexto(p.x) : null,
-      peso: i === 0 ? pesoTexto(peso) ?? html`<span class="muted">interpretativa</span>` : null,
+      // 20/12/2026: el peso se imprime una vez, en la primera pierna, y la segunda quedaba con un guion que se lee como «esta pierna no cuenta».
+      // En su lugar va escrito el número que PUNTÚA, que hasta ahora no estaba en ninguna parte: el percentil con el que entra la variable es la
+      // media de las dos piernas, y si solo hay una medida, esa pierna se lleva el peso entero.
+      peso: i === 0 ? pesoTexto(peso) ?? html`<span class="muted">interpretativa</span>` : (peso === null ? null : textoMediaPiernas(med)),
     }));
   };
 

@@ -11,7 +11,7 @@ import { dsiEurTodos, ORDENES, ordenar } from './dsieur.js';
 import { buildHash, replaceQuery } from './rutas.js';
 import { playerLabel } from './jugadores.js';
 import { Migas } from './pages-test.js';
-import { BANDS } from './percentiles.js';
+import { Banda } from './pages-percentiles.js';
 import { buildCsv } from './exportar.js';
 import { downloadBlob } from './io.js';
 
@@ -21,9 +21,8 @@ const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLo
 const Chip = ({ ev }) => {
   if (!ev) return html`<span class="muted">—</span>`;
   if (!ev.sufficient || ev.percentileStat === null) return html`<span class="muted" title=${ev.reason ?? ''}>N = ${ev.n}</span>`;
-  const b = BANDS[ev.band];
-  const tip = `Percentile ${nf(ev.percentileStat, 0)} of ${ev.n} La Liga values (median ${nf(ev.p50)}). The colour shows the position, not better/worse.`;
-  return html`<span class=${'band band-' + b.key} title=${tip} aria-label=${tip}>${nf(ev.percentileStat, 0)}</span>`;
+  // La insignia es la MISMA de todo el dashboard (20/12/2026); aquí solo se le añade de dónde sale el número.
+  return html`<${Banda} ev=${ev} detalle=${`${ev.n} La Liga values (median ${nf(ev.p50)})`} />`;
 };
 
 const Celda = ({ d }) => html`<div class="dsieur-celda">

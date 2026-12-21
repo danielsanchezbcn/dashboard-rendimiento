@@ -7,7 +7,7 @@
 // (más bajo es mejor → 100 − percentil estadístico). Con rango objetivo o sin dirección no hay percentil de rendimiento ni color.
 // No se cubren variables derivadas (relativas): las sesiones solo guardan valores originales.
 
-import { valorBase, buildSeries } from './evolucion.js';
+import { valorBase, buildSeries, asimetriaDeBases } from './evolucion.js';
 import { asymmetryPct, isAsymVariable, asimetriaLR } from './catalogo.js';
 import { positionOnDate } from './posiciones.js';
 import { bandasDe, bandaDe } from './cohen.js';
@@ -55,7 +55,9 @@ export function playerValue(sessions, variable, side, { basis, positionId = null
   if (positionId !== null && posOf(histories, playerId) !== positionId) return null;
   const v = valorBase(sessions, variable, side, basis, { from, to, protocolId });
   if (!v) return null;
-  const out = { value: v.value, date: v.date, reps: v.reps, sessions: v.sessions };
+  // `sessionId` viaja con el valor desde el 20/12/2026: la referencia de asimetría lo necesita para no emparejar la pierna izquierda de un día con
+  // la derecha de otro. Es undefined en Personal Average y Personal Best, que no salen de una sola sesión.
+  const out = { value: v.value, date: v.date, reps: v.reps, sessions: v.sessions, sessionId: v.sessionId ?? null };
   if (v.from !== undefined) out.from = v.from;
   return out;
 }
@@ -69,7 +71,7 @@ export function buildReference({ sessions, variable, side, players, histories = 
     const pl = players[playerId];
     if (!pl || (pl.synthetic && !includeSynthetic)) continue;
     const v = playerValue(list, variable, side, { basis, positionId, histories, playerId, from, to, protocolId });
-    if (v) entries.push({ playerId, value: v.value });
+    if (v) entries.push({ playerId, value: v.value, sessionId: v.sessionId ?? null, date: v.date ?? null });
   }
   return entries;
 }
@@ -142,9 +144,12 @@ export function asimetriaCohen({ sessions, variable, players, histories = {}, ba
     // `asimetriaLR` y no `asymmetryPct`: en las medidas que van en diferencia absoluta (grados del Jurdan, centímetros de Ely's y del tobillo, puntos
     // de la escala de cadera) la asimetría de la plantilla tiene que salir en LA MISMA unidad que la del jugador, o la banda compararía peras con
     // manzanas. Esto es justo lo que el percentil de asimetría no podía hacer: ahí estas variables se quedaban sin número.
-    const lado = (sd) => new Map(buildReference({ sessions, variable, side: sd, players, histories, basis: base, positionId, from, to, protocolId }).map((e) => [e.playerId, e.value]));
+    const lado = (sd) => new Map(buildReference({ sessions, variable, side: sd, players, histories, basis: base, positionId, from, to, protocolId }).map((e) => [e.playerId, e]));
     const L = lado('L'), R = lado('R');
-    valores = [...L].filter(([id]) => R.has(id)).map(([id, l]) => Math.abs(asimetriaLR(variable, l, R.get(id)))).filter((x) => Number.isFinite(x));
+    // 20/12/2026: la MISMA regla que el jugador. La referencia contra la que se gradúa una asimetría tiene que estar hecha de asimetrías, no de
+    // diferencias entre dos días: con bases de una sola medición solo entran los jugadores cuyos dos lados vienen de la misma sesión.
+    valores = [...L].filter(([id]) => R.has(id)).map(([id, l]) => asimetriaDeBases(variable, l, R.get(id), base).pct)
+      .filter((x) => Number.isFinite(x)).map((x) => Math.abs(x));
   }
   const bandas = bandasDe({ valores, minN });
   const m = Number.isFinite(magnitud) ? Math.abs(magnitud) : null;

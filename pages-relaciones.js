@@ -11,7 +11,7 @@ import { Copiable } from './copiar.js';
 import { playerLabel } from './jugadores.js';
 import { PAL } from './colores.js';
 import { FUENTE_GRAFICOS } from './fuentes.js';
-import { BANDS } from './percentiles.js';
+import { Banda } from './pages-percentiles.js';
 import { AsimTexto } from './asim-ui.js';
 
 const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
@@ -21,9 +21,9 @@ const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLo
 function Chip({ ev, detail }) {
   if (!ev) return html`<span class="muted">—</span>`;
   if (!ev.sufficient || ev.percentileStat === null) return html`<span class="muted" title=${ev.reason ?? ''}>Muestra insuficiente (N = ${ev.n}, mínimo ${ev.minN})</span>`;
-  const b = BANDS[ev.band];
-  const tip = `${detail ? detail + ' · ' : ''}Percentil ${nf(ev.percentileStat, 0)} de ${ev.n} valores de La Liga (mediana ${nf(ev.p50)}). El color indica la posición, no «mejor/peor».`;
-  return html`<span class=${'band band-' + b.key} title=${tip} aria-label=${tip} tabindex="0">${nf(ev.percentileStat, 0)}</span>`;
+  // La insignia es la MISMA de todo el dashboard (20/12/2026): una sola forma de enseñar un percentil, y el número siempre el corregido por la
+  // dirección de la variable. Aquí solo se le añade de dónde sale.
+  return html`<${Banda} ev=${ev} detalle=${`${detail ? detail + ' · ' : ''}${ev.n} valores de La Liga (mediana ${nf(ev.p50)})`} />`;
 }
 
 function useRatios(player) {

@@ -24,7 +24,7 @@ import { dn } from './nombres.js';
 import { findNatera, classifyNatera } from './natera.js';
 import { testSessionsSummary, deleteTestSessions } from './evolucion.js';
 import { ruidoPorColumna } from './ruido.js';
-import { clasificarCambio, mdcDe, resumenCambios } from './cambio.js';
+import { clasificarCambio, teDe, resumenCambios } from './cambio.js';
 
 const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
 export const Migas = ({ items }) => html`<nav aria-label="Ruta de navegación"><ol class="crumbs">${items.map((it, i) => html`<li key=${i}>${it.href ? html`<a href=${it.href}>${it.label}</a>` : html`<span aria-current="page">${it.label}</span>`}</li>`)}</ol></nav>`;
@@ -83,7 +83,7 @@ function EscalaG4({ groups, sides, unit, originId, hrefFor, cambioDe = null }) {
     ${cambioDe ? html`<${LeyendaCambio} rows=${rows} sides=${sides} cambioDe=${cambioDe} />` : null}</section>`;
 }
 
-const TEXTO_CAMBIO = { mejora: 'Mejora', empeora: 'Empeora', ruido: 'Dentro del margen de medición', 'sin-direccion': 'Cambia' };
+const TEXTO_CAMBIO = { mejora: 'Mejora (real change)', empeora: 'Empeora (real change)', ruido: '≈ within noise', 'sin-direccion': 'Cambia (real change)' };
 
 // El pie del gráfico. Dice lo que significan el círculo hueco y los colores, y cuántos jugadores hay en cada caso: sin ese recuento, un gráfico
 // mayoritariamente gris parece roto, cuando lo que dice es que la mayoría de los cambios no superan lo que el test es capaz de detectar.
@@ -96,18 +96,21 @@ function LeyendaCambio({ rows, sides, cambioDe }) {
     cs.push(cambioDe(r, s));
   }
   const n = resumenCambios(cs, sinAnterior);
+  // 20/12/2026: en una variable de dos piernas se dibuja una comparación POR PIERNA, así que el recuento también va por pierna: decir «12 mejoran»
+  // en jugadores sería falso (un jugador que mejora con las dos cuenta dos veces). El rótulo dice cuál de las dos cosas se está contando.
+  const q = (k) => `${n[k]} ${sides.length === 2 ? (n[k] === 1 ? 'pierna' : 'piernas') : (n[k] === 1 ? 'jugador' : 'jugadores')}`;
   const trozos = [
-    n.mejora ? `${n.mejora} mejoran` : null,
-    n.empeora ? `${n.empeora} empeoran` : null,
-    n.ruido ? `${n.ruido} dentro del margen de medición` : null,
-    n['sin-direccion'] ? `${n['sin-direccion']} cambian (la variable no dice si más es mejor)` : null,
-    n.sinAnterior ? `${n.sinAnterior} sin sesión anterior` : null,
+    n.mejora ? `${q('mejora')} mejoran` : null,
+    n.empeora ? `${q('empeora')} empeoran` : null,
+    n.ruido ? `${q('ruido')} ≈ within noise` : null,
+    n['sin-direccion'] ? `${q('sin-direccion')} cambian (la variable no dice si más es mejor)` : null,
+    n.sinAnterior ? `${q('sinAnterior')} sin sesión anterior` : null,
   ].filter(Boolean);
   return html`<p class="muted esc-leyenda">
     <span class="esc-k"><svg viewBox="0 0 34 12" width="34" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" class="esc-previo" stroke="var(--text)" /><circle cx="28" cy="6" r="5" fill="var(--surface)" stroke="var(--text)" stroke-width="1.5" /></svg> sesión anterior → última</span>
     <span class="esc-k"><svg viewBox="0 0 22 12" width="22" height="12" aria-hidden="true"><line x1="2" x2="20" y1="6" y2="6" class="esc-cambio esc-mejora" /></svg> mejora</span>
     <span class="esc-k"><svg viewBox="0 0 22 12" width="22" height="12" aria-hidden="true"><line x1="2" x2="20" y1="6" y2="6" class="esc-cambio esc-empeora" /></svg> empeora</span>
-    <span class="esc-k"><svg viewBox="0 0 22 12" width="22" height="12" aria-hidden="true"><line x1="2" x2="20" y1="6" y2="6" class="esc-cambio esc-ruido" /></svg> dentro del margen</span>
+    <span class="esc-k"><svg viewBox="0 0 22 12" width="22" height="12" aria-hidden="true"><line x1="2" x2="20" y1="6" y2="6" class="esc-cambio esc-ruido" /></svg> ≈ within noise</span>
     <span class="esc-k"><svg viewBox="0 0 22 12" width="22" height="12" aria-hidden="true"><line x1="2" x2="20" y1="6" y2="6" class="esc-cambio esc-mejora esc-sin-margen" /></svg> a trazos: sin margen conocido</span>
     ${trozos.length ? html`<span class="esc-cuenta">${trozos.join(' · ')}.</span>` : null}
     ${n.sinMargen ? html`<span class="esc-cuenta">De los cambios dibujados, ${n.sinMargen} son de variables sin estimación del error de medición (hacen falta al menos 10 parejas de sesiones próximas de la plantilla): se enseñan, pero no se han podido comprobar contra nada.</span>` : null}
@@ -204,7 +207,7 @@ export function VistaTest({ id, query = {} }) {
   // El suelo de ruido se calcula una sola vez por pantalla, no por variable: recorre las sesiones de toda la plantilla buscando parejas próximas.
   const ruido = mode === 'last' ? ruidoPorColumna(sessions, {}) : null;
   const cambioDe = ruido
-    ? (r, sd) => clasificarCambio({ previo: r.prev?.[sd]?.value, actual: r.cells[sd]?.value, direction: variable.direction, mdc: mdcDe(ruido, test.id, variable.id, sd) })
+    ? (r, sd) => clasificarCambio({ previo: r.prev?.[sd]?.value, actual: r.cells[sd]?.value, direction: variable.direction, te: teDe(ruido, test.id, variable.id, sd) })
     : null;
   const unit = variable.unit ? ` ${variable.unit}` : '';
   // Zona de la Premier League (sin interpolar; en medida relativa es una estimación, como en el perfil del jugador).

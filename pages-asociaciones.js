@@ -3,7 +3,7 @@ import { Copiable } from './copiar.js';
 import { evolucionGrupo, lecturaFila, NOTA_SIN_CONTROL, NOTA_FDR } from './grupo.js';
 import { html } from './libs.js';
 import { useApp } from './context.js';
-import { Card, Desplegable, useLoad } from './componentes.js';
+import { Card, Desplegable, useLoad, SelectorJugadores } from './componentes.js';
 import { getSetting } from './db.js';
 import { fmtDay } from './fechas.js';
 import { listCatalog } from './catalogo.js';
@@ -386,44 +386,56 @@ export function Relaciones({ query = {} }) {
   // ---- Variable de partida (4/12/2026, pedido del usuario): se elige UNA arriba del todo y se abren con ella todos los cuadros de la pantalla.
   // Los menús de cada cuadro siguen ahí y mandan sobre esto: escoger arriba solo los rellena de golpe, no los bloquea.
   // En los cuadros de DOS variables se rellena la PRIMERA y la segunda queda a la espera, que es lo que pidió.
-  const aplicarPartida = (key) => {
+  // 20/12/2026, a petición del usuario: DOS variables de partida. La primera abre todos los cuadros de una variable; la segunda, el hueco que dejan
+  // los cuadros que relacionan dos. Antes la segunda quedaba siempre a la espera y había que elegirla cuadro por cuadro, que es la fricción que
+  // hacía que estos cuadros parecieran de otra pantalla.
+  const aplicarPartida = (key, cual = 1) => {
+    if (cual === 2) {
+      const c2 = optsRank.find((o) => o.key === key) ?? null;
+      set({ p2: key || undefined, y: key || undefined, gb: key || undefined, ...(c2 ? { mb: String(c2.test.id) } : {}) });
+      return;
+    }
     const c = optsRank.find((o) => o.key === key);
-    if (!c) return;
+    if (!c) { set({ p: undefined }); return; }
     const t = String(c.test.id);
+    const seg = optsRank.find((o) => o.key === query.p2) ?? null;
     // La asimetría no tiene lado ni existe para todas las variables: solo se cambia si ese test tiene una asimetría de esta misma medida; si no, el
     // cuadro se queda como estaba en lugar de vaciarse.
     const baja = (s) => String(s ?? '').toLowerCase();
     const asim = optsAsim.find((o) => o.test.id === c.test.id && baja(o.variable.name).startsWith(baja(c.variable.name)));
     set({
       p: key,
-      x: key, y: undefined,          // dispersión: primera puesta, segunda a la espera
-      rk: key,                       // ranking
-      ga: key, gb: undefined,        // barras gemelas: primera puesta, segunda a la espera
-      tc: t,                         // mapa de calor (va por test)
-      ma: t, mb: undefined,          // matriz: test de las filas puesto, el de las columnas a la espera
-      te: t,                         // evolución del grupo (va por test)
+      x: key, y: query.p2 || undefined,   // dispersión: variable 1 en X, variable 2 en Y
+      rk: key,                            // ranking
+      ga: key, gb: query.p2 || undefined, // barras gemelas: variable 1 y variable 2
+      tc: t,                              // mapa de calor (va por el test de la variable 1)
+      ma: t, mb: seg ? String(seg.test.id) : undefined, // matriz: filas del test de la 1, columnas del de la 2
+      te: t,                              // evolución del grupo (va por test)
       ...(asim ? { as: asim.key } : {}),
     });
   };
   const partida = optsRank.find((o) => o.key === query.p) ?? null;
+  const partida2 = optsRank.find((o) => o.key === query.p2) ?? null;
 
   return html`<h2 class="page-title">Team-Wide Analysis</h2>
-    <${Card} titulo="Variable de partida">
-      <p class="muted">Elige una variable y se abren con ella todos los cuadros de esta pantalla. En los que llevan dos variables se pone la primera
-        y la segunda queda a la espera de que la elijas. Cada cuadro mantiene su propio menú: lo que elijas ahí manda sobre esto.</p>
+    <${Card} titulo="Variables de partida">
+      <p class="muted">La <strong>variable 1</strong> abre todos los cuadros que analizan una sola variable. La <strong>variable 2</strong> ocupa el
+        segundo hueco de los que relacionan dos. Cada cuadro mantiene su propio menú: lo que elijas ahí manda sobre esto.</p>
       <div class="filters filtros-partida">
-        <label>Variable <select value=${query.p ?? ''} onChange=${(e) => aplicarPartida(e.target.value)}>
+        <label>Variable 1 <select value=${query.p ?? ''} onChange=${(e) => aplicarPartida(e.target.value, 1)}>
           <option value="">— Elige una variable —</option>
           ${optsRank.map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}
         </select></label>
+        <label>Variable 2 <select value=${query.p2 ?? ''} onChange=${(e) => aplicarPartida(e.target.value, 2)}>
+          <option value="">— Elige una variable —</option>
+          ${optsRank.filter((o) => o.key !== query.p).map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}
+        </select></label>
       </div>
-      ${partida ? html`<p class="muted">Abierto con <strong>${partida.label}</strong>.${partida.side === 'M' ? ' La media son las dos piernas de la MISMA sesión; una sesión con un solo lado no cuenta.' : ''}</p>` : null}
+      ${partida ? html`<p class="muted">Abierto con <strong>${partida.label}</strong>${partida2 ? html` y <strong>${partida2.label}</strong>` : null}.${partida.side === 'M' ? ' La media son las dos piernas de la MISMA sesión; una sesión con un solo lado no cuenta.' : ''}</p>` : null}
     <//>
     <${Card} titulo="Selección">
       <details class="notas"><summary>Aviso metodológico</summary><p class="muted"><strong>Exploratorio y descriptivo:</strong> muestra asociaciones, no causas, y no sugiere decisiones de entrenamiento ni médicas. Elige explícitamente las dos variables, el periodo y la población. Las sesiones excluidas no cuentan. Las variables en distintas unidades no se normalizan: cada eje lleva su unidad.</p></details>
       <div class="filters">
-        <label>Variable horizontal (X) ${select('x', query.x)}</label>
-        <label>Variable vertical (Y) ${select('y', query.y)}</label>
         <label>Posición <select value=${posQ} disabled=${hayLista} onChange=${(e) => set({ pos: e.target.value })}><option value="all">Todas</option><option value="none">Sin posición</option>${data.positions.map((p) => html`<option key=${p.id} value=${p.id}>${p.name}</option>`)}</select></label>
         <label>Temporada <select value=${temp} disabled=${hayLista} onChange=${(e) => set({ temp: e.target.value === 'all' ? undefined : e.target.value })}>
           ${TEMPORADAS_FILTRO.map(([k, n]) => html`<option key=${k} value=${k}>${n === 'All' ? 'Todas' : n === 'Current' ? 'Actual' : 'Anterior'}</option>`)}
@@ -431,19 +443,15 @@ export function Relaciones({ query = {} }) {
         <label>Desde <input type="date" value=${query.from ?? ''} onInput=${(e) => set({ from: e.target.value })} /></label>
         <label>Hasta <input type="date" value=${query.to ?? ''} onInput=${(e) => set({ to: e.target.value })} /></label>
       </div>
-      <fieldset class="modes" disabled=${mode === 'within'} title=${mode === 'within' ? 'En el análisis dentro del jugador cada observación es un día, no un resumen del jugador.' : ''}><legend>Valor de cada jugador</legend>
-        ${BASES_TW.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="tw-base" disabled=${mode === 'within'} checked=${basis === k} onChange=${() => set({ tb: k })} /> ${n}</label>`)}</fieldset>
-      <fieldset class="modes"><legend>Tipo de análisis</legend>
-        <label class="check"><input type="radio" name="am" checked=${mode === 'cross'} onChange=${() => set({ m: 'cross' })} /> Entre jugadores (una observación por jugador, con el valor elegido arriba)</label>
-        <label class="check"><input type="radio" name="am" checked=${mode === 'within'} onChange=${() => set({ m: 'within' })} /> Dentro del jugador (pares del mismo jugador y el mismo día; correlación de medidas repetidas)</label>
-      </fieldset>
+      ${/* 20/12/2026: la base ya NO se apaga cuando el gráfico de dispersión está «dentro del jugador». Ese modo es de un solo cuadro, y la base la
+           usan el mapa de calor, el ranking, las asimetrías y los demás: apagar un mando que gobierna media pantalla desde otro cuadro confundía más
+           de lo que protegía. Es el propio gráfico de dispersión el que avisa de que en ese modo no usa la base. */ ''}
+      <fieldset class="modes"><legend>Valor de cada jugador</legend>
+        ${BASES_TW.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="tw-base" checked=${basis === k} onChange=${() => set({ tb: k })} /> ${n}</label>`)}</fieldset>
       ${/* 17/12/2026: la lista explícita de jugadores. Manda sobre posición y temporada, y mientras tenga a alguien esos dos menús salen apagados. */ ''}
       <div class="filters filtros-jugadores">
-        <label class="sel-jugadores">Jugadores
-          <select multiple size="6" onChange=${(e) => set({ js: [...e.target.selectedOptions].map((o) => o.value).join(',') || undefined })}>
-            ${jugadoresPosibles.map((j) => html`<option key=${j.id} value=${j.id} selected=${ids.includes(j.id)}>${j.etiqueta}</option>`)}
-          </select>
-        </label>
+        <${SelectorJugadores} jugadores=${jugadoresPosibles} ids=${ids}
+          onChange=${(sel) => set({ js: sel.length ? sel.join(',') : undefined })} />
         <div class="col-jugadores">
           <p class="muted">${hayLista ? `${ids.length} jugador${ids.length === 1 ? '' : 'es'} elegidos: mandan sobre posición y temporada.` : 'Sin nadie elegido mandan los menús de posición y temporada. Con control (o cmd) se eligen varios.'}</p>
           ${hayLista ? html`<p><button type="button" class="btn" onClick=${() => set({ js: undefined })}>Quitar la selección</button></p>` : null}
@@ -459,72 +467,26 @@ export function Relaciones({ query = {} }) {
         </table></div>
       <//>` : null}
     <//>
-    ${!opts.length ? html`<p class="muted">Aún no hay variables con datos.</p>` : !xo || !yo ? html`<p class="muted">Elige las dos variables para ver la relación. No hay selección por defecto.</p>` : problem ? html`<p class="status warn">${problem}</p>` : html`
-    <${Card} titulo=${mode === 'cross' ? 'Entre jugadores' : 'Dentro del jugador'}>
-      ${res.hasSynthetic ? html`<p class="status warn">Este gráfico incluye datos sintéticos de demostración.</p>` : null}
-      <p><strong>Población y periodo:</strong> ${hayLista ? `${ids.length} jugador${ids.length === 1 ? '' : 'es'} elegidos a mano` : `${posQ === 'all' ? 'todos los jugadores' : posQ === 'none' ? 'jugadores sin posición' : `posición ${data.positions.find((p) => String(p.id) === posQ)?.name ?? '—'}`}${temp === 'all' ? '' : temp === 'actual' ? ', temporada actual' : ', temporada anterior'}`}${syn ? '' : ' (sin datos sintéticos)'}; ${query.from || query.to ? `${query.from ? fmtDay(query.from) : 'inicio'} a ${query.to ? fmtDay(query.to) : 'hoy'}` : 'toda la historia'}. <strong>Observaciones:</strong> ${res.n}${res.mode === 'within' ? ` pares de ${res.players} jugadores` : ` jugadores`}.${res.mode === 'cross' ? html` <strong>Valor de cada jugador:</strong> ${BASES_TW.find(([k]) => k === basis)[1]}.` : ''}</p>
-      ${!res.sufficient ? html`<p class="status warn">Muestra insuficiente: hay ${res.n} observaciones y el mínimo configurado es ${res.minN} (Configuración → «Muestra mínima»). No se calcula ningún coeficiente.${mode === 'within' ? ' En el análisis intra-jugador solo cuentan los jugadores con al menos 2 días en los que ambas variables se midieron.' : ''}</p>` : null}
-      ${res.n >= 2 ? html`<${Dispersion} res=${res} xo=${xo} yo=${yo} margenX=${margenDe(data.ruido, xo)} margenY=${margenDe(data.ruido, yo)} />` : null}
-      ${res.sufficient && mode === 'cross' ? html`<div class="table-wrap"><table><thead><tr><th>Método</th><th class="num">Coeficiente</th><th>IC 95 %</th><th class="num">n</th></tr></thead><tbody>
-        <tr><th scope="row">Spearman ρ (principal)</th><td class="num">${res.spearman.defined ? nf(res.spearman.r) : '—'}</td><td>${res.spearman.defined ? ci(res.spearman.ci) : res.spearman.reason}</td><td class="num">${res.n}</td></tr>
-        <tr><th scope="row">Pearson r (complementario)</th><td class="num">${res.pearson.defined ? nf(res.pearson.r) : '—'}</td><td>${res.pearson.defined ? ci(res.pearson.ci) : res.pearson.reason}</td><td class="num">${res.n}</td></tr></tbody></table></div>
-        ${res.spearman.defined && !res.spearman.ciReliable ? html`<p class="status warn">|ρ| ≥ 0,95: el intervalo de confianza no es fiable.</p>` : null}
-        <details class="notas"><summary>Cómo se interpreta</summary><p class="muted">Spearman (rangos) es robusta a valores extremos y a relaciones monótonas no lineales; Pearson mide solo la parte lineal. IC por transformación de Fisher (Spearman con el error típico de Bonett y Wright, 2000). No se calculan valores p: interpreta el tamaño y la amplitud del intervalo. Con pocos jugadores el intervalo es muy ancho.</p></details>` : null}
-      ${res.sufficient && mode === 'within' ? html`${res.rm.defined ? html`<div class="table-wrap"><table><thead><tr><th>Método</th><th class="num">r intra-jugador</th><th>IC 95 %</th><th class="num">Pares</th><th class="num">Jugadores</th><th class="num">gl</th></tr></thead><tbody>
-        <tr><th scope="row">Correlación de medidas repetidas</th><td class="num">${nf(res.rm.r)}</td><td>${ci(res.rm.ci)}</td><td class="num">${res.rm.N}</td><td class="num">${res.rm.k}</td><td class="num">${res.rm.df}</td></tr></tbody></table></div>
-        <details class="notas"><summary>Cómo se calcula</summary><p class="muted">Correlación de medidas repetidas (Bakdash y Marusich, 2017): cada jugador tiene su propio nivel y comparte una pendiente común; mide si, cuando una variable sube en un jugador, la otra tiende a subir o bajar <em>en ese mismo jugador</em>. Las líneas del gráfico unen los días de cada jugador. Es distinta de la relación entre jugadores y puede tener signo opuesto.</p></details>` : html`<p class="status warn">${res.rm.reason}</p>`}` : null}
-      ${res.n ? html`<details><summary>Tabla de observaciones (${res.n})</summary><div class="table-wrap"><table><thead><tr><th>Jugador</th>${mode === 'within' ? html`<th>Fecha</th>` : html`<th>Periodo</th>`}<th class="num">${dn(xo.variable.name)}${xo.unit ? ` (${xo.unit})` : ''}</th><th class="num">${dn(yo.variable.name)}${yo.unit ? ` (${yo.unit})` : ''}</th></tr></thead>
-        <tbody>${res.obs.map((o, i) => html`<tr key=${i}><th scope="row">${o.name}${o.synthetic ? ' (sintético)' : ''}</th><td>${mode === 'within' ? fmtDay(o.date) : `${fmtDay(o.from)} a ${fmtDay(o.to)}`}</td><td class="num">${nf(o.x)}</td><td class="num">${nf(o.y)}</td></tr>`)}</tbody></table></div></details>` : null}
-      <${Desplegable} titulo="Criterio estadístico (provisional)"><p class="muted">Criterio estadístico <strong>provisional</strong>: pendiente de tu confirmación. Descripción de asociaciones; no implica causalidad.</p><//>
-    <//>`}
 
+    ${/* 20/12/2026, a petición del usuario: el orden de la pantalla va de menos a más variables. Primero los cuadros que analizan UNA sola
+         variable (la «variable 1» de arriba), y después los que relacionan DOS (que toman además la «variable 2»). */ ''}
     ${/* 26/11/2026: tres cuadros que abarcan toda la base de datos, con la misma base (Latest / PA / PB), población y periodo de arriba. */ ''}
-    <${Card} titulo="Mapa de calor de percentiles">
+    <${Card} titulo="Percentile heat map (one test)">
       <p class="muted">Una fila por jugador y una columna por variable y pierna: el número es el valor en sus unidades y el color, la banda del percentil de La Liga. Los jugadores van del percentil medio más bajo al más alto, para ver primero dónde hay que mirar. No se usa la media de las dos piernas: la referencia junta izquierda y derecha, así que cada pierna lleva su columna. La última columna da el <strong>recorrido de quintiles</strong> del jugador: cuando va de Q1 a Q4 o más, queda <strong>marcado como discordante</strong>, porque destaca en unas variables y falla en otras y su percentil medio no lo deja ver.</p>
       <div class="filters"><label>Test ${selTest('tc', testCalor)}</label></div>
       ${!colsCalor.length ? html`<p class="muted">Elige un test con datos.</p>` : html`<${MapaCalor} tabla=${tablaCalor} unidadDe=${(c) => c.unit} />`}
     <//>
 
-    <${Card} titulo="Ranking de la plantilla">
+    <${Card} titulo="Squad ranking (one variable)">
       <p class="muted">Una barra por jugador en una variable, con el mejor arriba según la dirección de la variable, el valor y su percentil escritos, y las líneas del P50 y el P75 de la referencia de La Liga.</p>
       <div class="filters"><label>Variable ${html`<select value=${query.rk ?? ''} onChange=${(e) => set({ rk: e.target.value })}><option value="">— Elige una variable —</option>${optsRank.map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}</select>`}</label></div>
       ${!colRank ? html`<p class="muted">Elige una variable.</p>` : html`<${Ranking} res=${resRank} etiqueta=${colRank.label} />`}
       ${colRank && resRank.direccion === null ? html`<p class="status warn">Esta variable no tiene dirección «mejor/peor» en el catálogo: el orden es de mayor a menor y el color del percentil solo indica su posición en La Liga.</p>` : null}
     <//>
 
-    <${Card} titulo="Matriz de correlaciones">
-      <p class="muted">Spearman ρ entre cada variable del primer test y cada una del segundo, con una observación por jugador (el valor elegido arriba). Si eliges el mismo test en los dos, sale la matriz del test consigo mismo. Las celdas con menos jugadores que la muestra mínima no se calculan.</p>
-      <div class="filters"><label>Test (filas) ${selTest('ma', testA)}</label><label>Test (columnas) ${selTest('mb', testB)}</label></div>
-      ${!colsA.length || !colsB.length ? html`<p class="muted">Elige dos tests con datos.</p>` : html`<${Matriz} res=${resMatriz} minN=${data.minN} agrupar=${query.mg === '1'} setAgrupar=${(v) => set({ mg: v ? '1' : undefined })} />`}
-    <//>
-
-    ${/* 3/12/2026: barras gemelas de Cohen. Se añade antes de las asimetrías de plantilla, que entró el 1/12 y se queda la última. */ ''}
-    <${Card} titulo="Dos métricas enfrentadas" id="cohen-gemelas">
-      <p class="muted">Dos paneles de la plantilla, uno al lado del otro y con <strong>las filas en el mismo orden</strong>, el de la segunda métrica.
-        Sirve para encontrar a los <strong>discordantes</strong>: los que están por encima de la mediana en una de las dos y por debajo en la otra. Cohen
-        enfrenta así la altura de salto con la eficiencia del salto —en élite esas dos apenas correlacionan (r = 0,3)—, pero vale para cualquier par.</p>
-      <div class="filters">
-        <label>Métrica A ${html`<select value=${query.ga ?? ''} onChange=${(e) => set({ ga: e.target.value })}><option value="">— Elige una variable —</option>${optsRank.map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}</select>`}</label>
-        <label>Métrica B (ordena) ${html`<select value=${query.gb ?? ''} onChange=${(e) => set({ gb: e.target.value })}><option value="">— Elige una variable —</option>${optsRank.map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}</select>`}</label>
-      </div>
-      ${!colGA || !colGB ? html`<p class="muted">Elige dos variables. Para reproducir la lectura de Cohen: altura de salto en A y RSI en B.</p>`
-        : colGA.key === colGB.key ? html`<p class="status warn">Elige dos variables distintas.</p>` : html`
-        <p><strong>Jugadores:</strong> ${resGem.n}. <strong>Discordantes:</strong> ${resGem.discordantes}.</p>
-        ${resGem.sinDireccion.length ? html`<p class="status warn">${resGem.sinDireccion.map((v) => dn(v.name)).join(' y ')} no tiene dirección «mejor/peor» en el catálogo, así que no se puede decir si está por encima o por debajo de la mediana: esos jugadores se dibujan en gris y no cuentan como discordantes.</p>` : null}
-        <${BarrasGemelas} res=${resGem} etiqA=${colGA.label} etiqB=${colGB.label} />
-        <${Desplegable} titulo="Criterios de este cuadro">
-          <ul class="deficit-criterios">
-            <li><strong>Discordante:</strong> por encima de la mediana de la plantilla en una métrica y por debajo en la otra. «Por encima» es percentil 50 o más, y el percentil 50 exacto cuenta como por encima.</li>
-            <li>El orden de las filas lo manda la <strong>métrica B</strong>, en las dos. Si compartieran escala pero no orden, el cruce no se vería.</li>
-            <li>Cada panel tiene <strong>su propia escala</strong>: son variables con unidades distintas y no se normalizan. Lo que se compara entre paneles es la posición respecto a la mediana, no la longitud de la barra.</li>
-            <li>La mediana es la de los jugadores dibujados, no la de toda la base: cambia si filtras por posición o por periodo.</li>
-          </ul>
-        <//>`}
-    <//>
-
     ${/* 1/12/2026: primera vista grupal del método de Cohen, elegida por el usuario. Se añade AL FINAL para que ninguno de los cuadros anteriores
          cambie de sitio. */ ''}
-    <${Card} titulo="Asimetrías de toda la plantilla" id="cohen-plantilla">
+    <${Card} titulo="Squad interlimb asymmetry (one variable)" id="cohen-plantilla">
       <p class="muted">Una fila por jugador en una sola asimetría, con la barra hacia la pierna dominante y el color de su banda de Cohen. Las líneas
         verticales son la <strong>media + 0,5 SD</strong> y la <strong>media + 1 SD</strong> de la población que se está viendo, a los dos lados. Es la
         vista con la que Cohen decide a quién mirar de cerca: lo que importa es quién se sale de su propia plantilla, no el valor absoluto.</p>
@@ -555,7 +517,7 @@ export function Relaciones({ query = {} }) {
     ${/* 3/12/2026, pedido del usuario a partir de un informe de un compañero suyo: cómo ha cambiado el grupo entre su primera y su última medición. */ ''}
     <${PerfilPosicionPanel} anonimo=${anonimo} />
 
-    <${Card} titulo="Evolución del grupo" id="evolucion-grupo">
+    <${Card} titulo="Group change over time (one test)" id="evolucion-grupo">
       <p class="muted">Cómo ha cambiado la plantilla entre su <strong>primer</strong> y su <strong>último</strong> registro de un test, y si hay una
         tendencia sostenida con todas las fechas. Cada jugador es su propio control, así que las diferencias de nivel entre jugadores no estorban.
         Comparte población, periodo y jugadores sintéticos con el resto de la página; la base (Latest, Personal Average…) no se aplica aquí, porque
@@ -591,5 +553,67 @@ export function Relaciones({ query = {} }) {
             <li>La columna de cambio <strong>no dice «mejora»</strong>: dice si sube o si baja. Si subir es bueno o malo depende de la variable, y eso está en el Catálogo.</li>
           </ul>
         <//>`}
+
+    ${/* 20/12/2026, a petición del usuario: los mandos que son SOLO de este cuadro (las dos variables y el tipo de análisis) viven aquí y no en
+         «Selección», que gobierna todos los cuadros de la pantalla. La tarjeta se dibuja siempre; lo que espera a que elijas las dos variables es
+         el resultado. */ ''}
+    <${Card} titulo="Scatter plot & correlation (two variables)">
+      <div class="filters filtros-dispersion">
+        <label>Variable horizontal (X) ${select('x', query.x)}</label>
+        <label>Variable vertical (Y) ${select('y', query.y)}</label>
+      </div>
+      <fieldset class="modes"><legend>Tipo de análisis</legend>
+        <label class="check"><input type="radio" name="am" checked=${mode === 'cross'} onChange=${() => set({ m: 'cross' })} /> Entre jugadores (una observación por jugador, con el valor de «Selección»)</label>
+        <label class="check"><input type="radio" name="am" checked=${mode === 'within'} onChange=${() => set({ m: 'within' })} /> Dentro del jugador (pares del mismo jugador y el mismo día; correlación de medidas repetidas)</label>
+      </fieldset>
+      ${mode === 'within' ? html`<p class="muted">En este modo cada observación es un día, no un resumen del jugador: el valor elegido en «Selección» (${BASES_TW.find(([k]) => k === basis)?.[1]}) no se aplica a este cuadro.</p>` : null}
+      ${!opts.length ? html`<p class="muted">Aún no hay variables con datos.</p>` : !xo || !yo ? html`<p class="muted">Elige las dos variables para ver la relación. No hay selección por defecto.</p>` : problem ? html`<p class="status warn">${problem}</p>` : html`
+      ${res.hasSynthetic ? html`<p class="status warn">Este gráfico incluye datos sintéticos de demostración.</p>` : null}
+      <p><strong>Población y periodo:</strong> ${hayLista ? `${ids.length} jugador${ids.length === 1 ? '' : 'es'} elegidos a mano` : `${posQ === 'all' ? 'todos los jugadores' : posQ === 'none' ? 'jugadores sin posición' : `posición ${data.positions.find((p) => String(p.id) === posQ)?.name ?? '—'}`}${temp === 'all' ? '' : temp === 'actual' ? ', temporada actual' : ', temporada anterior'}`}${syn ? '' : ' (sin datos sintéticos)'}; ${query.from || query.to ? `${query.from ? fmtDay(query.from) : 'inicio'} a ${query.to ? fmtDay(query.to) : 'hoy'}` : 'toda la historia'}. <strong>Observaciones:</strong> ${res.n}${res.mode === 'within' ? ` pares de ${res.players} jugadores` : ` jugadores`}.${res.mode === 'cross' ? html` <strong>Valor de cada jugador:</strong> ${BASES_TW.find(([k]) => k === basis)[1]}.` : ''}</p>
+      ${!res.sufficient ? html`<p class="status warn">Muestra insuficiente: hay ${res.n} observaciones y el mínimo configurado es ${res.minN} (Configuración → «Muestra mínima»). No se calcula ningún coeficiente.${mode === 'within' ? ' En el análisis intra-jugador solo cuentan los jugadores con al menos 2 días en los que ambas variables se midieron.' : ''}</p>` : null}
+      ${res.n >= 2 ? html`<${Dispersion} res=${res} xo=${xo} yo=${yo} margenX=${margenDe(data.ruido, xo)} margenY=${margenDe(data.ruido, yo)} />` : null}
+      ${res.sufficient && mode === 'cross' ? html`<div class="table-wrap"><table><thead><tr><th>Método</th><th class="num">Coeficiente</th><th>IC 95 %</th><th class="num">n</th></tr></thead><tbody>
+        <tr><th scope="row">Spearman ρ (principal)</th><td class="num">${res.spearman.defined ? nf(res.spearman.r) : '—'}</td><td>${res.spearman.defined ? ci(res.spearman.ci) : res.spearman.reason}</td><td class="num">${res.n}</td></tr>
+        <tr><th scope="row">Pearson r (complementario)</th><td class="num">${res.pearson.defined ? nf(res.pearson.r) : '—'}</td><td>${res.pearson.defined ? ci(res.pearson.ci) : res.pearson.reason}</td><td class="num">${res.n}</td></tr></tbody></table></div>
+        ${res.spearman.defined && !res.spearman.ciReliable ? html`<p class="status warn">|ρ| ≥ 0,95: el intervalo de confianza no es fiable.</p>` : null}
+        <details class="notas"><summary>Cómo se interpreta</summary><p class="muted">Spearman (rangos) es robusta a valores extremos y a relaciones monótonas no lineales; Pearson mide solo la parte lineal. IC por transformación de Fisher (Spearman con el error típico de Bonett y Wright, 2000). No se calculan valores p: interpreta el tamaño y la amplitud del intervalo. Con pocos jugadores el intervalo es muy ancho.</p></details>` : null}
+      ${res.sufficient && mode === 'within' ? html`${res.rm.defined ? html`<div class="table-wrap"><table><thead><tr><th>Método</th><th class="num">r intra-jugador</th><th>IC 95 %</th><th class="num">Pares</th><th class="num">Jugadores</th><th class="num">gl</th></tr></thead><tbody>
+        <tr><th scope="row">Correlación de medidas repetidas</th><td class="num">${nf(res.rm.r)}</td><td>${ci(res.rm.ci)}</td><td class="num">${res.rm.N}</td><td class="num">${res.rm.k}</td><td class="num">${res.rm.df}</td></tr></tbody></table></div>
+        <details class="notas"><summary>Cómo se calcula</summary><p class="muted">Correlación de medidas repetidas (Bakdash y Marusich, 2017): cada jugador tiene su propio nivel y comparte una pendiente común; mide si, cuando una variable sube en un jugador, la otra tiende a subir o bajar <em>en ese mismo jugador</em>. Las líneas del gráfico unen los días de cada jugador. Es distinta de la relación entre jugadores y puede tener signo opuesto.</p></details>` : html`<p class="status warn">${res.rm.reason}</p>`}` : null}
+      ${res.n ? html`<details><summary>Tabla de observaciones (${res.n})</summary><div class="table-wrap"><table><thead><tr><th>Jugador</th>${mode === 'within' ? html`<th>Fecha</th>` : html`<th>Periodo</th>`}<th class="num">${dn(xo.variable.name)}${xo.unit ? ` (${xo.unit})` : ''}</th><th class="num">${dn(yo.variable.name)}${yo.unit ? ` (${yo.unit})` : ''}</th></tr></thead>
+        <tbody>${res.obs.map((o, i) => html`<tr key=${i}><th scope="row">${o.name}${o.synthetic ? ' (sintético)' : ''}</th><td>${mode === 'within' ? fmtDay(o.date) : `${fmtDay(o.from)} a ${fmtDay(o.to)}`}</td><td class="num">${nf(o.x)}</td><td class="num">${nf(o.y)}</td></tr>`)}</tbody></table></div></details>` : null}
+      <${Desplegable} titulo="Criterio estadístico (provisional)"><p class="muted">Criterio estadístico <strong>provisional</strong>: pendiente de tu confirmación. Descripción de asociaciones; no implica causalidad.</p><//>
+    `}
+    <//>
+
+    <${Card} titulo="Correlation matrix (two tests)">
+      <p class="muted">Spearman ρ entre cada variable del primer test y cada una del segundo, con una observación por jugador (el valor elegido arriba). Si eliges el mismo test en los dos, sale la matriz del test consigo mismo. Las celdas con menos jugadores que la muestra mínima no se calculan.</p>
+      <div class="filters"><label>Test (filas) ${selTest('ma', testA)}</label><label>Test (columnas) ${selTest('mb', testB)}</label></div>
+      ${!colsA.length || !colsB.length ? html`<p class="muted">Elige dos tests con datos.</p>` : html`<${Matriz} res=${resMatriz} minN=${data.minN} agrupar=${query.mg === '1'} setAgrupar=${(v) => set({ mg: v ? '1' : undefined })} />`}
+    <//>
+
+    ${/* 3/12/2026: barras gemelas de Cohen. Se añade antes de las asimetrías de plantilla, que entró el 1/12 y se queda la última. */ ''}
+    <${Card} titulo="Paired bars (two variables)" id="cohen-gemelas">
+      <p class="muted">Dos paneles de la plantilla, uno al lado del otro y con <strong>las filas en el mismo orden</strong>, el de la segunda métrica.
+        Sirve para encontrar a los <strong>discordantes</strong>: los que están por encima de la mediana en una de las dos y por debajo en la otra. Cohen
+        enfrenta así la altura de salto con la eficiencia del salto —en élite esas dos apenas correlacionan (r = 0,3)—, pero vale para cualquier par.</p>
+      <div class="filters">
+        <label>Métrica A ${html`<select value=${query.ga ?? ''} onChange=${(e) => set({ ga: e.target.value })}><option value="">— Elige una variable —</option>${optsRank.map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}</select>`}</label>
+        <label>Métrica B (ordena) ${html`<select value=${query.gb ?? ''} onChange=${(e) => set({ gb: e.target.value })}><option value="">— Elige una variable —</option>${optsRank.map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}</select>`}</label>
+      </div>
+      ${!colGA || !colGB ? html`<p class="muted">Elige dos variables. Para reproducir la lectura de Cohen: altura de salto en A y RSI en B.</p>`
+        : colGA.key === colGB.key ? html`<p class="status warn">Elige dos variables distintas.</p>` : html`
+        <p><strong>Jugadores:</strong> ${resGem.n}. <strong>Discordantes:</strong> ${resGem.discordantes}.</p>
+        ${resGem.sinDireccion.length ? html`<p class="status warn">${resGem.sinDireccion.map((v) => dn(v.name)).join(' y ')} no tiene dirección «mejor/peor» en el catálogo, así que no se puede decir si está por encima o por debajo de la mediana: esos jugadores se dibujan en gris y no cuentan como discordantes.</p>` : null}
+        <${BarrasGemelas} res=${resGem} etiqA=${colGA.label} etiqB=${colGB.label} />
+        <${Desplegable} titulo="Criterios de este cuadro">
+          <ul class="deficit-criterios">
+            <li><strong>Discordante:</strong> por encima de la mediana de la plantilla en una métrica y por debajo en la otra. «Por encima» es percentil 50 o más, y el percentil 50 exacto cuenta como por encima.</li>
+            <li>El orden de las filas lo manda la <strong>métrica B</strong>, en las dos. Si compartieran escala pero no orden, el cruce no se vería.</li>
+            <li>Cada panel tiene <strong>su propia escala</strong>: son variables con unidades distintas y no se normalizan. Lo que se compara entre paneles es la posición respecto a la mediana, no la longitud de la barra.</li>
+            <li>La mediana es la de los jugadores dibujados, no la de toda la base: cambia si filtras por posición o por periodo.</li>
+          </ul>
+        <//>`}
+    <//>
     <//>`;
 }
