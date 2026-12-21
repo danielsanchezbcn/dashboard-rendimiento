@@ -23,9 +23,12 @@ export function MarcaRuido({ ruido, texto = 'en el margen' }) {
 }
 
 // Para la evolución: dice si un cambio supera lo que el test se mueve solo. `real` puede ser null («no se sabe»), que NO es lo mismo que «no».
+// 20/12/2026, decisión del usuario: LAS MISMAS DOS PALABRAS en todo el dashboard. Antes el cuadro unificado decía «real change / ≈ within noise»,
+// Asimetrías decía «dentro del margen» y la escala del test lo decía con una línea gris: tres formas de decir lo mismo. Esta marca es ahora la
+// única, y dice algo en los dos casos, porque «el cambio es real» también es información.
 export function MarcaCambio({ ruido, real }) {
-  if (real !== false || !ruido) return null;
-  return html`<small class="marca-ruido" title=${explicaCambio(ruido)}>dentro del margen</small>`;
+  if (real === null || real === undefined || !ruido) return null;
+  return html`<small class=${real ? 'marca-ruido real' : 'marca-ruido'} title=${explicaCambio(ruido)}>${real ? 'real change' : '≈ within noise'}</small>`;
 }
 
 // El texto corto que resume la calidad de un test, para la pantalla de fiabilidad.

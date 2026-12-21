@@ -189,6 +189,32 @@ check('sin error típico, un cambio no se puede juzgar', R.cambioReal(10, 50, nu
   check('y una mayor, fuera', R.dentroDelRuido(izq.margen * 1.5, izq.te) === false);
 }
 
+{
+  // 20/12/2026: dos formas de hacer el mismo test no son repeticiones de la misma medición. Si se emparejan, la diferencia entre protocolos se
+  // cuenta como error de medición, el margen sale inflado y el dashboard deja de llamar «mejora» a cambios que sí lo eran.
+  const s = (id, date, protocolId, v) => ({ id, playerId: 1, testId: 3, protocolId, date, status: 'valid', values: { 7: { S: v } } });
+  const mezcla = [s(1, '2026-01-10', 1, 30), s(2, '2026-01-12', 2, 42), s(3, '2026-01-14', 1, 31)];
+  const parejas = R.parejasCercanas(mezcla, {});
+  check('las sesiones de protocolos distintos no se emparejan',
+    parejas.every((x) => (x.antes.protocolId ?? null) === (x.despues.protocolId ?? null)),
+    JSON.stringify(parejas.map((x) => [x.antes.protocolId, x.despues.protocolId])));
+  check('dentro de un protocolo sí se emparejan, aunque haya otra sesión en medio',
+    parejas.length === 1 && parejas[0].antes.id === 1 && parejas[0].despues.id === 3, JSON.stringify(parejas.map((x) => [x.antes.id, x.despues.id])));
+  const sinProt = [s(1, '2026-01-10', null, 30), s(2, '2026-01-12', null, 31)];
+  check('sin protocolos declarados todo sigue como antes', R.parejasCercanas(sinProt, {}).length === 1);
+}
+
+{
+  // 20/12/2026 (decisión del usuario): alcanzar el mínimo detectable YA cuenta como cambio real. Antes había que superarlo, y la escala del test
+  // —que llevaba su propia cuenta— decía lo contrario justo en ese valor. Una sola regla, y el borde decidido.
+  const te = 1;
+  const d = R.mdc95(te);
+  check('justo en el mínimo detectable, el cambio cuenta como real', R.cambioReal(0, d, te) === true, String(d));
+  check('un pelo por debajo, no', R.cambioReal(0, d * 0.999, te) === false);
+  check('da igual el signo del cambio', R.cambioReal(0, -d, te) === true);
+  check('sin error típico la respuesta es «no se sabe», que no es «no»', R.cambioReal(10, 99, null) === null);
+}
+
 
 console.log(failed ? `FALLOS: ${failed}` : 'TODO OK');
 process.exit(failed ? 1 : 0);

@@ -4,7 +4,10 @@ import { buildSeries, personalAverage, personalBestFor, valorBase } from './evol
 import { playerValue } from './percentiles.js';
 let fail = 0; const check = (n, ok, d = '') => { console.log((ok ? 'OK   ' : 'FAIL ') + n + (ok ? '' : ' ' + d)); if (!ok) fail = 1; };
 let seed = 20261110; const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
-const canon = (o) => JSON.stringify(o, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
+// `sessionId` se deja fuera de la comparación: es un campo AÑADIDO a propósito el 20/12/2026 (la referencia de asimetría necesita saber de qué
+// sesión sale cada lado) y no existía en la implementación anterior. Lo que esta prueba vigila es que el valor, la fecha, las repeticiones y el
+// número de sesiones sigan siendo los mismos que antes de la unificación.
+const canon = (o) => JSON.stringify(o, (k, v) => (k === 'sessionId' ? undefined : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
 const timeKey = (p) => p.date + (p.time || '');
 // --- implementación anterior de playerValue (sin el filtro de posición, que no cambia)
 function antiguo(sessions, variable, side, { basis, from = null, to = null, protocolId } = {}) {

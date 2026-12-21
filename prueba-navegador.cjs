@@ -501,9 +501,9 @@ const server = http.createServer((req, res) => {
   // ---- Team-Wide Analysis: dispersión con el alias de cada jugador y base de la sección (26/11/2026)
   {
     await go('#relaciones', '.page-title');
-    const opciones = await page.evaluate(() => { const s = document.querySelector('.filters:not(.filtros-partida) select'); return s ? [...s.options].map((o) => o.value).filter(Boolean) : []; });
+    const opciones = await page.evaluate(() => { const s = document.querySelector('.filtros-dispersion select'); return s ? [...s.options].map((o) => o.value).filter(Boolean) : []; });
     if (opciones.length >= 2) {
-      const ss = page.locator('.filters:not(.filtros-partida) select');
+      const ss = page.locator('.filtros-dispersion select');
       await ss.nth(0).selectOption(opciones[0]); await ss.nth(1).selectOption(opciones[1]);
       await page.locator('input[name="tw-base"]').nth(0).check(); // Latest
       await page.waitForTimeout(900);
@@ -517,12 +517,13 @@ const server = http.createServer((req, res) => {
       const conPB = await page.evaluate(() => document.body.innerText.match(/Valor de cada jugador:\s*([^.]+)\./)?.[1]?.trim() ?? '');
       check('Team-Wide Analysis: el resumen dice con qué valor se ha calculado y cambia al cambiar la base', conLatest === 'Latest' && conPB === 'Personal Best', `${conLatest} → ${conPB}`);
       // Los tres cuadros nuevos (26/11/2026): mapa de calor, ranking y matriz de correlaciones.
-      const ponTest = async (etiqueta, idx) => page.evaluate(({ e, i }) => {
-        const l = [...document.querySelectorAll('.card label')].filter((x) => !x.closest('.filtros-partida') && x.textContent.trim().startsWith(e))[i ?? 0];
+      const ponTest = async (etiqueta, tarjeta) => page.evaluate(({ e, t }) => {
+        const cs = [...document.querySelectorAll('.card')].filter((x) => !t || new RegExp(t, 'i').test(x.querySelector('h2')?.textContent ?? ''));
+        const l = cs.flatMap((c) => [...c.querySelectorAll('label')]).filter((x) => !x.closest('.filtros-partida') && x.textContent.trim().startsWith(e))[0];
         const sel = l?.querySelector('select'); const o = sel ? [...sel.options].find((x) => x.value) : null;
         if (sel && o) { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); return o.text; } return null;
-      }, { e: etiqueta, i: idx });
-      await ponTest('Test', 0); await page.waitForTimeout(900);
+      }, { e: etiqueta, t: tarjeta ?? null });
+      await ponTest('Test', 'Percentile heat map'); await page.waitForTimeout(900);
       const calor = await page.evaluate(() => { const t = document.querySelector('table.calor'); if (!t) return null;
         const celdas = [...t.querySelectorAll('tbody td.calor-c')];
         return { filas: t.querySelectorAll('tbody tr').length, cols: t.querySelectorAll('thead th').length, conColor: celdas.filter((c) => /band-/.test(c.className)).length,
@@ -589,12 +590,12 @@ const server = http.createServer((req, res) => {
       check('Team-Wide: la imagen copiada del mapa de calor sale ENTERA, no recortada a lo que se ve',
         !!copiaCalor && copiaCalor.recorta && copiaCalor.altoImagen >= copiaCalor.altoTabla && copiaCalor.altoImagen > copiaCalor.altoCaja && copiaCalor.limpia,
         JSON.stringify(copiaCalor));
-      const varRk = await ponTest('Variable', 2); await page.waitForTimeout(900);
+      const varRk = await ponTest('Variable', 'Squad ranking'); await page.waitForTimeout(900);
       const rk = await page.evaluate(() => { const svg = document.querySelector('svg.ranking'); if (!svg) return null;
         return { barras: svg.querySelectorAll('rect').length, nombres: [...svg.querySelectorAll('text.ranking-nm')].map((t) => t.textContent.trim()), refs: svg.querySelectorAll('.ranking-reft').length }; });
       check('Team-Wide: el ranking dibuja una barra por jugador con su alias y las líneas P50 y P75',
         !!rk && rk.barras > 0 && rk.barras === rk.nombres.length && rk.nombres.every((x) => x.length > 0) && rk.refs === 2, JSON.stringify({ ...rk, varRk }));
-      await ponTest('Test (filas)'); await ponTest('Test (columnas)'); await page.waitForTimeout(1200);
+      await ponTest('Test (filas)', 'Correlation matrix'); await ponTest('Test (columnas)', 'Correlation matrix'); await page.waitForTimeout(1200);
       const mz = await page.evaluate(() => { const t = document.querySelector('table.matriz'); if (!t) return null;
         const tds = [...t.querySelectorAll('tbody td')];
         return { filas: t.querySelectorAll('tbody tr').length, celdas: tds.length, diagonal: tds.filter((x) => x.classList.contains('m-misma')).length, textos: tds.map((x) => x.innerText.trim()).slice(0, 4) }; });
@@ -684,14 +685,34 @@ const server = http.createServer((req, res) => {
       if (partida) {
         await page.waitForTimeout(1200);
         const tras = await page.evaluate(() => {
-          const de = (e, i) => { const l = [...document.querySelectorAll('.card label')].filter((x) => !x.closest('.filtros-partida') && x.textContent.trim().startsWith(e))[i ?? 0]; return l?.querySelector('select')?.value ?? null; };
-          return { x: de('Variable horizontal'), y: de('Variable vertical'), rk: de('Variable', 2), ga: de('Métrica A'), gb: de('Métrica B'),
-            filas: de('Test (filas)'), cols: de('Test (columnas)') };
+          const enTarjeta = (titulo, et) => { const c = [...document.querySelectorAll('.card')].find((x) => new RegExp(titulo, 'i').test(x.querySelector('h2')?.textContent ?? '')); const l = [...(c?.querySelectorAll('label') ?? [])].find((x) => x.textContent.trim().startsWith(et)); return l?.querySelector('select')?.value ?? null; };
+          return { x: enTarjeta('Scatter plot', 'Variable horizontal'), y: enTarjeta('Scatter plot', 'Variable vertical'),
+            rk: enTarjeta('Squad ranking', 'Variable'), ga: enTarjeta('Paired bars', 'Métrica A'), gb: enTarjeta('Paired bars', 'Métrica B'),
+            filas: enTarjeta('Correlation matrix', 'Test (filas)'), cols: enTarjeta('Correlation matrix', 'Test (columnas)') };
         });
         check('Team-Wide: la variable elegida arriba entra en la primera casilla de cada cuadro',
           tras.x === partida.valor && tras.rk === partida.valor && tras.ga === partida.valor, JSON.stringify({ pedida: partida.valor, ...tras }));
-        check('Team-Wide: la segunda variable se queda sin marcar, a la espera de que la elija',
+        check('Team-Wide: sin variable 2 elegida, el segundo hueco se queda vacío',
           !tras.y && !tras.gb, JSON.stringify({ y: tras.y, gb: tras.gb }));
+        const segunda = await page.evaluate(() => {
+          const s = document.querySelectorAll('.filtros-partida select')[1]; if (!s) return null;
+          const o = [...s.options].find((x) => x.value); if (!o) return null;
+          s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true }));
+          return { valor: o.value, texto: o.text };
+        });
+        check('Team-Wide: arriba hay un segundo selector, para la variable 2', !!segunda, JSON.stringify(segunda));
+        if (segunda) {
+          await page.waitForTimeout(1200);
+          const tras2 = await page.evaluate(() => {
+            const enTarjeta = (titulo, et) => { const c = [...document.querySelectorAll('.card')].find((x) => new RegExp(titulo, 'i').test(x.querySelector('h2')?.textContent ?? '')); const l = [...(c?.querySelectorAll('label') ?? [])].find((x) => x.textContent.trim().startsWith(et)); return l?.querySelector('select')?.value ?? null; };
+            return { x: enTarjeta('Scatter plot', 'Variable horizontal'), y: enTarjeta('Scatter plot', 'Variable vertical'),
+              rk: enTarjeta('Squad ranking', 'Variable'), ga: enTarjeta('Paired bars', 'Métrica A'), gb: enTarjeta('Paired bars', 'Métrica B') };
+          });
+          check('Team-Wide: la variable 2 entra en el segundo hueco de los cuadros que relacionan dos',
+            tras2.y === segunda.valor && tras2.gb === segunda.valor, JSON.stringify({ pedida: segunda.valor, ...tras2 }));
+          check('Team-Wide: y no toca a los cuadros de una sola variable',
+            tras2.rk === partida.valor && tras2.x === partida.valor, JSON.stringify({ rk: tras2.rk, x: tras2.x }));
+        }
         check('Team-Wide: el test de la variable elegida entra en las filas de la matriz y la columna queda libre',
           !!tras.filas && (tras.cols === '' || tras.cols === null), JSON.stringify({ filas: tras.filas, cols: tras.cols }));
         // El menú de cada cuadro sigue mandando sobre el de arriba: se cambia el del ranking y solo cambia el del ranking.
@@ -2187,7 +2208,9 @@ const server = http.createServer((req, res) => {
     // 10/12/2026: el rótulo de cada fila lleva el TEST en un «small.var-test». Se quita antes de leer, porque este desglose se lee con el
     // «details» cerrado y ahí innerText se comporta como textContent: sin el salto de línea, el nombre del test saldría pegado a la variable.
     const txt = (c) => { const k = c.cloneNode(true); k.querySelectorAll('.var-test').forEach((x) => x.remove()); return k.textContent.trim(); };
-    return [...document.querySelectorAll('table.composite > tbody > tr.fila-det')].map((d) => ({ titulo: d.previousElementSibling.textContent.trim(), texto: d.textContent, filas: [...d.querySelectorAll('table.composite-det tbody tr')].map((tr) => [...tr.children].map(txt)) }));
+    const sinNota = (c) => { const k = c.cloneNode(true); k.querySelectorAll('.var-test, .nota-fila').forEach((x) => x.remove()); return k.textContent.trim(); };
+    return [...document.querySelectorAll('table.composite > tbody > tr.fila-det')].map((d) => ({ titulo: d.previousElementSibling.textContent.trim(), texto: d.textContent, filas: [...d.querySelectorAll('table.composite-det tbody tr')].map((tr) => [...tr.children].map(txt)),
+      ori: [...d.querySelectorAll('table.composite-det tbody tr')].map((tr) => sinNota(tr.children[4])) }));
   });
   const dIso = det[0], dDin = det[1], dGct = det[5];
   // Las columnas del desglose, en el orden pedido por el usuario (14/11/2026), y todas centradas bajo su encabezado. Aquí el bloque está en PA.
@@ -2202,7 +2225,36 @@ const server = http.createServer((req, res) => {
   check('COMPOSITE: el desglose dice el peso de cada variable de puntuación', dDin.filas[0].at(-1) === '50 %' && dDin.filas[1].at(-1) === '5 %' && dDin.filas[2].at(-1) === '15 %' && dDin.filas[3].at(-1) === '10 %', JSON.stringify(dDin.filas.map((f) => f.at(-1))));
   check('COMPOSITE: el Knee Iso-Push muestra las dos piernas', dIso.filas[0][0].includes('left') && dIso.filas[1][0].includes('right'), JSON.stringify(dIso.filas.slice(0, 2).map((f) => f[0])));
   check('COMPOSITE: el DSI aparece por lado con su orientación en la columna Orientation', dIso.filas.filter((f) => /^DSI/.test(f[0])).length === 2 && dIso.filas.filter((f) => /^DSI/.test(f[0])).every((f) => /(SSC|strength) training/i.test(f[4])), JSON.stringify(dIso.filas.filter((f) => /^DSI/.test(f[0]))));
+  // 20/12/2026: una sola forma de decir si un cambio supera el error de medición, y en TODAS las pantallas. Antes el COMPOSITE y Normative
+  // enseñaban el porcentaje en crudo mientras Asimetrías y el cuadro unificado ya avisaban: el mismo cambio se leía de dos maneras el mismo día.
+  {
+    const marcas = await page.evaluate(() => [...document.querySelectorAll('table.composite-det .marca-ruido')].map((x) => x.textContent.trim()));
+    check('COMPOSITE: la variación lleva la marca de cambio real o de ruido, con las palabras de todo el dashboard',
+      marcas.length === 0 || marcas.every((t) => t === 'real change' || t === '≈ within noise'), JSON.stringify([...new Set(marcas)]));
+  }
   check('COMPOSITE: el impulso se usa por kilo (N s/kg), no en N·s absolutos', dDin.filas.some((f) => /CON IMPULSE\/BM/.test(f[0]) && /N s\/kg/.test(f[2])), JSON.stringify(dDin.filas.map((f) => [f[0], f[2]])));
+  // 20/12/2026: una nota solo se veía como texto emergente de la orientación, así que en una fila SIN orientación no se veía en ninguna parte.
+  // Es justo donde hace falta: es la que explica por qué la fila está vacía.
+  {
+    const imp = dDin.filas.find((f) => /CON IMPULSE\/BM/.test(f[0]));
+    check('COMPOSITE: la nota fija del impulso concéntrico se lee en pantalla, no solo al pasar el ratón',
+      /same measurement as jump height/i.test(imp?.[4] ?? ''), JSON.stringify(imp?.[4] ?? null));
+    const fvp = dDin.filas.find((f) => /optimal power/i.test(f[0]));
+    check('COMPOSITE: la fila del Pmax del F–V está en Propulsive con su 10 %', !!fvp && fvp.at(-1) === '10 %', JSON.stringify(fvp ?? null));
+    // Sin percentil hay SIEMPRE un motivo escrito, y es uno de los cuatro: sin perfil, sin masa, ajuste imposible o plantilla insuficiente.
+    check('COMPOSITE: cuando el Pmax del F–V no puntúa, la fila dice por qué',
+      fvp && (fvp[1] !== '—' || /profile|body mass|fitted|sample/i.test(fvp[4] ?? '')), JSON.stringify([fvp?.[1], fvp?.[4]]));
+    // El número que PUNTÚA en una variable de dos piernas es la media de sus percentiles, y hasta ahora no estaba en ninguna parte: la segunda
+    // fila llevaba un guion en la columna del peso, que se lee como «esta pierna no cuenta».
+    const seg = dIso.filas[1];
+    check('COMPOSITE: la segunda pierna dice con qué número entra la variable, en vez de un guion',
+      /scores on (the mean of both legs|the (left|right) leg only): \d+/.test(seg?.at(-1) ?? ''), JSON.stringify(seg?.at(-1) ?? null));
+    const m = (seg?.at(-1) ?? '').match(/: (\d+)$/);
+    const pct = (f) => Number((f[1] ?? '').replace(/[^\d]/g, ''));
+    check('COMPOSITE: ese número es de verdad la media de las dos piernas',
+      m && Math.abs(Number(m[1]) - (pct(dIso.filas[0]) + pct(dIso.filas[1])) / 2) <= 0.5,
+      JSON.stringify([m?.[1], pct(dIso.filas[0]), pct(dIso.filas[1])]));
+  }
   check('COMPOSITE: el Drop Jump dice de qué altura es cada dato', dGct.filas.filter((f) => /^(30|45) cm · /.test(f[0])).length >= 1, JSON.stringify(dGct.filas.map((f) => f[0])));
   // Short GCT puntúa con las DOS mitades: Drop Jump (de la altura de la ORZ) y Double-Leg Hop Test. El nombre del Hop Test estaba mal escrito
   // en el código («Hop Test») y la mitad del Hop se perdía en silencio; esta comprobación es el guardián de ese fallo (14/11/2026).
@@ -2213,7 +2265,7 @@ const server = http.createServer((req, res) => {
   const ORIENTS = ['Prioritize max isometric strength', 'Prioritize LML isometric strength', 'Prioritize increase functional depth', 'Propulsive strategy', 'Snappy', 'Prioritize decrease contraction time', 'Prioritize foundational dynamic strength', 'Acceptable output', 'Prioritize Power', 'Prioritize Strength', 'Reactive strategy', 'Prioritize Dynamic strength / concentric emphasis', 'tendency', 'Iso maximal strength training orientation', 'Max isometric strength training orientation', 'SSC training orientation', 'Non-SSC training orientation', 'Unhelpful ratio; see details', 'Force-deficit', 'Velocity-deficit', 'Well-balanced',
     // 4/12/2026: las tres de Eccentric Deceleration, por debajo del percentil 65. Son textos del usuario, literales y sin punto final.
     'GPE: abrupt eccentric phase', 'GPE: TUT / Ecc Overload', 'SPE: Phase 0 stiff landing'];
-  const textosOri = det.flatMap((d) => d.filas.map((f) => f[4])).filter((x) => x && x !== '—' && !/interpretativa|quality score/.test(x));
+  const textosOri = det.flatMap((d) => d.ori).filter((x) => x && x !== '—' && !/interpretativa|quality score/.test(x));
   // 10/12/2026 (pedido del usuario): cada fila del desglose dice a qué TEST pertenece la variable. Había dos filas «JH (imp-mom)» —CMJ y Squat
   // Jump— imposibles de distinguir. Se comprueba sobre una cualidad que de verdad mezcla tests.
   const conTest = await page.evaluate(() => {
@@ -2579,7 +2631,7 @@ const server = http.createServer((req, res) => {
       [...new Set(esc.estados)].join('|'));
     check('hay tantas líneas como marcadores previos: ningún previo se queda sin su línea', esc.estados.length === esc.previos, `${esc.estados.length} vs ${esc.previos}`);
     check('el texto emergente dice desde qué valor y qué fecha viene', esc.titulos.some((t) => /desde .* \(\d/.test(t)), JSON.stringify(esc.titulos[0] ?? ''));
-    check('el pie explica el círculo hueco y los colores', /sesión anterior/.test(esc.leyenda) && /mejora/.test(esc.leyenda) && /dentro del margen/.test(esc.leyenda), esc.leyenda.slice(0, 120));
+    check('el pie explica el círculo hueco y los colores, con las palabras del resto del dashboard', /sesión anterior/.test(esc.leyenda) && /mejora/.test(esc.leyenda) && /≈ within noise/.test(esc.leyenda), esc.leyenda.slice(0, 120));
     // En Personal Average la fecha que se enseña es el final de un promedio: «la sesión anterior» caería dentro de él, así que ahí no se dibuja.
     await go(`#test-${t.khold}?v=`, 'table', 1500);
     await go(`#test-${t.cmj}?v=&m=pa`, 'table', 1500);
@@ -3540,14 +3592,13 @@ const server = http.createServer((req, res) => {
 
     // Selección explícita de jugadores: manda sobre posición y temporada.
     const sel = await page.evaluate(() => {
-      const et = [...document.querySelectorAll('label')].find((l) => /^Jugadores/.test(l.textContent.trim()));
-      if (!et) return null;
-      const s = et.querySelector('select');
-      return { n: s.options.length, ids: [...s.options].slice(0, 3).map((o) => o.value) };
+      const f = document.querySelector('fieldset.sel-jug');
+      if (!f) return null;
+      return { n: f.querySelectorAll('.sel-jug-lista .check').length, nombres: [...f.querySelectorAll('.sel-jug-lista .check')].slice(0, 3).map((l) => l.textContent.trim()) };
     });
     check('Selección: hay una lista con todos los jugadores', !!sel && sel.n >= 5, JSON.stringify(sel && { n: sel.n }));
     if (sel) {
-      await page.locator('label.sel-jugadores select').selectOption(sel.ids.map((v) => ({ value: v })));
+      for (let i = 0; i < 3; i++) await page.locator('fieldset.sel-jug .sel-jug-lista .check input').nth(i).check();
       await page.waitForTimeout(1400);
       const estado = await page.evaluate(() => ({
         puntos: document.querySelector('svg[aria-label^="Dispersi"]')?.querySelectorAll('.scatter-pt, .scatter-alias').length ?? -1,
@@ -3559,6 +3610,19 @@ const server = http.createServer((req, res) => {
       check('Selección: la pantalla dice que la población es una selección a mano', /elegidos a mano/.test(estado.poblacion), estado.poblacion);
       check('Selección: mientras hay lista, posición y temporada salen apagadas', estado.posApagada && estado.tempApagada,
         JSON.stringify({ pos: estado.posApagada, temp: estado.tempApagada }));
+      const leyenda = await page.evaluate(() => document.querySelector('fieldset.sel-jug > legend')?.textContent.trim() ?? '');
+      check('Selección: el propio selector dice cuántos hay elegidos', /3 elegidos/.test(leyenda), leyenda);
+      const buscado = await page.evaluate(() => {
+        const f = document.querySelector('fieldset.sel-jug'); const b = f.querySelector('.sel-jug-buscar');
+        const n = f.querySelectorAll('.sel-jug-lista .check').length;
+        b.value = 'zzzzzz'; b.dispatchEvent(new Event('input', { bubbles: true }));
+        return { antes: n };
+      });
+      await page.waitForTimeout(500);
+      const trasBuscar = await page.evaluate(() => document.querySelectorAll('fieldset.sel-jug .sel-jug-lista .check').length);
+      check('Selección: el buscador recorta la lista', trasBuscar < buscado.antes && trasBuscar === 0, JSON.stringify({ antes: buscado.antes, despues: trasBuscar }));
+      await page.evaluate(() => { const b = document.querySelector('.sel-jug-buscar'); b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); });
+      await page.waitForTimeout(400);
       await page.locator('button', { hasText: 'Quitar la selección' }).click();
       await page.waitForTimeout(1200);
       const vuelta = await page.evaluate(() => ({

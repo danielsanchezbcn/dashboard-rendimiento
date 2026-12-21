@@ -941,6 +941,13 @@ svg.perfil-pos .corto circle.perfil-pt { opacity: .55; }
 .perfil-pie { margin-top: .4rem; }
 /* Selección de jugadores de Team-Wide (17/12/2026): la lista a la izquierda y, a su lado, lo que hace falta explicar. */
 .filtros-jugadores { align-items: flex-start; gap: 1rem; }
+/* Selector de jugadores (20/12/2026): casillas con buscador, en lugar del `select multiple` que obligaba a mantener control pulsado. */
+.sel-jug { border: 1px solid var(--line); border-radius: 6px; padding: .5rem .6rem; min-width: 18rem; }
+.sel-jug > legend { padding: 0 .35rem; font-weight: 600; }
+.sel-jug-barra { display: flex; gap: .4rem; align-items: center; margin-bottom: .4rem; }
+.sel-jug-buscar { flex: 1 1 8rem; min-width: 6rem; }
+.sel-jug-lista { max-height: 11rem; overflow-y: auto; display: flex; flex-direction: column; gap: .1rem; }
+.sel-jug-lista .check { white-space: nowrap; }
 .sel-jugadores select { min-width: 15rem; max-width: 22rem; }
 .col-jugadores { display: flex; flex-direction: column; gap: .5rem; max-width: 30rem; }
 .col-jugadores .check { align-self: flex-start; }
@@ -1219,6 +1226,7 @@ table.calor .calor-p { font-size: var(--g-eje); }
 tr.fila-en-ruido { opacity: .62; }
 tr.fila-en-ruido .asim-barra svg rect { fill: var(--muted); }
 small.marca-ruido { display: block; font-size: var(--g-eje); font-weight: 600; color: var(--muted); letter-spacing: .02em; text-transform: uppercase; }
+small.marca-ruido.real { color: var(--ok); } /* 20/12/2026: la marca dice también cuándo el cambio SÍ es real, con el mismo color que el resto del dashboard. */
 .cal { font-weight: 650; }
 .cal-buena { color: var(--b6); }
 .cal-justa { color: var(--b4); }

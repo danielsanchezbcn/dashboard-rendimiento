@@ -52,7 +52,10 @@ export function parejasCercanas(sessions, { ventana = VENTANA_DIAS, testId = nul
   for (const s of sessions ?? []) {
     if (s.status && s.status !== 'valid') continue;
     if (testId !== null && s.testId !== testId) continue;
-    const k = `${s.playerId}|${s.testId}`;
+    // 20/12/2026: el protocolo entra en la clave. Dos formas de hacer el mismo test dan valores distintos por motivos que no son el error de
+    // medición, así que emparejarlas infla el error típico y sube el listón para llamar «mejora» a un cambio. Con un solo protocolo (o ninguno)
+    // esto no cambia nada; con dos, las parejas dejan de mezclarse y cada protocolo tiene su margen.
+    const k = `${s.playerId}|${s.testId}|${s.protocolId ?? ''}`;
     if (!porPT.has(k)) porPT.set(k, []);
     porPT.get(k).push(s);
   }
@@ -102,11 +105,16 @@ export function dentroDelRuido(valor, te) {
   return Math.abs(valor) <= m;
 }
 
-// ¿Este cambio entre dos tests es mayor que lo que el aparato se mueve solo?
+// ¿Este cambio entre dos tests es mayor que lo que el aparato se mueve solo? LA ÚNICA regla del dashboard para contestarlo: la usan Asimetrías, el
+// cuadro unificado, Normative Benchmarking, el COMPOSITE y la escala del test. Devuelve null cuando no se sabe (sin error típico de esa variable),
+// que NO es lo mismo que «no es real».
+// 20/12/2026, decisión del usuario: alcanzar el mínimo detectable ya cuenta («>=»). El MDC95 es el cambio más pequeño que se puede dar por bueno, así
+// que llegar a él basta. Antes hacía falta superarlo, y la escala del test —escrita aparte— usaba el criterio contrario: en ese valor exacto las dos
+// pantallas se contradecían.
 export function cambioReal(antes, despues, te) {
   const d = mdc95(te);
   if (!Number.isFinite(antes) || !Number.isFinite(despues) || !Number.isFinite(d)) return null;
-  return Math.abs(despues - antes) > d;
+  return Math.abs(despues - antes) >= d;
 }
 
 // Lo que se puede decir de un test con este error típico: si baila más de lo que importaría detectar, no sirve para seguir a un jugador.

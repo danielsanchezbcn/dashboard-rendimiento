@@ -271,7 +271,7 @@ export function strengthOrientation(kind, ev, kneeEvs = [], cut = KNEE_ISO_CUT) 
     }
   }
   if (!ev.sufficient || ev.percentileStat === null) return { text: null, reason: 'Sin orientación: muestra insuficiente en La Liga.' };
-  const p = ev.percentileStat;
+  const p = ev.percentilePerf ?? ev.percentileStat;
   // Los extremos van con la banda de FUERA, igual que en todo el dashboard («0-35» y «90-100» incluyen el extremo, composite.js). Así el percentil 35
   // exacto es «SSC training orientation» y el 65 exacto es la banda alta, y coincide con la regla del Knee Iso-Push, que ya usaba «<= 35».
   const band = p <= ORIENTATION_CUTS[0] ? 0 : p >= ORIENTATION_CUTS[1] ? 2 : 1;
