@@ -5,7 +5,7 @@
 // Las sesiones excluidas NO cuentan en ninguna estadística; se listan aparte y se pueden reincorporar.
 
 import { nameMatchesPlayer } from './jugadores.js';
-import { asymmetryPct } from './catalogo.js';
+import { asymmetryPct, asimetriaLR } from './catalogo.js';
 import { audit } from './db.js';
 import { isIsoDay } from './fechas.js';
 
@@ -104,6 +104,22 @@ export function valorPrevio(sessions, variable, side, filters = {}) {
   const p = pts[pts.length - 2];
   return { value: p.value, date: p.date, sessionId: p.sessionId };
 }
+// ---- Asimetría entre dos lados: LA REGLA, en un solo sitio (20/12/2026).
+// Una asimetría es la diferencia entre las dos piernas DE LA MISMA MEDICIÓN. Hasta hoy se calculaba con el último dato válido de cada lado por
+// separado, y como «Latest» no obliga a que los dos lados vengan de la misma sesión, bastaba con que la última sesión midiera solo una pierna para
+// comparar una pierna de junio con la otra de enero: eso no es una asimetría del jugador, es la diferencia entre dos días. Con bases de una sola
+// medición («Latest», «First») se exige la misma sesión; con Personal Average y Personal Best los dos lados son agregados de varias sesiones y la
+// comparación es entre agregados, que es otra cosa y se deja como estaba.
+export const BASES_UNA_SESION = ['last', 'first'];
+export function asimetriaDeBases(variable, L, R, base = 'last') {
+  if (!L || !R || !Number.isFinite(L.value) || !Number.isFinite(R.value)) return { pct: null, reason: null };
+  if (BASES_UNA_SESION.includes(base) && (L.sessionId ?? null) !== (R.sessionId ?? null)) {
+    const f = [L.date, R.date].filter(Boolean);
+    return { pct: null, reason: `Legs measured in different sessions${f.length === 2 ? ` (${f[0]} / ${f[1]})` : ''}: an asymmetry needs both legs from the same measurement.` };
+  }
+  return { pct: asimetriaLR(variable, L.value, R.value), reason: null };
+}
+
 // Variación porcentual de «actual» respecto a «referencia» ((actual − referencia) ÷ |referencia| × 100); null si no se puede calcular (sin referencia o referencia 0).
 export const variacionPct = (actual, referencia) => (Number.isFinite(actual) && Number.isFinite(referencia) && referencia !== 0 ? ((actual - referencia) / Math.abs(referencia)) * 100 : null);
 

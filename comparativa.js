@@ -6,7 +6,7 @@
 
 import { asimetriaLR } from './catalogo.js';
 import { positionOnDate } from './posiciones.js';
-import { buildSeries, personalAverage, personalBestFor } from './evolucion.js';
+import { buildSeries, personalAverage, personalBestFor, valorPrevio } from './evolucion.js';
 import { playerLabel } from './jugadores.js';
 
 export const MODES = [['pa', 'Personal Average'], ['pb', 'Personal Best'], ['last', 'Latest'], ['hist', 'Histórico completo']];
@@ -60,14 +60,13 @@ export function compareTest({ sessions, variable, players, histories, positions,
       const lastId = all[0].sessionId;
       const cells = {};
       for (const sd of sides) { const p = series[sd].find((x) => x.sessionId === lastId); cells[sd] = p ? { value: p.value, date: p.date, reps: p.reps } : null; }
-      // 20/12/2026: de dónde viene el jugador. La sesión anterior a la que se enseña, con los mismos filtros (periodo, protocolo, posición) que la
-      // mostrada: si se calculara aparte en la pantalla, acabaría siendo «la anterior» de otro conjunto de sesiones. Un jugador con una sola sesión
-      // no tiene `prev`, y eso se ve en pantalla como un marcador suelto.
-      const anterior = all.find((x) => x.sessionId !== lastId);
-      const prev = anterior ? Object.fromEntries(sides.map((sd) => {
-        const p = series[sd].find((x) => x.sessionId === anterior.sessionId);
-        return [sd, p ? { value: p.value, date: p.date, reps: p.reps } : null];
-      })) : null;
+      // 20/12/2026: de dónde viene el jugador, para la escala del test. «La anterior» es el ÚLTIMO DATO VÁLIDO DE ESE LADO, que es lo que
+      // `valorPrevio` ya definía para la columna de variación de Normative, el COMPOSITE, Asimetrías y Déficits. Se llama a esa misma función, con
+      // las mismas sesiones y los mismos filtros, en vez de volver a buscarla aquí: la primera versión de esta línea buscaba la sesión anterior
+      // completa, y bastaba con que una sesión intermedia tuviera solo una pierna para que las dos pantallas dieran respuestas distintas sobre el
+      // mismo jugador. Un jugador con un solo dato en un lado no tiene previo en ese lado, y eso se ve como un marcador suelto.
+      const prevs = sides.map((sd) => [sd, valorPrevio(list, variable, sd, filters)]);
+      const prev = prevs.some(([, p]) => p) ? Object.fromEntries(prevs) : null;
       rows.push(mk(cells, posKey(playerId, all[0].date), all[0].date, { prev }));
     } else { // hist
       const ids = [...new Set(sides.flatMap((sd) => series[sd].map((p) => p.sessionId)))];

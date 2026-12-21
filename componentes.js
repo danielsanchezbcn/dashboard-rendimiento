@@ -145,3 +145,30 @@ export class RedDeSeguridad extends Component {
     </section>`;
   }
 }
+
+// Selector de jugadores (20/12/2026). Sustituye al `<select multiple>`, que obligaba a mantener control pulsado para elegir varios, perdía toda la
+// selección con un clic despistado, enseñaba seis jugadores de 83 y no se podía buscar. Aquí: casillas, buscador, contador y atajos. El valor que
+// sale es el mismo de antes (la lista de ids), así que nada de lo que hay debajo se entera del cambio.
+export function SelectorJugadores({ jugadores, ids, onChange, titulo = 'Jugadores' }) {
+  const [filtro, setFiltro] = useState('');
+  const norm = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const q = norm(filtro.trim());
+  const visibles = q ? jugadores.filter((j) => norm(j.etiqueta).includes(q)) : jugadores;
+  const marcado = new Set(ids);
+  const alternar = (id) => onChange(marcado.has(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  return html`<fieldset class="sel-jug">
+    <legend>${titulo}${ids.length ? ` · ${ids.length} elegido${ids.length === 1 ? '' : 's'}` : ''}</legend>
+    <div class="sel-jug-barra">
+      <input type="search" class="sel-jug-buscar" placeholder="Buscar jugador…" aria-label=${`Buscar dentro de ${titulo.toLowerCase()}`}
+        value=${filtro} onInput=${(e) => setFiltro(e.target.value)} />
+      <button type="button" class="btn" disabled=${!visibles.length} onClick=${() => onChange([...new Set([...ids, ...visibles.map((j) => j.id)])])}>
+        ${q ? 'Añadir los encontrados' : 'Todos'}</button>
+      <button type="button" class="btn" disabled=${!ids.length} onClick=${() => onChange([])}>Ninguno</button>
+    </div>
+    <div class="sel-jug-lista">
+      ${visibles.length ? visibles.map((j) => html`<label class="check" key=${j.id}>
+        <input type="checkbox" checked=${marcado.has(j.id)} onChange=${() => alternar(j.id)} /> ${j.etiqueta}</label>`)
+    : html`<p class="muted">Ningún jugador con ese texto.</p>`}
+    </div>
+  </fieldset>`;
+}
