@@ -80,7 +80,13 @@ export function crossSectional({ sessions, players, histories, x, y, from, to, p
   }
   const xs = obs.map((o) => o.x), ys = obs.map((o) => o.y);
   const sufficient = obs.length >= minN;
-  return { mode: 'cross', basis, obs, n: obs.length, minN, sufficient, spearman: sufficient ? spearmanResult(xs, ys) : null, pearson: sufficient ? pearsonResult(xs, ys) : null, hasSynthetic: obs.some((o) => o.synthetic) };
+  // 21/12/2026, a petición del usuario: el MISMO criterio de dirección que la matriz de correlaciones. El coeficiente se calcula sobre los valores
+  // —no sobre percentiles— y después se le aplica el signo del rendimiento: en una variable donde menos es mejor, el valor bruto va al revés que el
+  // rendimiento. Para que el número no contradiga a lo que se ve, la pantalla dibuja esos ejes invertidos, así que «mejor» queda siempre arriba y a
+  // la derecha. `signo` viaja con el resultado para que el dibujo y el número salgan de la misma decisión y no puedan separarse.
+  const sgx = x?.variable?.direction === 'lower' ? -1 : 1, sgy = y?.variable?.direction === 'lower' ? -1 : 1;
+  const girar = (r) => (!r || !r.defined || sgx * sgy > 0 ? r : { ...r, r: -r.r, ci: Array.isArray(r.ci) ? [-r.ci[1], -r.ci[0]] : r.ci });
+  return { mode: 'cross', basis, obs, n: obs.length, minN, sufficient, spearman: sufficient ? girar(spearmanResult(xs, ys)) : null, pearson: sufficient ? girar(pearsonResult(xs, ys)) : null, invX: sgx < 0, invY: sgy < 0, hasSynthetic: obs.some((o) => o.synthetic) };
 }
 
 export function withinPlayer({ sessions, players, histories, x, y, from, to, posQ = 'all', season = 'all', ids = null, anonimo = false, includeSynthetic = false, minN = 10 }) {
@@ -93,5 +99,8 @@ export function withinPlayer({ sessions, players, histories, x, y, from, to, pos
     if (pairs.length >= 2) obs.push(...pairs); // un único par no aporta nada al análisis intra-jugador
   }
   const sufficient = obs.length >= minN;
-  return { mode: 'within', obs, n: obs.length, players: new Set(obs.map((o) => o.id)).size, minN, sufficient, rm: sufficient ? rmcorr(obs) : null, hasSynthetic: obs.some((o) => o.synthetic) };
+  // El mismo criterio dentro del jugador: la correlación de medidas repetidas también se lee en términos de rendimiento.
+  const sgx2 = x?.variable?.direction === 'lower' ? -1 : 1, sgy2 = y?.variable?.direction === 'lower' ? -1 : 1;
+  const girar2 = (r) => (!r || !r.defined || sgx2 * sgy2 > 0 ? r : { ...r, r: -r.r, ci: Array.isArray(r.ci) ? [-r.ci[1], -r.ci[0]] : r.ci });
+  return { mode: 'within', obs, n: obs.length, players: new Set(obs.map((o) => o.id)).size, minN, sufficient, rm: sufficient ? girar2(rmcorr(obs)) : null, invX: sgx2 < 0, invY: sgy2 < 0, hasSynthetic: obs.some((o) => o.synthetic) };
 }

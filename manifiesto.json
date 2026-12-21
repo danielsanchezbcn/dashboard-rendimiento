@@ -1,5 +1,5 @@
 {
-"version": "10i-0.97.0",
+"version": "10i-1.0.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -86,8 +86,8 @@
 "sha": "b896997ac28c47a7"
 },
 "asociaciones.js": {
-"bytes": 7686,
-"sha": "53f9ba35b6af4ff1"
+"bytes": 8988,
+"sha": "7754bb2bff1a1907"
 },
 "atletas.js": {
 "bytes": 6234,
@@ -182,8 +182,8 @@
 "sha": "495cab6e437c4fa7"
 },
 "db.js": {
-"bytes": 9980,
-"sha": "a0d721c8b3f49d05"
+"bytes": 9979,
+"sha": "654a2eaea3fffc12"
 },
 "dominancia.js": {
 "bytes": 4058,
@@ -342,8 +342,8 @@
 "sha": "64ff11e0622c7974"
 },
 "pages-asociaciones.js": {
-"bytes": 66679,
-"sha": "20fe60e5c5fd68d2"
+"bytes": 70466,
+"sha": "cbfbf00855ac7ec7"
 },
 "pages-cargas-dos.js": {
 "bytes": 10438,
@@ -454,8 +454,8 @@
 "sha": "5a9130a827d3a6f1"
 },
 "pages-test.js": {
-"bytes": 39889,
-"sha": "99f9fbd82f6c0fab"
+"bytes": 41005,
+"sha": "b797b86f991f16a2"
 },
 "pages.js": {
 "bytes": 18116,
@@ -510,12 +510,12 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 128002,
-"sha": "5e2887ca3efd592e"
+"bytes": 128707,
+"sha": "cb12893043dd6c8e"
 },
 "teamwide.js": {
-"bytes": 21191,
-"sha": "cfc21c61ac48780e"
+"bytes": 23342,
+"sha": "479a1b4972a695d6"
 },
 "tobillo.js": {
 "bytes": 4974,
