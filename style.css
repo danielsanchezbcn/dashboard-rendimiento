@@ -4,14 +4,14 @@
   --fuente: 'Barlow Condensed', 'Arial Narrow', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --fuente-graficos: 'Agency FB', 'Agency FB Regular', 'Agency', 'Arial Narrow', 'Liberation Sans Narrow', sans-serif;
   --bg: #f6f7f9; --surface: #ffffff; --text: #1c2430; --muted: #566170; --line: #d5dae1;
-  --accent: #1f5fbf; --accent-text: #ffffff; --ok: #17663a; --fail: #a42323; --warn: #8a5a00; --info: #1f4f8f;
+  --accent: #1f5fbf; --accent-text: #ffffff; --ok: #17663a; --fail: #a42323; --esc-peor: #c81111; --warn: #8a5a00; --info: #1f4f8f;
   --nav-bg: #ffffff; --nav-active: #e6eefb;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #14181d; --surface: #1d232b; --text: #e6eaf0; --muted: #a0abb8; --line: #333c47;
-    --accent: #6ea3f5; --accent-text: #0d1522; --ok: #6fd69b; --fail: #ff8a8a; --warn: #f0c36a; --info: #8fbaf5;
+    --accent: #6ea3f5; --accent-text: #0d1522; --ok: #6fd69b; --fail: #ff8a8a; --esc-peor: #ff3b3b; --warn: #f0c36a; --info: #8fbaf5;
     --nav-bg: #1d232b; --nav-active: #27344a;
   }
 }
@@ -167,7 +167,7 @@ td small, .cell-date { color: var(--muted); display: block; font-size: .78rem; }
 .scale .esc-lado { fill: var(--side-text); font-size: 9px; font-weight: 700; }
 .esc-previo { fill: var(--surface); stroke-width: 1.5; }
 .esc-cambio { stroke-width: 3; stroke-linecap: round; }
-.esc-mejora { stroke: var(--ok); } .esc-empeora { stroke: var(--fail); }
+.esc-mejora { stroke: var(--ok); } .esc-empeora { stroke: var(--esc-peor, #d81f1f); }
 .esc-ruido, .esc-sin-direccion { stroke: var(--muted); }
 .esc-sin-margen { stroke-dasharray: 4 3; }
 .esc-leyenda { display: flex; flex-wrap: wrap; gap: .25rem .9rem; align-items: center; }
@@ -243,7 +243,7 @@ svg.radar-svg { display: block; background: #000; border-radius: 0.5rem; }
    ==================================================================================================== */
 :root {
   --bg: #eef1f7; --surface: #ffffff; --surface-2: #f5f7fb; --text: #131a2b; --muted: #5a6580; --line: #dde3ee;
-  --accent: #1769d1; --accent-text: #ffffff; --ok: #137a4a; --fail: #b42318; --warn: #9a5b00; --info: #1b5fb4;
+  --accent: #1769d1; --accent-text: #ffffff; --ok: #137a4a; --fail: #b42318; --esc-peor: #c81111; --warn: #9a5b00; --info: #1b5fb4;
   --nav-active: #e6effc; --nav-bg: #0a1022;
   --shadow: 0 1px 2px rgba(15, 25, 60, .05), 0 8px 24px rgba(15, 25, 60, .06);
   --r: 14px; --r-sm: 10px;
@@ -251,7 +251,7 @@ svg.radar-svg { display: block; background: #000; border-radius: 0.5rem; }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #070b18; --surface: #0e1427; --surface-2: #131b33; --text: #e9edf7; --muted: #8f9ab8; --line: #222c4a;
-    --accent: #4db8ff; --accent-text: #031018; --ok: #5fd69a; --fail: #ff8f8f; --warn: #f2c46d; --info: #7fb8ff;
+    --accent: #4db8ff; --accent-text: #031018; --ok: #5fd69a; --fail: #ff8f8f; --esc-peor: #ff3b3b; --warn: #f2c46d; --info: #7fb8ff;
     --nav-active: #162342; --nav-bg: #080d1c;
     --shadow: 0 0 0 1px rgba(255, 255, 255, .02) inset, 0 10px 30px rgba(0, 0, 0, .35);
   }
@@ -454,7 +454,7 @@ table.pano .pano-lab { letter-spacing: .02em; }
    ==================================================================================================== */
 :root {
   --bg: #050505; --surface: #0d0d0e; --surface-2: #151516; --text: #ececec; --muted: #8c8c90; --line: #232325;
-  --accent: #f1f1f1; --accent-text: #0a0a0a; --ok: #7ccf9a; --fail: #ef8b8b; --warn: #dcbb73; --info: #c8c8cc;
+  --accent: #f1f1f1; --accent-text: #0a0a0a; --ok: #7ccf9a; --fail: #ef8b8b; --esc-peor: #ff3b3b; --warn: #dcbb73; --info: #c8c8cc;
   --nav-active: #19191a; --nav-bg: #080808;
   --shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 14px 34px rgba(0, 0, 0, .5);
   --r: 16px; --r-sm: 10px;
@@ -1324,7 +1324,7 @@ table .var-test { display: block; font-size: .66rem; font-weight: 500; line-heig
 @media print {
   :root {
     --bg: #ffffff; --surface: #ffffff; --text: #000000; --muted: #333333; --line: #999999;
-    --accent: #10399b; --accent-text: #ffffff; --ok: #14532d; --fail: #8a1414; --warn: #6b4000; --info: #10399b;
+    --accent: #10399b; --accent-text: #ffffff; --ok: #14532d; --fail: #8a1414; --esc-peor: #a00c0c; --warn: #6b4000; --info: #10399b;
     --nav-bg: #ffffff; --nav-active: #ffffff;
     color-scheme: light;
   }

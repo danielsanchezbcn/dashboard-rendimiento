@@ -690,6 +690,32 @@ const server = http.createServer((req, res) => {
             rk: enTarjeta('Squad ranking', 'Variable'), ga: enTarjeta('Paired bars', 'Métrica A'), gb: enTarjeta('Paired bars', 'Métrica B'),
             filas: enTarjeta('Correlation matrix', 'Test (filas)'), cols: enTarjeta('Correlation matrix', 'Test (columnas)') };
         });
+        // 21/12/2026, pedido del usuario: la tabla de toda la plantilla y el dot plot de «see all players in this test» se ven TAMBIÉN aquí, y los
+        // dibuja el mismo componente. Lo que se protege es que lleguen y que obedezcan a esta pantalla, no que se parezcan.
+        {
+          const traidos = await page.evaluate(() => {
+            const card = (t) => [...document.querySelectorAll('.card')].find((x) => new RegExp(t, 'i').test(x.querySelector('h2')?.textContent ?? '')) ?? null;
+            const dot = card('Squad dot plot'), tab = card('Squad values');
+            return { dot: !!dot?.querySelector('svg.scale'), filas: tab?.querySelectorAll('table.tabla-comp tbody tr').length ?? 0,
+              cabeceras: [...(tab?.querySelectorAll('table.tabla-comp thead th') ?? [])].map((x) => x.textContent.trim()).join('|') };
+          });
+          check('Team-Wide: el dot plot de la variable 1 se dibuja aquí', traidos.dot, JSON.stringify(traidos));
+          check('Team-Wide: la tabla de toda la plantilla llega con sus filas', traidos.filas >= 3, String(traidos.filas));
+          check('Team-Wide: y con las referencias de La Liga, Premier y Natera cuando las hay',
+            /Valor/.test(traidos.cabeceras), traidos.cabeceras.slice(0, 120));
+          const sinNombres = await page.evaluate(async () => {
+            const et = [...document.querySelectorAll('label')].find((l) => /Ocultar los nombres/.test(l.textContent));
+            et?.querySelector('input')?.click();
+            await new Promise((r) => setTimeout(r, 1500));
+            const tab = [...document.querySelectorAll('.card')].find((x) => /Squad values/i.test(x.querySelector('h2')?.textContent ?? ''));
+            const nombres = [...(tab?.querySelectorAll('table.tabla-comp tbody th') ?? [])].map((x) => (x.firstChild?.textContent ?? x.textContent).trim());
+            et?.querySelector('input')?.click();
+            await new Promise((r) => setTimeout(r, 1200));
+            return nombres.slice(0, 5);
+          });
+          check('Team-Wide: al ocultar los nombres, la tabla traída también sale anónima',
+            sinNombres.length > 0 && sinNombres.every((n) => /^J\d+$/.test(n)), JSON.stringify(sinNombres));
+        }
         check('Team-Wide: la variable elegida arriba entra en la primera casilla de cada cuadro',
           tras.x === partida.valor && tras.rk === partida.valor && tras.ga === partida.valor, JSON.stringify({ pedida: partida.valor, ...tras }));
         check('Team-Wide: sin variable 2 elegida, el segundo hueco se queda vacío',
