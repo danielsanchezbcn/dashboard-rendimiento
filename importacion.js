@@ -10,6 +10,8 @@
 //  · No se crean repeticiones sueltas a partir de resúmenes.
 
 import { audit } from './db.js';
+import { ruidoPorColumna } from './ruido.js';
+import { valoresAtipicos } from './atipicos.js';
 import { isIsoDay } from './fechas.js';
 import { normalizeName, findCandidates, createPlayer, addAlias, updatePlayer, playerLabel } from './jugadores.js';
 import { addAnthropometry, setReferenceWeight } from './antropometria.js';
@@ -397,6 +399,12 @@ export async function planImport(db, { rows, testId, protocolId = null, resoluti
     g.rows.push(r);
     groups.set(key, g);
   }
+  // El suelo de ruido de este test, una vez por importación: dice cuánto se mueve cada variable por sí sola, que es la vara con la que se mide si un
+  // valor es raro. Y los nombres de las variables, para que el aviso se lea sin mirar un identificador.
+  const ruidoTest = ruidoPorColumna(await db.sessions.where('testId').equals(testId).toArray(), {});
+  const mdcRuido = (clave) => { const x = ruidoTest.get(clave); return Number.isFinite(x?.mdc95) ? x.mdc95 : null; };
+  const nombresVar = new Map((await db.variables.toArray()).map((v) => [String(v.id), v.name]));
+  const nombreDe = (vid) => nombresVar.get(String(vid)) ?? String(vid);
   const sesionesRef = new Map(); // ref → sesiones ya guardadas de ESE jugador para este test y protocolo
   const vistos = new Map(); // ref → Map(huella de valores → fecha) : sesiones ya guardadas + las que ya trae este mismo fichero
   for (const g of [...groups.values()].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))) {
@@ -448,7 +456,14 @@ export async function planImport(db, { rows, testId, protocolId = null, resoluti
     }
     if (!mapa.has(huella)) mapa.set(huella, g.date);
     plan.counts.nuevas++;
-    plan.sessions.push({ ...base, status: 'nueva', dupRows });
+    // 22/12/2026: antes de guardar, cada valor se compara con la propia historia del jugador. Un salto nulo o una celda mal pegada entraban en
+    // silencio y se quedaban como su «Latest», que es el valor que mandan el COMPOSITE, los percentiles y los informes. Solo en las sesiones que se
+    // van a CREAR: las que chocan con una guardada ya tienen su propia pantalla de decisión.
+    const atipicos = g.res.action === 'link'
+      ? valoresAtipicos({ valores: first.values, historial: sesionesRef.get(g.ref) ?? [], mdcDe: (vid, lado) => mdcRuido(`${testId}.${vid}.${lado}`), nombreDe })
+      : [];
+    if (atipicos.length) plan.counts.atipicos = (plan.counts.atipicos ?? 0) + 1;
+    plan.sessions.push({ ...base, status: 'nueva', dupRows, atipicos });
   }
   for (const b of bodyByRef.values()) {
     const item = { ref: b.ref, resolution: b.resolution, playerText: b.playerText, rowNumbers: b.rowNumbers, weight: b.weight, heights: [...b.heights.values()], legs: [...b.legs.values()], weightStatus: null, heightStatus: [] };
@@ -476,7 +491,7 @@ export async function planImport(db, { rows, testId, protocolId = null, resoluti
 }
 
 // conflictChoices: { [session.key]: 'omitir' | 'nueva' } (por defecto «omitir»)
-export async function commitImport(db, { file, sheetName, mappingName = '', testId, protocolId = null, mapping, parsed, plan, conflictChoices = {}, repeatChoices = {}, rememberAlias = {}, source = IMPORT_SOURCE }) {
+export async function commitImport(db, { file, sheetName, mappingName = '', testId, protocolId = null, mapping, parsed, plan, conflictChoices = {}, repeatChoices = {}, atipicoChoices = {}, rememberAlias = {}, source = IMPORT_SOURCE }) {
   const tables = [db.players, db.playerAliases, db.sessions, db.importBatches, db.auditLog, db.anthropometry];
   return db.transaction('rw', tables, async () => {
     const now = new Date().toISOString();
@@ -514,6 +529,11 @@ export async function commitImport(db, { file, sheetName, mappingName = '', test
     };
     for (const s of plan.sessions) {
       if (s.status === 'conflicto-fichero') { counts.conflictosFichero++; report.sessionNotes.push({ rows: s.rowNumbers, text: s.note }); continue; }
+      if (s.atipicos?.length && atipicoChoices[s.key] === 'omitir') {
+        counts.atipicosOmitidos = (counts.atipicosOmitidos ?? 0) + 1;
+        report.sessionNotes.push({ rows: s.rowNumbers, text: `No importada a propósito: ${s.atipicos.map((a) => `${a.nombre}${a.lado === 'S' ? '' : ' ' + a.lado} ${a.valor} (${a.veces.toFixed(1)} veces la variación normal de este jugador)`).join('; ')}.` });
+        continue;
+      }
       if (s.status === 'duplicada') { counts.duplicadasOmitidas++; continue; }
       if (s.status === 'repetida' && (repeatChoices[s.key] ?? 'omitir') !== 'nueva') {
         counts.repetidasOmitidas = (counts.repetidasOmitidas ?? 0) + 1;

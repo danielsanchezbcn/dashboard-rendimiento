@@ -1,6 +1,6 @@
 import { parseHash } from './rutas.js';
 import { RedDeSeguridad } from './componentes.js';
-import { VistaTest } from './pages-test.js';
+import { VistaTest } from './vista-plantilla-variable.js';
 import { Relaciones } from './pages-asociaciones.js';
 import { Fiabilidad } from './pages-fiabilidad.js';
 import { ConfiguracionIsoRack } from './pages-isorack.js';
@@ -9,7 +9,8 @@ import { RatioIsoTodos } from './pages-ratioiso.js';
 import { CualidadTodos } from './pages-cualidad.js';
 import { html, useState, useEffect, useCallback } from './libs.js';
 import { AppContext } from './context.js';
-import { getLocal, getSetting, APP_VERSION } from './db.js';
+import { getLocal, setLocal, getSetting, APP_VERSION } from './db.js';
+import { setModoGraficos } from './colores.js';
 import { backupState } from './util.js';
 import { Inicio, Proximamente, Copias, Configuracion } from './pages.js';
 import { Jugadores, PerfilJugador } from './pages-jugadores.js';
@@ -137,12 +138,34 @@ export function App({ db }) {
     document.title = `${current.label} · Dashboard de rendimiento`;
   }, [route.id, route.param]);
 
+  // ---- Modo de color de los gráficos (22/12/2026, pedido del usuario). Negro para trabajar y para pegar en una diapositiva negra;
+  // blanco para imprimir y para copiar imágenes sobre fondo claro. Solo cambia los gráficos: la interfaz se queda como está.
+  // Se guarda en `local` y no en `settings` porque es una preferencia de ESTE navegador, no un dato del usuario, y así no genera una
+  // entrada de auditoría cada vez que se pulsa. `setModoGraficos` se lo dice a colores.js, que es de donde beben los gráficos de
+  // lienzo; la clase en el <html> se lo dice a los que se pintan con CSS; y `bump()` obliga a redibujar lo que ya estaba en pantalla.
+  const [modo, setModo] = useState('negro');
+  const aplicaModo = useCallback((m) => {
+    setModoGraficos(m);
+    document.documentElement.classList.toggle('graficos-claros', m === 'blanco');
+    setModo(m);
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    (async () => { const m = await getLocal(db, 'modoGraficos'); if (alive && m) aplicaModo(m); })();
+    return () => { alive = false; };
+  }, [db, aplicaModo]);
+  const cambiaModo = (m) => { if (m === modo) return; aplicaModo(m); setLocal(db, 'modoGraficos', m); bump(); };
+
   return html`
     <${AppContext.Provider} value=${{ db, version, bump }}>
       <a class="skip" href="#contenido">Saltar al contenido</a>
       <div class="shell">
         <header class="top">
           <h1>Dashboard de rendimiento</h1>
+          <div class="sw-graf" role="group" aria-label="Fondo de los gráficos">
+            <button type="button" class="secondary" aria-pressed=${modo === 'negro'} onClick=${() => cambiaModo('negro')} title="Gráficos sobre fondo negro (pantalla y diapositivas oscuras)">Negro</button>
+            <button type="button" class="secondary" aria-pressed=${modo === 'blanco'} onClick=${() => cambiaModo('blanco')} title="Gráficos sobre fondo blanco (imprimir y copiar imágenes claras)">Blanco</button>
+          </div>
           <span class="ver">v${APP_VERSION}</span>
         </header>
         <nav aria-label="Principal" class="nav">

@@ -15,7 +15,10 @@ export const BarraFija = ({ jugador, children }) =>
 export const Plegable = ({ titulo, clase, nivel, extra, children }) =>
   html`<details class=${`plg plg-${nivel}`} open><summary class=${clase}><span class="plg-txt">${titulo}</span>${extra ? html`<span class="plg-extra">${extra}</span>` : null}</summary><div class="plg-cuerpo">${children}</div></details>`;
 
-export const Card = ({ titulo, children, id }) => html`<section class="card" id=${id}><h2>${titulo}</h2>${children}</section>`;
+// Cada tarjeta lleva su propia red de seguridad desde el 22/12/2026: el cuadro que falla enseña su mensaje y los demás siguen dibujándose. Antes la
+// red estaba solo a la altura de la ruta, así que un gráfico roto se llevaba por delante los otros nueve de la pantalla.
+export const Card = ({ titulo, children, id }) => html`<section class="card" id=${id}><h2>${titulo}</h2>
+  <${RedDeSeguridad} ambito="tarjeta" titulo=${titulo}>${children}<//></section>`;
 
 export const Sintetico = () => html`<span class="badge sint" title="Dato sintético de demostración, no real">SINTÉTICO</span>`;
 
@@ -132,17 +135,20 @@ export class RedDeSeguridad extends Component {
     if (!this.state.fallo) return this.props.children;
     const e = this.state.fallo;
     const detalle = `${e?.name ?? 'Error'}: ${e?.message ?? String(e)}${e?.stack ? `\n\n${String(e.stack).split('\n').slice(0, 6).join('\n')}` : ''}`;
-    return html`<section class="card red-seguridad" role="alert">
-      <h2>Esta pantalla no se ha podido dibujar</h2>
-      <p><strong>Tus datos no se han tocado.</strong> El fallo está en cómo se dibuja esta pantalla, no en lo que hay guardado: nada se ha
-        borrado ni modificado, y el resto de la aplicación sigue funcionando.</p>
+    const esTarjeta = this.props.ambito === 'tarjeta';
+    const Caja = esTarjeta ? 'div' : 'section';
+    return html`<${Caja} class=${esTarjeta ? 'red-seguridad red-seguridad-tarjeta' : 'card red-seguridad'} role="alert">
+      ${esTarjeta ? html`<p class="red-seguridad-tit"><strong>Este cuadro no se ha podido dibujar.</strong></p>` : html`<h2>Esta pantalla no se ha podido dibujar</h2>`}
+      <p><strong>Tus datos no se han tocado.</strong> El fallo está en cómo se dibuja ${esTarjeta ? 'este cuadro' : 'esta pantalla'}, no en lo que
+        hay guardado: nada se ha borrado ni modificado, y ${esTarjeta ? 'el resto de la pantalla sigue en pie' : 'el resto de la aplicación sigue funcionando'}.</p>
       <div class="actions">
         <button type="button" onClick=${() => this.setState({ fallo: null })}>Volver a intentarlo</button>
+        ${esTarjeta ? null : html`
         <a class="boton-sec" href="#inicio">Ir al inicio</a>
-        <a class="boton-sec" href="#copias">Ver mis copias de seguridad</a>
+        <a class="boton-sec" href="#copias">Ver mis copias de seguridad</a>`}
       </div>
       <details class="notas"><summary>Detalle técnico (cópialo si lo vas a reportar)</summary><pre class="red-seguridad-detalle">${detalle}</pre></details>
-    </section>`;
+    <//>`;
   }
 }
 
