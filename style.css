@@ -326,7 +326,10 @@ legend { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; fo
 table { font-size: .92rem; }
 caption { padding: .6rem .9rem .35rem; font-size: .82rem; }
 thead th { font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); background: var(--surface-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
-th, td { padding: .55rem .85rem; border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+/* 22/12/2026: la fila respira. Misma información, el alto de fila sube de .55 a .78rem. Es lo más barato que separa una herramienta
+   interna de un producto. Las tablas-rejilla que son casi un gráfico (`table.pano`, `table.calor`, `table.asim`, `.tabla-comp`) llevan
+   su propio relleno más apretado y NO se tocan: ahí la densidad es la que hace legible el bloque de color. */
+th, td { padding: .78rem .85rem; border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 tbody tr:last-child > th, tbody tr:last-child > td { border-bottom: 0; }
 tbody tr { transition: background .12s; }
 tbody tr:hover > td, tbody tr:hover > th { background: color-mix(in srgb, var(--accent) 6%, transparent); }
@@ -464,8 +467,14 @@ table.pano .pano-lab { letter-spacing: .02em; }
 html { scrollbar-color: #2c2c2f transparent; }
 body { background: radial-gradient(900px 380px at 8% -10%, rgba(255, 255, 255, .045), transparent 60%), var(--bg); background-attachment: fixed; font-variant-numeric: tabular-nums; }
 
-/* Gráficos que leen colores de la página: se conservan exactamente como estaban */
-.scatter, svg.cuadrante, svg.scale, .q-liga, .q-corte, .q-jugador { --text: #e9edf7; --muted: #8f9ab8; --line: #222c4a; --accent: #4db8ff; --surface: #0e1427; }
+/* 22/12/2026 — AQUÍ HABÍA UNA EXCEPCIÓN Y SE HA QUITADO (pedido del usuario: «coherencia máxima»).
+   Decía: `.scatter, svg.cuadrante, svg.scale, .q-liga, .q-corte, .q-jugador { --text:#e9edf7; --muted:#8f9ab8; --line:#222c4a;
+   --accent:#4db8ff; --surface:#0e1427; }`. Era un resto del diseño azulado anterior, conservado al pasar al tema monocromo con la nota
+   «se conservan exactamente como estaban». Hacía dos destrozos: la dispersión, la escala y los cuadrantes salían sobre un azul oscuro
+   que no era el negro del resto, y —peor— el punto del jugador en los cuadrantes DSI/EUR (`.q-jugador { fill: var(--accent) }`) salía
+   AZUL, que es el color de la pierna izquierda. Un color reservado usado para otra cosa.
+   Al borrarla, esos cuadros heredan las variables de la página: texto #ececec, línea #232325 y acento #f1f1f1, que es el blanco del
+   jugador. Ni una regla nueva: lo que hacía falta era quitar la vieja. */
 /* Los gráficos mantienen el tamaño que tenían (el panel principal es ahora más ancho) */
 .chart-box, .doc-panel, svg.radar-svg, svg.scale { max-width: 55rem; }
 
@@ -484,10 +493,12 @@ main { max-width: 92rem; padding: 1.5rem 1.7rem 4rem; }
 .nav a.active { background: rgba(255, 255, 255, .09); color: #fff; box-shadow: inset 2px 0 0 #f1f1f1; }
 .nav a.active::before { color: #fff; }
 
-/* Tarjetas */
-.card { background: linear-gradient(180deg, #111112, #0c0c0d); border: 1px solid rgba(255, 255, 255, .07); padding: 1.35rem 1.6rem; }
+/* Tarjetas (22/12/2026: SIN CAJA, ver «Capa visual» al final de la hoja). Lo que separa un apartado del siguiente es el aire y la línea
+   fina bajo su título, no un recuadro. Las cajas se usan cuando falta jerarquía; con jerarquía sobran. Se conserva la clase `.card`
+   porque es el envoltorio de medio dashboard —y la red de seguridad de cada tarjeta cuelga de ella—: lo que cambia es cómo se ve. */
+.card { background: transparent; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin-bottom: 2.3rem; }
 .card h2 { font-size: 1.08rem; letter-spacing: -.012em; }
-.card h2::before { width: 3px; background: #f1f1f1; }
+.card h2::before { content: none; }
 .page-title { font-size: 1.7rem; font-weight: 650; letter-spacing: -.025em; }
 .refs { border-top-color: rgba(255, 255, 255, .07); }
 
@@ -506,8 +517,9 @@ select:focus, input:focus { border-color: #b4b4b8; box-shadow: 0 0 0 3px rgba(25
 :focus-visible { outline-color: #d8d8dc; }
 
 /* Tablas, pestañas, chips y selección */
-.table-wrap { background: #0a0a0b; border-color: rgba(255, 255, 255, .08); }
-thead th { background: #121213; color: #8c8c90; }
+/* 22/12/2026: la tabla tampoco va en caja. Lo que ordena las columnas es la línea bajo la cabecera, no un marco alrededor. */
+.table-wrap { background: transparent; border: 0; border-radius: 0; }
+thead th { background: transparent; color: #8c8c90; border-bottom: 1px solid var(--line); }
 tbody tr:hover > td, tbody tr:hover > th { background: rgba(255, 255, 255, .035); }
 tr.hdr th, tr.hdr td, tr.origin td { background: #17171a; }
 .tabs { background: #0a0a0b; border-color: #232325; }
@@ -517,7 +529,10 @@ tr.hdr th, tr.hdr td, tr.origin td { background: #17171a; }
 .chip.on, .test-item.on { background: #f1f1f1; color: #0a0a0a; border-color: #f1f1f1; box-shadow: none; }
 .steps li.active { background: #1a1a1c; border-color: #8c8c90; box-shadow: none; }
 .test-list h3 { background: rgba(255, 255, 255, .06); border: 1px solid #34343a; color: #e4e4e6; }
-.sec-titulo { background: rgba(255, 255, 255, .055); border-left-color: #f1f1f1; }
+/* 22/12/2026: el título de sección deja de ser una pastilla gris con barra a la izquierda y pasa a ser texto con una línea fina debajo,
+   igual que el título de una tarjeta. Mismo papel, mismo tratamiento: así se sabe de un vistazo qué nivel se está leyendo. */
+.sec-titulo { background: none; border-left: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0 0 .45rem;
+  font-size: 1.1rem; font-weight: 600; letter-spacing: -.01em; text-transform: none; margin: 2rem 0 .8rem; }
 .tabla-comp .media-grupo th, .tabla-comp .media-grupo td { background: rgba(255, 255, 255, .05); }
 .pano-th:hover { background: rgba(255, 255, 255, .07); }
 table.pano .sel { background: rgba(255, 255, 255, .06); }
@@ -541,7 +556,10 @@ main a.tab { color: var(--muted); } main a.tab.on { color: #fff; }
 text.asim-r, tspan.asim-r { fill: var(--side-r); } text.asim-l, tspan.asim-l { fill: var(--side-l); }
 
 /* Bloque Asimetrías del perfil del jugador */
-.asim-h-bloque { margin: 1.4rem 0 .2rem; font-size: 1.05rem; text-transform: uppercase; letter-spacing: .06em; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+/* 22/12/2026: este encabezado se queda EN MAYÚSCULA a propósito, contra la regla general de la capa visual. No es un descuido: el usuario
+   pidió expresamente (26/11/2026) «variables y tests en minúscula; bloques y subbloques en mayúscula», y hay una prueba de navegador que lo
+   comprueba. Una decisión suya no se deshace de rebote al cambiar el aspecto. Pendiente de preguntarle si ahora quiere lo contrario. */
+.asim-h-bloque { margin: 1.4rem 0 .2rem; font-size: 1.1rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
 .asim-h-sub { margin: .9rem 0 .2rem; font-size: .9rem; color: var(--muted); font-weight: 650; }
 .asim-test { margin: .5rem 0 1rem; }
 table.asim { width: 100%; table-layout: fixed; border-collapse: collapse; }
@@ -731,10 +749,11 @@ table.dsieur th[scope="row"] { text-align: left; font-weight: 600; white-space: 
 .plg > summary:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 6px; }
 .plg-extra { margin-left: auto; font-size: .76rem; font-weight: 500; letter-spacing: .04em; color: var(--muted); text-transform: none; }
 
-/* Nivel 1 · BLOQUE: cabecera de sección de verdad, con banda, barra blanca y aire por encima. */
-.plg-bloque { margin-top: 1.7rem; }
-.plg-bloque > summary.asim-h-bloque { margin: 0; padding: .55rem .8rem; border: 0; border-left: 3px solid #f1f1f1; border-radius: 8px;
-  background: rgba(255, 255, 255, .06); font-size: 1.02rem; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; color: var(--text); }
+/* Nivel 1 · BLOQUE: cabecera de sección de verdad, con aire por encima. 22/12/2026: la banda gris y la barra blanca se van; lo que
+   distingue este nivel del siguiente es el tamaño y la línea, no un recuadro. Los tres niveles siguen pesando distinto. */
+.plg-bloque { margin-top: 2rem; }
+.plg-bloque > summary.asim-h-bloque { margin: 0; padding: 0 0 .45rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+  background: none; font-size: 1.1rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--text); }
 .plg-bloque > .plg-cuerpo { padding: .2rem 0 .4rem .55rem; border-left: 1px solid rgba(255, 255, 255, .07); margin-left: 1px; }
 
 /* Nivel 2 · SUBCATEGORÍA: rótulo pequeño y apagado, con una regla fina que lo separa de lo anterior. */
@@ -779,11 +798,14 @@ table.dsieur th[scope="row"] { text-align: left; font-weight: 600; white-space: 
 .nav a.active::after { content: ''; margin-left: auto; width: .35rem; height: .35rem; border-radius: 50%; background: #fff; opacity: .9; }
 .nav a { display: flex; align-items: center; }
 
-/* Cabecera de panel (26/11/2026): cada cuadro empieza con una banda con su título, separada del contenido por una línea. Es la parte VISUAL de la
-   propuesta del 26/11 —la que gustó—, sin los cuadros de métricas, que no añadían información de valor. */
-.card > h2 { margin: -1.35rem -1.6rem 1.1rem; padding: .62rem 1.6rem; background: rgba(255, 255, 255, .05);
-  border-bottom: 1px solid rgba(255, 255, 255, .08); font-size: .8rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
-.card .card > h2 { margin: -1.35rem -1.6rem 1.1rem; }
+/* Cabecera de panel (26/11/2026; rehecha el 22/12/2026, ver «Capa visual» al final de la hoja). Era una banda gris con el título en
+   VERSALITAS pequeñas y muy espaciadas. Dos problemas: las versalitas son para rótulos de columna, no para el título de un apartado —al
+   ponerlas en los dos sitios el título no pesaba más que la cabecera de su propia tabla—, y la banda gris es otra caja. Ahora el título
+   es lo que es: texto grande en caja baja, con una línea fina debajo. El `text-transform` desaparece, así que cada título se lee TAL
+   COMO está escrito en su pantalla; el único escrito en mayúsculas es «COMPOSITE PROFILE SCORE». */
+.card > h2 { margin: 0 0 1rem; padding: 0 0 .5rem; background: none; border-bottom: 1px solid var(--line);
+  font-size: 1.24rem; font-weight: 600; letter-spacing: -.012em; text-transform: none; }
+.card .card > h2 { margin: 1.6rem 0 1rem; }
 /* Cifras que cuadran en columna: todos los dígitos ocupan lo mismo. */
 table, .num, .band { font-variant-numeric: tabular-nums; }
 
@@ -846,6 +868,39 @@ table.calor th[scope="row"] { white-space: nowrap; font-weight: 650; text-align:
   --g-eje: 9px;
   --g-rotulo: 12px;
 }
+
+/* ====================================================================================================================================
+   MODO BLANCO DE LOS GRÁFICOS (22/12/2026, pedido del usuario: «fondo negro y la letra, y opción a que sean en blanco de fondo por si
+   deseo imprimirlos», con un botón visible «para poder copiar imágenes en blanco también»).
+
+   Cómo funciona. El conmutador pone la clase `graficos-claros` en el <html>. Solo cambia los GRÁFICOS: la interfaz sigue en negro, que
+   es como se trabaja. Y solo cambia dentro de las raíces que se listan aquí, una por tipo de cuadro; NO se tocan las variables de la
+   página, porque `.exportable` envuelve también tablas y darles la vuelta las dejaría en blanco sobre blanco.
+
+   Por qué los mismos colores están escritos aquí y en colores.js. Un gráfico de lienzo (Chart.js) no puede leer una variable CSS: el
+   color tiene que llegarle como texto desde JavaScript. Un gráfico SVG dibujado con clases sí la lee, y al exportar a PNG `copiar.js`
+   copia el estilo YA CALCULADO, así que viaja bien. Los dos caminos son necesarios y por eso hay dos copias. Para que no se separen
+   —que es el fallo clásico de este dashboard— `prueba-paleta.test.mjs` lee esta hoja y la compara con `PALETAS.blanco` y
+   `BANDAS_HEX.blanco` de colores.js, valor a valor. Si alguien cambia uno de los dos, la prueba lo dice con su nombre. */
+html.graficos-claros .scatter, html.graficos-claros svg.cuadrante, html.graficos-claros svg.scale,
+html.graficos-claros .asim-svg, html.graficos-claros svg.ranking, html.graficos-claros svg.perfil-pos,
+html.graficos-claros svg.radar-svg, html.graficos-claros table.calor, html.graficos-claros .chart-box, html.graficos-claros .doc-panel {
+  --text: #111111; --muted: rgba(0,0,0,0.55); --line: rgba(0,0,0,0.20); --bg: #FFFFFF; --surface: #FFFFFF; --accent: #111111;
+  --side-l: #0A6FB0; --side-r: #A85500; --side-text: #FFFFFF;
+  --ok: #1f6b3e; --esc-peor: #a01c1c;
+  --b1: #a01c1c; --b2: #c2650a; --b3: #a8841f; --b4: #7d6000; --b5: #3f9169; --b6: #14532d;
+  --b1t: #fff; --b2t: #fff; --b3t: #fff; --b4t: #fff; --b5t: #fff; --b6t: #fff;
+}
+/* El fondo del lienzo. `color` va SOLO en los contenedores HTML: puesto sobre un selector que alcanza un SVG, `prueba-copiar-imagen`
+   lo caza con razón, porque es una propiedad de presentación que la exportación a PNG tendría que copiar y no copia. */
+html.graficos-claros .chart-box.doc, html.graficos-claros .doc-panel { background: #FFFFFF; color: #111111; }
+html.graficos-claros svg.radar-svg, html.graficos-claros svg.cuadrante, html.graficos-claros .scatter, html.graficos-claros svg.scale { background: #FFFFFF; }
+/* El conmutador, en la barra de arriba: dos estados visibles, no una casilla que haya que interpretar. */
+.sw-graf { display: inline-flex; gap: .15rem; margin-left: auto; }
+.sw-graf button { padding: .2rem .7rem; font-size: .7rem; letter-spacing: .09em; text-transform: uppercase; border-radius: 999px;
+  background: transparent; border: 1px solid var(--line); color: var(--muted); box-shadow: none; }
+.sw-graf button[aria-pressed="true"] { background: #f1f1f1; color: #0a0a0a; border-color: #f1f1f1; }
+.ver { margin-left: .75rem; }
 /* 21/12/2026: el ranking de una variable con lados es una mancuerna por jugador. Azul y naranja son los lados, como en todo el dashboard; la media,
    que es la que marca el puesto, va como una marca fina para no competir con ellos. */
 td.media-lados { font-weight: 600; } /* 21/12/2026: la media de las dos piernas en la tabla de plantilla. */
@@ -1159,6 +1214,11 @@ table.evo-tabla tr.evo-si { background: color-mix(in srgb, var(--b6) 12%, transp
 
 /* Red de seguridad: lo que se ve cuando una pantalla falla al dibujarse (3/12/2026). Tiene que leerse como «esta pantalla ha fallado», nunca como
    «he perdido los datos», así que lo primero que se lee es que los datos están intactos. */
+/* 22/12/2026: aviso de valores fuera de lo normal al importar. */
+.tabla-atipicos .atip-veces { font-weight: 700; color: var(--fail); }
+.tabla-atipicos td div + div { margin-top: .25rem; }
+.red-seguridad-tarjeta { border: 1px dashed var(--fail); border-radius: 6px; padding: .6rem .8rem; }
+.red-seguridad-tit { margin: 0 0 .4rem; }
 .red-seguridad { border-left: 3px solid var(--b2); }
 .red-seguridad h2 { margin-top: 0; }
 .red-seguridad .actions { margin: .8rem 0 .4rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
@@ -1319,6 +1379,48 @@ table .var-test { display: block; font-size: .66rem; font-weight: 500; line-heig
 .int-campo { display: grid; grid-template-columns: 11.5rem 1fr; gap: 1.4rem; align-items: start; }
 .int-campo textarea { width: 100%; resize: vertical; }
 
+/* ====================================================================================================================================
+   CAPA VISUAL (22/12/2026). El usuario comparó la pantalla actual del COMPOSITE con una muestra y aprobó la muestra. Cinco cambios, y
+   ninguno más. Los cuatro primeros están escritos ARRIBA, cada uno en la regla que ya definía ese concepto (tarjeta, título de tarjeta,
+   título de sección, cabecera de bloque, relleno de fila), para no dejar dos definiciones de lo mismo. Aquí abajo queda solo lo que no
+   existía antes: la insignia de percentil.
+
+   LO QUE NO SE TOCA, a propósito:
+   · Los gráficos. Ni un SVG, ni un lienzo, ni una paleta, ni un tamaño de letra de gráfico.
+   · El mapa de calor, el ranking y el perfil por posición: ahí el color ES el dato, no un adorno; quitarlo rompería el cuadro.
+   · El nivel 3 de la jerarquía (`.plg-test`), que sigue siendo una caja cerrada: delimita un test del siguiente cuando hay quince
+     seguidos, y una línea fina no basta para eso.
+   · Los colores de banda (`--b1`…`--b6`) y los de lado (azul = Left, naranja = Right). Lo que cambia es CUÁNTO sitio ocupan.
+
+   LA INSIGNIA DE PERCENTIL. Antes: una pastilla rellena de color en cada celda. Cuando todo grita, no se oye nada; y una pastilla
+   rellena pesa lo mismo si el percentil es un 48 (que no pide nada) que si es un 4 (que pide algo hoy). Ahora: el número en gris, con
+   un punto de color de 6 px delante, y el punto SOLO aparece por debajo de 35 y por encima de 65. Los dos umbrales no son inventados:
+   son exactamente los límites de banda que ya usa `bandFor` en percentiles.js (35 y 65 separan las dos bandas centrales de las demás),
+   así que esto no añade un criterio nuevo al dashboard, solo deja de pintar las dos bandas que significan «dentro de lo normal».
+   OJO: un jugador con todo por debajo de 35 seguirá viendo casi todos los puntos rojos. Eso es su perfil, no la hoja de estilos.
+   El mapeo banda → color vive en UN solo sitio (las seis reglas de `--punto`); las dos excepciones de abajo leen de ahí mismo. */
+.band { display: inline-flex; align-items: baseline; gap: .34em; padding: 0; border: 0; border-radius: 0; background: none;
+  color: var(--text); font-weight: 600; white-space: nowrap; }
+.band::before { content: ''; flex: none; align-self: center; width: .46em; height: .46em; border-radius: 50%; background: var(--punto); }
+.band { --punto: transparent; --banda: transparent; --banda-t: var(--text); }
+.band.band-rojo { --punto: var(--b1); --banda: var(--b1); --banda-t: var(--b1t); }
+.band.band-naranja { --punto: var(--b2); --banda: var(--b2); --banda-t: var(--b2t); }
+.band.band-amarillo-suave { --punto: transparent; --banda: var(--b3); --banda-t: var(--b3t); }
+.band.band-amarillo { --punto: transparent; --banda: var(--b4); --banda-t: var(--b4t); }
+.band.band-verde-suave { --punto: var(--b5); --banda: var(--b5); --banda-t: var(--b5t); }
+.band.band-verde { --punto: var(--b6); --banda: var(--b6); --banda-t: var(--b6t); }
+
+/* Las DOS excepciones, que siguen siendo pastilla rellena porque sin el relleno no dicen nada:
+   · `.band-solo` (Déficits): un círculo de color SIN número. Es el hallazgo por criterio clínico, que no tiene percentil que enseñar;
+     si se queda en un punto de 6 px sobre fondo negro, desaparece.
+   · `.fatiga-estado-banda` (Load Monitoring): el estado del día, que es un bloque de 11 rem y el titular de la pantalla. */
+.band.band-solo, .fatiga-estado-banda.band { background: var(--banda); color: var(--banda-t); border: 1px solid rgba(0, 0, 0, .25); }
+.band.band-solo { border-radius: 999px; padding: .1rem .25rem; display: inline-block; min-width: 2.1rem; }
+.band.band-solo::before, .fatiga-estado-banda.band::before { content: none; }
+
+/* Sin recuadro, dos tarjetas en columnas contiguas se confunden: el aire entre ellas tiene que hacer el trabajo que hacía el borde. */
+.grid { gap: 1.7rem 2.4rem; }
+
 /* ---- Impresión (15/12/2026, pedido del usuario: «que todo sea negro es gran gasto de tinta»). ----------------------------------------------
    No se añade un tema claro: el dashboard YA tiene paleta clara en `:root` y solo se pone oscuro cuando el sistema lo pide
    (`prefers-color-scheme: dark`). Aquí basta con repetir esa paleta clara, y todo lo que use las variables se da la vuelta solo. La ventaja
@@ -1344,9 +1446,14 @@ table .var-test { display: block; font-size: .66rem; font-weight: 500; line-heig
   .chart-box, canvas, .rejilla-variables, svg.ranking { display: none !important; }
 
   /* El color pasa al texto: ni un recuadro relleno. */
-  .band, td.band-rojo, td.band-naranja, td.band-amarillo, td.band-amarillo-suave, td.band-verde, td.band-verde-suave {
+  .band.band-solo, td.band-rojo, td.band-naranja, td.band-amarillo, td.band-amarillo-suave, td.band-verde, td.band-verde-suave {
     background: transparent !important; border: 1px solid currentColor !important; font-weight: 700;
   }
+  /* 22/12/2026: en pantalla la insignia ya es texto con un punto de color delante, así que al imprimir se queda en texto y nada más:
+     ni recuadro ni punto. Se gasta aún menos tinta y se lee igual, porque el color sigue estando en el número.
+     `.band-solo` queda FUERA: es un círculo sin número, y sin su borde no se imprimiría nada en esa celda. */
+  .band:not(.band-solo) { background: transparent !important; border: 0 !important; font-weight: 700; }
+  .band:not(.band-solo)::before { display: none !important; }
   .band-rojo, td.band-rojo { color: #a01c1c !important; }
   .band-naranja, td.band-naranja { color: #9a4a00 !important; }
   .band-amarillo, td.band-amarillo, .band-amarillo-suave, td.band-amarillo-suave { color: #6b5200 !important; }

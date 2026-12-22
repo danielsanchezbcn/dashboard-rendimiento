@@ -277,4 +277,26 @@ const vHold = [{ id: 1, name: 'External Load (kg)', kind: 'raw', sides: 'single'
 const rH = M.buildRows(hold, { headerRow: 1, noHeader: true, fixedDate: '2026-11-08', cols: [{ role: 'jugador' }, { role: 'ignorar' }, { role: 'valor', variableId: 1, side: 'S' }] }, vHold);
 check('sin encabezados: Sergi Puig entra con 12,5 y la carga 0 de Stuani es un valor válido', rH.rows.length === 5 && rH.rows[0].playerText === 'SERGI PUIG' && rH.rows[0].values[1].S === 12.5 && rH.rows[3].values[1].S === 0 && rH.rows[3].ok);
 check('sin encabezados: filas con carga válida = 3, sin carga o sin jugador = no válidas', rH.rows.filter((r) => r.ok).length === 3 && rH.rows.filter((r) => !r.ok).length === 2 && rH.rows[2].sinDatos === true, JSON.stringify(rH.rows.map((r) => r.ok)));
+// 22/12/2026: aviso de valores fuera de lo normal ANTES de guardar. Un salto nulo o una celda corrida entraban en silencio y se quedaban como el
+// «Latest» del jugador, que es el valor que mandan el COMPOSITE, los percentiles y los informes.
+{
+  const jug = await db.players.add({ name: 'Atipico Test', normalized: 'atipico test', status: 'active' });
+  const vid = String(vPF.id);
+  for (const [i, f] of ['2026-01-10', '2026-02-10', '2026-03-10', '2026-04-10'].entries()) {
+    await db.sessions.add({ playerId: jug, testId: test.id, protocolId: null, date: f, time: '', status: 'valid',
+      values: { [vid]: { S: 300 + i * 3 } }, reps: { [vid]: { S: 1 } } });
+  }
+  const fila = (valor) => [{ ok: true, rowNumber: 2, playerText: 'Atipico Test', date: '2026-05-10', time: '',
+    values: { [vid]: { S: valor } }, reps: { [vid]: { S: 1 } }, body: {}, issues: [] }];
+  const res = { 'Atipico Test': { action: 'link', playerId: jug } };
+  const normal = await M.planImport(db, { rows: fila(307), testId: test.id, resolutions: res });
+  check('importación: un valor normal no levanta ningún aviso', (normal.sessions[0]?.atipicos ?? []).length === 0, JSON.stringify(normal.sessions[0]?.atipicos));
+  const raro = await M.planImport(db, { rows: fila(950), testId: test.id, resolutions: res });
+  const av = raro.sessions[0]?.atipicos ?? [];
+  check('importación: un valor imposible se señala antes de guardar', av.length === 1 && raro.counts.atipicos === 1, JSON.stringify({ av, c: raro.counts.atipicos }));
+  check('importación: el aviso lleva nombre de variable, valor y cuántas veces se sale',
+    !!av[0] && typeof av[0].nombre === 'string' && av[0].valor === 950 && av[0].veces > 3, JSON.stringify(av[0]));
+  check('importación: por defecto la sesión rara se sigue importando', raro.sessions[0]?.status === 'nueva', raro.sessions[0]?.status);
+}
+
 process.exit(failed ? 1 : 0);

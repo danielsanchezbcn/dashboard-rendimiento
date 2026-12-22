@@ -25,7 +25,7 @@ const TRADUCIDOS = [
   'pages-asimetrias.js', 'pages-deficits.js', 'cohen.js', 'asim-ui.js', 'dominancia.js',
   // Fase 2 (11/12/2026): Normative Benchmarking, COMPOSITE, percentiles, radar, DSI/EUR, evolución y perfil carga-velocidad.
   'pages-normativo.js', 'pages-normativo-unificado.js', 'pages-composite.js', 'composite.js', 'pages-cualidad.js',
-  'pages-percentiles.js', 'percentiles.js', 'pages-radar.js', 'radar.js', 'pages-dsieur.js', 'dsieur.js', 'grupo.js',
+  'vista-percentiles.js', 'percentiles.js', 'pages-radar.js', 'radar.js', 'pages-dsieur.js', 'dsieur.js', 'grupo.js',
   'pages-evolucion.js', 'evolucion.js', 'pages-fv.js', 'fuerzavelocidad.js',
   // 12/12/2026: «Specific Intervention Proposal» nace ya en inglés, así que entra en el guardia desde el primer día.
   'intervencion.js', 'pages-intervencion.js',

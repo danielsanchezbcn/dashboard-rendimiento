@@ -28,11 +28,14 @@ const btn = (label) => $$('button, a.btn').find((b) => b.textContent.trim().star
 await import('./main.js');
 await tick(600);
 
+// La versión sale de db.js, que es donde vive: una sola copia (22/12/2026).
+const dbm = await import('./db.js');
+
 // Navegación
 const links = $$('nav a').map((a) => a.textContent.trim());
 check('menú con 6 entradas, con «Configuración ISO-rack» justo detrás de «Team-Wide Analysis»', links.length === 6 && links.join(' | ') === 'Inicio | Players | Team-Wide Analysis | Configuración ISO-rack | Catálogo de tests | Importar', links.join(' | '));
 check('Inicio agrupa Copias de seguridad (con el resumen dentro) y Configuración en pestañas', ['Copias de seguridad', 'Configuración'].every((t) => $$('.tabs-nav a').some((a) => a.textContent.trim() === t)), $$('.tabs-nav a').map((a) => a.textContent.trim()).join(' | '));
-check('versión visible 4-0.1.0', document.querySelector('.ver')?.textContent === 'v10i-1.0.0', document.querySelector('.ver')?.textContent);
+check(`la versión que se enseña es la de db.js (${dbm.APP_VERSION})`, document.querySelector('.ver')?.textContent === `v${dbm.APP_VERSION}`, document.querySelector('.ver')?.textContent);
 check('inicio por defecto con aria-current', $('nav a[aria-current="page"]')?.textContent === 'Inicio');
 check('aviso de que no hay copia (sin plazo definido)', /Todavía no has creado ninguna copia/.test(text()));
 check('almacenamiento no persistente explicado', /no garantiza conservar los datos/.test(text()));
@@ -100,7 +103,6 @@ check('copia inválida: errores visibles y sin botón de restaurar activo', /no 
 // Copia cifrada
 {
   const mod = await import('./backup.js');
-  const dbm = (await import('./db.js'));
   const d = dbm.createDb(); await d.open();
   const inner = await mod.buildBackup(d, dbm.APP_VERSION);
   const { blob } = await mod.encodeBackup(inner, { gzip: true, password: 'clave-segura-1' });

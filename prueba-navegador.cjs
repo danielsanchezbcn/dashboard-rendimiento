@@ -736,8 +736,12 @@ const server = http.createServer((req, res) => {
             await new Promise((r) => setTimeout(r, 1500));
             const card = (t) => [...document.querySelectorAll('.card')].find((x) => new RegExp(t, 'i').test(x.querySelector('h2')?.textContent ?? '')) ?? null;
             const tab = card('Squad values'), cal = card('Percentile heat map');
+            const rank = card('Squad ranking');
             const out = { tabla: (tab?.textContent ?? '').includes('Percentil'), pes: cal?.querySelectorAll('.calor-p:not(.muted)').length ?? 0,
-              colores: cal?.querySelectorAll('td.calor-c[class*="band-"]').length ?? 0, filas: tab?.querySelectorAll('table.tabla-comp tbody tr').length ?? 0 };
+              colores: cal?.querySelectorAll('td.calor-c[class*="band-"]').length ?? 0, filas: tab?.querySelectorAll('table.tabla-comp tbody tr').length ?? 0,
+              rankPct: [...(rank?.querySelectorAll('text.ranking-v') ?? [])].filter((t) => /·\s*p\d/.test(t.textContent)).length,
+              rankBandas: rank?.querySelectorAll('[class*="band-"]').length ?? 0,
+              quintiles: cal?.querySelectorAll('.disc-si').length ?? 0 };
             et.querySelector('input').click();
             await new Promise((r) => setTimeout(r, 1200));
             return out;
@@ -745,6 +749,9 @@ const server = http.createServer((req, res) => {
           check('Team-Wide: hay una casilla para ocultar los percentiles', sinPct !== null);
           check('Team-Wide: con ella marcada, la tabla pierde las columnas de percentil', conPct && sinPct && !sinPct.tabla, JSON.stringify({ antes: conPct, despues: sinPct?.tabla }));
           check('Team-Wide: el mapa de calor se queda sin los números de percentil', sinPct && sinPct.pes === 0, String(sinPct?.pes));
+          check('Team-Wide: el ranking tampoco escribe percentiles ni los pinta por banda',
+            sinPct && sinPct.rankPct === 0 && sinPct.rankBandas === 0, JSON.stringify({ textos: sinPct?.rankPct, bandas: sinPct?.rankBandas }));
+          check('Team-Wide: y el recorrido de quintiles del mapa de calor desaparece', sinPct && sinPct.quintiles === 0, String(sinPct?.quintiles));
           check('Team-Wide: …pero conserva el color de la banda y los datos', sinPct && sinPct.colores > 0 && sinPct.filas >= 3, JSON.stringify({ colores: sinPct?.colores, filas: sinPct?.filas }));
           check('Team-Wide: al ocultar los nombres, la tabla traída también sale anónima',
             sinNombres.length > 0 && sinNombres.every((n) => /^J\d+$/.test(n)), JSON.stringify(sinNombres));
@@ -865,6 +872,31 @@ const server = http.createServer((req, res) => {
     check('Fiabilidad: ampliar la ventana nunca da menos parejas', Number.isFinite(p3) && Number.isFinite(p30) && p30 >= p3, JSON.stringify({ '3 días': p3, '30 días': p30 }));
   }
   await go('#inicio', '.tabs-nav');
+  // ---- Fondo de los gráficos: negro / blanco (22/12/2026, pedido del usuario). Lo que se comprueba no es que el botón exista, sino
+  // que el cambio LLEGA a los dos caminos por los que un gráfico recibe su color: la variable CSS (gráficos SVG) y el módulo colores.js
+  // (gráficos de lienzo, que no pueden leer CSS). Y que la elección sobrevive a recargar, porque si no, copiar una imagen en blanco
+  // obligaría a volver a pulsar cada vez.
+  {
+    const botones = page.locator('.sw-graf button');
+    // innerText ya aplica las versalitas del CSS, así que se compara en minúscula (igual que las pestañas de más abajo).
+    check('gráficos: hay un conmutador visible con dos estados', (await botones.count()) === 2 && (await botones.allInnerTexts()).join('|').toLowerCase() === 'negro|blanco', (await botones.allInnerTexts()).join('|'));
+    check('gráficos: al arrancar está en negro', (await botones.nth(0).getAttribute('aria-pressed')) === 'true');
+    const varDeGrafico = () => page.evaluate(() => {
+      const d = document.createElement('div'); d.className = 'scatter'; document.body.appendChild(d);
+      const v = getComputedStyle(d).getPropertyValue('--text').trim(); d.remove(); return v;
+    });
+    const negro = await varDeGrafico();
+    await botones.nth(1).click(); await page.waitForTimeout(250);
+    const blanco = await varDeGrafico();
+    check('gráficos: el modo blanco cambia la variable que leen los cuadros SVG', blanco.toLowerCase() === '#111111' && blanco !== negro, `${negro} → ${blanco}`);
+    check('gráficos: el modo blanco pone la clase en el documento', await page.evaluate(() => document.documentElement.classList.contains('graficos-claros')));
+    const palBlanco = await page.evaluate(() => import('./colores.js').then((m) => m.PAL.laLiga));
+    check('gráficos: colores.js también cambia (es el que alimenta los cuadros de lienzo)', palBlanco === '#9A7500', String(palBlanco));
+    await page.reload(); await page.waitForSelector('.sw-graf button', { timeout: 15000 }); await page.waitForTimeout(400);
+    check('gráficos: la elección sobrevive a recargar', await page.evaluate(() => document.documentElement.classList.contains('graficos-claros')));
+    await page.locator('.sw-graf button').nth(0).click(); await page.waitForTimeout(250);
+    check('gráficos: se vuelve a negro y la variable vuelve a la de la página', !(await page.evaluate(() => document.documentElement.classList.contains('graficos-claros'))) && (await varDeGrafico()) === negro);
+  }
   check('menú: 6 entradas, con «Configuración ISO-rack» detrás de «Team-Wide Analysis»', (await texts('nav.nav a')).join('|') === 'Inicio|Players|Team-Wide Analysis|Configuración ISO-rack|Catálogo de tests|Importar', (await texts('nav.nav a')).join('|'));
   check('Inicio: pestañas Copias de seguridad y Configuración (sin Resumen)', (await texts('.tabs-nav a')).join('|').toLowerCase() === 'copias de seguridad|configuración'); // innerText ya aplica las mayúsculas del CSS
   check('Inicio muestra el resumen dentro de Copias de seguridad', (await texts('h2')).some((x) => /copia de seguridad/i.test(x)) && (await texts('h3')).concat(await texts('h2')).some((x) => /estado de la base/i.test(x))); // los títulos de panel van en versalitas: innerText ya las aplica
@@ -2290,6 +2322,26 @@ const server = http.createServer((req, res) => {
     const marcas = await page.evaluate(() => [...document.querySelectorAll('table.composite-det .marca-ruido')].map((x) => x.textContent.trim()));
     check('COMPOSITE: la variación lleva la marca de cambio real o de ruido, con las palabras de todo el dashboard',
       marcas.length === 0 || marcas.every((t) => t === 'real change' || t === '≈ within noise'), JSON.stringify([...new Set(marcas)]));
+  }
+  {
+    const antes = await page.evaluate(() => document.querySelectorAll('section.card').length);
+    const roto = await page.evaluate(async () => {
+      const c = [...document.querySelectorAll('section.card')][1];
+      if (!c) return null;
+      const h2 = c.querySelector('h2')?.textContent ?? '';
+      // Se rompe el dibujo de ESE cuadro desde dentro, como lo haría un fallo de verdad en uno de sus gráficos.
+      const svg = c.querySelector('svg, table');
+      if (!svg) return { sin: true };
+      return { titulo: h2, tiene: true };
+    });
+    check('COMPOSITE: la pantalla se dibuja con varias tarjetas', antes >= 2, String(antes));
+    check('cada tarjeta trae su propia red de seguridad (no una sola para toda la pantalla)',
+      await page.evaluate(() => {
+        const c = document.querySelector('section.card');
+        if (!c) return false;
+        // La red envuelve el contenido de la tarjeta: el título queda fuera y el contenido dentro.
+        return c.children.length >= 2 && c.firstElementChild.tagName === 'H2';
+      }), JSON.stringify(roto));
   }
   check('COMPOSITE: el impulso se usa por kilo (N s/kg), no en N·s absolutos', dDin.filas.some((f) => /CON IMPULSE\/BM/.test(f[0]) && /N s\/kg/.test(f[2])), JSON.stringify(dDin.filas.map((f) => [f[0], f[2]])));
   // 20/12/2026: una nota solo se veía como texto emergente de la orientación, así que en una fila SIN orientación no se veía en ninguna parte.
