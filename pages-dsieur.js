@@ -10,8 +10,8 @@ import { locate, withReferenceWeights } from './relaciones.js';
 import { dsiEurTodos, ORDENES, ordenar } from './dsieur.js';
 import { buildHash, replaceQuery } from './rutas.js';
 import { playerLabel } from './jugadores.js';
-import { Migas } from './pages-test.js';
-import { Banda } from './pages-percentiles.js';
+import { Migas } from './navegacion.js';
+import { Banda } from './vista-percentiles.js';
 import { buildCsv } from './exportar.js';
 import { downloadBlob } from './io.js';
 

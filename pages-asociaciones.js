@@ -4,7 +4,7 @@ import { evolucionGrupo, lecturaFila, NOTA_SIN_CONTROL, NOTA_FDR } from './grupo
 import { html } from './libs.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, useLoad, SelectorJugadores } from './componentes.js';
-import { VistaTest } from './pages-test.js';
+import { VistaTest } from './vista-plantilla-variable.js';
 import { getSetting } from './db.js';
 import { fmtDay } from './fechas.js';
 import { listCatalog } from './catalogo.js';
@@ -138,13 +138,13 @@ function MapaCalor({ tabla, unidadDe, sinPct = false }) {
         ${x.value === null ? html`<span class="muted">—</span>` : html`<span class="calor-v">${nf(x.value)}</span>${sinPct ? null : x.ev && x.ev.sufficient && x.ev.percentilePerf !== null ? html`<small class="calor-p">p${nf(x.ev.percentilePerf, 0)}</small>` : html`<small class="calor-p muted">n&lt;${x.ev?.minN ?? ''}</small>`}`}</td>`)}
       <td class="num">${f.medio === null ? html`<span class="muted">—</span>` : nf(f.medio, 0)}</td>
       ${/* 3/12/2026 (Cohen): el recorrido de quintiles del jugador. Q1–Q5 en la misma fila es justo lo que el percentil medio no deja ver. */ ''}
-      <td class="num">${f.disc.min === null ? html`<span class="muted">—</span>`
+      <td class="num">${sinPct || f.disc.min === null ? html`<span class="muted">—</span>`
         : f.disc.discordante ? html`<strong class="disc-si" title=${TEXTO_DISCORDANCIA}>Q${f.disc.min}–Q${f.disc.max}</strong>`
           : html`<span class="muted">Q${f.disc.min}${f.disc.max !== f.disc.min ? `–Q${f.disc.max}` : ''}</span>`}</td></tr>`)}</tbody></table></div><//>`;
 }
 
 // ---- Ranking de la plantilla en una variable: una barra por jugador, mejor arriba, con el P50 y el P75 de la referencia marcados.
-function Ranking({ res, etiqueta }) {
+function Ranking({ res, etiqueta, sinPct = false }) {
   if (!res.filas.length) return html`<p class="muted">Ningún jugador de esta población tiene datos de esta variable.</p>`;
   const vals = res.filas.flatMap((f) => [f.value, f.lados?.L?.value, f.lados?.R?.value]).filter((v) => v !== null && v !== undefined)
     .concat([res.p50, res.p75].filter((x) => x !== null));
@@ -154,14 +154,14 @@ function Ranking({ res, etiqueta }) {
   const X = (v) => L + ((v - min) / (max - min || 1)) * (W - L - R);
   return html`<${Copiable} nombre="ranking"><svg class="scatter ranking" viewBox=${`0 0 ${W} ${H}`} width="100%" role="img" aria-label=${`Ranking de la plantilla en ${etiqueta}: ${res.n} jugadores`}>
     ${/* Las dos referencias pueden caer casi encima: la del P75 se escribe una línea más abajo para que no se solapen. */ ''}
-    ${[['p50', res.p50, 'P50', T - 15], ['p75', res.p75, 'P75', T - 4]].filter(([, v]) => v !== null).map(([k, v, t, yt]) => html`<g key=${k}>
+    ${(sinPct ? [] : [['p50', res.p50, 'P50', T - 15], ['p75', res.p75, 'P75', T - 4]]).filter(([, v]) => v !== null).map(([k, v, t, yt]) => html`<g key=${k}>
       <line x1=${X(v)} x2=${X(v)} y1=${T - 1} y2=${H - B} class="gridline ranking-ref" /><text x=${X(v)} y=${yt} text-anchor="middle" class="ranking-reft">${t} ${nf(v, 2)}</text></g>`)}
     ${/* 21/12/2026, decisión del usuario: con una variable de dos lados, cada jugador es una MANCUERNA —punto azul la izquierda, naranja la derecha,
          unidos por una línea— y el puesto lo marca la media, dibujada como una marca fina entre los dos. La longitud de la línea es su asimetría,
          así que el mismo gráfico contesta quién rinde más y quién está descompensado. Sin lados, la barra de siempre. */ ''}
-    ${res.filas.map((f, i) => { const y = T + i * filaH; const banda = f.ev && f.ev.band !== null ? BANDAS[f.ev.band] : null;
+    ${res.filas.map((f, i) => { const y = T + i * filaH; const banda = !sinPct && f.ev && f.ev.band !== null ? BANDAS[f.ev.band] : null;
       const cy = y + (filaH - 4) / 2;
-      const pct = f.ev && f.ev.sufficient && f.ev.percentilePerf !== null ? ` · p${nf(f.ev.percentilePerf, 0)}` : '';
+      const pct = !sinPct && f.ev && f.ev.sufficient && f.ev.percentilePerf !== null ? ` · p${nf(f.ev.percentilePerf, 0)}` : '';
       if (res.dosLados) {
         const L1 = f.lados.L?.value ?? null, R1 = f.lados.R?.value ?? null;
         const hay = [L1, R1].filter((v) => v !== null);
@@ -513,7 +513,7 @@ export function Relaciones({ query = {} }) {
     <${Card} titulo="Squad ranking (one variable)">
       <p class="muted">Una barra por jugador en una variable, con el mejor arriba según la dirección de la variable, el valor y su percentil escritos, y las líneas del P50 y el P75 de la referencia de La Liga.</p>
       <div class="filters"><label>Variable ${html`<select value=${query.rk ?? ''} onChange=${(e) => set({ rk: e.target.value })}><option value="">— Elige una variable —</option>${optsRank.map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}</select>`}</label></div>
-      ${!colRank ? html`<p class="muted">Elige una variable.</p>` : html`<${Ranking} res=${resRank} etiqueta=${colRank.label} />`}
+      ${!colRank ? html`<p class="muted">Elige una variable.</p>` : html`<${Ranking} res=${resRank} etiqueta=${colRank.label} sinPct=${sinPct} />`}
       ${colRank && resRank.direccion === null ? html`<p class="status warn">Esta variable no tiene dirección «mejor/peor» en el catálogo: el orden es de mayor a menor y el color del percentil solo indica su posición en La Liga.</p>` : null}
     <//>
 

@@ -12,7 +12,7 @@ import { expandRelative } from './relativos.js';
 import { withReferenceWeights, massNearest, relationsFor, ratioReferences, strengthOrientation, locate } from './relaciones.js';
 import { columnasNormativas } from './pages-normativo.js';
 import { MarcaCambio } from './ruido-ui.js';
-import { Banda } from './pages-percentiles.js';
+import { Banda } from './vista-percentiles.js';
 import { MIN_N_DEFAULT, perfQuantile, bandFor, BANDS, evaluate } from './percentiles.js';
 import { fitLoadVelocity, classText, pmaxRelativoPorJugador } from './fuerzavelocidad.js';
 import { CUALIDADES, UMBRALES_DEFAULT, T, TEND_MARGEN, testsNecesarios, claveDesc, calcular, referenciaPosicional, pesosDe, expandirImpulsos, alturaDropJump, orientacionDe, tendencia, DESC_IMP100, DESC_CPP, DESC_DJ_CT, DESC_DJ_JH, DESC_DEPTH, DESC_CT, CUALIDAD_REACTIVA, CUALIDAD_PROPULSIVA } from './composite.js';
@@ -49,7 +49,10 @@ const SIN_DATOS = '—';
 // Mismo estilo que el radar del CMJ (negro, Agency FB, jugador en blanco y referencias en amarillo), pero gráfico aparte: el del CMJ no se toca.
 const W = 1000, CX = 500, CY = 300, RREF = 190, R0 = 0;
 // Las tres capas del jugador van en blanco (la paleta reserva el color para izquierda y derecha): se distinguen por el trazo, como en el resto del dashboard.
-const LINEAS = { 'jug-last': { color: PAL.jugador, w: 5, dash: null }, 'jug-pa': { color: PAL.jugador, w: 4, dash: [14, 8] }, 'jug-pb': { color: PAL.jugador, w: 3, dash: [3, 7] }, p50: { color: PAL.laLiga, w: 4, dash: null }, p75: { color: PAL.laLiga, w: 3, dash: [10, 6] }, p50pos: { color: PAL.laLiga, w: 3, dash: [14, 6, 2, 6] }, p75pos: { color: PAL.laLiga, w: 2, dash: [2, 6] } };
+// 22/12/2026: FUNCIÓN y no constante. Antes era un objeto de nivel superior que leía `PAL.jugador` y `PAL.laLiga` al importar el módulo;
+// desde que la paleta tiene dos modos, eso congelaría los colores del modo que hubiera al cargar la página y el radar se quedaría en
+// negro para siempre al pasar a blanco. Se llama al dibujar.
+const lineas = () => ({ 'jug-last': { color: PAL.jugador, w: 5, dash: null }, 'jug-pa': { color: PAL.jugador, w: 4, dash: [14, 8] }, 'jug-pb': { color: PAL.jugador, w: 3, dash: [3, 7] }, p50: { color: PAL.laLiga, w: 4, dash: null }, p75: { color: PAL.laLiga, w: 3, dash: [10, 6] }, p50pos: { color: PAL.laLiga, w: 3, dash: [14, 6, 2, 6] }, p75pos: { color: PAL.laLiga, w: 2, dash: [2, 6] } });
 function wrap(label, max = 15) {
   if (label.length <= max || !label.includes(' ')) return [label];
   const words = label.split(' '); const out = []; let cur = '';
@@ -98,22 +101,22 @@ export function RadarCualidades({ ejes, series, playerName, svgRef, pie = '' }) 
   const HH = Math.round((pie ? yPie + 14 : yLeg + Math.max(0, filas - 1) * 26 + 18));
   return html`<svg ref=${svgRef} xmlns="http://www.w3.org/2000/svg" viewBox=${`0 0 ${W} ${HH}`} width="100%" role="img" class="radar-svg"
       aria-label=${`Composite profile radar for ${playerName}: ${ejes.map((e) => `${e.nombre} ${e.texto ?? pc(e.valor)}`).join('; ')}`}>
-    <rect width=${W} height=${HH} fill="#000" />
-    ${dibujadas.map((sr) => { const st = LINEAS[sr.clave]; return trazos(sr.vals).map((tz, k) => (tz.cerrado
+    <rect width=${W} height=${HH} fill=${PAL.fondo} />
+    ${dibujadas.map((sr) => { const st = lineas()[sr.clave]; return trazos(sr.vals).map((tz, k) => (tz.cerrado
       ? html`<polygon key=${sr.clave + k} points=${tz.pts} fill="none" stroke=${st.color} stroke-width=${st.w} stroke-dasharray=${st.dash?.join(' ') ?? null} stroke-linejoin="round" />`
       : html`<polyline key=${sr.clave + k} points=${tz.pts} fill="none" stroke=${st.color} stroke-width=${st.w} stroke-dasharray=${st.dash?.join(' ') ?? null} stroke-linejoin="round" />`)); })}
     ${geo.map((g) => html`<g key=${g.i}>
-      ${g.lineas.map((l, k) => html`<text key=${k} x=${g.x} y=${g.y0 + k * 23} text-anchor=${g.anchor} font-family=${FONT} font-size="21" font-weight="700" fill=${g.gris ? '#8a8a8a' : '#ffffff'}>${l}</text>`)}
-      <text x=${g.x} y=${g.yMarca} text-anchor=${g.anchor} font-family=${FONT} font-size="26" font-weight="700" fill=${g.gris ? '#8a8a8a' : '#ffffff'}>${g.marca}</text></g>`)}
-    <text x=${CX} y=${CY + 8} text-anchor="middle" font-family=${FONT} font-size="20" fill="#8a8a8a">0 · centre</text>
+      ${g.lineas.map((l, k) => html`<text key=${k} x=${g.x} y=${g.y0 + k * 23} text-anchor=${g.anchor} font-family=${FONT} font-size="21" font-weight="700" fill=${g.gris ? PAL.gris3 : PAL.texto}>${l}</text>`)}
+      <text x=${g.x} y=${g.yMarca} text-anchor=${g.anchor} font-family=${FONT} font-size="26" font-weight="700" fill=${g.gris ? PAL.gris3 : PAL.texto}>${g.marca}</text></g>`)}
+    <text x=${CX} y=${CY + 8} text-anchor="middle" font-family=${FONT} font-size="20" fill=${PAL.gris3}>0 · centre</text>
     <g font-family=${FONT} font-size="19">${(() => {
       const ancho = (sr) => 72 + sr.nombre.length * 9; const GAP = 50;
       const filasK = []; for (let q = 0; q < dibujadas.length; q += 2) filasK.push(dibujadas.slice(q, q + 2));
       return filasK.map((fila, r) => { const total = fila.reduce((a, sr) => a + ancho(sr), 0) + GAP * (fila.length - 1); let x = (W - total) / 2; const y = yLeg + r * 26;
-        return fila.map((sr) => { const st = LINEAS[sr.clave]; const x0 = x; x += ancho(sr) + GAP;
+        return fila.map((sr) => { const st = lineas()[sr.clave]; const x0 = x; x += ancho(sr) + GAP;
           return html`<g key=${sr.clave}><line x1=${x0} x2=${x0 + 60} y1=${y} y2=${y} stroke=${st.color} stroke-width=${st.w} stroke-dasharray=${st.dash?.join(' ') ?? null} /><text x=${x0 + 72} y=${y + 6} fill=${st.color}>${sr.nombre}</text></g>`; }); });
     })()}</g>
-    ${pie ? html`<text x=${CX} y=${yPie} text-anchor="middle" font-family=${FONT} font-size="18" fill="#8a8a8a">${pie}</text>` : null}
+    ${pie ? html`<text x=${CX} y=${yPie} text-anchor="middle" font-family=${FONT} font-size="18" fill=${PAL.gris3}>${pie}</text>` : null}
   </svg>`;
 }
 

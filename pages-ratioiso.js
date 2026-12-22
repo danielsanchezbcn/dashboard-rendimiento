@@ -12,7 +12,7 @@ import { expandRelative } from './relativos.js';
 import { pairContext } from './isohold.js';
 import { buildHash, replaceQuery } from './rutas.js';
 import { playerLabel } from './jugadores.js';
-import { Migas } from './pages-test.js';
+import { Migas } from './navegacion.js';
 import { buildCsv } from './exportar.js';
 import { downloadBlob } from './io.js';
 import { dn } from './nombres.js';

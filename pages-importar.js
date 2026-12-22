@@ -60,6 +60,7 @@ function ImportarFicheros() {
   const [atl, setAtl] = useState(null);
   const [choices, setChoices] = useState({});
   const [repeChoices, setRepeChoices] = useState({});
+  const [atipChoices, setAtipChoices] = useState({});   // 22/12/2026: qué hacer con las sesiones cuyo valor se sale de lo normal
   const [result, setResult] = useState(null);
   const [missing, setMissing] = useState([]);
   const [delIds, setDelIds] = useState({});
@@ -152,6 +153,7 @@ function ImportarFicheros() {
     setDelIds({});
     setChoices({});
     setRepeChoices({});
+    setAtipChoices({});
     setStep('resumen');
   });
 
@@ -177,7 +179,7 @@ function ImportarFicheros() {
       setResult({ ...rv, copia }); setStep('resultado'); bump();
       return;
     }
-    const r = await I.commitImport(db, { file, sheetName: sheet.name, mappingName, testId: Number(testId), protocolId: protocolId ? Number(protocolId) : null, mapping: { headerRow, cols, fixedDate, noHeader, subHeader }, parsed, plan, conflictChoices: choices, repeatChoices: repeChoices, rememberAlias: remember });
+    const r = await I.commitImport(db, { file, sheetName: sheet.name, mappingName, testId: Number(testId), protocolId: protocolId ? Number(protocolId) : null, mapping: { headerRow, cols, fixedDate, noHeader, subHeader }, parsed, plan, conflictChoices: choices, repeatChoices: repeChoices, atipicoChoices: atipChoices, rememberAlias: remember });
     const ids = Object.keys(delIds).filter((k) => delIds[k]).map(Number);
     if (ids.length) r.eliminadas = (await I.applyMissingDeletion(db, { ids, source: I.IMPORT_SOURCE, batchByTest: { [Number(testId)]: r.batchId } })).eliminadas;
     const batch = (await I.listBatches(db)).find((b) => b.id === r.batchId);
@@ -226,7 +228,7 @@ function ImportarFicheros() {
     ${step === 'mapeo' ? html`<${PasoMapeo} ...${{ cat, importable, headers, grid, headerRow, subHeader, testId, chooseTest, protocolId, setProtocolId, cols, setCol, setCols, fixedDate, setFixedDate, mappingName, setMappingName, variables, test, msg, toPreview, back: () => setStep('archivo'), busy, db }} />` : null}
     ${step === 'vista' && parsed ? html`<${PasoVista} ...${{ parsed, cols: origin === 'vald' ? [] : cols, headers: origin === 'vald' ? [] : headers, vald: origin === 'vald' ? vald : null, back: () => setStep(origin === 'vald' ? 'archivo' : 'mapeo'), next: toPlayers, busy, msg }} />` : null}
     ${step === 'jugadores' ? html`<${PasoJugadores} ...${{ proposals, resolutions, setResolutions, remember, setRemember, back: () => setStep('vista'), next: toSummary, busy, msg }} />` : null}
-    ${step === 'resumen' && plan ? html`<${PasoResumen} ...${{ plan, choices, setChoices, repeChoices, setRepeChoices, missing, delIds, setDelIds, cat, variables, test, back: () => setStep('jugadores'), save, busy, msg }} />` : null}
+    ${step === 'resumen' && plan ? html`<${PasoResumen} ...${{ plan, choices, setChoices, repeChoices, setRepeChoices, atipChoices, setAtipChoices, missing, delIds, setDelIds, cat, variables, test, back: () => setStep('jugadores'), save, busy, msg }} />` : null}
     ${step === 'resultado' && result ? html`<${PasoResultado} ...${{ result, again: reset }} />` : null}
     <${Historial} batches=${batches} cat=${cat} />
   `;
@@ -394,9 +396,10 @@ export const ACCIONES_COMPLETAR = ['completar', 'completar-faltan'];
 // Qué va a pasar exactamente al pulsar «Guardar importación». 3/12/2026: antes solo se contaban las sesiones que se CREAN, así que con 475
 // conflictos puestos en «completar» la pantalla decía «0 sesiones se guardarán» —literalmente cierto y justo lo contrario de lo que iba a pasar,
 // porque 475 sesiones estaban a punto de cambiar—. Es lógica pura y aparte para poder probarla: el fallo entró por un texto sin pruebas.
-export function resumenAcciones({ counts = {}, conflicts = [], choices = {}, repes = [], repeChoices = {} } = {}) {
+export function resumenAcciones({ counts = {}, conflicts = [], choices = {}, repes = [], repeChoices = {}, atipicas = [], atipChoices = {} } = {}) {
   const elige = (s, mapa) => mapa[s.key] ?? 'omitir';
   const creates = (counts.nuevas ?? 0)
+    - atipicas.filter((x) => atipChoices[x.key] === 'omitir').length   // 22/12/2026: las que el usuario deja fuera por raras no se crean
     + conflicts.filter((s) => elige(s, choices) === 'nueva').length
     + repes.filter((s) => elige(s, repeChoices) === 'nueva').length;
   const completa = conflicts.filter((s) => ACCIONES_COMPLETAR.includes(elige(s, choices))).length;
@@ -413,7 +416,7 @@ export function resumenAcciones({ counts = {}, conflicts = [], choices = {}, rep
   return { creates, completa, reemplaza, ampliadas, cambios, acciones };
 }
 
-function PasoResumen({ plan, choices, setChoices, repeChoices = {}, setRepeChoices = () => {}, missing = [], delIds = {}, setDelIds, cat, variables = [], back, save, busy, msg }) {
+function PasoResumen({ plan, choices, setChoices, repeChoices = {}, setRepeChoices = () => {}, atipChoices = {}, setAtipChoices = () => {}, missing = [], delIds = {}, setDelIds, cat, variables = [], back, save, busy, msg }) {
   const nVar = (id) => dn(cat?.variables?.find((v) => v.id === id)?.name ?? variables.find((v) => v.id === id)?.name ?? `variable ${id}`);
   const nfv = (x) => (x === null || x === undefined ? '—' : String(x).replace('.', ','));
   const ladoTxt = (sd) => (sd === 'L' ? ' (I)' : sd === 'R' ? ' (D)' : '');
@@ -425,8 +428,9 @@ function PasoResumen({ plan, choices, setChoices, repeChoices = {}, setRepeChoic
   const todosIgual = elegidas.size === 1 ? [...elegidas][0] : 'omitir';
   const inFile = plan.sessions.filter((s) => s.status === 'conflicto-fichero');
   const repes = plan.sessions.filter((s) => s.status === 'repetida');
+  const atipicas = plan.sessions.filter((s) => s.atipicos?.length);
   const newPlayers = new Set(plan.sessions.filter((s) => s.status !== 'duplicada' && s.resolution.action === 'new').map((s) => s.ref)).size;
-  const { creates, completa, reemplaza, cambios, acciones } = resumenAcciones({ counts: c, conflicts, choices, repes, repeChoices });
+  const { creates, completa, reemplaza, cambios, acciones } = resumenAcciones({ counts: c, conflicts, choices, repes, repeChoices, atipicas, atipChoices });
   return html`<${Card} titulo="5. Resumen antes de guardar">
     <ul>
       <li><strong>${c.nuevas}</strong> sesiones nuevas.</li>
@@ -454,6 +458,22 @@ function PasoResumen({ plan, choices, setChoices, repeChoices = {}, setRepeChoic
       </td></tr></tfoot>` : null}
       <thead><tr><th scope="col">Jugador</th><th scope="col">Fecha</th><th scope="col">En qué cambia (guardado → fichero)</th><th scope="col">Qué hacer</th></tr></thead>
       <tbody>${conflicts.map((s) => html`<tr key=${s.key}><td>${s.playerText}</td><td>${fmtDay(s.date)} ${s.time}</td><td class="dif">${explicaConflicto(s)}</td><td><select aria-label=${'Conflicto de ' + s.playerText + ' ' + s.date} value=${choices[s.key] ?? 'omitir'} onChange=${(e) => setChoices((x) => ({ ...x, [s.key]: e.target.value }))}>${OPCIONES_CONFLICTO.map(([v, n]) => html`<option key=${v} value=${v}>${n}</option>`)}</select></td></tr>`)}</tbody></table></div>` : null}
+    ${atipicas.length ? html`<div class="table-wrap"><table class="tabla-atipicos"><caption>Valores fuera de lo normal (${atipicas.length})</caption>
+      <thead><tr><th scope="col">Jugador</th><th scope="col">Fecha</th><th scope="col">Qué llama la atención</th><th scope="col">Qué hacer</th></tr></thead>
+      <tbody>${atipicas.map((s) => html`<tr key=${s.key}>
+        <td>${s.playerText}</td><td>${fmtDay(s.date)} ${s.time}</td>
+        <td>${s.atipicos.map((a, i) => html`<div key=${i}>
+          <strong>${a.nombre}${a.lado === 'S' ? '' : ` · ${a.lado}`}</strong>: ${a.valor} frente a ${Number(a.base.toFixed(2))} habitual
+          · <span class="atip-veces">${a.veces.toFixed(1)} veces</span> ${a.origen === 'test' ? 'la variación normal de este test' : 'su propia variación'} (${a.n} medidas suyas)
+        </div>`)}</td>
+        <td><select aria-label=${`Valor fuera de lo normal de ${s.playerText}`} value=${atipChoices[s.key] ?? 'importar'}
+          onChange=${(e) => setAtipChoices({ ...atipChoices, [s.key]: e.target.value })}>
+          <option value="importar">Importar igualmente</option>
+          <option value="omitir">No importar esta sesión</option>
+        </select></td></tr>`)}</tbody></table>
+      <p class="muted">Se comparan con las medidas anteriores de ese mismo jugador en esa variable. Un valor raro suele ser un valor raro de verdad
+        —una marca personal, un día bueno— así que <strong>por defecto se importan todos</strong>: esto solo los pone delante antes de guardar. Lo
+        que conviene mirar es si hubo un salto nulo, un pie fuera de la plataforma o una celda corrida en el fichero.</p></div>` : null}
     ${repes.length ? html`<div class="table-wrap"><table><caption>Mediciones repetidas con otra fecha (${repes.length})</caption>
       <thead><tr><th scope="col">Jugador</th><th scope="col">Fecha del fichero</th><th scope="col">Ya guardada el</th><th scope="col">Qué hacer</th></tr></thead>
       <tbody>${repes.map((s) => html`<tr key=${s.key}><td>${s.playerText}</td><td>${fmtDay(s.date)} ${s.time}</td><td>${fmtDay(s.existingDate)}</td><td><select aria-label=${'Medición repetida de ' + s.playerText + ' ' + s.date} value=${repeChoices[s.key] ?? 'omitir'} onChange=${(e) => setRepeChoices((x) => ({ ...x, [s.key]: e.target.value }))}><option value="omitir">No importar (es la misma medición)</option><option value="nueva">Guardar igualmente (se repitió el resultado)</option></select></td></tr>`)}</tbody></table>

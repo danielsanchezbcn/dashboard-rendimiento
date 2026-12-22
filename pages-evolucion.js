@@ -16,12 +16,13 @@ import { RejillaCadera, PanelCadera, RejillaTobillo, PanelTobillo } from './page
 import { UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
 import { listCatalog, SIDES } from './catalogo.js';
 import { replaceQuery, buildHash } from './rutas.js';
-import { Migas, KEEP, NotaRelativa } from './pages-test.js';
+import { Migas, KEEP } from './navegacion.js';
+import { NotaRelativa } from './vista-plantilla-variable.js';
 import { RelacionTest, OrzTest, RatioTest } from './pages-relaciones.js';
 import { PanelPerimetros, PanelRatioIso } from './pages-isoperim.js';
 import { esIsoConPerimetros } from './iso-perimetros.js';
 import { expandRelative, isViewable, hasData, orderVars, isRelative, defaultVar, prefiereRsi, variableDefectoDe } from './relativos.js';
-import { PercentilesPanel, useRefData, refContext } from './pages-percentiles.js';
+import { PercentilesPanel, useRefData, refContext } from './vista-percentiles.js';
 import { positionOnDate } from './posiciones.js';
 import { withReferenceWeights } from './relaciones.js';
 import { isAsymVariable, asymText, esDiferenciaAbsoluta, unidadAsimetria } from './catalogo.js';
@@ -135,11 +136,11 @@ function lineConfig(c, { sides, series, unit, yMin, yMax, refLines = [], info, s
       borderColor: PAL.texto, backgroundColor: PAL.texto,
       segment: { borderColor: (x) => colorSigno((x.p0.parsed.y + x.p1.parsed.y) / 2) },
       pointBackgroundColor: datos.map((d) => (d.cruce ? 'transparent' : colorSigno(d.y))),
-      pointBorderColor: datos.map((d) => (d.cruce ? 'transparent' : sel.includes(sd + ':' + d.p.sessionId) ? '#FFFFFF' : colorSigno(d.y))),
+      pointBorderColor: datos.map((d) => (d.cruce ? 'transparent' : sel.includes(sd + ':' + d.p.sessionId) ? PAL.texto : colorSigno(d.y))),
       pointBorderWidth: datos.map((d) => marca(d, 3, 1)), pointRadius: datos.map((d) => marca(d, 9, 4)),
       fill: relleno ? { value: 0, above: colorLadoSuave('R'), below: colorLadoSuave('L') } : false,
       hitRadius: 12, tension: 0, borderWidth: 2 });
-    else datasets.push({ side: sd, label: `Session average${sfx(sd)}`, data: datos, borderColor: col, backgroundColor: col, pointRadius: series[sd].valid.map((p) => (sel.includes(sd + ':' + p.sessionId) ? 9 : 4)), pointBorderColor: series[sd].valid.map((p) => (sel.includes(sd + ':' + p.sessionId) ? '#FFFFFF' : col)), pointBorderWidth: series[sd].valid.map((p) => (sel.includes(sd + ':' + p.sessionId) ? 3 : 1)), hitRadius: 12, tension: 0, borderWidth: 2 });
+    else datasets.push({ side: sd, label: `Session average${sfx(sd)}`, data: datos, borderColor: col, backgroundColor: col, pointRadius: series[sd].valid.map((p) => (sel.includes(sd + ':' + p.sessionId) ? 9 : 4)), pointBorderColor: series[sd].valid.map((p) => (sel.includes(sd + ':' + p.sessionId) ? PAL.texto : col)), pointBorderWidth: series[sd].valid.map((p) => (sel.includes(sd + ':' + p.sessionId) ? 3 : 1)), hitRadius: 12, tension: 0, borderWidth: 2 });
     if (series[sd].excluded.length) datasets.push({ label: `Excluded session${sfx(sd)}`, data: series[sd].excluded.map((p) => ({ x: dayNum(p.date), y: p.value })), showLine: false, borderColor: PAL.texto, backgroundColor: 'transparent', pointStyle: 'crossRot', pointRadius: 6, borderWidth: 2 });
     // el Personal Best no se dibuja como línea (es el punto más alto) y el Personal Average solo si se marca entre las líneas de referencia (10/11/2026)
   }

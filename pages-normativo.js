@@ -10,7 +10,7 @@ import { isAsymVariable, asymText, asymSideLetter, esDiferenciaAbsoluta, unidadA
 import { MarcaCambio } from './ruido-ui.js';
 import { ruidoPorColumna, cambioReal } from './ruido.js';
 import { valorBase, valorPrevio, variacionPct, personalBestFor, fmtVar, rotuloComp, TIP_COMP, asimetriaDeBases } from './evolucion.js';
-import { refContext, Banda } from './pages-percentiles.js';
+import { refContext, Banda } from './vista-percentiles.js';
 import { evaluate, asimetriaCohen } from './percentiles.js';
 import { cambioEnSd, textoSd } from './cohen.js';
 import { placeAgainstPremier, PREMIER_SEASON } from './premier.js';

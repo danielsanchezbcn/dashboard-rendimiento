@@ -15,7 +15,7 @@ import { getSetting } from './db.js';
 import { useLoad } from './componentes.js';
 import { MIN_N_DEFAULT, evaluate } from './percentiles.js';
 import { massNearest, withReferenceWeights } from './relaciones.js';
-import { Banda } from './pages-percentiles.js';
+import { Banda } from './vista-percentiles.js';
 const nf = (n, d = 1) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
 
 const leerArchivo = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('No se pudo leer el archivo.')); r.readAsDataURL(f); });

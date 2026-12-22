@@ -217,7 +217,7 @@ function MapaFases({ perfil }) {
         <line x1=${X(t)} x2=${X(t)} y1=${cy + 11} y2=${Y(f)} stroke=${PAL.texto} stroke-opacity="0.65" />
         ${i % 2 ? html`<line x1=${X(t)} x2=${X(t)} y1=${ety + 4} y2=${cy - 10} stroke=${PAL.texto} stroke-opacity="0.4" />` : null}
         <circle cx=${X(t)} cy=${cy} r="10" fill=${x.banda ? colorDeBanda(x.banda) : PAL.fondo} stroke=${PAL.texto} stroke-width="1.6" />
-        <text x=${X(t)} y=${cy + 4} text-anchor="middle" font-size="11" font-weight="700" fill=${x.banda === 'mod-alta' ? '#1a202c' : PAL.texto}>${x.def.orden}</text>
+        <text x=${X(t)} y=${cy + 4} text-anchor="middle" font-size="11" font-weight="700" fill=${x.banda === 'mod-alta' ? PAL.sobreBanda : PAL.texto}>${x.def.orden}</text>
         <text class="marca-valor" x=${X(t)} y=${ety} text-anchor="middle" font-size="10.5" font-weight="700" fill=${x.banda ? colorDeBanda(x.banda) : PAL.texto}
           paint-order="stroke" stroke=${PAL.fondo} stroke-width="3" stroke-linejoin="round">${x.magnitud === null ? 'no data' : asymText(x.pct, 1)}</text>
         <title>${dn(x.variable.name)} · ${x.def.titulo}: ${x.magnitud === null ? 'no data' : asymText(x.pct, 1)}${x.banda ? ` · ${defBanda(x.banda).titulo}` : ''}</title>
@@ -230,7 +230,7 @@ function MapaFases({ perfil }) {
            copia de imagen, porque el exportador solo clona las propiedades de PROPS. */ ''}
       ${filas.map((x, i) => { const py = leyendaY + i * paso; return html`<g key=${'lg' + x.variable.id}>
         <circle cx=${L + 8} cy=${py - 4} r="7" fill=${x.banda ? colorDeBanda(x.banda) : PAL.fondo} stroke=${PAL.texto} stroke-width="1.2" />
-        <text x=${L + 8} y=${py - 1} text-anchor="middle" font-size="9" font-weight="700" fill=${x.banda === 'mod-alta' ? '#1a202c' : PAL.texto}>${x.def.orden}</text>
+        <text x=${L + 8} y=${py - 1} text-anchor="middle" font-size="9" font-weight="700" fill=${x.banda === 'mod-alta' ? PAL.sobreBanda : PAL.texto}>${x.def.orden}</text>
         <text x=${L + 22} y=${py} font-size="11" fill=${PAL.texto}>${dn(x.variable.name)}: <tspan font-weight="700">${x.magnitud === null ? 'no data' : asymText(x.pct, 1)}</tspan>${x.banda ? ` · ${defBanda(x.banda).titulo}` : ''}</text>
       </g>`; })}
       <text x=${L} y=${H - 7} font-size="9.5" fill=${PAL.texto} fill-opacity="0.6">Schematic curve, not this jump's. Phases from VALD's force-plate guide and Cohen and Kennedy (NSCA, 2021).</text>

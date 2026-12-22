@@ -11,7 +11,7 @@ import { Copiable } from './copiar.js';
 import { playerLabel } from './jugadores.js';
 import { PAL } from './colores.js';
 import { FUENTE_GRAFICOS } from './fuentes.js';
-import { Banda } from './pages-percentiles.js';
+import { Banda } from './vista-percentiles.js';
 import { AsimTexto } from './asim-ui.js';
 
 const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));

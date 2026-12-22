@@ -131,7 +131,7 @@ check('alta manual bilateral: sigue guardando un valor único como siempre', JSO
 // ---- La columna de kilos junto al %BW en «ver todos los jugadores en este test» (24/11/2026) ----
 // La pareja carga ↔ %BW se encuentra por la fórmula, no por una lista de tests: un RM nuevo la tendrá sin tocar nada.
 {
-  const { parejaDeCarga } = await import('./pages-test.js');
+  const { parejaDeCarga } = await import('./vista-plantilla-variable.js');
   const vars = await db.variables.toArray();
   const todosRM = (await db.tests.toArray()).filter((t) => ['Hamstring Bridge 30 cm 8RM', 'Single-Leg Knee Flexion 8RM', 'Double-Leg Leg Press 45° 8RM', 'Single-Leg Leg Press 45° 8RM', 'RFESS 45° 8RM', 'Single-Leg Standing Calf Raise 12RM', 'Single-Leg Seated Calf Raise 6RM'].includes(t.name));
   check('los siete tests de RM están en el catálogo', todosRM.length === 7, String(todosRM.length));

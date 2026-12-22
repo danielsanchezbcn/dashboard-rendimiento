@@ -5,6 +5,7 @@ import { mismoTest } from './nombres.js';
 import { useApp } from './context.js';
 import { Card, useLoad, Msg, Desplegable, agruparFiltros } from './componentes.js';
 import { fmtDay } from './fechas.js';
+import { PAL } from './colores.js';
 import { getSetting, setSetting, clearSetting } from './db.js';
 import { listCatalog } from './catalogo.js';
 import { listPositions, positionOnDate } from './posiciones.js';
@@ -20,7 +21,9 @@ const digits = (v) => (Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2);
 import { FUENTE_GRAFICOS } from './fuentes.js';
 import { dn } from './nombres.js';
 const FONT = FUENTE_GRAFICOS;
-const LILA = '#ffffff'; /* valores del jugador: blanco (9/11/2026) */ const MORADO = '#b8a2c9'; const AMARILLO = '#fec900'; const BLANCO = '#ffffff';
+// 22/12/2026: los colores se leen de colores.js y NO se escriben aquí. Antes este fichero repetía #fec900, #b8a2c9 y #b3b3b3 a mano, que es
+// la copia de un concepto que ya estaba definido en otro sitio: el día que cambiara el amarillo, el radar se quedaba con el viejo sin avisar.
+// Ahora, además, hay dos modos (negro y blanco) y una copia a mano se quedaría congelada en el modo que hubiera al cargar la página.
 const W = 1000; const H = 484; const CX = 500; const CY = 260; const RREF = 130; // radio exterior: el polígono de La Liga (100 %) cuando nada se sale
 
 function wrap(label) {
@@ -31,12 +34,12 @@ function wrap(label) {
 }
 
 // Aspecto de cada referencia: color de la paleta (La Liga amarillo, Premier lila, jugador blanco, grises para primera/última) y trazo distinto.
-const GRIS = '#b3b3b3';
-const REF_STYLE = {
-  p50: { color: AMARILLO, w: 3.5 }, p75: { color: AMARILLO, w: 3, dash: '12 7' }, p50pos: { color: AMARILLO, w: 4, dash: '0.1 9', cap: 'round' }, p75pos: { color: AMARILLO, w: 3, dash: '14 6 2 6' },
-  premier50: { color: MORADO, w: 4, dash: '0.1 9', cap: 'round' }, premier75: { color: MORADO, w: 3, dash: '12 7' },
-  pa: { color: LILA, w: 3.5 }, pb: { color: LILA, w: 3, dash: '12 7' }, first: { color: GRIS, w: 3, dash: '14 6 2 6' }, last: { color: GRIS, w: 3 },
-};
+// Función y no constante: tiene que leer el modo de color activo EN EL MOMENTO de dibujar.
+const refStyle = () => ({
+  p50: { color: PAL.laLiga, w: 3.5 }, p75: { color: PAL.laLiga, w: 3, dash: '12 7' }, p50pos: { color: PAL.laLiga, w: 4, dash: '0.1 9', cap: 'round' }, p75pos: { color: PAL.laLiga, w: 3, dash: '14 6 2 6' },
+  premier50: { color: PAL.premier, w: 4, dash: '0.1 9', cap: 'round' }, premier75: { color: PAL.premier, w: 3, dash: '12 7' },
+  pa: { color: PAL.jugador, w: 3.5 }, pb: { color: PAL.jugador, w: 3, dash: '12 7' }, first: { color: PAL.gris2, w: 3, dash: '14 6 2 6' }, last: { color: PAL.gris2, w: 3 },
+});
 // «Primera» y «última medida» se rotulan con su fecha (si las variables del radar tienen fechas distintas, el intervalo).
 const refLabel = (k, posName, dates = null) => {
   const l = RADAR_REFS.find((r) => r.key === k)?.label ?? k;
@@ -129,23 +132,23 @@ export function RadarSvg({ profile, radar, playerName, shown = ['p50', 'premier5
   const HT = HH + banda;
   return html`<svg ref=${svgRef} xmlns="http://www.w3.org/2000/svg" viewBox=${`0 0 ${W} ${HT}`} width="100%" role="img" class="radar-svg"
       aria-label=${`${profile.title} radar for ${playerName}: ${radar.axes.map((a) => `${a.label}${val(a) != null ? ` ${fx(val(a))} ${a.unit}` : ''}`).join('; ')}. References drawn: ${pintadas.map((k) => refLabel(k, posName, radar.dates)).join(', ')}`}>
-    <rect width=${W} height=${HT} fill="#000" />
-    ${!tituloDentro ? html`<g font-family=${FONT} font-weight="700" fill=${BLANCO} text-anchor="middle">${tituloLineas.map((l, k) => html`<text key=${k} class="radar-titulo" x=${CX} y=${yTit + k * tamTit * 1.15} font-size=${tamTit}>${l}</text>`)}</g>` : null}
+    <rect width=${W} height=${HT} fill=${PAL.fondo} />
+    ${!tituloDentro ? html`<g font-family=${FONT} font-weight="700" fill=${PAL.texto} text-anchor="middle">${tituloLineas.map((l, k) => html`<text key=${k} class="radar-titulo" x=${CX} y=${yTit + k * tamTit * 1.15} font-size=${tamTit}>${l}</text>`)}</g>` : null}
     <g transform=${`translate(0 ${banda})`}>
-    ${pintadas.map((k) => { const st = REF_STYLE[k]; return html`<polygon key=${k} points=${poly(radar.axes.map((a) => a.ratios[k]))} fill="none" stroke=${st.color} stroke-width=${st.w} stroke-dasharray=${st.dash ?? null} stroke-linecap=${st.cap ?? 'butt'} stroke-linejoin="round" />`; })}
-    ${tituloDentro ? html`<g font-family=${FONT} font-weight="700" fill=${BLANCO} text-anchor="middle">${tituloLineas.map((l, k) => html`<text key=${k} class="radar-titulo" x=${CX} y=${yTit + k * tamTit * 1.15} font-size=${tamTit}>${l}</text>`)}</g>` : null}
-    ${pie ? html`<text x=${CX} y=${HH - 8} text-anchor="middle" font-family=${FONT} font-size="17" fill=${MORADO}>${pie}</text>` : null}
+    ${pintadas.map((k) => { const st = refStyle()[k]; return html`<polygon key=${k} points=${poly(radar.axes.map((a) => a.ratios[k]))} fill="none" stroke=${st.color} stroke-width=${st.w} stroke-dasharray=${st.dash ?? null} stroke-linecap=${st.cap ?? 'butt'} stroke-linejoin="round" />`; })}
+    ${tituloDentro ? html`<g font-family=${FONT} font-weight="700" fill=${PAL.texto} text-anchor="middle">${tituloLineas.map((l, k) => html`<text key=${k} class="radar-titulo" x=${CX} y=${yTit + k * tamTit * 1.15} font-size=${tamTit}>${l}</text>`)}</g>` : null}
+    ${pie ? html`<text x=${CX} y=${HH - 8} text-anchor="middle" font-family=${FONT} font-size="17" fill=${PAL.premier}>${pie}</text>` : null}
     ${geo.map((g, i) => (g.eje
-      ? html`<g key=${i}>${g.lines.map((l, k) => html`<text key=${k} x=${g.vtxX} y=${g.y0 + k * 22} text-anchor="middle" font-family=${FONT} font-size="21" font-weight="700" fill=${BLANCO}>${l}</text>`)}
-          <text x=${g.vtxX} y=${g.yVal} text-anchor="middle" font-family=${FONT} font-size="20" fill=${LILA}>${g.vtxt}</text></g>`
-      : html`<g key=${i}>${g.lines.map((l, k) => html`<text key=${k} x=${g.lx} y=${g.y0 + k * 22} text-anchor=${g.right ? 'start' : 'end'} font-family=${FONT} font-size="21" font-weight="700" fill=${BLANCO}>${l}</text>`)}
-        <text x=${g.xVal} y=${g.vtxY + 5} text-anchor=${g.right ? 'start' : 'end'} font-family=${FONT} font-size="20" fill=${LILA}>${g.vtxt}</text></g>`))}
-    ${basisText ? html`<text x=${CX} y=${yInfo} text-anchor="middle" font-family=${FONT} font-size="18" fill=${LILA}>${`Axis values: ${basisText}`}</text>` : null}
+      ? html`<g key=${i}>${g.lines.map((l, k) => html`<text key=${k} x=${g.vtxX} y=${g.y0 + k * 22} text-anchor="middle" font-family=${FONT} font-size="21" font-weight="700" fill=${PAL.texto}>${l}</text>`)}
+          <text x=${g.vtxX} y=${g.yVal} text-anchor="middle" font-family=${FONT} font-size="20" fill=${PAL.jugador}>${g.vtxt}</text></g>`
+      : html`<g key=${i}>${g.lines.map((l, k) => html`<text key=${k} x=${g.lx} y=${g.y0 + k * 22} text-anchor=${g.right ? 'start' : 'end'} font-family=${FONT} font-size="21" font-weight="700" fill=${PAL.texto}>${l}</text>`)}
+        <text x=${g.xVal} y=${g.vtxY + 5} text-anchor=${g.right ? 'start' : 'end'} font-family=${FONT} font-size="20" fill=${PAL.jugador}>${g.vtxt}</text></g>`))}
+    ${basisText ? html`<text x=${CX} y=${yInfo} text-anchor="middle" font-family=${FONT} font-size="18" fill=${PAL.jugador}>${`Axis values: ${basisText}`}</text>` : null}
     <g font-family=${FONT} font-size="19">${(() => {
       const itemW = (k) => 72 + rotulo(k).length * 9; const GAP = 60;
       const rowsK = []; for (let q = 0; q < pintadas.length; q += 2) rowsK.push(pintadas.slice(q, q + 2));
       return rowsK.map((row, r) => { const total = row.reduce((a, k) => a + itemW(k), 0) + GAP * (row.length - 1); let x = (W - total) / 2; const y = yLeg + r * 26;
-        return row.map((k) => { const st = REF_STYLE[k]; const x0 = x; x += itemW(k) + GAP;
+        return row.map((k) => { const st = refStyle()[k]; const x0 = x; x += itemW(k) + GAP;
           return html`<g key=${k}><line x1=${x0} x2=${x0 + 60} y1=${y} y2=${y} stroke=${st.color} stroke-width=${st.w} stroke-dasharray=${st.dash ?? null} stroke-linecap=${st.cap ?? 'butt'} /><text x=${x0 + 72} y=${y + 6} fill=${st.color}>${rotulo(k)}</text></g>`; }); });
     })()}</g>
     </g>

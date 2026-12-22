@@ -17,7 +17,7 @@ import { fmtVar, fmtPuntos, rotuloComp, TIP_COMP, valorBase } from './evolucion.
 import { AsimTexto, asimClase } from './asim-ui.js';
 import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominancia.js';
 import { columnasNormativas, ordenIsoHold } from './pages-normativo.js';
-import { Banda } from './pages-percentiles.js';
+import { Banda } from './vista-percentiles.js';
 import { BLOQUES_ASIM, agrupaPorSub } from './pages-asimetrias.js';
 import { MIN_N_DEFAULT, quantile } from './percentiles.js';
 import { buildHash } from './rutas.js';
