@@ -35,7 +35,9 @@ const EtiquetaBanda = ({ clave, bandas }) => {
   const d = defBanda(clave);
   if (!d) return html`<span class="muted">—</span>`;
   const limites = bandas?.suficiente ? ` · in this squad: 0.5 SD = ${nf(bandas.limite05)} %, 1 SD = ${nf(bandas.limite1)} %` : '';
-  return html`<span class=${'band band-' + d.banda} title=${`${d.titulo} (${d.rango})${limites}`}>${d.titulo}</span>`;
+  // 23/12/2026: el grado de asimetría comparte aspecto en TODAS las pantallas —fondo negro, letra de color— y ya no se parece a un
+  // percentil. El usuario lo vio así: «las etiquetas de asimetrías aparecen distintas en cada lugar».
+  return html`<span class=${'grado-band g-' + d.banda} title=${`${d.titulo} (${d.rango})${limites}`}>${d.titulo}</span>`;
 };
 
 // ---------- «CMJ asymmetries by jump phase»: las asimetrías del CMJ por fase, con la magnitud según las bandas de Cohen ----------

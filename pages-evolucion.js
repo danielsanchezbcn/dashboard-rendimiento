@@ -44,7 +44,7 @@ import { BloquesCohenCmj } from './pages-cohen.js';
 import { buildSeries, personalAverage, personalBestFor, currentResult, asymmetrySeries, asymmetryValueSeries, setSessionExcluded, deleteSessionPermanently, correctSession } from './evolucion.js';
 import { playerLabel, nameMatchesPlayer } from './jugadores.js';
 import { findNatera, NATERA_HEX } from './natera.js';
-import { PAL, colorLado, colorLadoSuave, modoGraficos } from './colores.js';
+import { BANDA_HEX, PAL, colorLado, colorLadoSuave, modoGraficos } from './colores.js';
 import { buildReference, rangoGlobal, ejeLongitudinal } from './percentiles.js';
 import { Copiable } from './copiar.js';
 import { RadarPanel } from './pages-radar.js';
@@ -92,7 +92,12 @@ function Grafico({ build, label, deps, nombre = 'grafico', alto, onPoint = null 
       }
       chart = new Chart(ref.current, cfg);
       if (hit.current) hit.current.chart = chart;
-    } catch (e) { /* sin gráfico: la tabla de datos sigue disponible */ }
+    } catch (e) {
+      // 23/12/2026: este `catch` se tragaba el error y dejaba un lienzo en blanco sin una sola pista. Al reescribir el fondo se perdió el
+      // complemento de los rótulos y el gráfico desapareció entero: las pruebas pasaron, la consola estaba limpia y solo se vio mirando la
+      // captura. Ahora el fallo se escribe en la consola, que es donde la prueba de navegador sí lo caza.
+      console.error('The asymmetry chart could not be built:', e?.message ?? e);
+    }
     return () => chart?.destroy();
     // 22/12/2026 — `modoGraficos()` ES una dependencia, y olvidarla fue el fallo del primer intento del modo blanco. Un gráfico de
     // lienzo no reacciona a un cambio de CSS: sus colores están DENTRO de la configuración con la que se creó. Al pasar a blanco, el
@@ -288,28 +293,26 @@ function asymConfig(c, asym, variable, deg = false, ctx = null) {
   //   · las dos bandas de color son la DISTRIBUCIÓN DE LA PLANTILLA en esa variable (P25–P75 la interior, P5–P95 la exterior),
   //     partidas por el cero para que el azul siga siendo izquierda y el naranja derecha también en el fondo.
   // Chart.js no lee variables CSS, así que los colores entran como texto desde `colores.js` (esa es la regla de los gráficos de lienzo).
-  const cortes = ctx?.ref?.cortes ?? null;
+  const bz = ctx?.actual?.cohen?.bandas ?? null;
+  const l05 = Number.isFinite(bz?.limite05) ? bz.limite05 : null;
+  const l1 = Number.isFinite(bz?.limite1) ? bz.limite1 : null;
+  const mediana = Number.isFinite(ctx?.ref?.cortes?.[2]) ? ctx.ref.cortes[2] : null;
   const mdc = Number.isFinite(ctx?.margen) ? ctx.margen : null;
-  const m = Math.max(1, ...asym.map((a) => Math.abs(a.pct)), ...(cortes ? cortes.map(Math.abs) : []), mdc ?? 0); const lim = Math.ceil(m * 1.35);
+  const m = Math.max(1, ...asym.map((a) => Math.abs(a.pct)), l1 ? l1 * 1.2 : 0, mdc ?? 0); const lim = Math.ceil(m * 1.2);
   const fondo = { id: 'fondoAsim', beforeDatasetsDraw(ch) {
     const { ctx: g, chartArea: ar, scales } = ch; if (!ar || !scales.x) return;
     const X = (v) => scales.x.getPixelForValue(v);
     const franja = (a, b, color, alfa) => { const d = X(Math.min(a, b)), h = X(Math.max(a, b)); g.save(); g.globalAlpha = alfa; g.fillStyle = color; g.fillRect(d, ar.top, Math.max(0, h - d), ar.bottom - ar.top); g.restore(); };
-    if (cortes) {
-      for (const [a, b, alfa] of [[cortes[0], cortes[4], 0.14], [cortes[1], cortes[3], 0.26]]) {
-        if (Math.min(a, b) < 0) franja(Math.min(a, b), Math.min(Math.max(a, b), 0), PAL.izq, alfa);
-        if (Math.max(a, b) > 0) franja(Math.max(Math.min(a, b), 0), Math.max(a, b), PAL.der, alfa);
-      }
-      g.save(); g.strokeStyle = PAL.texto; g.globalAlpha = 0.5; g.lineWidth = 1.2;
-      g.beginPath(); g.moveTo(X(cortes[2]), ar.top); g.lineTo(X(cortes[2]), ar.bottom); g.stroke(); g.restore();
+    // Las mismas zonas de Cohen que el cuadro métrica a métrica: verde hasta ½ SD, amarillo hasta 1 SD, rojo más allá. La barra que entra en
+    // una zona tiene ese grado, y no hay que leer nada para saberlo.
+    if (l05 && l1) {
+      franja(-lim, lim, BANDA_HEX.verde, 0.26);
+      for (const [a, b] of [[-l1, -l05], [l05, l1]]) franja(a, b, BANDA_HEX.amarillo, 0.30);
+      for (const [a, b] of [[-lim, -l1], [l1, lim]]) franja(a, b, BANDA_HEX.rojo, 0.32);
     }
-    if (mdc !== null) {
-      franja(-mdc, mdc, PAL.ruido, 1);
-      // Bordes marcados: con bandas de color detrás, una franja sin borde se lee como una banda más.
-      g.save(); g.strokeStyle = PAL.muted; g.setLineDash([3, 3]); g.lineWidth = 1; g.globalAlpha = 0.8;
-      for (const v of [-mdc, mdc]) { g.beginPath(); g.moveTo(X(v), ar.top); g.lineTo(X(v), ar.bottom); g.stroke(); }
-      g.restore();
-    }
+    const raya = (v, color, ancho, guion) => { g.save(); g.strokeStyle = color; g.lineWidth = ancho; if (guion) g.setLineDash(guion); g.beginPath(); g.moveTo(X(v), ar.top); g.lineTo(X(v), ar.bottom); g.stroke(); g.restore(); };
+    if (mediana !== null) raya(mediana, PAL.texto, 1.8, null);
+    if (mdc !== null) for (const v of [-mdc, mdc]) raya(v, PAL.muted, 1.2, [3, 2]);
   } };
   const etiquetas = { id: 'etiquetasAsim', afterDatasetsDraw(ch) {
     const meta = ch.getDatasetMeta(0); const g = ch.ctx; g.save(); // 13/12/2026: estos rótulos se dibujaban con «bold 12px sans-serif» escrito a mano, así que NUNCA usaron la letra de los gráficos: dentro
@@ -481,7 +484,7 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
       const puerta = puertaPara(test, catalog.variables, refData.umbralesExc ?? {});
       const cohen = asimetriaCohen({ sessions: refData.sessions, variable: v, players: Object.fromEntries((refData.players ?? []).map((pl) => [pl.id, pl])),
         basis: 'pa', minN: refData.minN ?? MIN_JUGADORES, magnitud: ult.pct, puerta });
-      actual = { pct: ult.pct, fecha: ult.date ? fmtDay(ult.date) : null, nivel: nivelDe(ult.pct, { ruido: ctx.ruido, cohen, confianza: ctx.confianza }) };
+      actual = { pct: ult.pct, fecha: ult.date ? fmtDay(ult.date) : null, cohen, nivel: nivelDe(ult.pct, { ruido: ctx.ruido, cohen, confianza: ctx.confianza }) };
     }
     return { ...ctx, actual, ref: referenciaDe(ctx.plantilla, pr && pr.signed ? pr.cuts : null), premier: pr && pr.signed ? pr.cuts : null };
   };
@@ -502,7 +505,10 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
       const cohen = asimetriaCohen({ sessions: refData.sessions, variable: v, players, basis: 'pa', minN: refData.minN ?? MIN_JUGADORES, magnitud: ult.pct, puerta });
       const pr = findPremier(test, v);
       const r = referenciaDe(ctx.plantilla, pr && pr.signed ? pr.cuts : null);
-      filas.push({ v, pct: ult.pct, fecha: ult.date, unidad: '%', cortes: r.cortes, fuente: r.fuente, n: r.n,
+      filas.push({ v, pct: ult.pct, fecha: ult.date, unidad: '%', fuente: r.fuente, n: r.n,
+        // La mediana de la plantilla es lo ÚNICO que se conserva del dibujo por percentiles: las zonas de Cohen son simétricas por
+        // definición y no pueden enseñar que el grupo entero esté escorado a una pierna.
+        mediana: r.cortes ? r.cortes[2] : null,
         razon: r.razon ?? null, ruido: ctx.ruido, margen: ctx.margen, confianza: ctx.confianza, cohen,
         // La mediana de la Premier se marca encima solo cuando la banda ES de la plantilla: si la banda ya es la Premier, marcar su propia
         // mediana otra vez no añade nada.
