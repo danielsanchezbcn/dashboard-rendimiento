@@ -99,7 +99,7 @@ export function deficitsDeTest({ player, test, catalog, refData, base, umbral })
 //   · Valor: la medida o el grado clínico («2 · Limitación moderada articular», «Impingement positivo», «8,5 cm»).
 //   · Asimetría: la diferencia entre piernas, en su propia fila (no repetida en las filas de cada pierna: decisión del usuario del 30/11/2026).
 const Circulo = ({ ev = null, banda = null, titulo = null, texto = null }) => (ev
-  ? html`<${Banda} ev=${ev} />`
+  ? html`<${Banda} ev=${ev} forma="nu-ref-liga" />`
   : banda
     ? html`<span class=${'band band-' + banda + (texto ? '' : ' band-solo')} title=${titulo ?? ''} role="img" aria-label=${titulo ?? 'hallazgo'}>${texto ?? '\u00a0'}</span>`
     : html`<span class="muted" title=${titulo ?? 'Sin percentil: este hallazgo va por criterio, no por comparación con La Liga.'}>—</span>`);

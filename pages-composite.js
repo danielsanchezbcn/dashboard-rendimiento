@@ -223,8 +223,11 @@ const ConclusionCohen = ({ orientacion: o, dj }) => html`<section class="cohen-c
 </section>`;
 
 // ---- Puntuación con el color del percentil exacto de La Liga (mismo código de color que el resto del dashboard).
+// 22/12/2026: lleva la forma redonda («contra toda La Liga») igual que un percentil, y no es un abuso: la puntuación es la media
+// ponderada de percentiles de La Liga de sus variables, así que el 0–100 que enseña está referenciado a esa misma base. Lo que la
+// forma dice —contra quién está medido este número— es cierto aquí también.
 const Puntuacion = ({ q }) => (q.estado === 'ok'
-  ? html`<span class=${'band band-' + BANDS[bandFor(q.score)].key} title=${`${BANDS[bandFor(q.score)].name} (P${BANDS[bandFor(q.score)].range})`}>${q.score}</span>`
+  ? html`<span class=${'band band-' + BANDS[bandFor(q.score)].key + ' nu-ref-liga'} title=${`${BANDS[bandFor(q.score)].name} (P${BANDS[bandFor(q.score)].range})`}>${q.score}</span>`
   : html`<span class="muted">${SIN_DATOS}</span>`);
 
 const fechaTexto = (x) => (!x?.date ? '—' : x.from && x.from !== x.date ? `${fmtDay(x.from)} – ${fmtDay(x.date)}` : fmtDay(x.date));
@@ -444,12 +447,12 @@ export function CompositeProfile({ player, positionId = null }) {
   const filaMedida = (d, med, peso = null) => {
     if (d.tipo === 'dsi') return med.filas.map((f) => fila('dsi' + f.sd, {
       variable: html`DSI ${f.sd === 'L' ? 'left' : 'right'}<${Metaforas} metaforas=${[enPierna(metGrupo.dsi, f.sd)].filter(Boolean)} />`,
-      percentil: f.ev ? html`<${Banda} ev=${f.ev} />` : null,
+      percentil: f.ev ? html`<${Banda} ev=${f.ev} forma="nu-ref-liga" />` : null,
       valor: f.defined ? nf(f.value) : html`<span class="muted">${f.razon}</span>`,
       orientacion: f.etiqueta, nota: f.nota, fecha: null, peso: html`<span class="muted">interpretativa</span>`,
     }));
     if (d.tipo === 'eur') return fila('eur', {
-      variable: html`EUR<${Metaforas} metaforas=${metGrupo.eur} />`, percentil: med.ev ? html`<${Banda} ev=${med.ev} />` : null,
+      variable: html`EUR<${Metaforas} metaforas=${metGrupo.eur} />`, percentil: med.ev ? html`<${Banda} ev=${med.ev} forma="nu-ref-liga" />` : null,
       valor: med.defined ? nf(med.value) : html`<span class="muted">${med.razon}</span>`,
       orientacion: med.etiqueta, fecha: null, peso: html`<span class="muted">interpretativa</span>`,
     });
@@ -460,7 +463,7 @@ export function CompositeProfile({ player, positionId = null }) {
     // El valor del jugador es SUYO y no depende de la plantilla: se enseña aunque no haya jugadores suficientes para darle percentil (20/12/2026).
     // Sin percentil sigue sin puntuar —eso no cambia—, así que su peso se reparte igual entre las demás variables de la cualidad.
     if (d.tipo === 'fvpmax') return fila('fvpmax', {
-      variable: etiquetaVar(d), percentil: med?.ev ? html`<${Banda} ev=${med.ev} />` : null,
+      variable: etiquetaVar(d), percentil: med?.ev ? html`<${Banda} ev=${med.ev} forma="nu-ref-liga" />` : null,
       valor: med && Number.isFinite(med.value) ? `${nf(med.value)} W/kg` : Number.isFinite(pmaxValor) ? html`<span class="muted">${nf(pmaxValor)} W/kg</span>` : null,
       orientacion: null, nota: med ? null : (pmaxRazon ?? pmaxEv?.reason ?? 'No load–velocity profile'),
       fecha: med?.fecha ? fmtDay(med.fecha) : pmaxFecha ? fmtDay(pmaxFecha) : null, peso: pesoTexto(peso),
@@ -473,7 +476,7 @@ export function CompositeProfile({ player, positionId = null }) {
     if (!med) return fila(etiquetaVar(d, med), { variable: etiquetaVarHtml(d, med), percentil: null, valor: null, orientacion: null, nota: 'No data with this base', fecha: null, peso: pesoTexto(peso) ?? html`<span class="muted">interpretativa</span>` });
     return med.partes.map((p, i) => fila(etiquetaVar(d, med) + p.sd, {
       variable: html`${i === 0 ? etiquetaVarHtml(d, med) : ''}${med.partes.length > 1 ? html` <span class="muted">${p.sd === 'L' ? 'left' : 'right'}</span>` : null}`,
-      percentil: p.ev ? html`<${Banda} ev=${p.ev} />` : null,
+      percentil: p.ev ? html`<${Banda} ev=${p.ev} forma="nu-ref-liga" />` : null,
       valor: p.x ? `${nf(p.x.value)}${u}` : null,
       comp: fmtVar(p.vari) ? html`${fmtVar(p.vari)}<${MarcaCambio} ruido=${p.ruido} real=${p.real} />` : null,
       orientacion: orientacionDe(d, p.pct, umbrales) ?? (d.tendencia && i === 0 ? textoTendencia() : null),

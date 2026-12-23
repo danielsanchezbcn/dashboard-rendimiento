@@ -1,7 +1,7 @@
 // pages-evolucion.js — fase 5a: resultados del jugador por bloque, gráfico de evolución (G1), asimetría (G5) y gestión de sesiones.
 import { FUENTE_GRAFICOS } from './fuentes.js';
 import './fuentes.js';
-import { html, useState, useEffect, useRef, Chart } from './libs.js';
+import { html, useState, useEffect, useRef, useMemo, Chart } from './libs.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, Msg, useLoad, useRunner, agruparFiltros, SelectorVariable } from './componentes.js';
 import { fmtDay, todayIso } from './fechas.js';
@@ -15,6 +15,12 @@ import { PanelEly, PanelToeTouch, RejillaEly } from './pages-ely.js';
 import { RejillaCadera, PanelCadera, RejillaTobillo, PanelTobillo } from './pages-hip.js';
 import { UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
 import { listCatalog, SIDES } from './catalogo.js';
+import { AsimetriaMetricas } from './asimetria-metricas.js';
+import { contextoAsimetria, nivelDe, referenciaDe, MIN_JUGADORES } from './asimetria-contexto.js';
+import { MIN_PAREJAS } from './ruido.js';
+import { asimetriaCohen } from './percentiles.js';
+import { findPremier } from './premier.js';
+import { puertaPara } from './excentrica.js';
 import { replaceQuery, buildHash } from './rutas.js';
 import { Migas, KEEP } from './navegacion.js';
 import { NotaRelativa } from './vista-plantilla-variable.js';
@@ -38,7 +44,7 @@ import { BloquesCohenCmj } from './pages-cohen.js';
 import { buildSeries, personalAverage, personalBestFor, currentResult, asymmetrySeries, asymmetryValueSeries, setSessionExcluded, deleteSessionPermanently, correctSession } from './evolucion.js';
 import { playerLabel, nameMatchesPlayer } from './jugadores.js';
 import { findNatera, NATERA_HEX } from './natera.js';
-import { PAL, colorLado, colorLadoSuave } from './colores.js';
+import { PAL, colorLado, colorLadoSuave, modoGraficos } from './colores.js';
 import { buildReference, rangoGlobal, ejeLongitudinal } from './percentiles.js';
 import { Copiable } from './copiar.js';
 import { RadarPanel } from './pages-radar.js';
@@ -88,7 +94,11 @@ function Grafico({ build, label, deps, nombre = 'grafico', alto, onPoint = null 
       if (hit.current) hit.current.chart = chart;
     } catch (e) { /* sin gráfico: la tabla de datos sigue disponible */ }
     return () => chart?.destroy();
-  }, [...deps]);
+    // 22/12/2026 — `modoGraficos()` ES una dependencia, y olvidarla fue el fallo del primer intento del modo blanco. Un gráfico de
+    // lienzo no reacciona a un cambio de CSS: sus colores están DENTRO de la configuración con la que se creó. Al pasar a blanco, el
+    // contenedor se ponía blanco y el gráfico seguía con el texto, la rejilla y los ejes en blanco: desaparecían. Hay que destruirlo y
+    // volver a construirlo, que es lo que hace este efecto cuando cambia esta dependencia.
+  }, [...deps, modoGraficos()]);
   return html`<${Copiable} nombre=${nombre} omitir=${(e) => !!(onPoint && hit.current?.chart && hit.current.punto(hit.current.chart.getElementsAtEventForMode(e, 'nearest', { intersect: true }, false)))}><div class="chart-box doc" style=${alto ? `height:${alto}` : ''}><canvas ref=${ref} role="img" aria-label=${label}></canvas></div><//>`;
 }
 
@@ -266,21 +276,65 @@ function TablaSesiones({ sessions, vars, variable, player, test, reload }) {
 }
 
 // Asimetría horizontal como en VALD: eje central en 0, azul (izquierda) hacia la izquierda y naranja (derecha) hacia la derecha, con la fecha en el eje vertical.
-function asymConfig(c, asym, variable, deg = false) {
+// Lo que el fondo del gráfico está diciendo, y lo que NO puede decir. Un hueco sin explicación se lee como «aquí no hay nada que avisar»,
+// que es justo lo contrario de lo que pasa cuando falta el suelo de ruido: lo que falta es la medición, no el ruido.
+function LeyendaContexto(ctx) {
+  if (!ctx) return null;
+  const { plantilla, ruido, ref } = ctx;
+  return html`<p class="muted contexto-asim">
+    ${ref?.fuente === 'plantilla'
+    ? html`<strong>Colour bands:</strong> where this asymmetry falls among your ${plantilla.n} players in this variable (inner band: the middle 50 %, outer band: the middle 90 %). `
+    : ref?.fuente === 'premier'
+      ? html`<strong>Colour bands (Premier League):</strong> your own squad cannot set them here — ${plantilla?.razonEn ?? 'insufficient sample'} — so the published Premier League distribution for this metric is used instead. `
+      : html`<strong>No reference bands:</strong> ${plantilla?.razonEn ?? 'insufficient sample'} The Premier League has no published table for this metric either. `}
+    ${ruido && Number.isFinite(ruido.mdc95)
+    ? html`<strong>Grey strip:</strong> the noise floor of this test (±${nf(ruido.mdc95, 1)}), measured on ${ruido.n} pairs of sessions a few days apart. A bar that does not reach past that strip cannot be told apart from measurement error: repeat the test the same afternoon and it could come out towards the other leg.`
+    : html`<strong>No noise floor:</strong> it cannot be established, because it needs ${MIN_PAREJAS} pairs of sessions from the same player a few days apart and this test does not have them. Until then this chart cannot tell you whether a small asymmetry is real or is the margin of the measurement. One reliability session fixes it: repeat the test on about ten healthy players three or four days apart, once.`}
+  </p>`;
+}
+
+function asymConfig(c, asym, variable, deg = false, ctx = null) {
   // 30/11/2026, decisión del usuario («quiero todos alineados»): el gráfico marca el mismo lado dominante que las tablas. En las variables donde el
   // número más alto es el PEOR —movilidad, tiempo de contacto y demás «más bajo es mejor»— la barra se va hacia el lado bueno, no hacia el grande.
   // Las variables de asimetría de VALD se quedan como están: ahí el signo YA es el lado, no una calidad, y voltearlo sería mentir sobre la pierna.
   const sg = isAsymVariable(variable) ? 1 : signoDominancia(variable);
   const pct = (a) => a.pct * sg;
   const fmtA = (v, d = 1) => (deg ? `${nf(Math.abs(v), d)} °${Math.abs(v) < 0.05 ? '' : v > 0 ? ' R' : ' L'}` : asymText(v, d));
-  const m = Math.max(1, ...asym.map((a) => Math.abs(a.pct))); const lim = Math.ceil(m * 1.35);
+  // 23/12/2026 — EL FONDO DEL GRÁFICO. Dos capas, dibujadas antes que las barras, que contestan lo que una barra sola no puede:
+  //   · la franja central gris es el SUELO DE RUIDO: dentro de ella la asimetría no se distingue del error de medición;
+  //   · las dos bandas de color son la DISTRIBUCIÓN DE LA PLANTILLA en esa variable (P25–P75 la interior, P5–P95 la exterior),
+  //     partidas por el cero para que el azul siga siendo izquierda y el naranja derecha también en el fondo.
+  // Chart.js no lee variables CSS, así que los colores entran como texto desde `colores.js` (esa es la regla de los gráficos de lienzo).
+  const cortes = ctx?.ref?.cortes ?? null;
+  const mdc = Number.isFinite(ctx?.ruido?.mdc95) ? ctx.ruido.mdc95 : null;
+  const m = Math.max(1, ...asym.map((a) => Math.abs(a.pct)), ...(cortes ? cortes.map(Math.abs) : []), mdc ?? 0); const lim = Math.ceil(m * 1.35);
+  const fondo = { id: 'fondoAsim', beforeDatasetsDraw(ch) {
+    const { ctx: g, chartArea: ar, scales } = ch; if (!ar || !scales.x) return;
+    const X = (v) => scales.x.getPixelForValue(v);
+    const franja = (a, b, color, alfa) => { const d = X(Math.min(a, b)), h = X(Math.max(a, b)); g.save(); g.globalAlpha = alfa; g.fillStyle = color; g.fillRect(d, ar.top, Math.max(0, h - d), ar.bottom - ar.top); g.restore(); };
+    if (cortes) {
+      for (const [a, b, alfa] of [[cortes[0], cortes[4], 0.14], [cortes[1], cortes[3], 0.26]]) {
+        if (Math.min(a, b) < 0) franja(Math.min(a, b), Math.min(Math.max(a, b), 0), PAL.izq, alfa);
+        if (Math.max(a, b) > 0) franja(Math.max(Math.min(a, b), 0), Math.max(a, b), PAL.der, alfa);
+      }
+      g.save(); g.strokeStyle = PAL.texto; g.globalAlpha = 0.5; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(X(cortes[2]), ar.top); g.lineTo(X(cortes[2]), ar.bottom); g.stroke(); g.restore();
+    }
+    if (mdc !== null) {
+      franja(-mdc, mdc, PAL.ruido, 1);
+      // Bordes marcados: con bandas de color detrás, una franja sin borde se lee como una banda más.
+      g.save(); g.strokeStyle = PAL.muted; g.setLineDash([3, 3]); g.lineWidth = 1; g.globalAlpha = 0.8;
+      for (const v of [-mdc, mdc]) { g.beginPath(); g.moveTo(X(v), ar.top); g.lineTo(X(v), ar.bottom); g.stroke(); }
+      g.restore();
+    }
+  } };
   const etiquetas = { id: 'etiquetasAsim', afterDatasetsDraw(ch) {
     const meta = ch.getDatasetMeta(0); const g = ch.ctx; g.save(); // 13/12/2026: estos rótulos se dibujaban con «bold 12px sans-serif» escrito a mano, así que NUNCA usaron la letra de los gráficos: dentro
     // del mismo dibujo convivían dos tipografías. Lo vio el usuario en una captura. Ahora usan la misma que Chart.js.
     g.font = `bold ${Chart.defaults.font.size}px ${FUENTE_GRAFICOS}`; g.fillStyle = PAL.texto; g.textBaseline = 'middle';
     meta.data.forEach((bar, i) => { const v = pct(asym[i]); g.textAlign = v >= 0 ? 'left' : 'right'; g.fillText(deg ? `${nf(Math.abs(v), 1)} °` : `${nf(Math.abs(v), 1)} %`, bar.x + (v >= 0 ? 6 : -6), bar.y); });
     g.restore(); } };
-  return { type: 'bar', plugins: [etiquetas], data: { labels: asym.map((a) => fmtDay(a.date)), datasets: [{ label: deg ? 'Asymmetry (°)' : 'Asymmetry (%)', data: asym.map(pct), backgroundColor: asym.map((a) => (pct(a) >= 0 ? PAL.der : PAL.izq)), barPercentage: 0.7 }] },
+  return { type: 'bar', plugins: [fondo, etiquetas], data: { labels: asym.map((a) => fmtDay(a.date)), datasets: [{ label: deg ? 'Asymmetry (°)' : 'Asymmetry (%)', data: asym.map(pct), backgroundColor: asym.map((a) => (pct(a) >= 0 ? PAL.der : PAL.izq)), barPercentage: 0.7 }] },
     options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: false, layout: { padding: { right: 36, left: 4 } },
       plugins: { legend: { display: false }, tooltip: { callbacks: { label: (it) => { const a = asym[it.dataIndex]; return `${fmtA(it.parsed.x)}${a.left === null || a.right === null ? '' : ` · L ${nf(a.left)} / R ${nf(a.right)} ${variable.unit ?? ''}`}`; } } } },
       scales: { x: { min: -lim, max: lim, title: { display: true, text: deg ? 'Interlimb asymmetry (°, right − left) · left ◄  ► right' : 'Interlimb asymmetry (%) · left ◄  ► right', color: PAL.texto }, ticks: { color: PAL.texto, callback: (v) => `${Math.abs(v)}` }, grid: { color: (ctx) => (ctx.tick.value === 0 ? PAL.texto : PAL.rejilla) } },
@@ -423,6 +477,42 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
   const asimCon = asimVars.map((v) => ({ v, serie: asimSerie(v) })).filter((x) => x.serie.length);
   // Por defecto, la asimetría de la variable seleccionada arriba (si la tiene); si no, la primera del test. Una vez elegida una en el selector, manda ella.
   const asimSel = asimCon.find((x) => String(x.v.id) === String(q.va)) ?? asimCon.find((x) => x.v.id === variable.id) ?? asimCon[0] ?? null;
+  // 23/12/2026 — EL CONTEXTO DE LAS ASIMETRÍAS. Dos capas detrás de la barra del jugador: el suelo de ruido (¿se distingue del error de
+  // medición?) y la distribución de la plantilla (¿es grande entre mis jugadores?). Las dos salen de `asimetria-contexto.js`, que es el
+  // único sitio donde se definen, y la segunda se gradúa con la MISMA banda de Cohen que usan las tablas.
+  const ctxAsimOf = (v) => {
+    if (!v || !refData) return null;
+    const puerta = puertaPara(test, catalog.variables, refData.umbralesExc ?? {});
+    return contextoAsimetria({ sessions: refData.sessions, variable: v, players: Object.fromEntries((refData.players ?? []).map((pl) => [pl.id, pl])),
+      basis: 'pa', protocolId: f?.protocolId, puerta, minN: refData.minN ?? MIN_JUGADORES,
+      ruido: refData.ruidoAsim?.get(`${test.id}.${v.id}.ASIM`) ?? null });
+  };
+  const conReferencia = (ctx, v) => { if (!ctx) return null; const pr = findPremier(test, v); return { ...ctx, ref: referenciaDe(ctx.plantilla, pr && pr.signed ? pr.cuts : null), premier: pr && pr.signed ? pr.cuts : null }; };
+  const ctxAsim = useMemo(() => conReferencia(ctxAsimOf(asimSel?.v ?? null), asimSel?.v ?? null), [refData, asimSel?.v?.id ?? null, test.id]);
+  // Las filas del cuadro métrica a métrica: solo las asimetrías en PORCENTAJE. Las de diferencia absoluta (grados del Jurdan, centímetros
+  // del tobillo, puntos de la escala de cadera) no pueden compartir eje con un porcentaje, así que se quedan fuera y se dice cuáles son.
+  const filasMetricas = useMemo(() => {
+    if (!refData) return { filas: [], fuera: [] };
+    const players = Object.fromEntries((refData.players ?? []).map((pl) => [pl.id, pl]));
+    const puerta = puertaPara(test, catalog.variables, refData.umbralesExc ?? {});
+    const filas = [], fuera = [];
+    for (const { v, serie } of asimCon) {
+      if (esDiferenciaAbsoluta(v)) { fuera.push(v); continue; }
+      const ult = serie[serie.length - 1];
+      if (!ult || !Number.isFinite(ult.pct)) continue;
+      const ctx = contextoAsimetria({ sessions: refData.sessions, variable: v, players, basis: 'pa', protocolId: f?.protocolId, puerta,
+        minN: refData.minN ?? MIN_JUGADORES, ruido: refData.ruidoAsim?.get(`${test.id}.${v.id}.ASIM`) ?? null });
+      const cohen = asimetriaCohen({ sessions: refData.sessions, variable: v, players, basis: 'pa', minN: refData.minN ?? MIN_JUGADORES, magnitud: ult.pct, puerta });
+      const pr = findPremier(test, v);
+      const r = referenciaDe(ctx.plantilla, pr && pr.signed ? pr.cuts : null);
+      filas.push({ v, pct: ult.pct, fecha: ult.date, unidad: '%', cortes: r.cortes, fuente: r.fuente, n: r.n,
+        razon: r.razonEn ?? null, ruido: ctx.ruido, cohen,
+        // La mediana de la Premier se marca encima solo cuando la banda ES de la plantilla: si la banda ya es la Premier, marcar su propia
+        // mediana otra vez no añade nada.
+        premier: r.fuente === 'plantilla' && pr && pr.signed ? pr.cuts : null });
+    }
+    return { filas, fuera };
+  }, [refData, test.id, asimCon.map((x) => x.v.id).join()]);
   const asym = asimSel?.serie ?? null;
   const asimVar = asimSel?.v ?? null;
   const sideName = { L: 'Left', R: 'Right', S: 'Value' };
@@ -487,7 +577,11 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
         ? html`<p class="muted">This variable is an asymmetry already computed in the VALD file («12 R», «5.9 L»): it is stored as a single signed value (right positive) and drawn as it is, without recomputing it. Blue bar to the left if the left side dominates, orange to the right if the right side does.</p>`
         : html`<p class="muted">${esDiferenciaAbsoluta(asimVar) ? `Esta variable se mide en diferencia absoluta: right − left, en ${unidadAsimetria(asimVar)}; positivo = valor mayor en el lado right. ` : null}|D − I| ÷ máx × 100 (en variables que no son grados) y la letra del lado con el valor más alto (L left, R right). Como en VALD: barra azul hacia la izquierda del eje si el lado left es mayor, naranja hacia la derecha si lo es el right.</p>`}
       </details>
-      <${Grafico} key=${'asim' + asimVar.id} deps=${[key, 'asim', asimVar.id, asym.map((a) => a.date + a.pct).join()]} nombre=${`asimetria-${asimVar.name}`} alto=${`${Math.max(9, 3.2 + asym.length * 2.2)}rem`} label=${`Asymmetry of ${dn(asimVar.name)}: ${asym.length} sessions`} build=${(c) => asymConfig(c, asym, asimVar, esDiferenciaAbsoluta(asimVar))} /></section>` : null}
+      <${Grafico} key=${'asim' + asimVar.id} deps=${[key, 'asim', asimVar.id, asym.map((a) => a.date + a.pct).join(), modoGraficos(), ctxAsim?.plantilla?.n ?? 0, ctxAsim?.ruido?.mdc95 ?? 0]} nombre=${`asimetria-${asimVar.name}`} alto=${`${Math.max(9, 3.2 + asym.length * 2.2)}rem`} label=${`Asymmetry of ${dn(asimVar.name)}: ${asym.length} sessions`} build=${(c) => asymConfig(c, asym, asimVar, esDiferenciaAbsoluta(asimVar), ctxAsim)} />
+      ${LeyendaContexto(ctxAsim)}
+      ${filasMetricas.filas.length ? html`<h4 class="sec-titulo">Asymmetry by metric</h4>
+        <${AsimetriaMetricas} filas=${filasMetricas.filas} />
+        ${filasMetricas.fuera.length ? html`<p class="muted">Left out of this chart, because their asymmetry is not a percentage and cannot share an axis with one: ${filasMetricas.fuera.map((v) => dn(v.name)).join(', ')}.</p>` : null}` : null}</section>` : null}
     ${/* 3/12/2026 (pedido del usuario): «CMJ asymmetries by jump phase» va JUSTO DESPUÉS de «Interlimb Asymmetry Over Time». Antes estaba al final
          del CMJ, detrás de la Timeline. Esto empuja «Benchmark-Contextualized Positioning» una posición hacia abajo: el 26/11 el usuario pidió que
          ese fuera el que siguiera a las asimetrías, y la petición nueva es posterior. En el resto de los tests no se dibuja nada. */ ''}

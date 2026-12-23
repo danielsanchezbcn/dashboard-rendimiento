@@ -11,6 +11,7 @@ import { valorBase, buildSeries, asimetriaDeBases } from './evolucion.js';
 import { asymmetryPct, isAsymVariable, asimetriaLR } from './catalogo.js';
 import { positionOnDate } from './posiciones.js';
 import { bandasDe, bandaDe } from './cohen.js';
+import { sesionesFiltradas } from './excentrica.js';
 
 export const MIN_N_DEFAULT = 10;
 
@@ -135,22 +136,37 @@ export function entradasAsimetria({ sessions, variable, players, histories = {},
 //
 // Devuelve, además de la banda, la DISTANCIA EN SD a la media de la plantilla, que es lo que un percentil no puede dar: dice cuánto se sale, no solo
 // en qué puesto va.
-export function asimetriaCohen({ sessions, variable, players, histories = {}, basis = 'pa', positionId = null, from = null, to = null, protocolId, minN = MIN_N_DEFAULT, magnitud = null }) {
-  const base = basis === 'last' ? 'pa' : basis;                       // la referencia de plantilla siempre va por Personal Average (regla D28)
-  let valores;
+// ---------- Asimetrías de la plantilla, CON SIGNO (23/12/2026) ----------
+//
+// Un valor por jugador, con el signo puesto: negativo = dominancia izquierda, positivo = derecha (regla D25, la misma convención que declara
+// el informe de la Premier en el pie de su figura de asimetrías). Vive aquí y en un solo sitio porque la usan tres cosas que TIENEN que decir
+// lo mismo: las bandas de Cohen (que trabajan con la magnitud, o sea con el valor absoluto de esto), las bandas de fondo del gráfico de
+// asimetría por fechas y el cuadro de asimetría métrica a métrica. Tres copias de este cálculo serían tres referencias distintas para el
+// mismo jugador, que es exactamente el fallo del bloque Déficits.
+export function valoresAsimetriaPlantilla({ sessions, variable, players, histories = {}, basis = 'pa', positionId = null, from = null, to = null, protocolId, puerta = null }) {
+  if (puerta) sessions = sesionesFiltradas(sessions, puerta);
+  const base = basis === 'last' ? 'pa' : basis;
   if (isAsymVariable(variable)) {
-    valores = entradasAsimetriaCalculada({ sessions, variable, players, basis: base, from, to, protocolId }).map((e) => e.magnitud);
-  } else {
-    // `asimetriaLR` y no `asymmetryPct`: en las medidas que van en diferencia absoluta (grados del Jurdan, centímetros de Ely's y del tobillo, puntos
-    // de la escala de cadera) la asimetría de la plantilla tiene que salir en LA MISMA unidad que la del jugador, o la banda compararía peras con
-    // manzanas. Esto es justo lo que el percentil de asimetría no podía hacer: ahí estas variables se quedaban sin número.
-    const lado = (sd) => new Map(buildReference({ sessions, variable, side: sd, players, histories, basis: base, positionId, from, to, protocolId }).map((e) => [e.playerId, e]));
-    const L = lado('L'), R = lado('R');
-    // 20/12/2026: la MISMA regla que el jugador. La referencia contra la que se gradúa una asimetría tiene que estar hecha de asimetrías, no de
-    // diferencias entre dos días: con bases de una sola medición solo entran los jugadores cuyos dos lados vienen de la misma sesión.
-    valores = [...L].filter(([id]) => R.has(id)).map(([id, l]) => asimetriaDeBases(variable, l, R.get(id), base).pct)
-      .filter((x) => Number.isFinite(x)).map((x) => Math.abs(x));
+    // Las cinco ASYM que VALD trae ya calculadas: el signo ES la pierna y no se puede promediar con signo (ver `asimetriaCalculada`).
+    return entradasAsimetriaCalculada({ sessions, variable, players, basis: base, from, to, protocolId }).map((e) => e.value).filter((x) => Number.isFinite(x));
   }
+  const lado = (sd) => new Map(buildReference({ sessions, variable, side: sd, players, histories, basis: base, positionId, from, to, protocolId }).map((e) => [e.playerId, e]));
+  const L = lado('L'), R = lado('R');
+  // Solo los jugadores con las dos piernas en la misma base: una asimetría hecha con dos días distintos no es una asimetría (regla del 20/12).
+  return [...L].filter(([id]) => R.has(id)).map(([id, l]) => asimetriaDeBases(variable, l, R.get(id), base).pct).filter((x) => Number.isFinite(x));
+}
+
+export function asimetriaCohen({ sessions, variable, players, histories = {}, basis = 'pa', positionId = null, from = null, to = null, protocolId, minN = MIN_N_DEFAULT, magnitud = null, puerta = null }) {
+  const base = basis === 'last' ? 'pa' : basis;                       // la referencia de plantilla siempre va por Personal Average (regla D28)
+  // 23/12/2026 — LA PUERTA DE LA FASE EXCÉNTRICA, y este es EL sitio donde se aplica. La banda de Cohen dice cuánto se sale la asimetría
+  // de un jugador respecto a la dispersión de la asimetría en su plantilla, así que una plantilla con la dispersión inflada ensancha la
+  // banda y vuelve «normal» una asimetría que no lo es. Medido sobre los datos del usuario, unas pocas repeticiones en las que el jugador
+  // apenas frenó inflan esa dispersión entre un 12 y un 22 %. Se filtran aquí, antes de construir la referencia, y no en cada pantalla:
+  // si se hiciera en las pantallas, una se olvidaría y dos jugadores se graduarían contra plantillas distintas.
+  // Si `puerta` es null —que es lo normal mientras el usuario no encienda un umbral— esto no hace absolutamente nada.
+  // 23/12/2026: el cálculo ya no vive aquí. `valoresAsimetriaPlantilla` da los valores CON SIGNO y esto se queda con la magnitud, que es lo
+  // que gradúa Cohen. Así el gráfico de fondo y este número no pueden separarse nunca.
+  const valores = valoresAsimetriaPlantilla({ sessions, variable, players, histories, basis: base, positionId, from, to, protocolId, puerta }).map((x) => Math.abs(x));
   const bandas = bandasDe({ valores, minN });
   const m = Number.isFinite(magnitud) ? Math.abs(magnitud) : null;
   return { bandas, banda: bandaDe(m, bandas), magnitud: m, n: bandas.n, suficiente: bandas.suficiente, razon: bandas.razon,

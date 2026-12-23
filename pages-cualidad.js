@@ -150,7 +150,7 @@ export function CualidadTodos({ query = {} }) {
     if (!ev) return html`<td class="muted">—</td>`;
     if (!ev.sufficient) return html`<td class="muted" title=${ev.reason ?? ''}>insufficient sample</td>`;
     const b = ev.band === null ? null : BANDS[ev.band];
-    return html`<td title=${`Percentile ${nf(ev.percentilePerf)} of ${ev.n} players in the squad`}>${b ? html`<span class=${'band band-' + b.key}>${nf(ev.percentilePerf)}</span>` : html`<span class="muted">—</span>`}</td>`;
+    return html`<td title=${`Percentile ${nf(ev.percentilePerf)} of ${ev.n} players in the squad`}>${b ? html`<span class=${'band band-' + b.key + ' nu-ref-liga'}>${nf(ev.percentilePerf)}</span>` : html`<span class="muted">—</span>`}</td>`;
   };
   return html`<${Card} titulo=${`${cualidad.nombre} · all players`}>
     <${Migas} items=${crumbs} />

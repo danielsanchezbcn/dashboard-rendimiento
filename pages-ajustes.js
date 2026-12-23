@@ -1,6 +1,7 @@
 import { html, useState } from './libs.js';
 import { useApp } from './context.js';
 import { Card, Msg, Sintetico, useLoad, useRunner } from './componentes.js';
+import { AJUSTE_VEL } from './excentrica.js';
 import { getSetting, setSetting, clearSetting } from './db.js';
 import { listPositions, createPosition, renamePosition, setPositionActive, movePosition, deletePosition, positionUsage } from './posiciones.js';
 import { loadSyntheticDemo, deleteSynthetic, countSynthetic, totalOf } from './sinteticos.js';
@@ -83,6 +84,36 @@ export function PercentilCard() {
       <p>Número mínimo de jugadores en la referencia de «La Liga» para mostrar un percentil como clasificación y colorearlo. Con menos jugadores se muestra «muestra insuficiente» con el N, sin color. Ahora: <strong>${cur}</strong> (10 por decisión del usuario). Un N pequeño da percentiles poco estables.</p>
       <form class="fields" onSubmit=${save}>
         <label>Jugadores <input type="number" min="1" max="1000" value=${shown} onInput=${(e) => setInput(e.target.value)} /></label>
+        <div class="actions"><button type="submit">Guardar</button></div>
+      </form>
+      <${Msg} msg=${msg} />
+    <//>`;
+}
+
+// ---------- Puerta de la fase excéntrica (23/12/2026) ----------
+
+export function PuertaExcentricaCard() {
+  const { db, version, bump } = useApp();
+  const [input, setInput] = useState(null);
+  const { msg, setMsg } = useRunner();
+  const { data: saved } = useLoad(async () => (await getSetting(db, AJUSTE_VEL)) ?? null, [db, version]);
+  const cur = Number.isFinite(Number(saved)) && Number(saved) > 0 ? Number(saved) : 0;
+  const shown = input ?? String(cur);
+  const save = async (e) => {
+    e.preventDefault();
+    const n = Number(shown);
+    if (!Number.isFinite(n) || n < 0 || n > 5) return setMsg({ level: 'fail', text: 'Introduce una velocidad entre 0 y 5 m/s. 0 apaga la puerta.' });
+    await setSetting(db, AJUSTE_VEL, n);
+    setInput(null);
+    setMsg({ level: 'ok', text: n > 0 ? `umbral de ${n} m/s guardado.` : 'puerta apagada: vuelven a contar todas las repeticiones.' });
+    bump();
+  };
+  return html`
+    <${Card} titulo="Velocidad mínima de bajada en el SL CMJ">
+      <p>Para medir la capacidad de frenar hay que haber frenado. Una repetición en la que el jugador baja despacio produce igualmente un valor excéntrico, pero no mide su capacidad de deceleración. Con un umbral mayor que cero, las lecturas <strong>excéntricas</strong> de las repeticiones que no lleguen a esa velocidad dejan de contar para la dispersión de la plantilla con la que se fijan las bandas de Cohen. No se borra ni se excluye nada: el salto sigue valiendo entero para la altura y para la fase concéntrica.</p>
+      <p class="muted">Ahora: <strong>${cur > 0 ? `${cur} m/s` : 'apagada'}</strong>. Cohen y sus colaboradores proponen 0,6 m/s para este test, como objetivo potencial y no como corte validado. En «Fiabilidad» puedes ver qué haría con tus datos antes de encenderla. Solo el SL CMJ: ForceDecks dejó de exportar la velocidad excéntrica del CMJ bilateral.</p>
+      <form class="fields" onSubmit=${save}>
+        <label>m/s <input type="number" min="0" max="5" step="0.05" value=${shown} onInput=${(e) => setInput(e.target.value)} /></label>
         <div class="actions"><button type="submit">Guardar</button></div>
       </form>
       <${Msg} msg=${msg} />

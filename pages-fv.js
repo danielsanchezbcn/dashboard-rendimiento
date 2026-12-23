@@ -15,17 +15,16 @@ import { fitLoadVelocity, classText, compareWithSquad, parseFvGrid, referenceFro
 import { playerLabel } from './jugadores.js';
 import { dn } from './nombres.js';
 import { Copiable } from './copiar.js';
-import { PAL } from './colores.js';
+import { PAL, fv, modoGraficos } from './colores.js';
 
 const nf = (n, d = 2) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d, minimumFractionDigits: d }));
-const VERDE = '#7FBF98'; const AMARILLO = '#FFC000'; const BLANCO = '#FFFFFF';
+// 22/12/2026: los colores de este cuadro viven en colores.js (bloque `FV`), con su versión para fondo negro y para fondo blanco.
+// Aquí quedan solo los nombres, que se leen AL DIBUJAR: escritos como constantes se quedarían congelados en el modo de arranque.
 const emptyRows = (n = 5) => Array.from({ length: n }, () => ({ load: '', velocity: '' }));
 const rowsOf = (points) => points.map((p) => ({ load: String(p.load).replace('.', ','), velocity: String(p.velocity).replace('.', ',') }));
 
 // Colores de las curvas superpuestas (30/11/2026, pedido del usuario: ver varias fechas del mismo jugador en el mismo gráfico). El perfil elegido va
-// en blanco, como siempre; los anteriores, en estos tonos, que se distinguen del amarillo de la referencia y de los dos marcadores.
-export const FV_SERIE_COLORES = ['#9ED0FF', '#C9A0FF', '#79D7B0', '#FF9FB0', '#FFD27F'];
-const ROJO_1RM = '#E4572E', VERDE_PMAX = '#2E9E5B';
+// en el color del texto, como siempre; los anteriores, en estos tonos, que se distinguen del amarillo de la referencia y de los dos marcadores.
 
 // `series` = [{ fit, label, principal }]: la primera es la elegida. Los marcadores de 1RM estimado y potencia óptima se dibujan solo para esa, porque
 // con varias fechas a la vez el gráfico se llenaría de puntos y dejaría de leerse.
@@ -40,9 +39,9 @@ export function fvChartConfig({ series, reference, name, marcadores = true }) {
   const ys = series.flatMap((s) => s.fit.points.map((p) => p.velocity)).concat(reference.map((p) => p.velocity), marcadores && fit.ok ? [fit.mvt] : []);
   const yMin = Math.min(...ys);
   const eq = Number.isFinite(fit.a) ? `y = ${nf(fit.a, 4)}x ${fit.b < 0 ? '−' : '+'} ${nf(Math.abs(fit.b), 4)}    R² = ${nf(fit.r2, 4)}` : '';
-  const axis = (title, fmt, min) => ({ min, title: { display: true, text: title, color: BLANCO, font: { size: 14, weight: 'bold' } }, ticks: { color: BLANCO, font: { size: 13 }, callback: fmt }, grid: { color: '#D9D9D9' }, border: { color: '#B3B3B3' } });
+  const axis = (title, fmt, min) => ({ min, title: { display: true, text: title, color: PAL.texto, font: { size: 14, weight: 'bold' } }, ticks: { color: PAL.texto, font: { size: 13 }, callback: fmt }, grid: { color: fv().rejilla }, border: { color: fv().eje } });
   const curva = (s, i) => {
-    const col = s.principal ? BLANCO : FV_SERIE_COLORES[(i - 1) % FV_SERIE_COLORES.length];
+    const col = s.principal ? PAL.texto : fv().serie[(i - 1) % fv().serie.length];
     return [
       { label: s.label, data: s.fit.points.map((p) => ({ x: p.load, y: p.velocity })), borderColor: col, backgroundColor: col, pointBackgroundColor: col, pointBorderColor: col, pointRadius: s.principal ? 5 : 4, borderWidth: s.principal ? 2.5 : 2, tension: 0.3 },
       { label: `${s.label} · regression`, data: recta(s.fit), borderColor: col, borderWidth: s.principal ? 2 : 1.5, pointRadius: 0, tension: 0, borderDash: [3, 4] },
@@ -51,8 +50,8 @@ export function fvChartConfig({ series, reference, name, marcadores = true }) {
   const marcas = !marcadores || !fit.ok ? [] : [
     // 1RM estimado: la carga que la recta predice a la velocidad mínima del 1RM. Se dibuja con una línea de puntos hasta ella para que se vea que es
     // una extrapolación y no una carga medida.
-    { label: `1RM est. ${nf(fit.rm1, 1)} kg`, data: [{ x: fit.points[fit.points.length - 1].load, y: fit.a * fit.points[fit.points.length - 1].load + fit.b }, { x: fit.rm1, y: fit.mvt }], borderColor: ROJO_1RM, borderWidth: 2, borderDash: [6, 4], pointRadius: [0, 7], pointBackgroundColor: ROJO_1RM, pointBorderColor: ROJO_1RM, tension: 0 },
-    { label: `Optimal power · ${nf(fit.pmaxLoad, 1)} kg`, data: [{ x: fit.pmaxLoad, y: fit.pmaxVel }], borderColor: VERDE_PMAX, backgroundColor: VERDE_PMAX, pointBackgroundColor: VERDE_PMAX, pointBorderColor: VERDE_PMAX, pointRadius: 8, pointStyle: 'rectRot', showLine: false },
+    { label: `1RM est. ${nf(fit.rm1, 1)} kg`, data: [{ x: fit.points[fit.points.length - 1].load, y: fit.a * fit.points[fit.points.length - 1].load + fit.b }, { x: fit.rm1, y: fit.mvt }], borderColor: fv().rm1, borderWidth: 2, borderDash: [6, 4], pointRadius: [0, 7], pointBackgroundColor: fv().rm1, pointBorderColor: fv().rm1, tension: 0 },
+    { label: `Optimal power · ${nf(fit.pmaxLoad, 1)} kg`, data: [{ x: fit.pmaxLoad, y: fit.pmaxVel }], borderColor: fv().pmax, backgroundColor: fv().pmax, pointBackgroundColor: fv().pmax, pointBorderColor: fv().pmax, pointRadius: 8, pointStyle: 'rectRot', showLine: false },
   ];
   return {
     type: 'line',
@@ -62,12 +61,12 @@ export function fvChartConfig({ series, reference, name, marcadores = true }) {
     ] },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false,
-      plugins: { legend: { labels: { color: BLANCO, usePointStyle: true, filter: (it) => !/· regression$/.test(it.text) } },
+      plugins: { legend: { labels: { color: PAL.texto, usePointStyle: true, filter: (it) => !/· regression$/.test(it.text) } },
         tooltip: { callbacks: { label: (it) => `${it.dataset.label}: ${nf(it.parsed.x, 1)} kg · ${nf(it.parsed.y, 2)} m/s` } } },
       scales: { x: { type: 'linear', ...axis('Load (kg)', (v) => `${v}kg`, Math.floor(x0 / 10) * 10 - 10), max: Math.ceil(x1 / 10) * 10 + 10 }, y: { type: 'linear', ...axis('Mean Propulsive Velocity (m/s)', (v) => Number(v).toFixed(2), Math.floor(yMin * 20) / 20) } },
     },
-    plugins: [{ id: 'fvfondo', beforeDraw(c) { const { ctx } = c; ctx.save(); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height); ctx.restore(); },
-      afterDraw(c) { if (!eq) return; const { ctx, chartArea } = c; ctx.save(); ctx.fillStyle = BLANCO; ctx.font = `12px ${FUENTE_GRAFICOS}`; ctx.textAlign = 'right'; ctx.fillText(eq, chartArea.right - 12, chartArea.top + 18); ctx.restore(); } }],
+    plugins: [{ id: 'fvfondo', beforeDraw(c) { const { ctx } = c; ctx.save(); ctx.fillStyle = PAL.fondo; ctx.fillRect(0, 0, c.width, c.height); ctx.restore(); },
+      afterDraw(c) { if (!eq) return; const { ctx, chartArea } = c; ctx.save(); ctx.fillStyle = PAL.texto; ctx.font = `12px ${FUENTE_GRAFICOS}`; ctx.textAlign = 'right'; ctx.fillText(eq, chartArea.right - 12, chartArea.top + 18); ctx.restore(); } }],
   };
 }
 
@@ -76,8 +75,8 @@ function FvChart({ config, label, canvasRef }) {
     if (!canvasRef.current || !Chart) return undefined;
     let chart; try { chart = new Chart(canvasRef.current, config); } catch (e) { /* sin gráfico: las tablas siguen */ }
     return () => chart?.destroy();
-  }, [JSON.stringify(config.data), config.options.scales.y.min]);
-  return html`<${Copiable} nombre="perfil-carga-velocidad"><div class="chart-box" style="background:#000;border-radius:.5rem;height:380px"><canvas ref=${canvasRef} role="img" aria-label=${label}></canvas></div><//>`;
+  }, [JSON.stringify(config.data), config.options.scales.y.min, modoGraficos()]);
+  return html`<${Copiable} nombre="perfil-carga-velocidad"><div class="chart-box fv-lienzo"><canvas ref=${canvasRef} role="img" aria-label=${label}></canvas></div><//>`;
 }
 
 function FvForm({ player, test, editing, initial, onDone, setInitial }) {
@@ -190,7 +189,7 @@ function Comparacion({ data, cur, player }) {
     <thead><tr><th>Metric</th><th class="num">Player</th><th class="num">La Liga P50 (N)</th><th>Percentile</th></tr></thead>
     <tbody>${rows.map((r) => html`<tr key=${r.key}><th scope="row">${r.label}${r.unit ? html` <small class="cell-date">${r.unit}</small>` : null}</th>
       <td class="num">${r.value === null ? '—' : d(r.value, r.dec)}</td><td class="num">${r.ev && r.ev.p50 !== null ? `${d(r.ev.p50, r.dec)} (${r.ev.n})` : r.ev ? `— (${r.ev.n})` : '—'}</td>
-      <td>${!r.ev ? html`<span class="muted">No data</span>` : r.ev.band !== null ? html`<span class=${'band band-' + BANDS[r.ev.band].key} title=${`${BANDS[r.ev.band].name} (P${BANDS[r.ev.band].range})${r.ev.positional ? ' · colour from the position in La Liga (no better/worse direction)' : ''}`}>${nf(r.ev.percentilePerf, 0)}</span>` : r.ev.percentileStat !== null ? html`<span title=${r.direction === null ? 'The slope has no «better» or «worse»: statistical percentile only, no colour' : ''}>P${nf(r.ev.percentileStat, 0)} statistical (no colour)</span>` : html`<span class="muted">${r.ev.reason}</span>`}</td></tr>`)}</tbody></table></div>
+      <td>${!r.ev ? html`<span class="muted">No data</span>` : r.ev.band !== null ? html`<span class=${'band band-' + BANDS[r.ev.band].key + ' nu-ref-liga'} title=${`${BANDS[r.ev.band].name} (P${BANDS[r.ev.band].range})${r.ev.positional ? ' · colour from the position in La Liga (no better/worse direction)' : ''}`}>${nf(r.ev.percentilePerf, 0)}</span>` : r.ev.percentileStat !== null ? html`<span title=${r.direction === null ? 'The slope has no «better» or «worse»: statistical percentile only, no colour' : ''}>P${nf(r.ev.percentileStat, 0)} statistical (no colour)</span>` : html`<span class="muted">${r.ev.reason}</span>`}</td></tr>`)}</tbody></table></div>
     <details class="notas"><summary>How the percentile is computed</summary><p class="muted">Percentil por rango medio, sin el propio jugador, mínimo de muestra el de tus ajustes de percentiles. Las cuatro métricas llevan color, con «más alto es mejor». El <strong>1RM estimado</strong> se calcula para todos los jugadores con la <strong>misma velocidad mínima (MVT)</strong>: si cada perfil usara la suya, el percentil compararía peras con manzanas. La pendiente ya no entra aquí (30/11/2026): no tiene «mejor» ni «peor» y, al ser Vo ÷ Fo, un jugador más fuerte la tiene menor sin ser «más de fuerza».</p></details>`;
 }
 

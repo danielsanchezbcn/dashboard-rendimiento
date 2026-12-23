@@ -14,11 +14,12 @@ import { refContext, Banda } from './vista-percentiles.js';
 import { evaluate, asimetriaCohen } from './percentiles.js';
 import { cambioEnSd, textoSd } from './cohen.js';
 import { placeAgainstPremier, PREMIER_SEASON } from './premier.js';
+import { puertaPara } from './excentrica.js';
 import { findNatera, classifyNatera, NATERA_SOURCE } from './natera.js';
 import { fmtDay } from './fechas.js';
 import { AsimTexto, asimClase, GradoCohen } from './asim-ui.js';
 import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominancia.js';
-import { Desplegable } from './componentes.js';
+import { Desplegable, Card } from './componentes.js';
 import { dn } from './nombres.js';
 import { BotonesImagen } from './copiar.js';
 import { playerLabel } from './jugadores.js';
@@ -46,10 +47,10 @@ export function trocear(cols, presupuesto) {
 // Subcolumnas que caben según el ancho de la ventana (menú lateral, márgenes y columna de rótulos descontados; ≥ 80 px por subcolumna).
 export const presupuestoAncho = (anchoVentana) => Math.max(6, Math.min(14, Math.floor((anchoVentana - 460) / 80)));
 
-function celdaPercentil(ev) {
+function celdaPercentil(ev, forma = null) {
   if (!ev) return html`<span class="muted">—</span>`;
   if (!ev.sufficient || ev.percentileStat === null) return html`<span class="muted" title=${`Insufficient sample: ${ev.n ?? 0} player(s), minimum ${ev.minN}.`}>${'n<' + ev.minN}</span>`;
-  return ev.band !== null ? html`<${Banda} ev=${ev} />` : html`<span class="muted" title="Statistical percentile, without performance colour.">P${nf(ev.percentileStat, 0)}</span>`;
+  return ev.band !== null ? html`<${Banda} ev=${ev} forma=${forma} />` : html`<span class=${'muted' + (forma ? ' ' + forma : '')} title="Statistical percentile, without performance colour.">P${nf(ev.percentileStat, 0)}</span>`;
 }
 
 // Iso-Hold y RM: orden de columnas pedido por el usuario (11/11/2026) — MVIC iso-push, carga externa, %PIMA y %SW/%BW. En el resto de tests no cambia nada.
@@ -79,7 +80,9 @@ export function columnasNormativas({ player, test, catalog, sessions, refData, v
   // absoluta (grados, centímetros, puntos): la media y la SD funcionan en cualquier unidad.
   // El suelo de ruido de este test, una sola vez por llamada (recorre las sesiones de la plantilla buscando parejas próximas).
   const ruidoCol = ruidoPorColumna(refData.sessions ?? [], {});
-  const gradoAsim = (v, magnitud) => asimetriaCohen({ sessions: refData.sessions, variable: v, players: playersById, histories, basis: base, positionId, from, to, protocolId: f.protocolId, minN, magnitud });
+  // La puerta de la fase excéntrica de ESTE test (null mientras los umbrales estén apagados, que es lo normal).
+  const puerta = puertaPara(test, catalog.variables, refData.umbralesExc ?? {});
+  const gradoAsim = (v, magnitud) => asimetriaCohen({ sessions: refData.sessions, variable: v, players: playersById, histories, basis: base, positionId, from, to, protocolId: f.protocolId, minN, magnitud, puerta });
   return vars.map((v) => {
     const sides = v.sides === 'LR' ? ['L', 'R'] : ['S'];
     const srcVar = isRelative(v) ? catalog.variables.find((x) => x.id === v.formula.operands[0]) ?? null : null;
@@ -170,11 +173,11 @@ export function NormativeBenchmarking({ player, test, catalog, sessions, refData
       ${blk.some((c) => c.sides.length === 2) ? html`<tr class="lados"><td class="pano-lab"></td>${blk.flatMap((c) => (c.sides.length === 2 ? [html`<th key=${c.v.id + 'L'} scope="col" class="l"><abbr title="Left">L</abbr></th>`, html`<th key=${c.v.id + 'R'} scope="col" class="r"><abbr title="Right">R</abbr></th>`] : [html`<th key=${c.v.id + 'S'} scope="col" class="sr">Value</th>`]))}</tr>` : null}</thead>
     <tbody>
       <tr><th scope="row" class="pano-lab" title=${tipVar}>${rotuloVar}</th>${blk.flatMap((c) => celdasLado(c, (l, sd) => (l.x ? html`<span class=${'val ' + (sd === 'L' ? 'l' : sd === 'R' ? 'r' : '') + (c.asy ? ' ' + asimClase(l.x.value) : '')} title=${tipVal(c, sd)}><strong>${valorTxt(c, l)}</strong>${fmtVar(l.vari) ? html` <small class="var">(${fmtVar(l.vari)})</small>` : null}${fmtVar(l.vari) ? html`<${MarcaCambio} ruido=${l.ruido} real=${l.real} />` : null}${textoSd(l.variSd) ? html`<small class="var-sd" title="The same change, in standard deviations of the squad for this variable. It lets you compare progress across different variables: 5 % of jump height and 5 % of RFD are not the same thing, but 1 SD and 1 SD are.">${textoSd(l.variSd)}</small>` : null}</span>` : html`<span class="muted" title=${l.pbReason ?? ''}>—</span>`), 'num'))}</tr>
-      <tr><th scope="row" class="pano-lab" title="Percentile of each leg against the La Liga reference (both legs of every player pooled), for the selected basis">La Liga percentile</th>${blk.flatMap((c) => celdasLado(c, (l) => celdaPercentil(l.ev)))}</tr>
+      <tr><th scope="row" class="pano-lab" title="Percentile of each leg against the La Liga reference (both legs of every player pooled), for the selected basis">La Liga percentile</th>${blk.flatMap((c) => celdasLado(c, (l) => celdaPercentil(l.ev, 'nu-ref-liga')))}</tr>
       <tr><th scope="row" class="pano-lab" title=${colsPos ? `Percentile within the player's main position (${nombrePos}), same calculation with the sample restricted to that position` : 'This player has no main position assigned: assign it on their profile'}>La Liga ${nombrePos ?? '(position)'} percentile</th>${colsPos
-        ? blk.flatMap((c) => { const cp = colsPos.find((x) => x.v.id === c.v.id); return celdasLado(c, (l, sd) => (cp?.lado[sd] ? celdaPercentil(cp.lado[sd].ev) : html`<span class="muted">—</span>`)); })
+        ? blk.flatMap((c) => { const cp = colsPos.find((x) => x.v.id === c.v.id); return celdasLado(c, (l, sd) => (cp?.lado[sd] ? celdaPercentil(cp.lado[sd].ev, 'nu-ref-pos') : html`<span class="muted">—</span>`)); })
         : [html`<td key="sinpos" colSpan=${blk.reduce((n, c) => n + c.span, 0)} class="muted">This player has no main position assigned: it is set on their profile.</td>`]}</tr>
-      ${tienePl ? html`<tr><th scope="row" class="pano-lab" title="The Premier League publishes cut-offs (P5, P25, P50, P75, P95): the zone is shown, without interpolation. For relative measures it is an estimate (*).">Premier League percentile</th>${blk.flatMap((c) => (!c.hayPl ? [celdaUnica(c, html`<span class="muted" title="No Premier League reference">—</span>`)] : celdasLado(c, (l) => (l.pl?.placed ? html`<span class=${`badge band-${l.pl.band}`}>${l.pl.text}${c.est ? '*' : ''}</span>` : l.x ? html`<span class="muted">not placed</span>` : html`<span class="muted">—</span>`))))}</tr>` : null}
+      ${tienePl ? html`<tr><th scope="row" class="pano-lab" title="The Premier League publishes cut-offs (P5, P25, P50, P75, P95): the zone is shown, without interpolation. For relative measures it is an estimate (*).">Premier League percentile</th>${blk.flatMap((c) => (!c.hayPl ? [celdaUnica(c, html`<span class="muted" title="No Premier League reference">—</span>`)] : celdasLado(c, (l) => (l.pl?.placed ? html`<span class=${l.pl.band ? `badge band-${l.pl.band}` : 'badge badge-neutro'} title=${l.pl.reason ?? ''}>${l.pl.text}${c.est ? '*' : ''}</span>` : l.x ? html`<span class="muted">not placed</span>` : html`<span class="muted">—</span>`))))}</tr>` : null}
       ${tieneNat ? html`<tr><th scope="row" class="pano-lab" title="Natera classification (Run-Specific Iso-Push only, relative maximal strength)">Natera benchmarks</th>${blk.flatMap((c) => (!c.nat ? [celdaUnica(c, html`<span class="muted">—</span>`)] : celdasLado(c, (l) => (l.nat ? html`<span class=${`badge band-${l.nat.band}`}>${l.nat.text}</span>` : html`<span class="muted">—</span>`))))}</tr>` : null}
       ${/* 30/11/2026: la letra y el color son los del lado DOMINANTE; en las medidas de movilidad ese es el del número más bajo. La magnitud no cambia. */ ''}
       ${tieneLR ? html`<tr><th scope="row" class="pano-lab" title=${'Interlimb asymmetry: |R − L| ÷ the greater of the two in magnitude × 100, with the letter of the dominant side (for variables in degrees or clinical scales: R − L, in its unit). ' + NOTA_DOMINANCIA}>Asymmetry</th>${blk.map((c) => { const dm = pctDominancia(c.v, c.asim); return celdaUnica(c, c.sides.length === 2 && Number.isFinite(c.asim) ? html`<span title=${dominanciaInvertida(c.v) ? NOTA_DOMINANCIA : undefined}><${AsimTexto} pct=${dm} texto=${esDiferenciaAbsoluta(c.v) ? `${nf(Math.abs(dm), 1)} ${unidadAsimetria(c.v)}${asymSideLetter(dm) ? ' ' + asymSideLetter(dm) : ''}` : null} /></span>` : c.asimReason ? html`<span class="muted" title=${c.asimReason}>different days</span>` : '—'); })}</tr>` : null}
@@ -211,5 +214,15 @@ export function NormativeBenchmarking({ player, test, catalog, sessions, refData
       ${!plRef ? html`<p class="muted">This variable is not in the Premier League tables provided (${PREMIER_SEASON}): it has no Premier League percentile.</p>`
         : html`<p class="muted">Premier League (${PREMIER_SEASON}, «In Season» table${plRef.unitConverted ? ', converted to the unit of the catalogue' : ''}): the zone between the published cut-offs (P5, P25, P50, P75, P95) is shown, without interpolating percentiles. P50 = ${nf(plRef.cuts[2], 3)}${uSel}. The Premier League thresholds are not validated as performance thresholds. * = estimated.</p>`}
     <//>
+    ${/* 22/12/2026 — ASIMETRÍA POR MÉTRICA FRENTE A LA PREMIER. Nace del informe 2025/26 de la Premier League, que enseña la asimetría de
+         cada métrica como una distribución y concluye que un umbral único no vale: la liga entera cabe en ±13 % en el impulso concéntrico
+         y se reparte en ±29 % en la fuerza de aterrizaje. Va DENTRO de este panel, y no en una pantalla aparte, porque usa exactamente la
+         misma base (`base`) y las mismas sesiones que la tabla de arriba: separarlos sería arriesgarse a que un día enseñen bases
+         distintas sin que nadie lo note. Solo sale si el test tiene alguna asimetría con referencia con signo. */ ''}
+    ${/* 23/12/2026, decisión del usuario: se retira «Asymmetry by metric vs Premier League». Lo que hacía ese cuadro —colocar cada métrica
+         sobre la anchura normal de una referencia— lo hace ahora «Asymmetry by metric» en la pantalla del test, debajo de «Interlimb
+         Asymmetry Over Time», con DOS mejoras: la referencia es la propia base de datos del usuario (y la Premier solo donde la plantilla
+         no llega a los 10 jugadores), y detrás va el suelo de ruido, que es lo que dice si la cifra se distingue del error de medición.
+         Tener los dos cuadros era tener dos sitios que contestan casi lo mismo con referencias distintas. */ ''}
   </section>`;
 }

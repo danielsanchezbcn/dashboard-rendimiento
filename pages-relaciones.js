@@ -23,7 +23,7 @@ function Chip({ ev, detail }) {
   if (!ev.sufficient || ev.percentileStat === null) return html`<span class="muted" title=${ev.reason ?? ''}>Muestra insuficiente (N = ${ev.n}, mínimo ${ev.minN})</span>`;
   // La insignia es la MISMA de todo el dashboard (20/12/2026): una sola forma de enseñar un percentil, y el número siempre el corregido por la
   // dirección de la variable. Aquí solo se le añade de dónde sale.
-  return html`<${Banda} ev=${ev} detalle=${`${detail ? detail + ' · ' : ''}${ev.n} valores de La Liga (mediana ${nf(ev.p50)})`} />`;
+  return html`<${Banda} ev=${ev} forma="nu-ref-liga" detalle=${`${detail ? detail + ' · ' : ''}${ev.n} valores de La Liga (mediana ${nf(ev.p50)})`} />`;
 }
 
 function useRatios(player) {

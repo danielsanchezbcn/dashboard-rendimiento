@@ -146,7 +146,7 @@ export function AntropPercentiles({ player }) {
     if (!mine) return html`<tr><th scope="row">${nombre}</th><td colspan="2" class="muted">Sin dato de este jugador.</td></tr>`;
     const ev = evaluate(entries, { playerId: player.id, value: mine.value, direction: null, minN: data.minN });
     return html`<tr><th scope="row">${nombre}</th><td class="num">${nf(mine.value, 1)} ${unidad}${nota ? html` <span class="muted">(${nota(mine)})</span>` : null}</td>
-      <td>${ev.sufficient && ev.percentileStat != null ? html`<${Banda} ev=${ev} /> <span class="muted" title=${`Mediana de la base ${nf(ev.p50, 1)} ${unidad}`}>(N = ${ev.n})</span>` : html`<span class="muted">${ev.reason}</span>`}</td></tr>`;
+      <td>${ev.sufficient && ev.percentileStat != null ? html`<${Banda} ev=${ev} forma="nu-ref-liga" /> <span class="muted" title=${`Mediana de la base ${nf(ev.p50, 1)} ${unidad}`}>(N = ${ev.n})</span>` : html`<span class="muted">${ev.reason}</span>`}</td></tr>`;
   };
   return html`<h3>Percentil de peso y altura</h3>
     <div class="table-wrap"><table><thead><tr><th scope="col">Medida</th><th scope="col" class="num">Valor</th><th scope="col">La Liga</th></tr></thead><tbody>

@@ -17,6 +17,17 @@ export const PREMIER_REFERENCES = [
   R(['Run-Specific Hip Iso-Push'], 'Peak Force', 'Hip Iso-Push Max Force (N)', 1, [316, 400, 492, 571, 696]),
   R(['Run-Specific Knee Iso-Push'], 'Peak Force', 'Knee Iso-Push Max Force (N)', 1, [1779, 2299, 2667, 3002, 3530]),
   R(['Run-Specific Ankle Iso-Push'], 'Peak Force', 'Ankle Iso-Push Max Force (N)', 1, [1396, 1761, 2007, 2354, 2781]),
+  // Seated Calf Raise Iso-Push (22/12/2026). Fuente: tabla «Strength Tests» del informe 2025/26 de la Premier League, página 9, sistema
+  // ForceFrame, test «Seated Ankle Plantar Flexion», columna «In Season» (NO pretemporada, igual que el resto de este fichero).
+  // LA EQUIVALENCIA DE NOMBRE LA DECIDIÓ EL USUARIO (22/12/2026). Hasta hoy este fichero solo enlazaba variables con el MISMO nombre de
+  // métrica y sin equivalencias supuestas; «Seated Calf Raise Iso-Push» y «Seated Ankle Plantar Flexion» no se llaman igual, así que esta
+  // entrada existe porque él dijo que son el mismo test, no porque el nombre coincida. Queda escrito para que nadie lo tome de precedente.
+  // Solo el Iso-Push: el «Seated Calf Raise Iso-Hold 20 s» es otro protocolo (mantener 20 s, no empujar al máximo) y no tiene referencia.
+  // Por la regla de `isPerSide` de abajo (todo lo que acaba en «Iso-Push»), esta referencia se aplica POR PIERNA, como las otras tres.
+  R(['Seated Calf Raise Iso-Push'], 'Peak Force', 'Seated Ankle Plantar Flexion Max Force (N)', 1, [806, 1258, 1491, 1710, 2023]),
+  // La tabla publica la asimetría como magnitud absoluta (sus cortes BAJAN: 16, 10, 6, 3, 1) y el catálogo la guarda con signo, igual que
+  // en el Nordic: se compara con |valor| mediante `abs`.
+  R(['Seated Calf Raise Iso-Push'], 'Peak Force Asymmetry (%)', 'Seated Ankle Plantar Flexion Max Force Asymmetry (%)', 1, [16, 10, 6, 3, 1], false, true),
   // CMJ
   R(['CMJ'], 'JH (imp-mom)', 'Jump Height (Imp-Mom) cm', 1, [29.0, 35.3, 38.9, 42.4, 47.3]),
   R(['CMJ'], 'RSI MOD', 'RSI-Mod (Imp-Mom)', 1, [0.36, 0.47, 0.55, 0.62, 0.74]),
@@ -109,8 +120,24 @@ export const ZONE_TEXT = ['≤P5', 'P5-P25', 'P25-P50', 'P50-P75', 'P75-P95', '�
 
 export function placeAgainstPremier(ref, value) {
   if (!ref || !Number.isFinite(value)) return null;
-  if (ref.signed) return { placed: false, reason: 'Referencia con signo: la convención de signo de ForceDecks no está verificada frente a la de la app (D25); se muestran los cortes sin ubicar ni colorear al jugador.' };
   const z = zoneOf(ref.cuts, ref.abs ? Math.abs(value) : value);
+  // 22/12/2026 — REFERENCIAS CON SIGNO: AHORA SE UBICA AL JUGADOR, PERO SIN COLOR. Dos cosas distintas que antes iban juntas:
+  //
+  // 1. La convención de signo ya está verificada. El informe 2025/26 de la Premier League dice en el pie de su figura de asimetrías
+  //    (página 14): «Zero indicates symmetry, negative values reflect left dominance and positive values show right dominance». Es
+  //    exactamente la convención que decidió D25 para esta app (R → +, L → −). Comprobación independiente: las medianas de estas tablas
+  //    son casi todas positivas y pequeñas (+1, +3, +4); con la convención contraria saldrían negativas. Así que la posición del jugador
+  //    dentro de la distribución de la Premier ya se puede calcular, y eso es lo que se hace.
+  //
+  // 2. El COLOR sigue sin poder aplicarse, y no por el signo. La regla D14b («zona i → banda i») da rojo a la zona 0 y verde a la zona 5,
+  //    lo que presupone que subir de zona es mejorar. Eso vale para una métrica de rendimiento, pero NO para una asimetría con signo:
+  //    ahí los dos extremos son dos dominancias igual de marcadas y lo deseable está en el centro. Pintar de verde a un jugador por ser
+  //    el más dominante de pierna derecha de la Premier sería decir una falsedad con mucha confianza. Hace falta una rampa simétrica
+  //    (centro bien, las dos colas peor), y esa es una decisión del usuario que todavía no está tomada: hasta entonces, sin color.
+  if (ref.signed) {
+    return { placed: true, signed: true, zone: z, band: null, text: ZONE_TEXT[z], aboveMedian: value > ref.cuts[2],
+      reason: 'Asimetría con signo: se enseña la posición en la distribución de la Premier (negativo = dominancia izquierda, positivo = derecha). Sin color: los dos extremos son dos dominancias, no un extremo bueno y otro malo.' };
+  }
   return { placed: true, zone: z, band: ZONE_BANDS[z], text: ZONE_TEXT[z], aboveMedian: ref.cuts[4] >= ref.cuts[0] ? value > ref.cuts[2] : value < ref.cuts[2] };
 }
 

@@ -8,6 +8,9 @@ import { isAsymVariable, asymText, esDiferenciaAbsoluta, unidadAsimetria, asimet
 import { valorBase, valorPrevio, variacionBase, fmtVar, fmtPuntos, rotuloComp, TIP_COMP, asimetriaDeBases } from './evolucion.js';
 import { AsimTexto, GradoCohen } from './asim-ui.js';
 import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominancia.js';
+import { own, puntosBase, candidatas, filasAsimetria } from './asimetrias.js';
+import { puertaPara, umbralesPuerta } from './excentrica.js';
+export { filasAsimetria } from './asimetrias.js';
 import { fmtDay } from './fechas.js';
 import * as RU from './ruido.js';
 import { MarcaRuido, MarcaCambio } from './ruido-ui.js';
@@ -30,51 +33,6 @@ export const asimSinDatos = (test, catalog, tsess) => orderVars(candidatas(test,
 export const BLOQUES_ASIM = [['fuerza', 'Strength manifestations'], ['perimetros', 'Anthropometrics'], ['nme', 'NME']];
 const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']];
 const nf = (n, d = 1) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
-
-// Valor y fecha de un jugador en una variable y lado, según la base (definición única: valorBase en evolucion.js).
-const own = (sessions, v, side, base) => { const x = valorBase(sessions, v, side, base, {}); return x ? { value: x.value, date: x.date, from: x.from ?? x.date } : null; };
-// Cambio en PUNTOS porcentuales de una magnitud que ya es un porcentaje (variables «ASYM» de VALD): se compara la MAGNITUD de la asimetría,
-// no el valor con signo, porque pasar de −8 % a +6 % es menos asimetría aunque cambie de lado.
-const puntosBase = (sessions, v, side, base) => {
-  const act = valorBase(sessions, v, side, 'last', {});
-  const ref = base === 'last' ? valorPrevio(sessions, v, side, {}) : valorBase(sessions, v, side, base, {});
-  return act && ref && Number.isFinite(act.value) && Number.isFinite(ref.value) ? Math.abs(act.value) - Math.abs(ref.value) : null;
-};
-
-// Exclusiones (pedidas el 10/11/2026) como propiedades editables en el catálogo (test: «excluir de Asimetrías»; variable: ídem). Por defecto: el test Nordic Hamstring Exercise completo
-// y las variables Torque, Force at 100 ms y RFD at 100 ms. Solo afecta a esta pestaña.
-const candidatas = (test, catalog) => (testExcluidoDeAsimetrias(test) ? [] : catalog.variables.filter((v) => v.testId === test.id && !v.archived && !variableExcluidaDeAsimetrias(v) && (v.sides === 'LR' || isAsymVariable(v))));
-export function filasAsimetria(test, catalog, tsess, base) {
-  const sinAsimetria = [];
-  const conDatos = candidatas(test, catalog).filter((v) => isViewable(v) && hasData(v, tsess));
-  // 26/11/2026 (pedido del usuario, igual que en Déficits): en los tests cuya medida es una carga externa —los iso-hold y todos los RM— solo se lista
-  // el %BW. La carga en kilos, el 1RM estimado y el %PIMA se calculan desde esa misma carga, así que su asimetría es EXACTAMENTE la misma y la tabla
-  // repetía la misma fila con tres nombres. En el resto de tests se sigue dejando fuera lo relativo al peso por ese mismo motivo.
-  const vars = esTestDeCarga(test.id, catalog.variables)
-    ? orderVars(conDatos.filter(esPorcentajeBW))
-    : orderVars(conDatos.filter((v) => !isRelative(v)));
-  const rows = [];
-  for (const v of vars) {
-    if (v.sides === 'LR') {
-      const L = own(tsess, v, 'L', base), R = own(tsess, v, 'R', base);
-      if (!L || !R) continue;
-      const deg = esDiferenciaAbsoluta(v); // «deg» quiere decir, desde el 29/11/2026, «se mide en diferencia absoluta», no solo grados
-      // 20/12/2026: la MISMA regla que Normative Benchmarking y que la referencia de plantilla. Si los dos lados no son de la misma medición no hay
-      // asimetría que calcular; la variable no desaparece sin más, se recoge en `sinAsimetria` para decirlo al pie de la pantalla.
-      const { pct, reason } = asimetriaDeBases(v, L, R, base);
-      if (reason) { sinAsimetria.push({ v, reason }); continue; }
-      if (pct === null || !Number.isFinite(pct)) continue;
-      // Comparación de la última sesión con la base mostrada, por lado (misma definición que Normative Benchmarking).
-      rows.push({ v, deg, uni: unidadAsimetria(v), pct, dom: pctDominancia(v, pct), invertida: dominanciaInvertida(v), L: L.value, R: R.value, date: [L.date, R.date].sort().at(-1), from: [L.from, R.from].sort()[0], variL: variacionBase(tsess, v, 'L', base), variR: variacionBase(tsess, v, 'R', base) });
-    } else {
-      const S = own(tsess, v, 'S', base);
-      // Variable «ASYM» de VALD: es un porcentaje en sí misma, así que su cambio va en puntos porcentuales.
-      if (S && Number.isFinite(S.value)) rows.push({ v, deg: false, pct: S.value, dom: S.value, invertida: false, L: null, R: null, date: S.date, from: S.from ?? S.date, vald: true, variPuntos: puntosBase(tsess, v, 'S', base) });
-    }
-  }
-  rows.sinAsimetria = sinAsimetria; // va pegado a las filas para no cambiar la firma de una función que usan tres pantallas
-  return rows;
-}
 
 // Subapartados de un bloque: en NME, los dos grupos del usuario (Flexibility y Range of Motion), en su orden y con sus tests dentro también en su
 // orden; en el resto de bloques, la manifestación del test, como siempre. 29/11/2026, pedido del usuario: en NME cada test tiene una manifestación con
@@ -145,11 +103,12 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador, player })
       if (suyas.length) porTest.set(t.id, expandRelative(catalog.variables, t.id, suyas, anth, { tests: catalog.tests, allSessions: raw }).sessions);
     }
     const histories = {}; for (const r of records) (histories[r.playerId] ??= []).push(r);
-    return { porTest, players: Object.fromEntries(players.map((pl) => [pl.id, pl])), histories, minN: Number.isInteger(mn) && mn >= 1 ? mn : MIN_N_DEFAULT };
+    const umbralesExc = await umbralesPuerta(db, getSetting);
+    return { porTest, players: Object.fromEntries(players.map((pl) => [pl.id, pl])), histories, umbralesExc, minN: Number.isInteger(mn) && mn >= 1 ? mn : MIN_N_DEFAULT };
   }, [db, version, catalog]);
   // Grado de Cohen de una asimetría. Sin la plantilla cargada todavía, devuelve null y la columna enseña una raya en lugar de un número inventado.
   const gradoDe = (t, r) => (plantilla && plantilla.porTest.has(t.id)
-    ? asimetriaCohen({ sessions: plantilla.porTest.get(t.id), variable: r.v, players: plantilla.players, histories: plantilla.histories, basis: base, minN: plantilla.minN, magnitud: r.pct })
+    ? asimetriaCohen({ sessions: plantilla.porTest.get(t.id), variable: r.v, players: plantilla.players, histories: plantilla.histories, basis: base, minN: plantilla.minN, magnitud: r.pct, puerta: puertaPara(t, catalog.variables, plantilla.umbralesExc ?? {}) })
     : null);
   // 5/12/2026 — EL SUELO DE RUIDO. Se mide con las sesiones de TODA la plantilla, no con las de este jugador: los tests repetidos de uno solo no
   // dan para estimar nada, y el baile del aparato es del aparato, no del jugador. Se calcula una vez por panel y se reutiliza en cada fila.

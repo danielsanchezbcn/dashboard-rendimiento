@@ -20,7 +20,7 @@ import { textoSd } from './cohen.js';
 import { fmtDay } from './fechas.js';
 import { AsimTexto, asimClase, GradoCohen } from './asim-ui.js';
 import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominancia.js';
-import { Desplegable } from './componentes.js';
+import { Desplegable, Card } from './componentes.js';
 import { dn, mismoTest } from './nombres.js';
 import { BotonesImagen } from './copiar.js';
 import { playerLabel } from './jugadores.js';
@@ -191,9 +191,12 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
         <span class="nu-val" title=${tipVal(col, sd)}><strong>${nf(l.x.value)}</strong>${col.v.unit ? html`<span class="nu-u">${col.v.unit}</span>` : null}</span>
         ${etiquetaCambio(col, sd, l)}
         ${pct || sdTxt ? html`<span class="nu-cmp" title=${`The change of the latest session against ${base === 'last' ? 'the previous session' : base === 'pa' ? 'their Personal Average' : 'their Personal Best'}. In SD: the same change in standard deviations of the squad, so it can be compared across different variables.`}>(${[pct ? `${pct} ${CONTRA[base]}` : null, sdTxt].filter(Boolean).join(' · ')})</span>` : null}
+        ${/* 22/12/2026: cada percentil dice QUÉ REFERENCIA es, además de si manda. `nu-ref-liga` = toda La Liga, `nu-ref-pos` = su
+             posición. Hasta ahora los dos números solo se distinguían por negrita contra atenuado, y eso dice cuál manda —lo que
+             elige el filtro «Referencia»—, no de quién es cada uno. Sin estas clases, la hoja de estilos no puede darles forma. */ ''}
         <span class="nu-p">
-          ${manda ? html`<strong title=${manda.tip ?? `La Liga percentile · ${refPos ? nombrePos : 'all positions'}`}>${manda.txt}</strong>` : html`<strong class="muted">—</strong>`}
-          ${otro ? html`<span class="nu-p2" title=${otro.tip ?? `La Liga percentile · ${refPos ? 'all positions' : nombrePos ?? 'position'}`}>${otro.txt}</span>` : null}
+          ${manda ? html`<strong class=${refPos ? 'nu-ref-pos' : 'nu-ref-liga'} title=${manda.tip ?? `La Liga percentile · ${refPos ? nombrePos : 'all positions'}`}>${manda.txt}</strong>` : html`<strong class="muted">—</strong>`}
+          ${otro ? html`<span class=${'nu-p2 ' + (refPos ? 'nu-ref-liga' : 'nu-ref-pos')} title=${otro.tip ?? `La Liga percentile · ${refPos ? 'all positions' : nombrePos ?? 'position'}`}>${otro.txt}</span>` : null}
           ${l.pl?.placed ? html`<span class=${'badge band-' + l.pl.band + ' nu-pl'} title=${'Premier League ' + PREMIER_SEASON + (col.est ? ' (estimated)' : '')}>${l.pl.text}${col.est ? '*' : ''}</span>` : col.hayPl ? html`<span class="nu-pl muted">not placed</span>` : null}
         </span>
       </span>`,
@@ -277,5 +280,14 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
       <p class="muted"><strong>Benchmarks de Natera.</strong> No aparecen: solo existen para los tres Iso-Push, nunca para CMJ ni SL CMJ.</p>
       <p class="muted"><strong>Filas con una columna vacía.</strong> Una variable que solo existe en uno de los dos tests ocupa igualmente su fila, con la otra columna en gris. No se emparejan variables «parecidas»: solo las que se llaman igual.</p>
     <//>
+    ${/* 22/12/2026 — el MISMO cuadro que en Normative Benchmarking, aquí también. El CMJ se dibuja con este panel unificado y es
+         precisamente el test con más asimetrías con referencia de la Premier (cinco): dejarlo fuera habría sido dejarlo fuera justo
+         donde hace falta. Las dos llamadas usan `base` y las sesiones de su propio panel, que es lo que hay que respetar; la definición
+         del cálculo es única y vive en asimetrias.js. */ ''}
+    ${/* 23/12/2026, decisión del usuario: se retira «Asymmetry by metric vs Premier League». Lo que hacía ese cuadro —colocar cada métrica
+         sobre la anchura normal de una referencia— lo hace ahora «Asymmetry by metric» en la pantalla del test, debajo de «Interlimb
+         Asymmetry Over Time», con DOS mejoras: la referencia es la propia base de datos del usuario (y la Premier solo donde la plantilla
+         no llega a los 10 jugadores), y detrás va el suelo de ruido, que es lo que dice si la cifra se distingue del error de medición.
+         Tener los dos cuadros era tener dos sitios que contestan casi lo mismo con referencias distintas. */ ''}
   </section>`;
 }
