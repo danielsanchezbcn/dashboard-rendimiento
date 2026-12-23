@@ -88,8 +88,8 @@ check('la pierna con menos fuerza es la derecha y la de menos perímetro la izqu
 check('el resumen corto cabe en una celda y dice lo esencial', c1.resumen === 'Weaker leg is NOT the one with the smaller perimeter' && c1.resumen.length < 60);
 check('el aviso de nivel va aparte, corto y con su pierna (y dice cuál, para poder pintarlo de su color)',
   c1.avisos.length === 1 && c1.avisos[0].lado === 'L' && c1.avisos[0].texto === 'Left: low strength and low perimeter');
-check('el detalle completo sigue disponible para el título emergente', /NORMAL for the squad/.test(c1.detalle) && c1.detalle.length > c1.resumen.length);
-check('cada asimetría se relativiza con su grado de Cohen, no con un percentil', /NORMAL for the squad/.test(c1.lineas[0].texto) && /HIGH: above squad mean \+ 1 SD/.test(c1.lineas[0].texto) && !/P\d+ de asimetría/.test(c1.lineas[0].texto), c1.lineas[0].texto);
+check('el detalle completo sigue disponible para el título emergente', /NORMAL for La Liga/.test(c1.detalle) && c1.detalle.length > c1.resumen.length);
+check('cada asimetría se relativiza con su grado de Cohen, no con un percentil', /NORMAL for La Liga/.test(c1.lineas[0].texto) && /HIGH: above the La Liga mean \+ 1 SD/.test(c1.lineas[0].texto) && !/P\d+ de asimetría/.test(c1.lineas[0].texto), c1.lineas[0].texto);
 check('sin grado (muestra insuficiente) se dice, en lugar de callarlo', /no grade: insufficient sample/.test(conclusionPerimetro({ fuerza: { ...fza, asimBanda: null }, perimetro: per }).lineas[0].texto));
 check('con fuerza baja y perímetro bajo en la misma pierna, se dice', c1.lineas.some((l) => l.clave === 'bajo-bajo' && l.lado === 'L'));
 check('no se llama correlación a una concordancia de lado', c1.lineas.every((l) => !/correlacion(an|a)\b/i.test(l.texto)) && /no correlation to compute|Look first/.test(c1.lineas.map((l) => l.texto).join(' ')));

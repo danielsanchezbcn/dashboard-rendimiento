@@ -32,8 +32,12 @@ import { testSessionsSummary, deleteTestSessions } from './evolucion.js';
 import { etiquetador } from './poblacion.js';
 import { ruidoPorColumna } from './ruido.js';
 import { clasificarCambio, teDe, resumenCambios } from './cambio.js';
+import { nf } from './util.js';
 
-const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: este archivo tenía su propia copia de `nf` con DOS decimales por defecto, mientras la del resto del dashboard tiene UNO. El
+// mismo valor salía con dos decimales en esta pantalla y con uno en las demás. Ahora usa la compartida y los dos decimales van escritos
+// en cada llamada, así que lo que se ve no cambia y el formateador es uno solo.
+const nf2 = (n) => nf(n, 2);
 
 // Parámetros que se conservan al ir y volver entre jugador y test.
 
@@ -69,7 +73,7 @@ function EscalaG4({ groups, sides, unit, originId, hrefFor, cambioDe = null, con
         const a2 = r.cells[sides[0]]?.value, b2 = r.cells[sides[1]]?.value;
         if (a2 == null || b2 == null) return null;
         const m = (a2 + b2) / 2;
-        return html`<g><title>${r.playerName} · media de las dos piernas ${nf(m)} ${unit ?? ''}</title>
+        return html`<g><title>${r.playerName} · media de las dos piernas ${nf2(m)} ${unit ?? ''}</title>
           <line x1=${x(m)} x2=${x(m)} y1=${y - 9} y2=${y + 9} class="esc-media" /></g>`;
       })()}
       ${sides.map((s) => {
@@ -77,7 +81,7 @@ function EscalaG4({ groups, sides, unit, originId, hrefFor, cambioDe = null, con
         const col = s === 'L' ? 'var(--side-l)' : s === 'R' ? 'var(--side-r)' : 'var(--text)';
         const prev = cambioDe ? r.prev?.[s] ?? null : null;
         const c = prev?.value == null ? null : cambioDe(r, s);
-        return html`<g key=${s}><title>${r.playerName} · ${sideName[s]} ${nf(r.cells[s].value)} ${unit ?? ''}${r.cells[s].date ? ` (${fmtDay(r.cells[s].date)})` : ''}${c ? ` · ${TEXTO_CAMBIO[c.estado]}: ${c.delta > 0 ? '+' : ''}${nf(c.delta)} ${unit ?? ''} desde ${nf(prev.value)} (${fmtDay(prev.date)})${c.verificado ? '' : ' · sin margen de medición para esta variable'}` : cambioDe ? ' · sin sesión anterior' : ''}</title>
+        return html`<g key=${s}><title>${r.playerName} · ${sideName[s]} ${nf2(r.cells[s].value)} ${unit ?? ''}${r.cells[s].date ? ` (${fmtDay(r.cells[s].date)})` : ''}${c ? ` · ${TEXTO_CAMBIO[c.estado]}: ${c.delta > 0 ? '+' : ''}${nf2(c.delta)} ${unit ?? ''} desde ${nf2(prev.value)} (${fmtDay(prev.date)})${c.verificado ? '' : ' · sin margen de medición para esta variable'}` : cambioDe ? ' · sin sesión anterior' : ''}</title>
         ${c ? html`<line x1=${x(prev.value)} x2=${x(r.cells[s].value)} y1=${y} y2=${y} class=${`esc-cambio esc-${c.estado}${c.verificado ? '' : ' esc-sin-margen'}`} />
           <circle cx=${x(prev.value)} cy=${y} r="6" class="esc-previo" stroke=${col} />` : null}
         <circle cx=${x(r.cells[s].value)} cy=${y} r="8" fill=${s === 'L' ? 'var(--side-l)' : s === 'R' ? 'var(--side-r)' : 'var(--surface)'} stroke=${s === 'S' ? 'var(--text)' : 'none'} stroke-width="1.5" />
@@ -88,9 +92,9 @@ function EscalaG4({ groups, sides, unit, originId, hrefFor, cambioDe = null, con
   }
   const H = y + 26;
   return html`<section>${conTitulo ? html`<h3>Squad dot plot (one variable)</h3>` : null}
-    <svg class="scale" viewBox=${`0 0 ${W} ${H}`} width="100%" role="img" aria-label=${`Escala de ${nf(min)} a ${nf(max)} ${unit ?? ''} con un marcador por jugador; los mismos datos están en la tabla`}>
+    <svg class="scale" viewBox=${`0 0 ${W} ${H}`} width="100%" role="img" aria-label=${`Escala de ${nf2(min)} a ${nf2(max)} ${unit ?? ''} con un marcador por jugador; los mismos datos están en la tabla`}>
       ${out}
-      <text x=${left} y=${H - 6} text-anchor="start">${nf(min)} ${unit ?? ''}</text><text x=${W - right} y=${H - 6} text-anchor="end">${nf(max)} ${unit ?? ''}</text>
+      <text x=${left} y=${H - 6} text-anchor="start">${nf2(min)} ${unit ?? ''}</text><text x=${W - right} y=${H - 6} text-anchor="end">${nf2(max)} ${unit ?? ''}</text>
     </svg>
     <p class="muted">Sin referencias externas (percentiles y «La Liga» llegan en la fase 5c). Cada marcador abre el jugador en este test.</p>
     ${cambioDe ? html`<${LeyendaCambio} rows=${rows} sides=${sides} cambioDe=${cambioDe} />` : null}</section>`;
@@ -250,7 +254,7 @@ export function VistaTest({ id, query = {}, modo = 'pagina', ids = null, anonimo
   const cell = (c) => {
     if (c == null) return html`<span class="muted">—</span>`;
     if (c.value === null) return html`<span class="muted" title=${c.reason}>no definido</span>`;
-    const asimV = isAsymVariable(variable), txt = asimV ? asymText(c.value) : `${nf(c.value)}${unit}`;
+    const asimV = isAsymVariable(variable), txt = asimV ? asymText(c.value) : `${nf2(c.value)}${unit}`;
     const tip = mode === 'pa' ? `${fmtDay(c.from)} a ${fmtDay(c.date)}` : c.date ? fmtDay(c.date) : '';
     const cls = asimV ? asimClase(c.value) || null : null;
     return tip ? html`<span class=${cls} title=${tip} aria-label=${`${txt}. ${tip}`}>${txt}</span>` : html`<span class=${cls}>${txt}</span>`;
@@ -279,10 +283,10 @@ export function VistaTest({ id, query = {}, modo = 'pagina', ids = null, anonimo
       <tbody>${g.rows.map((r, i) => html`<tr key=${i} class=${r.playerId === originId ? 'origin' : ''}>
         <th scope="row"><a href=${hrefFor(r.playerId)}>${r.playerName}</a>${r.playerId === originId ? html` <span class="muted">(origen)</span>` : ''}${r.multi ? html`<small class="cell-date">ocupó varias posiciones</small>` : ''}<small class="cell-date">${repsOf(r)}</small></th>
         ${res.sides.map((s) => html`<td key=${s} class="num"><a href=${hrefFor(r.playerId)}>${cell(r.cells[s])}</a></td>`)}
-        ${dosLados ? html`<td class="num media-lados">${mediaDe(r) === null ? SIN_DATOS : nf(mediaDe(r))}</td>` : null}
+        ${dosLados ? html`<td class="num media-lados">${mediaDe(r) === null ? SIN_DATOS : nf2(mediaDe(r))}</td>` : null}
         ${resPar ? res.sides.map((s) => html`<td key=${'k' + s} class="num">${nf(valorPar(r.playerId, s))}</td>`) : null}
         ${/* 30/11/2026: letra y color del lado DOMINANTE (en movilidad, el del número más bajo); la magnitud es la misma. */ ''}
-        ${lr ? html`<td class="num" title=${dominanciaInvertida(variable) ? NOTA_DOMINANCIA : undefined}>${r.asym == null ? '—' : (() => { const dm = pctDominancia(variable, r.asym); return html`<${AsimTexto} pct=${dm} texto=${esDiferenciaAbsoluta(variable) ? `${nf(Math.abs(dm))} ${unidadAsimetria(variable)}${asymSideLetter(dm) ? ' ' + asymSideLetter(dm) : ''}` : null} />`; })()}</td>` : null}
+        ${lr ? html`<td class="num" title=${dominanciaInvertida(variable) ? NOTA_DOMINANCIA : undefined}>${r.asym == null ? '—' : (() => { const dm = pctDominancia(variable, r.asym); return html`<${AsimTexto} pct=${dm} texto=${esDiferenciaAbsoluta(variable) ? `${nf2(Math.abs(dm))} ${unidadAsimetria(variable)}${asymSideLetter(dm) ? ' ' + asymSideLetter(dm) : ''}` : null} />`; })()}</td>` : null}
         ${pctVisible ? res.sides.map((s) => html`<td key=${'p' + s}><${CeldaPercentil} ev=${pctOf(r, s)} /></td>`) : null}
         ${pctVisible ? res.sides.map((s) => html`<td key=${'q' + s}><${CeldaPremier} pl=${plOf(r, s)} /></td>`) : null}
         ${natRef && !sinPct ? res.sides.map((s) => html`<td key=${'n' + s}><${CeldaNatera} value=${r.cells[s]?.value} /></td>`) : null}</tr>`)}</tbody></table></div>`)}
@@ -317,7 +321,7 @@ export function VistaTest({ id, query = {}, modo = 'pagina', ids = null, anonimo
     ${tablaPlantilla}
     ${query.ex === '1' ? (excluded.length ? html`<div class="table-wrap"><table><caption>Sesiones excluidas (no cuentan en la tabla anterior ni en percentiles)</caption>
       <thead><tr><th>Jugador</th><th>Fecha</th>${res.sides.map((s) => html`<th key=${s} class="num">${sideName[s]}</th>`)}<th>Motivo</th></tr></thead>
-      <tbody>${excluded.map((s) => html`<tr key=${s.id} class="excluded"><th scope="row">${(playersById[s.playerId] ? playerLabel(playersById[s.playerId]) : '—')}</th><td>${fmtDay(s.date)}</td>${res.sides.map((sd) => html`<td key=${sd} class="num">${isAsymVariable(variable) ? asymText(s.values[variable.id]?.[sd]) : html`${nf(s.values[variable.id]?.[sd])}${unit}`}</td>`)}<td>${s.excludedReason || '—'}</td></tr>`)}</tbody></table></div>` : html`<p class="muted">No hay sesiones excluidas con estos filtros.</p>`) : null}
+      <tbody>${excluded.map((s) => html`<tr key=${s.id} class="excluded"><th scope="row">${(playersById[s.playerId] ? playerLabel(playersById[s.playerId]) : '—')}</th><td>${fmtDay(s.date)}</td>${res.sides.map((sd) => html`<td key=${sd} class="num">${isAsymVariable(variable) ? asymText(s.values[variable.id]?.[sd]) : html`${nf2(s.values[variable.id]?.[sd])}${unit}`}</td>`)}<td>${s.excludedReason || '—'}</td></tr>`)}</tbody></table></div>` : html`<p class="muted">No hay sesiones excluidas con estos filtros.</p>`) : null}
     ${dotPlot}
     <${BorrarSesionesTest} test=${test} />
   <//>`;

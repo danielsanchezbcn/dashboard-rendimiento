@@ -20,9 +20,11 @@ const CLASES = ['nu-ref-liga', 'nu-ref-pos'];
 const NO_SON_PERCENTILES = {
   // 23/12/2026: `asim-ui.js` sale de esta lista porque ya no dibuja una insignia `.band`. El grado de asimetría pasó a `.grado-band`
   // —fondo negro, letra de color— justamente para que no se confunda con un percentil, así que no necesita excepción: no se parece.
-  'pages-cohen.js': 'veredictos por pierna del método de Cohen, por desviaciones típicas de la plantilla (el grado de asimetría ya usa `.grado-band`)',
-  'pages-deficits.js': 'círculo de hallazgo por criterio clínico, sin número (`band-solo`)',
-  'pages-fatiga.js': 'estado de Load Monitoring: cinco bandas con su nombre escrito',
+  // Esa misma tarde salen también `pages-cohen.js` y las PÍLDORAS de `pages-fatiga.js`, por el mismo motivo y a petición del usuario: lo que
+  // el dashboard concluye no puede tener la forma de una posición en la distribución. La lista se queda con dos entradas, y las dos son
+  // elementos que NO pueden confundirse con un percentil.
+  'pages-deficits.js': 'círculo de hallazgo por criterio clínico, sin número (`band-solo`): vive dentro de la columna de percentil y se distingue por no llevar número',
+  'pages-fatiga.js': 'el panel grande de estado de Load Monitoring, que no es una insignia ni es redondo (`fatiga-estado-banda`)',
   'vista-percentiles.js': 'es el propio componente `Banda`, que recibe la forma por parámetro',
 };
 
@@ -65,6 +67,27 @@ const NO_SON_PERCENTILES = {
     /nu-ref-pos/.test(uni) && /nu-ref-liga/.test(uni));
   // La que manda la elige el filtro «Referencia», así que la forma NO puede salir de ahí: tiene que salir de refPos.
   check('la forma sale de QUÉ referencia es, no de cuál manda', /refPos \? 'nu-ref-pos' : 'nu-ref-liga'/.test(uni));
+}
+
+// ---- Lo que el dashboard CONCLUYE lleva la insignia de veredicto, no la de percentil (23/12/2026).
+//
+// Un percentil sitúa al jugador dentro de una distribución; un veredicto es una conclusión del propio dashboard. Compartían el relleno de color
+// y la forma redonda, así que en una captura parecían la misma escala. Estos son los sitios que se convirtieron: si alguno vuelve a `.band`,
+// esta prueba lo dice.
+{
+  const VEREDICTOS = {
+    'pages-fatiga.js': ['grado-band g-${d.banda}', "grado-band g-${sr.clase === 'ideal'", 'grado-band g-${b.banda}'],
+    'pages-cohen.js': ["'grado-band g-' + banda", "'grado-band g-' + x.def_veredicto.banda"],
+  };
+  for (const [f, trozos] of Object.entries(VEREDICTOS)) {
+    const src = lee(f);
+    for (const t of trozos) check(`${f}: «${t.slice(0, 34)}…» usa la insignia de veredicto`, src.includes(t), '');
+  }
+  // Y la hoja sigue dando a esa insignia los seis colores de banda, no solo tres: si falta uno, un veredicto saldría sin color.
+  const css = lee('style.css');
+  for (const c of ['g-verde', 'g-verde-suave', 'g-amarillo', 'g-amarillo-suave', 'g-naranja', 'g-rojo']) {
+    check(`la hoja define el veredicto «${c}»`, new RegExp(`\\.grado-band\\.${c}\\b`).test(css));
+  }
 }
 
 // La lista de excepciones no puede crecer en silencio: si un fichero deja de existir o de llevar insignias, sobra de la lista.

@@ -1541,9 +1541,13 @@ svg.asim-pl text.apl-grado { font-size: 9.5px; font-weight: 650; letter-spacing:
 .asim-ley-actual { margin: .3rem 0 .4rem; color: var(--text); font-size: .82rem; }
 .asim-grado { font-weight: 700; letter-spacing: .06em; }
 
-/* ---------- Grado de asimetría (23/12/2026) ----------
+/* ---------- Insignia de VEREDICTO (23/12/2026) ----------
    Fondo negro y letra de color, frente al relleno de color de los percentiles. El usuario los veía como la misma escala porque compartían
-   las clases `.band`, y no lo son: el percentil sitúa al jugador en la liga; el grado sitúa su asimetría entre las de su propia plantilla.
+   las clases `.band`, y no lo son: el percentil sitúa al jugador en la liga; el veredicto es una conclusión del dashboard.
+   Empezó siendo solo el grado de asimetría de Cohen. Misma tarde, al auditar: había SIETE insignias más que no eran percentiles y tenían
+   forma de percentil —los estados de fatiga, el ratio IDEAL/BUENO/JUSTO, el veredicto CMJ–SL CMJ, «Low leg vs La Liga»—. Todas llevan ya
+   esta insignia. Quedan fuera dos a propósito: el panel grande de estado de fatiga, que no es una insignia ni es redondo, y el círculo de
+   color sin número de Déficits, que vive DENTRO de la columna de percentil y se distingue del percentil por no llevar número.
    La forma se mantiene —misma píldora— para que se reconozcan como etiquetas, pero el color se lee al revés. */
 .grado-band { display: inline-block; padding: .14rem .55rem; border-radius: 999px; background: #000; border: 1px solid currentColor;
   font-size: .74rem; font-weight: 700; letter-spacing: .08em; line-height: 1.25; }

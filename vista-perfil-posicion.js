@@ -10,8 +10,12 @@
 import { html } from './libs.js';
 import { Copiable } from './copiar.js';
 import { BANDS, bandFor } from './percentiles.js';
+import { nf as nfBase } from './util.js';
 
-const nf = (n, d = 0) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
+// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
+// decimales de esta pantalla se conservan; la implementación es una sola.
+const nf = (n, d = 0) => nfBase(n, d);
 
 const W = 640, L = 132, R = 24, T = 26, B = 10, FILA = 26, SANGRIA = 10;
 const X = (v) => L + SANGRIA + (Math.max(0, Math.min(100, v)) / 100) * (W - L - R - SANGRIA);
@@ -52,8 +56,8 @@ export function TiraPerfil({ fila, destacado = null, etiqueta = '' }) {
 export function PiePerfil({ perfil }) {
   const cortas = perfil.cortas ?? [];
   return html`<p class="muted perfil-pie">
-    Scale: <strong>La Liga percentile</strong>, the same one the COMPOSITE uses — 50 is the centre. One dot per player; the vertical mark is the
-    group median. A group with fewer than ${perfil.minJugadores} players is drawn but <strong>gets no median</strong>.
+    Scale: <strong>La Liga percentile</strong>, the same one the COMPOSITE uses — 50 is the centre. One dot per player; the vertical mark is that
+    position's P50 La Liga. A position with fewer than ${perfil.minJugadores} players is drawn but <strong>gets no median</strong>.
     ${cortas.length ? html` Positions below the minimum: ${cortas.map((p) => `${p.nombre} (${p.n})`).join(', ')}.` : null}
     ${perfil.sinPosicion ? html` ${perfil.sinPosicion} player${perfil.sinPosicion === 1 ? '' : 's'} with no position assigned.` : null}
   </p>`;

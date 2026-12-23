@@ -1202,7 +1202,7 @@ const server = http.createServer((req, res) => {
       check('perímetros: la conclusión es una columna más de la tabla', (c?.cab ?? '').toLowerCase() === 'measure|left|right|asymmetry|conclusion', c?.cab);
       check('perímetros: la conclusión es corta y de una línea', (c?.filas ?? []).filter((f) => f.resumen).every((f) => f.resumen.length < 60 && /[Ww]eaker leg|No weaker side|Cannot compare/.test(f.resumen)), JSON.stringify((c?.filas ?? []).map((f) => f.resumen)));
       check('perímetros: cada perímetro tiene su conclusión y la fila de fuerza no', (c?.filas ?? []).filter((f) => f.resumen).length === 3 && !(c?.filas ?? [])[0].resumen, JSON.stringify((c?.filas ?? []).map((f) => [f.medida, f.resumen])));
-      check('perímetros: el detalle completo sigue estando, en el título emergente', (c?.filas ?? []).filter((f) => f.resumen).every((f) => /NORMAL for the squad|MOD HIGH|HIGH: above|no grade: insufficient sample/.test(f.detalle)), JSON.stringify((c?.filas ?? []).map((f) => f.detalle.slice(0, 80))));
+      check('perímetros: el detalle completo sigue estando, en el título emergente', (c?.filas ?? []).filter((f) => f.resumen).every((f) => /NORMAL for La Liga|MOD HIGH|HIGH: above|no grade: insufficient sample/.test(f.detalle)), JSON.stringify((c?.filas ?? []).map((f) => f.detalle.slice(0, 80))));
       check('perímetros: ya no hay párrafos largos debajo de la tabla', (c?.parrafos ?? 0) === 0, String(c?.parrafos));
       // Los valores pequeños van con el color de su pierna; sobre banda clara, con su versión oscura para que se lean.
       const azules = ['rgb(49, 179, 254)', 'rgb(10, 84, 144)', 'rgb(183, 228, 255)'];
@@ -2483,7 +2483,7 @@ const server = http.createServer((req, res) => {
         orden: [...document.querySelectorAll('.filters select')].length };
     });
     check('cualidad: la pantalla se titula con la cualidad y la plantilla', /· all players$/i.test(cual.titulo), cual.titulo);
-    check('cualidad: una fila por jugador con puntuación, percentil y puesto', cual.cab.toLowerCase() === 'player|position|score|squad percentile|rank', cual.cab);
+    check('cualidad: una fila por jugador con puntuación, percentil y puesto', cual.cab.toLowerCase() === 'player|position|score|la liga percentile|rank', cual.cab);
     check('cualidad: hay jugadores con puntuación', cual.filas.length > 0 && cual.filas.some((f) => /^\d+$/.test(f[2])), JSON.stringify(cual.filas.slice(0, 3)));
     check('cualidad: la puntuación lleva el color de su banda', cual.bandas.filter(Boolean).length > 0, JSON.stringify(cual.bandas));
     check('cualidad: viene ordenada de mayor a menor puntuación', (() => { const v = cual.filas.map((f) => Number(f[2])).filter((x) => Number.isFinite(x)); return v.every((x, i) => i === 0 || v[i - 1] >= x); })(), JSON.stringify(cual.filas.map((f) => f[2])));
@@ -2963,8 +2963,9 @@ const server = http.createServer((req, res) => {
         asim: (tds[0].querySelector('strong')?.textContent ?? '').trim(), banda: (tds[0].querySelector('.grado-band')?.textContent ?? '').trim(),
         limites: limGrado(tds[0]),
         asimSl: (tds[1].querySelector('strong')?.textContent ?? '').trim(), bandaSl: (tds[1].querySelector('.grado-band')?.textContent ?? '').trim(),
-        nivel: (tds[2].querySelector('.band')?.textContent ?? tds[2].textContent).trim(), nivelTitulo: lim(tds[2]),
-        veredicto: (tds[3].querySelector('.band')?.textContent ?? '').trim(), lectura: (tds[3].querySelector('small')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+        // 23/12/2026 (segunda tanda): «Low leg vs La Liga» y el veredicto tampoco son percentiles, así que también pasaron a `.grado-band`.
+        nivel: (tds[2].querySelector('.grado-band')?.textContent ?? tds[2].textContent).trim(), nivelTitulo: limGrado(tds[2]),
+        veredicto: (tds[3].querySelector('.grado-band')?.textContent ?? '').trim(), lectura: (tds[3].querySelector('small')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
         clase: tr.className,
       };
     }));
@@ -2973,7 +2974,7 @@ const server = http.createServer((req, res) => {
     check('Cohen: hay una fila por asimetría', tabla.length === 5, JSON.stringify(tabla.map((x) => x.nombre)));
     check('Cohen: la tabla de bandas que había antes ya no existe', (await page.locator('#cohen-asimetrias table.cohen-bandas').count()) === 0);
     const cabTabla = await page.evaluate(() => [...document.querySelectorAll('#cohen-asimetrias table.cohen-comparacion thead th')].map((x) => x.textContent.trim()));
-    check('Cohen: las columnas comparan las dos pruebas y dan la lectura', cabTabla.join('|') === 'Measure|CMJ (bilateral)|SL CMJ (unilateral)|Low leg vs squad|Reading', JSON.stringify(cabTabla));
+    check('Cohen: las columnas comparan las dos pruebas y dan la lectura', cabTabla.join('|') === 'Measure|CMJ (bilateral)|SL CMJ (unilateral)|Low leg vs La Liga|Reading', JSON.stringify(cabTabla));
     // 4/12/2026 (pedido del usuario): la fila se nombra con la VARIABLE de VALD, como en su catálogo, y la descripción en castellano va debajo.
     check('Cohen: cada fila se nombra con la variable de VALD, con la descripción en castellano debajo', tabla.map((x) => x.nombre).join(',') === 'ecc decel rfd asym,ecc decel impulse asym,con impulse 100ms asym,con impulse asym,peak landing force asym' && /Rate of force development/.test(tabla[0].descripcion), JSON.stringify(tabla.map((x) => x.nombre)));
     // Los cinco veredictos sembrados a propósito, uno por fila: es lo que comprueba que cada rama se DIBUJA.

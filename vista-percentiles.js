@@ -8,6 +8,7 @@ import { useApp } from './context.js';
 import { useLoad, agruparFiltros, SelectorVariable } from './componentes.js';
 import { fmtDay } from './fechas.js';
 import { asimetriaDeSesion, AJUSTE_CONFIANZA, CONFIANZA_DEFECTO } from './asimetria-contexto.js';
+import { estiloRef, rotuloRef } from './convenio.js';
 import { getSetting } from './db.js';
 import { expandRelative } from './relativos.js';
 import { pairContext } from './isohold.js';
@@ -25,8 +26,12 @@ import { isRelative, relFactor } from './relativos.js';
 import { Copiable } from './copiar.js';
 import { ICONO_LALIGA, ICONO_PREMIER, ICONO_NATERA } from './iconos.js';
 import { dn } from './nombres.js';
+import { nf as nfBase } from './util.js';
 
-const nf = (n, d = 1) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
+// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
+// decimales de esta pantalla se conservan; la implementación es una sola.
+const nf = (n, d = 1) => nfBase(n, d);
 const nfv = (n) => nf(n, 2);
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const SIDE = { L: 'Left', R: 'Right', S: 'Value' };
@@ -206,10 +211,12 @@ export function PercentilesPanel({ player, test, variable, mine, q, setQ, filter
   const baseRows = (b) => sides.map((sd) => (cell[b + sd].value != null ? { side: sd, value: cell[b + sd].value, ev: cell[b + sd].ev, info: ctx.info(cell[b + sd].value, b).join(' · ') } : null)).filter(Boolean);
   const ctxPos = posJugador != null ? refContext({ refData, test, variable, sides, filters, playerId: player.id, positionId: posJugador, srcVar: abs?.variable ?? null }) : null;
   const posNom = positions.find((p) => p.id === posJugador)?.name ?? 'position';
-  const REFS = [['p50', 'P50 La Liga', ctx.lines.p50, PAL.laLiga, ICONO_LALIGA, 'P50', false], ['p75', 'P75 La Liga', ctx.lines.p75, PAL.laLiga, ICONO_LALIGA, 'P75', false],
-    ['p50pos', `P50 La Liga (${posNom})`, ctxPos?.lines.p50pos ?? null, PAL.laLiga, ICONO_LALIGA, 'P50 pos.', false], ['p75pos', `P75 La Liga (${posNom})`, ctxPos?.lines.p75pos ?? null, PAL.laLiga, ICONO_LALIGA, 'P75 pos.', false],
-    ['premier50', 'P50 Premier League', ctx.lines.premier50, PAL.premier, ICONO_PREMIER, 'P50', true], ['premier75', 'P75 Premier League', ctx.lines.premier75, PAL.premier, ICONO_PREMIER, 'P75', true],
-    ...(nat ? [['natN', 'Natera · Normal', nat.normal, BANDA_HEX.amarillo, ICONO_NATERA, 'Normal', false], ['natG', 'Natera · Good', nat.good, BANDA_HEX['verde-suave'], ICONO_NATERA, 'Good', false], ['natE', 'Natera · Excellent', nat.excellent, BANDA_HEX.verde, ICONO_NATERA, 'Excellent', false]] : [])];
+  // 23/12/2026: rótulo, color e icono salen de `convenio.js`, el mismo sitio del que beben el radar, el COMPOSITE y Evolución.
+  const refDe = (k, linea) => { const e = estiloRef(k); return [k, rotuloRef(k, posNom), linea, e.color, e.icono, e.corto, e.fuente === 'premier']; };
+  const REFS = [refDe('p50', ctx.lines.p50), refDe('p75', ctx.lines.p75),
+    refDe('p50pos', ctxPos?.lines.p50pos ?? null), refDe('p75pos', ctxPos?.lines.p75pos ?? null),
+    refDe('premier50', ctx.lines.premier50), refDe('premier75', ctx.lines.premier75),
+    ...(nat ? [refDe('natN', nat.normal), refDe('natG', nat.good), refDe('natE', nat.excellent)] : [])];
   // 13/12/2026, petición del usuario: de partida solo el valor del jugador y P50 La Liga; la Premier se marca a mano.
   const chosenSm = q.sm === undefined ? ['last', 'p50'] : String(q.sm).split(',').filter((k) => k && k !== 'none');
   const baseOff = (b) => baseRows(b).length === 0;

@@ -1,7 +1,9 @@
 export const fmtNum = (n) => Number(n).toLocaleString('es-ES');
-// 5/12/2026 — La casa canónica del formato de números. Hay 21 copias de esta función repartidas por el proyecto, con DIEZ definiciones distintas:
-// unas comprueban que el número sea finito y otras no (esas pueden escribir «NaN» en pantalla), y el número de decimales por defecto va de 0 a 2
-// según el fichero. Esta es la versión segura. Lo nuevo tira de aquí; unificar las 21 queda pendiente y se hace fichero a fichero, no de golpe.
+// 5/12/2026 — La casa canónica del formato de números. Había 21 copias de esta función repartidas por el proyecto, con DIEZ definiciones distintas:
+// unas comprobaban que el número fuera finito y otras no (esas podían escribir «NaN» en pantalla), y el número de decimales por defecto iba de 0 a 2
+// según el fichero.
+// 23/12/2026 — YA NO QUEDA NINGUNA. Las copias se sustituyeron una a una por envoltorios de esta función que conservan el nombre y los decimales de
+// cada pantalla, así que lo que se ve no cambió y la implementación es una. `prueba-idioma.test.mjs` falla si alguien escribe otra.
 // 5/12/2026 (auditoría) — EL PARSEO DE UN NÚMERO ESCRITO POR UNA PERSONA O LEÍDO DE UN FICHERO, en un solo sitio. Había tres copias —alta
 // manual, antropometría y ángulos desde imagen— con tres comportamientos distintos, y una de ellas devolvía **0 para una celda vacía**: un dato
 // inventado donde no hay dato. De las cuatro copias que encontró la auditoría solo tres eran esto; la cuarta, en catalogo.js, no parsea nada
@@ -24,6 +26,10 @@ export const aNumero = (raw) => {
   const n = Number(t.replace(',', '.'));
   return Number.isFinite(n) ? n : NaN;
 };
+
+// Decimales FIJOS: «1,10» y no «1,1». Lo necesitan los ratios y el perfil carga-velocidad, donde un «1,1» al lado de un «1,14» parece otro
+// número. Vive aquí, y no copiado en cada pantalla, por el mismo motivo que `nf` (23/12/2026).
+export const nfFijo = (n, d = 2) => (n === null || n === undefined || !Number.isFinite(Number(n)) ? '—' : Number(n).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d }));
 
 export const nf = (n, d = 1) => (n === null || n === undefined || !Number.isFinite(Number(n)) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
 export const fmtMB = (b) => (b / 1048576).toFixed(1).replace('.', ',') + ' MB';

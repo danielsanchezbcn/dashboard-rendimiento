@@ -13,7 +13,7 @@
 //   · Los comentarios del código y este tipo de notas: el usuario decidió que siguen en español, que es donde están los matices.
 //   · El contenido de los `Desplegable` (las ayudas plegadas): quedaron fuera del alcance que eligió, por eso se recortan antes de mirar.
 //   · Nombres de variables y de tests, que vienen del fichero de VALD y no se traducen.
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 let failed = 0;
 const check = (n, ok, d = '') => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${n} ${ok ? '' : d}`); if (!ok) failed++; };
@@ -209,6 +209,39 @@ for (const f of TRADUCIDOS) {
     if (ingles && ACENTO.test(g)) mezcladas.push(g);
   }
   check(`${f}: ninguna frase a medias (inglés y español en la misma)`, mezcladas.length === 0, mezcladas.slice(0, 2).map((x) => `«${x.slice(0, 100)}»`).join(' | '));
+}
+
+// ---------- Un nombre, un dato (23/12/2026) ----------
+//
+// «Squad» era un nombre que no existe en la base de datos de Dani: la referencia construida con todos los jugadores se llama P50 La Liga. La
+// palabra se había colado en una treintena de textos visibles —tablas, títulos emergentes, conclusiones— y hacía parecer que el dashboard
+// comparaba contra dos grupos distintos cuando siempre compara contra el mismo. Este guardia vigila que no vuelva.
+{
+  const PROHIBIDAS = [[/\bsquad\b/i, 'squad (el dato se llama La Liga)'], [/\bteam median\b/i, 'team median (es P50 La Liga)'], [/\bgroup median\b/i, 'group median (es P50 La Liga)']];
+  const culpables = [];
+  for (const f of TRADUCIDOS) {
+    const src = quitaAyudas(quitaComentarios(readFileSync(f, 'utf8')));
+    for (const g of [...literales(src), ...marcado(src)]) {
+      for (const [re, nombre] of PROHIBIDAS) if (re.test(g)) culpables.push(`${f}: ${nombre}`);
+    }
+  }
+  check('ningún texto visible usa un nombre que no existe en la base de datos', culpables.length === 0, [...new Set(culpables)].slice(0, 4).join(' | '));
+}
+
+// ---------- Un solo motor de formato (23/12/2026) ----------
+//
+// Había seis copias de `nf` con tres decimales por defecto distintos (0, 1 y 2) y dos copias del formato de decimales fijos, además de una fecha
+// escrita con `toLocaleDateString`, que no rellena con ceros. Leer `nf(x)` no decía qué salía por pantalla. Las pantallas conservan su nombre y
+// sus decimales, pero la implementación es una. Esto vigila que no vuelva a aparecer otra.
+{
+  const propios = [];
+  for (const f of readdirSync('.')) {
+    if (!f.endsWith('.js') || f === 'util.js' || f === 'fechas.js' || f === 'libs.js') continue;
+    const txt = quitaComentarios(readFileSync(f, 'utf8'));
+    if (/toLocaleString\('es-ES'/.test(txt)) propios.push(`${f}: formato de número propio`);
+    if (/toLocaleDateString/.test(txt)) propios.push(`${f}: formato de fecha propio`);
+  }
+  check('ninguna pantalla formatea números o fechas por su cuenta', propios.length === 0, propios.slice(0, 4).join(' | '));
 }
 
 // La propia lista tiene que estar viva: si alguien la vacía, la prueba pasaría sin comprobar nada.
