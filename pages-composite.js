@@ -20,11 +20,13 @@ import { orientacionCualidades, corroboracionDropJump, UMBRAL_MEDIA, SEPARACION_
 import { BotonesImagen, Copiable, chartToBlob } from './copiar.js';
 import { FUENTE_GRAFICOS } from './fuentes.js';
 import { PAL } from './colores.js';
+import { CartaJugador, ENCUADRE_DEFAULT } from './carta-vista.js';
+import { AJUSTE_CORTES, CORTES_DEFAULT, cortesDe } from './carta.js';
 import { fmtVar, rotuloComp, TIP_COMP } from './evolucion.js';
 import { fmtDay } from './fechas.js';
 import { mismoTest, dn } from './nombres.js';
 import { buildHash } from './rutas.js';
-import { playerLabel } from './jugadores.js';
+import { nombreCarta, playerLabel } from './jugadores.js';
 import { porCualidad, porGrupo, enPierna, NOTA_METAFORAS } from './metaforas.js';
 import { Metaforas, porQue } from './metaforas-ui.js';
 
@@ -403,6 +405,14 @@ export function CompositeProfile({ player, positionId = null }) {
 
   // N de la referencia: el número de jugadores con los que se ha comparado, que depende de la variable.
   const enes = qs.flatMap((q) => q.scores.map((s) => s.med?.n).filter((x) => Number.isFinite(x) && x > 0));
+  // La fecha de la carta. Una carta sin fecha se lee como si fuera de hoy y puede ser de hace un año, así que esto no es decorativo.
+  // Las medidas que puntúan NO traen fecha (`medidaCol` devuelve percentil, valor y n, pero no cuándo se midió), así que se saca de las
+  // sesiones del propio jugador en los tests que alimentan el COMPOSITE: la más reciente, que es la que acota desde cuándo deja de valer.
+  // Con base «Personal Average» o «Personal Best» esa fecha es el final del periodo, no el día del dato, y por eso la carta escribe la base
+  // al lado: «Personal Average · 22/09/2026» se lee como el promedio hasta esa fecha.
+  const fechasCarta = Object.values(tests).flatMap((t) => (t?.refData?.sessions ?? [])
+    .filter((x) => x.playerId === player.id && (!x.status || x.status === 'valid') && x.date).map((x) => x.date)).sort();
+  const fechaCarta = fechasCarta.length ? fmtDay(fechasCarta[fechasCarta.length - 1]) : null;
   const nTexto = enes.length ? (Math.min(...enes) === Math.max(...enes) ? `${Math.max(...enes)}` : `${Math.min(...enes)}–${Math.max(...enes)}`) : '0';
 
   const toggleRef = (k) => setRefs(refs.includes(k) ? refs.filter((x) => x !== k) : [...refs, k]);
@@ -567,8 +577,83 @@ export function CompositeProfile({ player, positionId = null }) {
     <${NotaMetodo} umbrales=${umbrales} minN=${minN} />
     ${/* 30/11/2026, pedido del usuario: los enlaces para comparar la plantilla, abajo del todo. Van FUERA del bloque que se exporta como imagen
          (`refTabla`), para que la tabla copiada siga siendo solo la tabla. */ ''}
+    <${CartaSeccion} player=${player} posicion=${posNombre(positions, posActual)} cualidades=${qs} base=${BASES.find(([k]) => k === base)[1]} fecha=${fechaCarta} />
     <p class="muted">Ver todos los jugadores en: ${CUALIDADES.map((c, i) => html`${i ? ' · ' : ''}<a key=${c.id} href=${buildHash('composite-cualidad', { c: c.id, b: base, j: player.id })}>${c.nombre}</a>`)}</p>
   <//>`;
+}
+
+// ---------- La carta del jugador (23/12/2026) ----------
+//
+// Pedido del usuario: «quiero que se me pida una foto y yo la adjunto en el caso que quiera hacerla». Por eso la foto se pide aquí, es
+// opcional —la carta se dibuja igual sin ella, con un hueco que lo dice— y NO se guarda en ningún sitio: vive en el estado de este
+// componente y desaparece al cambiar de pantalla. Decisión suya, y por eso la base de datos no cambia de esquema ni crecen las copias.
+const FOTO_LADO = 512;   // la foto se reduce antes de entrar en el SVG: el PNG se exporta al doble de resolución y una foto de móvil lo haría enorme
+
+function CartaSeccion({ player, posicion, cualidades, base, fecha }) {
+  const { db, version } = useApp();
+  const [foto, setFoto] = useState(null);
+  const [enc, setEnc] = useState(ENCUADRE_DEFAULT);
+  const [aviso, setAviso] = useState(null);
+  const refCarta = useRef(null);
+  const { data: cortes } = useLoad(async () => cortesDe(await getSetting(db, AJUSTE_CORTES)), [db, version]);
+
+  const elegir = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    if (!/^image\//.test(f.type)) return setAviso('That file is not an image.');
+    try {
+      setFoto(await aFotoPequena(f));
+      setEnc(ENCUADRE_DEFAULT);   // cada foto viene con su propio encuadre: empezar donde quedó la anterior desconcierta
+      setAviso(null);
+    } catch (err) { setAviso(`The image could not be read: ${err.message}`); }
+  };
+
+  return html`<section class="carta-seccion">
+    <h4 class="sec-titulo">Player card</h4>
+    <p class="muted">The photo is optional and <strong>is not saved anywhere</strong>: it lives in this screen only, and it is gone as soon as you leave. Attach one each time you want a card with a portrait.</p>
+    <div class="carta-foto-fila">
+      <label class="check">Photo <input type="file" accept="image/*" onChange=${elegir} /></label>
+      ${foto ? html`<button type="button" onClick=${() => setFoto(null)}>Remove photo</button>` : null}
+      <${BotonesImagen} rotulo="Card" obtener=${() => refCarta.current} nombre=${`card-${player.id}`} titulo=${`${playerLabel(player)} · player card`} />
+    </div>
+    ${aviso ? html`<p class="status warn" role="status">${aviso}</p>` : null}
+    ${/* Encuadre: un recorte trae al jugador donde lo haya dejado quien lo recortó, y sin esto no hay forma de centrarlo en la carta.
+         No se guarda, como la foto: vive en esta pantalla. */ ''}
+    ${foto ? html`<div class="carta-encuadre">
+      ${[['dx', 'Left / right', -120, 120, 1], ['dy', 'Up / down', -120, 120, 1], ['zoom', 'Size', 0.6, 1.8, 0.02]].map(([k, rotulo, min, max, step]) => html`
+        <label key=${k} class="check">${rotulo}
+          <input type="range" min=${min} max=${max} step=${step} value=${enc[k]} onInput=${(ev) => setEnc({ ...enc, [k]: Number(ev.target.value) })} />
+        </label>`)}
+      <button type="button" onClick=${() => setEnc(ENCUADRE_DEFAULT)}>Reset framing</button>
+    </div>` : null}
+    <div ref=${refCarta}><${CartaJugador} cualidades=${cualidades} nombre=${nombreCarta(player)} posicion=${posicion}
+      fecha=${fecha} foto=${foto} encuadre=${enc} cortes=${cortes ?? CORTES_DEFAULT} base=${base} /></div>
+  </section>`;
+}
+
+// Reduce la foto y la convierte en data URL. Va por canvas y no por el archivo tal cual porque una foto de móvil son varios megas, el SVG
+// la lleva dentro como texto y el PNG se exporta al doble de resolución: sin esto, copiar la carta tardaría segundos. Una imagen cargada
+// desde data: no mancha el canvas, así que `toDataURL` no pide permisos ni falla.
+function aFotoPequena(file) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onerror = () => rej(new Error('could not be opened'));
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => rej(new Error('it is not a readable image'));
+      img.onload = () => {
+        const k = Math.min(1, FOTO_LADO / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        res(c.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
 }
 
 const posNombre = (positions, id) => (id == null ? null : positions.find((p) => p.id === id)?.name ?? null); // null → la etiqueta cae en «(by position)»

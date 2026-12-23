@@ -2,6 +2,8 @@ import { html, useState } from './libs.js';
 import { useApp } from './context.js';
 import { Card, Msg, Sintetico, useLoad, useRunner } from './componentes.js';
 import { AJUSTE_VEL } from './excentrica.js';
+import { AJUSTE_CONFIANZA, CONFIANZAS, CONFIANZA_DEFECTO } from './asimetria-contexto.js';
+import { AJUSTE_CORTES, CORTES_DEFAULT, cortesDe } from './carta.js';
 import { getSetting, setSetting, clearSetting } from './db.js';
 import { listPositions, createPosition, renamePosition, setPositionActive, movePosition, deletePosition, positionUsage } from './posiciones.js';
 import { loadSyntheticDemo, deleteSynthetic, countSynthetic, totalOf } from './sinteticos.js';
@@ -116,6 +118,74 @@ export function PuertaExcentricaCard() {
         <label>m/s <input type="number" min="0" max="5" step="0.05" value=${shown} onInput=${(e) => setInput(e.target.value)} /></label>
         <div class="actions"><button type="submit">Guardar</button></div>
       </form>
+      <${Msg} msg=${msg} />
+    <//>`;
+}
+
+// ---------- Nivel de confianza del margen de medición (23/12/2026) ----------
+
+const ETIQUETA_CONFIANZA = {
+  95: '95 % · el criterio de Exell et al. (2012) y el que se da por supuesto cuando se escribe «MDC»',
+  90: '90 % · menos exigente: marca más asimetrías como reales, y con ellas más falsas alarmas',
+};
+
+export function ConfianzaMargenCard() {
+  const { db, version, bump } = useApp();
+  const { msg, setMsg } = useRunner();
+  const { data: saved } = useLoad(async () => (await getSetting(db, AJUSTE_CONFIANZA)) ?? null, [db, version]);
+  const cur = Number(saved) === 90 ? 90 : CONFIANZA_DEFECTO;
+  const guardar = async (pct) => {
+    await setSetting(db, AJUSTE_CONFIANZA, pct);
+    setMsg({ level: 'ok', text: `margen al ${pct} % guardado.` });
+    bump();
+  };
+  return html`
+    <${Card} titulo="Exigencia del margen de medición (asimetrías)">
+      <p>Una asimetría solo cuenta como real si se sale del margen de la propia medición. Este ajuste decide cuánto hay que salirse. Con el <strong>95 %</strong> se marcan menos asimetrías como reales, pero casi ninguna de las marcadas es una falsa alarma. Con el <strong>90 %</strong> se marcan más, y alguna lo será por azar. No afecta a ningún dato: solo a dónde se pone la raya.</p>
+      <p class="muted">El 95 % es el que usan Exell y sus colaboradores (2012) al contrastar cada asimetría contra la variabilidad del propio
+        atleta, y el que se da por supuesto cuando la literatura escribe «MDC» sin más. El 90 % lo prefiere parte de las ciencias del deporte
+        cuando dejar pasar un problema real cuesta más que una falsa alarma. No hay un consenso único, y por eso se elige aquí.</p>
+      <p class="muted">En ese mismo trabajo, de ocho atletas entrenados, solo el 39 % de las variables cinemáticas y el 23 % de las cinéticas
+        tenían asimetría significativa, y hubo asimetrías de más del 90 % que no lo eran porque la variabilidad del propio atleta era enorme.
+        Que la mayoría no pase el corte es el hallazgo publicado, no un defecto del gráfico.</p>
+      ${/* El rótulo vive aquí y no en `asimetria-contexto.js`: aquella es la lógica, y su texto visible va en inglés como el resto de los
+           cuadros; esta pantalla está en español. */ ''}
+      <div class="fields">${CONFIANZAS.map((c) => html`<label class="check" key=${c.pct}>
+        <input type="radio" name="confianza-margen" checked=${cur === c.pct} onChange=${() => guardar(c.pct)} /> ${ETIQUETA_CONFIANZA[c.pct]}
+      </label>`)}</div>
+      <${Msg} msg=${msg} />
+    <//>`;
+}
+
+// ---------- Niveles de la carta del jugador (23/12/2026) ----------
+
+export function CortesCartaCard() {
+  const { db, version, bump } = useApp();
+  const [borr, setBorr] = useState(null);
+  const { msg, setMsg } = useRunner();
+  const { data: guardado } = useLoad(async () => cortesDe(await getSetting(db, AJUSTE_CORTES)), [db, version]);
+  const cur = guardado ?? CORTES_DEFAULT;
+  const val = (k) => (borr && borr[k] !== undefined ? borr[k] : String(cur[k]));
+  const guardar = async (e) => {
+    e.preventDefault();
+    const plata = Number(val('plata')), oro = Number(val('oro'));
+    if (![plata, oro].every((n) => Number.isFinite(n) && n >= 0 && n <= 100)) return setMsg({ level: 'fail', text: 'Los dos cortes van entre 0 y 100.' });
+    if (oro < plata) return setMsg({ level: 'fail', text: 'El corte del oro no puede estar por debajo del de la plata: la plata se quedaría sin banda.' });
+    await setSetting(db, AJUSTE_CORTES, { plata, oro });
+    setBorr(null);
+    setMsg({ level: 'ok', text: `bronce < ${plata} · plata ${plata}–${oro} · oro ≥ ${oro}.` });
+    bump();
+  };
+  return html`
+    <${Card} titulo="Niveles de la carta del jugador">
+      <p>La carta pinta oro, plata o bronce según la puntuación global, que es la media de las seis cualidades del COMPOSITE. Aquí se decide dónde están los dos cortes.</p>
+      <p class="muted">Vienen puestos en <strong>35</strong> y <strong>65</strong>, que son los mismos umbrales con los que ya se colorean todas tus tablas. EA usa bronce hasta 64, plata 65–74 y oro de 75 en adelante, pero esos cortes viven en una escala absoluta donde el profesional medio ronda 65; esta puntuación es la media de seis percentiles de tu propia base, cuya mediana es 50 por construcción. Medido sobre tus jugadores, los cortes de EA dejarían el 75 % en bronce y menos del 5 % en plata, porque su banda de plata mide 10 puntos y esta escala tiene 23 de desviación típica.</p>
+      <form class="fields" onSubmit=${guardar}>
+        <label>Plata desde <input type="number" min="0" max="100" step="1" value=${val('plata')} onInput=${(e) => setBorr({ ...borr, plata: e.target.value })} /></label>
+        <label>Oro desde <input type="number" min="0" max="100" step="1" value=${val('oro')} onInput=${(e) => setBorr({ ...borr, oro: e.target.value })} /></label>
+        <div class="actions"><button type="submit">Guardar</button></div>
+      </form>
+      <p class="muted">Ahora: bronce por debajo de ${cur.plata} · plata de ${cur.plata} a ${cur.oro} · oro de ${cur.oro} en adelante.</p>
       <${Msg} msg=${msg} />
     <//>`;
 }

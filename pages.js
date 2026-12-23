@@ -6,7 +6,7 @@ import {
   buildBackup, encodeBackup, backupFileName, parseBackupText, decodeBackupObject, validateBackup, restoreBackup, readSnapshot, countTables,
 } from './backup.js';
 import { saveBackup, saveToRememberedDir, pickDirectory, rememberedDirStatus, canPickFile, canPickDir } from './io.js';
-import { PosicionesCard, PercentilCard, PuertaExcentricaCard, SinteticosCard, CompositeCard, NombresCard } from './pages-ajustes.js';
+import { PosicionesCard, PercentilCard, PuertaExcentricaCard, ConfianzaMargenCard, CortesCartaCard, SinteticosCard, CompositeCard, NombresCard } from './pages-ajustes.js';
 import { CopiasAutomaticas } from './copias-auto-ui.js';
 
 // ---------- Piezas comunes ----------
@@ -300,6 +300,8 @@ export function Configuracion() {
     <${PosicionesCard} />
     <${PercentilCard} />
     <${PuertaExcentricaCard} />
+    <${ConfianzaMargenCard} />
+    <${CortesCartaCard} />
     <${CompositeCard} />
     <${NombresCard} />
     <${SinteticosCard} />
