@@ -14,5 +14,8 @@ export const GradoCohen = ({ ev, conSd = true }) => {
   if (!d) return html`<span class="muted" title=${ev.razon ?? 'No asymmetry measured'}>${ev.magnitud === null ? '—' : 'no grade'}</span>`;
   const sd = Number.isFinite(ev.sd) ? `${ev.sd >= 0 ? '+' : '−'}${Math.abs(ev.sd).toLocaleString('es-ES', { maximumFractionDigits: 1 })} SD` : null;
   const titulo = `${d.titulo}: ${d.rango}. In this squad (N = ${ev.n}) the mean of this asymmetry is ${ev.bandas.media.toLocaleString('es-ES', { maximumFractionDigits: 1 })} and the thresholds are ${ev.bandas.limite05.toLocaleString('es-ES', { maximumFractionDigits: 1 })} and ${ev.bandas.limite1.toLocaleString('es-ES', { maximumFractionDigits: 1 })}.`;
-  return html`<span class="grado-cohen" title=${titulo}><span class=${'band band-' + d.banda}>${d.titulo}</span>${conSd && sd ? html`<small>${sd}</small>` : null}</span>`;
+  // 23/12/2026, observación del usuario: el grado se pintaba con `.band`, las MISMAS clases que los percentiles, así que las dos cosas se
+  // leían como la misma escala cuando no lo son —el percentil compara al jugador con la liga, el grado compara su asimetría con la de su
+  // plantilla—. Ahora es fondo negro y letra de color: misma forma, lectura distinta, imposible confundirlas de un vistazo.
+  return html`<span class="grado-cohen" title=${titulo}><span class=${'grado-band g-' + d.banda}>${d.titulo}</span>${conSd && sd ? html`<small>${sd}</small>` : null}</span>`;
 };

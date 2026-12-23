@@ -21,34 +21,40 @@ import { html } from './libs.js';
 import { PAL, modoGraficos } from './colores.js';
 import { nf } from './util.js';
 import { PREMIER_SEASON } from './premier.js';
-import { nivelDe, claseNivel, kDe, rotuloNivel, CONFIANZA_DEFECTO, MIN_JUGADORES } from './asimetria-contexto.js';
+import { nivelDe, kDe, CONFIANZA_DEFECTO, MIN_JUGADORES } from './asimetria-contexto.js';
+import { defBanda } from './cohen.js';
+import { GradoCohen } from './asim-ui.js';
+
+// La píldora del grado, dibujada en SVG con el mismo aspecto que la de las tablas (`.grado-band`): fondo negro y letra de color. Un SVG no
+// puede meter HTML dentro, así que hay dos dibujos del mismo objeto; lo que NO se duplica es la decisión —el texto y el color salen de
+// `BANDAS_COHEN`, igual que en las tablas—, que es lo que impide que se separen.
+const COLOR_BANDA = { verde: 'var(--b6)', amarillo: 'var(--b4)', rojo: 'var(--b1)', naranja: 'var(--b2)' };
+function PildoraGrado({ ev, x, y, ancla = 'start' }) {
+  const d = ev ? defBanda(ev.banda) : null;
+  if (!d) return null;
+  const w = d.titulo.length * 7.1 + 18, h = 17;
+  const x0 = ancla === 'end' ? x - w : x;
+  return html`<g class=${`grado-svg gs-${d.banda}`}>
+    <rect x=${x0} y=${y - h + 4} width=${w} height=${h} rx=${h / 2} />
+    <text x=${x0 + w / 2} y=${y - 3} text-anchor="middle">${d.titulo}</text>
+  </g>`;
+}
 import { MIN_PAREJAS } from './ruido.js';
 import { dn } from './nombres.js';
 
-const ALTO_FILA = 44;
+const ALTO_FILA = 52;   // una fila más alta: ahora lleva debajo los números de los extremos de su propia banda
 const X_ETIQUETA = 212;
 const X_ZONA = 158;   // 23/12/2026: ensanchado para que quepa el grado de Cohen escrito al lado del valor
 const MARGEN = 16;
 
-// Dominio simétrico: el cero SIEMPRE en el centro. Si el eje no fuera simétrico, una asimetría de 20 a la derecha y otra de 20 a la
-// izquierda se dibujarían a distancias distintas del cero y el cuadro mentiría.
-export function dominioSimetrico(filas) {
-  let m = 0;
-  for (const f of filas) {
-    for (const c of f.cortes ?? []) m = Math.max(m, Math.abs(c));
-    for (const c of f.premier ?? []) m = Math.max(m, Math.abs(c));
-    if (Number.isFinite(f.pct)) m = Math.max(m, Math.abs(f.pct));
-    if (Number.isFinite(f.margen)) m = Math.max(m, f.margen);
-  }
-  return Math.max(10, Math.ceil(m / 10) * 10);
-}
-
+// Nota sobre el eje: ya no hay un dominio común. Lo hubo —una función `dominioSimetrico` que tomaba el máximo de todas las filas— y era
+// justo lo que rompía la lectura: la métrica más dispersa estiraba el eje y aplastaba al resto contra el cero. Se retiró el 23/12/2026 en
+// lugar de dejarla apagada: un camino muerto acaba siendo un segundo diseño que nadie mantiene.
 // ---------- La leyenda, compartida por los dos cuadros de asimetría ----------
 //
-// 23/12/2026, pedido del usuario: «hay diferentes zonas de color que al mirar el gráfico no quedan nada claras». Tenía razón: el fondo
-// llevaba cinco cosas distintas —franja de margen, banda del 50 %, banda del 90 %, mediana de la plantilla y mediana de la Premier— y
-// todas se explicaban en un párrafo largo al pie, que es donde nadie las lee. Aquí van como muestras dibujadas, con el mismo relleno y la
-// misma opacidad que el gráfico, para que la muestra y lo que hay detrás de las barras sean literalmente lo mismo.
+// 23/12/2026: ya NO lleva una escala de intensidades de color. La llevó, y el usuario dio con el fallo: el grado estaba a la vez en el tono
+// de un círculo y en una palabra, y para leer el tono había que cruzar una leyenda que además dibujaba rectángulos para explicar un círculo.
+// Ahora el grado va escrito en su píldora, pegado a su fila, y aquí solo se explica el FONDO: qué son la franja gris y las bandas de color.
 const MUESTRA_W = 34, MUESTRA_H = 13;
 
 function Muestra({ children, texto }) {
@@ -58,7 +64,6 @@ function Muestra({ children, texto }) {
 export function LeyendaAsimetria({ ctx = null, filas = null }) {
   const claro = modoGraficos() === 'blanco';
   const OP_FUERA = claro ? 0.3 : 0.16, OP_DENTRO = claro ? 0.6 : 0.34;
-  // De dónde sale la referencia que se está dibujando AHORA, que es lo primero que el usuario quiere saber y estaba enterrado al final.
   const fuentes = filas ? [...new Set(filas.map((f) => f.fuente).filter(Boolean))] : (ctx?.ref?.fuente ? [ctx.ref.fuente] : []);
   const nJug = ctx?.plantilla?.n ?? filas?.find((f) => f.fuente === 'plantilla')?.n ?? null;
   const ruido = ctx?.ruido ?? null;
@@ -73,27 +78,18 @@ export function LeyendaAsimetria({ ctx = null, filas = null }) {
       : fuentes.length
         ? html`<strong>Reference: your database${nJug ? ` (${nJug} players)` : ''}</strong>, recalculated every time you import.`
         : html`<strong>No reference bands:</strong> neither your database nor the Premier League tables can set them for this metric.`}</p>
+    ${ctx?.actual ? html`<p class="asim-ley-actual"><strong>Latest measurement:</strong> ${nf(Math.abs(ctx.actual.pct), 1)} % ${ctx.actual.pct > 0 ? 'right' : 'left'}${ctx.actual.fecha ? ` (${ctx.actual.fecha})` : ''} <${GradoCohen} ev=${ctx.actual.cohen} />${ctx.actual.nivel?.nivel === 'ruido' ? html` <span class="muted">— within the measurement margin</span>` : null}</p>` : null}
     <div class="asim-ley-fila">
-      <${Muestra} texto=${`Measurement margin${Number.isFinite(margen) ? ` ±${nf(margen, 1)}` : ''} · ${conf} %`}>
-        <rect x="0" y="0" width=${MUESTRA_W} height=${MUESTRA_H} fill=${PAL.ruido} />
-        <line x1="0.5" x2="0.5" y1="0" y2=${MUESTRA_H} stroke=${PAL.muted} stroke-width="1" stroke-dasharray="2 2" />
-        <line x1=${MUESTRA_W - 0.5} x2=${MUESTRA_W - 0.5} y1="0" y2=${MUESTRA_H} stroke=${PAL.muted} stroke-width="1" stroke-dasharray="2 2" />
+      <${Muestra} texto="NORMAL · up to squad mean + ½ SD"><rect class="z-verde" x="0" y="0" width=${MUESTRA_W} height=${MUESTRA_H} /><//>
+      <${Muestra} texto="MOD HIGH · up to mean + 1 SD"><rect class="z-amarillo" x="0" y="0" width=${MUESTRA_W} height=${MUESTRA_H} /><//>
+      <${Muestra} texto="HIGH · beyond that"><rect class="z-rojo" x="0" y="0" width=${MUESTRA_W} height=${MUESTRA_H} /><//>
+      <${Muestra} texto=${`Measurement margin${Number.isFinite(margen) ? ` ±${nf(margen, 1)}` : ''}`}>
+        ${[1, MUESTRA_W - 1].map((x, j) => html`<line key=${j} x1=${x} x2=${x} y1="0" y2=${MUESTRA_H} stroke=${PAL.muted} stroke-width="1.2" stroke-dasharray="3 2" />`)}
       <//>
-      <${Muestra} texto="Middle 50 % of the reference">${mitad(OP_DENTRO)}<//>
-      <${Muestra} texto="Middle 90 %">${mitad(OP_FUERA)}<//>
-      <${Muestra} texto="Reference median"><line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} stroke=${PAL.texto} stroke-width="1.6" opacity=".7" /><//>
+      <${Muestra} texto="Squad median"><line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} stroke=${PAL.texto} stroke-width="1.8" opacity=".75" /><//>
       <${Muestra} texto=${`Premier League median · ${PREMIER_SEASON}`}><line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} stroke=${PAL.laLiga} stroke-width="1.8" stroke-dasharray="3 3" /><//>
     </div>
-    ${ctx?.actual?.nivel ? html`<p class="asim-ley-actual"><strong>Latest measurement:</strong> ${nf(Math.abs(ctx.actual.pct), 1)} % ${ctx.actual.pct > 0 ? 'right' : 'left'}${ctx.actual.fecha ? ` (${ctx.actual.fecha})` : ''} · <span class=${`asim-grado g-${ctx.actual.nivel.nivel}`}>${ctx.actual.nivel.rotulo}</span></p>` : null}
-    <div class="asim-ley-fila">
-      <span class="asim-ley-item asim-ley-tit">Cohen grade (same as the tables):</span>
-      ${[['asim-der-0', rotuloNivel('ruido')], ['asim-der-1', rotuloNivel('normal')], ['asim-der-2', rotuloNivel('mod-alta')], ['asim-der-3', rotuloNivel('alta')]].map(([cl, txt]) => html`<${Muestra} key=${cl} texto=${txt}>
-        <rect class=${cl.replace('der', 'izq')} x="0" y="2" width=${MUESTRA_W / 2 - 1} height=${MUESTRA_H - 4} />
-        <rect class=${cl} x=${MUESTRA_W / 2 + 1} y="2" width=${MUESTRA_W / 2 - 1} height=${MUESTRA_H - 4} />
-      <//>`)}
-      <span class="asim-ley-item asim-ley-nota">blue = left leg, orange = right leg</span>
-    </div>
-    ${Number.isFinite(margen) ? html`<p class="asim-ley-nota">A bar that does not reach past the grey strip cannot be told apart from measurement error: repeat the test the same afternoon and it could come out towards the other leg. The strip is ±${nf(kDe(conf), 3)} × the typical error of this metric (${conf} % confidence, set in Settings), measured on ${ruido?.n ?? '—'} pairs of sessions a few days apart. To call a <em>change between two dates</em> real, the gap has to be bigger still: ${nf(ruido?.mdc95 ?? NaN, 1)}.</p>`
+    ${Number.isFinite(margen) ? html`<p class="asim-ley-nota">A bar or dot that does not reach past the grey strip cannot be told apart from measurement error: repeat the test the same afternoon and it could come out towards the other leg. The strip is ±${nf(kDe(conf), 3)} × the typical error of this metric (${conf} % confidence, set in Settings), measured on ${ruido?.n ?? '—'} pairs of sessions a few days apart. To call a <em>change between two dates</em> real, the gap has to be bigger still: ${nf(ruido?.mdc95 ?? NaN, 1)}.</p>`
     : html`<p class="asim-ley-nota"><strong>No measurement margin for this test:</strong> it needs ${MIN_PAREJAS} pairs of sessions from the same player a few days apart and this test does not have them, so the chart cannot tell you whether a small asymmetry is real. One reliability session fixes it: repeat the test on about ten healthy players three or four days apart, once.</p>`}
   </div>`;
 }
@@ -102,65 +98,84 @@ export function AsimetriaMetricas({ filas, titulo = null, nota = null }) {
   const fs = (filas ?? []).filter((f) => f?.v && Number.isFinite(f.pct));
   if (!fs.length) return null;
   const W = 820;
-  const H = MARGEN + fs.length * ALTO_FILA + 40;
+  const H = MARGEN + fs.length * ALTO_FILA + 34;
   const x0 = X_ETIQUETA, x1 = W - X_ZONA;
-  const dom = dominioSimetrico(fs);
-  const X = (v) => x0 + ((x1 - x0) * (v + dom)) / (2 * dom);
-  const cero = X(0);
-  const dentro = (v) => Math.max(-dom, Math.min(dom, v));
+  // 23/12/2026 — ESCALA POR FILA, y no un eje común. El usuario: «asimetrías en 2 zonas diferentes aparecen ambas como NORMAL».
+  // Tenía razón en que no se entendía, y la causa era el eje compartido: una métrica muy dispersa (rfd at 100 ms, cuya plantilla se reparte
+  // en ±70 %) estiraba el eje y aplastaba a las demás contra el cero, de modo que dos puntos en sitios visualmente opuestos podían ser los
+  // dos NORMAL. Ahora cada fila se escala con SU PROPIA referencia: el P5–P95 de cada métrica ocupa siempre el mismo ancho. Así la posición
+  // del punto significa lo mismo en todas las filas, que es precisamente lo que el pie del cuadro lleva diciendo desde el principio
+  // («un mismo porcentaje no significa lo mismo en cada métrica»). El valor en % sigue escrito a la derecha, y cada fila lleva sus propios
+  // números en los extremos de la banda, para no perder el anclaje cuantitativo.
+  const cero = (x0 + x1) / 2;
+  const SEMI = (x1 - x0) / 2 * 0.78;        // el P5–P95 ocupa el 78 % del semiancho: deja sitio a los puntos que se salen de la referencia
   const premierUsada = fs.some((f) => f.fuente === 'premier');
 
   // Una banda se parte en dos mitades: lo que cae a la izquierda del cero va en azul y lo que cae a la derecha, en naranja, para que el
   // color siga significando lado y nada más. Sobre negro una banda translúcida se ve enseguida; sobre blanco se lava, así que la opacidad
   // cambia con el modo para que las dos versiones digan lo mismo.
-  const claro = modoGraficos() === 'blanco';
-  const OP_FUERA = claro ? 0.3 : 0.16, OP_DENTRO = claro ? 0.6 : 0.34;
-  const mitades = (a, b, y, alto, op) => {
-    const lo = Math.min(a, b), hi = Math.max(a, b);
-    const trozos = [];
-    if (lo < 0) trozos.push({ d: X(lo), h: X(Math.min(hi, 0)), c: PAL.izq });
-    if (hi > 0) trozos.push({ d: X(Math.max(lo, 0)), h: X(hi), c: PAL.der });
-    return trozos.map((t, k) => html`<rect key=${k} x=${t.d} y=${y} width=${Math.max(0, t.h - t.d)} height=${alto} fill=${t.c} opacity=${op} />`);
-  };
 
   return html`<div class="chart-box asim-pl-caja">
     <svg class="asim-pl" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${titulo ?? 'Asymmetry of each metric against the reference'}>
       <rect width=${W} height=${H} fill=${PAL.fondo} />
       <line x1=${cero} x2=${cero} y1=${MARGEN - 4} y2=${H - 34} stroke=${PAL.rejilla} stroke-width="1" />
-      ${fs.map((f, i) => {
+  ${fs.map((f, i) => {
     const y = MARGEN + i * ALTO_FILA;
     const yB = y + 8, alto = 20;
-    const c = f.cortes;
+    // ---- LAS ZONAS SON LAS DE COHEN (23/12/2026, decisión del usuario: «quiero la coherencia de Cohen»).
+    // Antes el fondo eran percentiles de la plantilla y la etiqueta era Cohen: dos resúmenes distintos de los mismos jugadores en el mismo
+    // cuadro. No se contradecían —medido sobre sus 84: MOD HIGH cae entre P74 y P79, y HIGH entre P86 y P88 en las cuatro variables— pero
+    // obligaban a leer la palabra para saber el grado, porque la posición no lo decía. Ahora la zona donde cae el punto ES su grado.
+    const bz = f.cohen?.bandas;
+    const l05 = Number.isFinite(bz?.limite05) ? bz.limite05 : null;
+    const l1 = Number.isFinite(bz?.limite1) ? bz.limite1 : null;
+    const tope = l1 ? l1 * 1.3 : Math.max(10, Math.abs(f.pct) * 1.3, f.margen ?? 0);
+    const k = SEMI / tope;
+    const X = (v) => cero + v * k;
+    const limite = (x1 - x0) / 2;
+    const dentro = (v) => Math.max(-limite / k, Math.min(limite / k, v));
     const n = nivelDe(f.pct, { ruido: f.ruido, cohen: f.cohen, confianza: f.confianza });
+    // Dos formas de teñir las zonas, a elegir: por GRADO (verde/amarillo/rojo, el mismo color que la píldora) o por LADO (azul/naranja).
+    const zonaCol = (desde, hasta, cl) => {
+      const d = X(desde), h = X(hasta);
+      return html`<rect class=${cl} x=${Math.min(d, h)} y=${yB} width=${Math.abs(h - d)} height=${alto} />`;
+    };
+    // Verde hasta ½ SD, amarillo hasta 1 SD, rojo más allá: los mismos colores que la píldora, de modo que la zona donde cae el punto se lee
+    // como su grado sin tener que leer nada.
+    const zonas = l05 && l1
+      ? [zonaCol(-tope, -l1, 'z-rojo'), zonaCol(-l1, -l05, 'z-amarillo'), zonaCol(-l05, l05, 'z-verde'), zonaCol(l05, l1, 'z-amarillo'), zonaCol(l1, tope, 'z-rojo')]
+      : null;
     return html`<g key=${f.v.id}>
-        ${/* El suelo de ruido va el primero, debajo de todo: es la franja en la que la cifra no se distingue del error de medición. */ ''}
+        ${zonas}
+        ${/* Los dos cortes de Cohen, marcados: es donde cambia el grado. */ ''}
+        ${l05 && l1 ? [[-l1, '1 SD'], [-l05, '½ SD'], [l05, '½ SD'], [l1, '1 SD']].map(([v, t], j) => html`<g key=${j}>
+          <line x1=${X(v)} x2=${X(v)} y1=${yB - 2} y2=${yB + alto + 2} stroke=${PAL.texto} stroke-width="1" opacity=".45" />
+          <text class="apl-extremo" x=${X(v)} y=${yB + alto + 13} text-anchor="middle" fill=${PAL.muted}>${nf(Math.abs(v), 1)}</text>
+        </g>`) : null}
+        ${/* La mediana de la plantilla: lo único que se conserva del dibujo anterior, y no por nostalgia. Es lo que enseña si el GRUPO entero
+             está escorado a una pierna —en peak landing force asym, los 84 jugadores aterrizan con un 6,7 % más de fuerza en la derecha— y
+             las zonas de Cohen, que son simétricas por definición, no pueden enseñarlo. */ ''}
+        ${Number.isFinite(f.mediana) ? html`<line x1=${X(dentro(f.mediana))} x2=${X(dentro(f.mediana))} y1=${yB - 6} y2=${yB + alto + 6} stroke=${PAL.texto} stroke-width="1.8" opacity=".75" /><text class="apl-extremo" x=${X(dentro(f.mediana))} y=${yB - 9} text-anchor="middle" fill=${PAL.muted}>squad</text>` : null}
         ${Number.isFinite(f.margen)
-      ? html`<g><rect x=${X(-f.margen)} y=${yB - 3} width=${Math.max(0, X(f.margen) - X(-f.margen))} height=${alto + 6} fill=${PAL.ruido} />
-          ${/* Los bordes marcados: sin ellos la franja se confunde con una banda más en cuanto hay color detrás. */ ''}
-          ${[-f.margen, f.margen].map((v, k) => html`<line key=${k} x1=${X(v)} x2=${X(v)} y1=${yB - 5} y2=${yB + alto + 5} stroke=${PAL.muted} stroke-width="1" stroke-dasharray="2 2" opacity=".75" />`)}
+      ? html`<g>${/* Solo los bordes: el relleno gris se comía el color de las zonas, y aquí el color ES la información. */ ''}
+          ${[-f.margen, f.margen].map((v, j) => html`<line key=${j} x1=${X(v)} x2=${X(v)} y1=${yB - 6} y2=${yB + alto + 6} stroke=${PAL.muted} stroke-width="1.2" stroke-dasharray="3 2" opacity=".9" />`)}
         </g>` : null}
-        ${c ? mitades(c[0], c[4], yB + 4, alto - 8, OP_FUERA) : null}
-        ${c ? mitades(c[1], c[3], yB, alto, OP_DENTRO) : null}
-        ${c ? html`<line x1=${X(c[2])} x2=${X(c[2])} y1=${yB - 3} y2=${yB + alto + 3} stroke=${PAL.texto} stroke-width="1.4" opacity=".55" />` : null}
-        ${!c ? html`<text class="apl-eje" x=${cero} y=${yB + alto / 2 + 4} text-anchor="middle" fill=${PAL.muted}>${f.razon ?? 'no reference for this metric'}</text>` : null}
-        ${/* Mediana de la Premier, cuando esa métrica tiene tabla: la única referencia que no depende de esta plantilla. */ ''}
         ${f.premier ? html`<line x1=${X(dentro(f.premier[2]))} x2=${X(dentro(f.premier[2]))} y1=${yB - 6} y2=${yB + alto + 6} stroke=${PAL.laLiga} stroke-width="1.6" stroke-dasharray="3 3" opacity=".9" />` : null}
-        <circle class=${claseNivel(n)} cx=${X(dentro(f.pct))} cy=${yB + alto / 2} r="5.5" stroke=${PAL.fondo} stroke-width="1.5">
+        ${!l05 ? html`<text class="apl-eje" x=${cero} y=${yB + alto / 2 + 4} text-anchor="middle" fill=${PAL.muted}>${f.razon ?? 'no reference for this metric'}</text>` : null}
+        <circle class=${f.pct < 0 ? 'asim-punto-izq' : 'asim-punto-der'} cx=${X(dentro(f.pct))} cy=${yB + alto / 2} r="6" stroke=${PAL.fondo} stroke-width="1.5">
           <title>${`${nf(Math.abs(f.pct), 1)} ${f.unidad ?? '%'} ${f.pct > 0 ? 'right' : 'left'}${n ? ` · ${n.rotulo} · ${n.razon}` : ''}`}</title>
         </circle>
         <text class="apl-nombre" x=${X_ETIQUETA - 12} y=${yB + alto / 2 + 4} text-anchor="end" fill=${PAL.texto}>${dn(f.v.name)}${f.fuente === 'premier' ? ' · PL' : ''}</text>
         <text class="apl-valor" x=${x1 + 12} y=${yB + alto / 2} fill=${f.pct > 0 ? PAL.der : PAL.izq}>${nf(Math.abs(f.pct), 1)} ${f.unidad ?? '%'} ${f.pct > 0 ? 'R' : 'L'}</text>
-        ${/* El grado de Cohen ESCRITO, con las mismas palabras que las tablas. Antes solo estaba en la intensidad del color, y un grado que
-             hay que deducir de un tono es un grado que se lee mal y que parece otra cosa distinta de lo que dice la tabla. */ ''}
-        ${n ? html`<text class="apl-grado" x=${x1 + 12} y=${yB + alto / 2 + 13} fill=${PAL.muted}>${n.rotulo}</text>` : null}
+        <${PildoraGrado} ev=${f.cohen} x=${x1 + 12} y=${yB + alto / 2 + 18} />
+        ${n?.nivel === 'ruido' ? html`<text class="apl-margen" x=${x1 + 12} y=${yB + alto / 2 + 32} fill=${PAL.muted}>within measurement margin</text>` : null}
       </g>`;
   })}
-      ${[-dom, -dom / 2, 0, dom / 2, dom].map((v) => html`<g key=${'t' + v}>
-        <text class="apl-eje" x=${X(v)} y=${H - 18} text-anchor="middle" fill=${PAL.muted}>${v === 0 ? '0' : nf(Math.abs(v), 0)}</text>
-      </g>`)}
-      <text class="apl-eje" x=${x0} y=${H - 4} text-anchor="start" fill=${PAL.izq}>Left</text>
-      <text class="apl-eje" x=${x1} y=${H - 4} text-anchor="end" fill=${PAL.der}>Right</text>
-      <text class="apl-eje" x=${cero} y=${H - 4} text-anchor="middle" fill=${PAL.muted}>Asymmetry (%)</text>
+      ${/* Sin eje común: cada fila tiene su escala, así que abajo solo va la dirección. Los números de cada métrica están en los extremos
+           de su propia banda y en el valor escrito a la derecha. */ ''}
+      <text class="apl-eje" x=${cero - 16} y=${H - 10} text-anchor="end" fill=${PAL.izq}>◄ Left</text>
+      <text class="apl-eje" x=${cero + 16} y=${H - 10} text-anchor="start" fill=${PAL.der}>Right ►</text>
+      <text class="apl-eje" x=${cero} y=${H - 10} text-anchor="middle" fill=${PAL.muted}>0</text>
     </svg>
     ${nota ?? html`<p class="muted">Every row has its own normal width: the shaded bands are the distribution of that asymmetry, the inner one
       P25–P75 and the outer one P5–P95, with the median marked. They come from <strong>your own database</strong> wherever it reaches ${MIN_JUGADORES} players${premierUsada ? html` and from the <strong>Premier League</strong> tables (${PREMIER_SEASON}) where it does not — those rows are marked` : null}.

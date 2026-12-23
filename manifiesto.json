@@ -1,5 +1,5 @@
 {
-"version": "10i-1.13.0",
+"version": "10i-1.15.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -82,16 +82,16 @@
 "sha": "f64fe129e8536a20"
 },
 "asim-ui.js": {
-"bytes": 1889,
-"sha": "b896997ac28c47a7"
+"bytes": 2302,
+"sha": "12a8edce890931d8"
 },
 "asimetria-contexto.js": {
 "bytes": 11053,
 "sha": "dc33594fc5a9aed8"
 },
 "asimetria-metricas.js": {
-"bytes": 14719,
-"sha": "c8c7b2436a3a7b6f"
+"bytes": 17187,
+"sha": "71459b689a50d697"
 },
 "asimetrias.js": {
 "bytes": 5076,
@@ -207,7 +207,7 @@
 },
 "db.js": {
 "bytes": 9980,
-"sha": "79a0b21e7ae78721"
+"sha": "72dc51ad24704283"
 },
 "dominancia.js": {
 "bytes": 4058,
@@ -390,8 +390,8 @@
 "sha": "7d49ff711e7cfd2f"
 },
 "pages-cohen.js": {
-"bytes": 31356,
-"sha": "72ef08bb447e493a"
+"bytes": 31603,
+"sha": "92152d0a3691ef89"
 },
 "pages-composite.js": {
 "bytes": 59501,
@@ -414,8 +414,8 @@
 "sha": "f11562df87f9452f"
 },
 "pages-evolucion.js": {
-"bytes": 79639,
-"sha": "a76ca6c365f02ca8"
+"bytes": 80443,
+"sha": "6a1e4ee29b0b8acc"
 },
 "pages-fatiga.js": {
 "bytes": 15680,
@@ -534,8 +534,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 145327,
-"sha": "32bb6fc4097a4457"
+"bytes": 147576,
+"sha": "7164d00b0229f9d1"
 },
 "teamwide.js": {
 "bytes": 23342,
