@@ -26,11 +26,14 @@ import { Migas } from './navegacion.js';
 import { buildCsv } from './exportar.js';
 import { downloadBlob } from './io.js';
 import { dn } from './nombres.js';
+import { nf as nfBase } from './util.js';
 
 const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']];
 const ORDENES = [['alta', 'Score (highest first)'], ['baja', 'Score (lowest first)'], ['jugador', 'Player (A–Z)']];
 const RUTA = 'composite-cualidad';
-const nf = (n, d = 0) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: este archivo tenía su propia copia de `nf`. Había SEIS, con tres decimales por defecto distintos (0, 1 y 2), así que leer
+// `nf(x)` no decía cuántos decimales salían. El nombre y los decimales de esta pantalla se conservan; la implementación es la compartida.
+const nf = (n, d = 0) => nfBase(n, d);
 
 export const cualidadDe = (id) => CUALIDADES.find((c) => c.id === id) ?? CUALIDADES[0];
 
@@ -119,7 +122,7 @@ export function CualidadTodos({ query = {} }) {
     return { filas, porId, minN, tests, posDe, nombrePos, nTests: Object.keys(tests).length };
   }, [db, version, cualidad.id, base]);
   if (error) return html`<p class="status fail">${error}</p>`;
-  if (!data) return html`<p>Computing the quality across the squad…</p>`;
+  if (!data) return html`<p>Computing the quality across La Liga…</p>`;
   const orden = ORDENES.some(([k]) => k === query.o) ? query.o : 'alta';
   const origen = query.j ? Number(query.j) : null;
   const nombre = (f) => playerLabel(f.player);
@@ -136,7 +139,7 @@ export function CualidadTodos({ query = {} }) {
     ...(origen && data.porId[origen] ? [{ label: playerLabel(data.porId[origen]), href: buildHash(`jugador-${origen}`, { b: 'composite' }) }] : []),
     { label: `${cualidad.nombre} · all players` }];
   const exportCsv = () => {
-    const header = ['Player', 'Position', 'Score', 'Squad percentile', 'Rank', 'Status'];
+    const header = ['Player', 'Position', 'Score', 'La Liga percentile', 'Rank', 'Status'];
     const rows = filas.map((f) => [nombre(f), data.nombrePos(data.posDe(f.playerId)) ?? '', f.score ?? '', evDe(f)?.sufficient ? Math.round(evDe(f).percentilePerf) : '', puestoDe(f.playerId) ?? '', f.estado]);
     downloadBlob(new Blob([buildCsv(header, rows)], { type: 'text/csv;charset=utf-8' }), `composite_${cualidad.id}_${base}_${orden}.csv`);
   };
@@ -150,11 +153,11 @@ export function CualidadTodos({ query = {} }) {
     if (!ev) return html`<td class="muted">—</td>`;
     if (!ev.sufficient) return html`<td class="muted" title=${ev.reason ?? ''}>insufficient sample</td>`;
     const b = ev.band === null ? null : BANDS[ev.band];
-    return html`<td title=${`Percentile ${nf(ev.percentilePerf)} of ${ev.n} players in the squad`}>${b ? html`<span class=${'band band-' + b.key + ' nu-ref-liga'}>${nf(ev.percentilePerf)}</span>` : html`<span class="muted">—</span>`}</td>`;
+    return html`<td title=${`Percentile ${nf(ev.percentilePerf)} of ${ev.n} players in La Liga`}>${b ? html`<span class=${'band band-' + b.key + ' nu-ref-liga'}>${nf(ev.percentilePerf)}</span>` : html`<span class="muted">—</span>`}</td>`;
   };
   return html`<${Card} titulo=${`${cualidad.nombre} · all players`}>
     <${Migas} items=${crumbs} />
-    <p class="muted">Score for <strong>${cualidad.nombre}</strong> across the squad, computed with the same functions as each player's profile: ${cualidad.scores.map((sc) => `${dn(sc.variable)}${sc.rel ? ' (relative to mass)' : ''} (weight ${nf(sc.peso, 2)})`).join(' · ')}.</p>
+    <p class="muted">Score for <strong>${cualidad.nombre}</strong> across La Liga, computed with the same functions as each player's profile: ${cualidad.scores.map((sc) => `${dn(sc.variable)}${sc.rel ? ' (relative to mass)' : ''} (weight ${nf(sc.peso, 2)})`).join(' · ')}.</p>
     <div class="filters">
       <label>Season <select value=${temp} onChange=${(e) => replaceQuery(RUTA, { ...query, temp: e.target.value })}><option value="all">Todas</option><option value="actual">Actual</option><option value="previous">Previous</option></select></label>
       <label>Quality <select value=${cualidad.id} onChange=${(e) => replaceQuery(RUTA, { ...query, c: e.target.value })}>${CUALIDADES.map((c) => html`<option key=${c.id} value=${c.id}>${c.nombre}</option>`)}</select></label>
@@ -163,7 +166,7 @@ export function CualidadTodos({ query = {} }) {
     </div>
     <p>${total} player(s) with a score, ${filas.length} with data. <button type="button" class="secondary" disabled=${!total} onClick=${exportCsv}>Export CSV</button></p>
     ${!filas.length ? html`<p class="muted">No player has data from the tests that score this quality.</p>` : html`<div class="table-wrap"><table class="dsieur">
-      <thead><tr><th scope="col">Player</th><th scope="col">Position</th><th scope="col">Score</th><th scope="col">Squad percentile</th><th scope="col">Rank</th></tr></thead>
+      <thead><tr><th scope="col">Player</th><th scope="col">Position</th><th scope="col">Score</th><th scope="col">La Liga percentile</th><th scope="col">Rank</th></tr></thead>
       <tbody>${filas.map((f) => html`<tr key=${f.playerId}>
         <th scope="row"><a href=${buildHash(`jugador-${f.playerId}`, { b: 'composite' })}>${nombre(f)}</a>${f.player.synthetic ? html` <span class="muted">(synthetic)</span>` : null}</th>
         <td class="muted">${data.nombrePos(data.posDe(f.playerId)) ?? '—'}</td>

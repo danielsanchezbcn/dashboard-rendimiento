@@ -27,12 +27,16 @@ import { PanelPerimetros } from './pages-isoperim.js';
 import { claveIso } from './iso-perimetros.js';
 import { perfilAsimetriasCmj } from './cohen.js';
 import { NOTA_COMPARACION } from './comparacion-saltos.js';
+import { nf as nfBase } from './util.js';
 
 // Variables de asimetría (VALD) del catálogo de un test en las que este jugador no tiene ningún valor.
 export const asimSinDatos = (test, catalog, tsess) => orderVars(candidatas(test, catalog).filter((v) => isAsymVariable(v) && isViewable(v) && !hasData(v, tsess)));
 export const BLOQUES_ASIM = [['fuerza', 'Strength manifestations'], ['perimetros', 'Anthropometrics'], ['nme', 'NME']];
 const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']];
-const nf = (n, d = 1) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
+// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
+// decimales de esta pantalla se conservan; la implementación es una sola.
+const nf = (n, d = 1) => nfBase(n, d);
 
 // Subapartados de un bloque: en NME, los dos grupos del usuario (Flexibility y Range of Motion), en su orden y con sus tests dentro también en su
 // orden; en el resto de bloques, la manifestación del test, como siempre. 29/11/2026, pedido del usuario: en NME cada test tiene una manifestación con
@@ -155,7 +159,7 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador, player })
         ${b.grupos.map((g) => html`<${Plegable} key=${g.g ?? '-'} nivel="sub" clase="asim-h-sub" titulo=${g.g ?? 'No manifestation'}>
           ${g.tests.map(({ t, rows, falta }) => html`<${Plegable} key=${t.id} nivel="test" clase="asim-h-test" titulo=${html`<strong>${dn(t.name)}</strong>${zName(t) ? html` <span class="muted">· ${zName(t)}</span>` : null}`}>
             <div class="table-wrap asim-test"><table class="asim">
-            <thead><tr><th scope="col">Variable</th><th scope="col" class="asim-th-barra"><span class="asim-l">◄ Left</span> <span class="asim-r">Right ►</span></th><th scope="col">Asymmetry</th><th scope="col">Values</th><th scope="col" title="SD grade (Daniel Cohen's method): NORMAL up to squad mean + 0.5 SD for this same variable, MOD HIGH up to mean + 1 SD, HIGH above that. Below it, how many standard deviations from that mean: the magnitude of the asymmetry RELATIVE to your squad.">Grade</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">${base === 'last' ? 'Date' : base === 'pa' ? 'Period' : 'Session'}</th></tr></thead>
+            <thead><tr><th scope="col">Variable</th><th scope="col" class="asim-th-barra"><span class="asim-l">◄ Left</span> <span class="asim-r">Right ►</span></th><th scope="col">Asymmetry</th><th scope="col">Values</th><th scope="col" title="SD grade (Daniel Cohen's method): NORMAL up to the La Liga mean + 0.5 SD for this same variable, MOD HIGH up to mean + 1 SD, HIGH above that. Below it, how many standard deviations from that mean: the magnitude of the asymmetry RELATIVE to La Liga.">Grade</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">${base === 'last' ? 'Date' : base === 'pa' ? 'Period' : 'Session'}</th></tr></thead>
             <tbody>${rows.map((r) => { const rn = ruidoDe(r); return html`<tr key=${r.v.id} title=${fmtDay(r.date)} class=${rn?.dentro ? 'fila-en-ruido' : undefined}>
               <th scope="row">${dn(r.v.name)}</th>
               <td class="asim-barra"><${Barra} pct=${r.dom} lim=${limDe(r)} /></td>

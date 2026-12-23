@@ -19,8 +19,12 @@ import { referenciaPlantilla, asimetriaCohen, BANDS, MIN_N_DEFAULT } from './per
 import { defBanda } from './cohen.js';
 import { asymmetryPct } from './catalogo.js';
 import { claveIso, variableRelativa, perimetrosDe, testPareja, ratioIso, entradasRatio, evaluaRatio, tramoDeRatio, textoTramosRatio, orientacionRatio, conclusionPerimetro, PCT_NIVEL_MIN, PCT_NIVEL_ALTO, RATIO_OBJETIVO, KNEE_ISO, ANKLE_ISO } from './iso-perimetros.js';
+import { nf as nfBase } from './util.js';
 
-const nf = (n, d = 2) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
+// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
+// decimales de esta pantalla se conservan; la implementación es una sola.
+const nf = (n, d = 2) => nfBase(n, d);
 const LADOS = ['L', 'R'];
 
 // Carga de datos de los dos cuadros: las sesiones del propio test, las del otro iso-push y las de Perímetros, con las variables relativas ya
@@ -88,7 +92,7 @@ function CeldaAsim({ f }) {
   if (!Number.isFinite(f.asim)) return html`<td class="muted">—</td>`;
   const d = defBanda(f.evAsim?.banda);
   const tip = d
-    ? `${d.titulo}: ${d.rango}. In this squad (N = ${f.evAsim.n}) the mean of this asymmetry is ${nf(f.evAsim.bandas.media, 1)} % and the thresholds are ${nf(f.evAsim.bandas.limite05, 1)} % and ${nf(f.evAsim.bandas.limite1, 1)} %. This asymmetry is ${nf(f.evAsim.sd, 1)} SD from the mean.`
+    ? `${d.titulo}: ${d.rango}. In La Liga (N = ${f.evAsim.n}) the mean of this asymmetry is ${nf(f.evAsim.bandas.media, 1)} % and the thresholds are ${nf(f.evAsim.bandas.limite05, 1)} % and ${nf(f.evAsim.bandas.limite1, 1)} %. This asymmetry is ${nf(f.evAsim.sd, 1)} SD from the mean.`
     : (f.evAsim?.razon ?? 'No asymmetry grade');
   return html`<td class=${d ? `band-${d.banda}` : ''} title=${tip}>
     ${d ? html`<strong>${d.titulo}</strong>` : html`<span class="muted">no grade</span>`}

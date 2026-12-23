@@ -125,7 +125,7 @@ check('dos MOD HIGH hacia la MISMA pierna no marcan', dMismoLado.marcado === fal
 check('las filas sin banda no cuentan para el marcado', discrepancias([fila('ecc-decel-rfd', null, 'R'), fila('con-impulso', null, 'L')]).marcado === false);
 check('se cuenta cuántas están clasificadas y cuántas medidas', dUnaAlta.clasificadas === 2 && dUnaAlta.altas === 1 && dUnaAlta.normales === 1);
 check('la recomendación de Cohen distingue déficit de capacidad de estrategia compensatoria', /CAPACITY DEFICIT/.test(RECOMENDACION_COHEN) && /COMPENSATORY STRATEGY/.test(RECOMENDACION_COHEN) && /unilateral/.test(RECOMENDACION_COHEN));
-check('la nota de la banda avisa de que el jugador entra en su propia media', /DOES count/.test(NOTA_BANDA_COHEN) && /squad/.test(NOTA_BANDA_COHEN));
+check('la nota de la banda avisa de que el jugador entra en su propia media', /DOES count/.test(NOTA_BANDA_COHEN) && /La Liga/.test(NOTA_BANDA_COHEN));
 
 // ---- Orientación del perfil de salto. 3/12/2026: se calcula sobre las PUNTUACIONES de las cualidades del Composite del usuario, no sobre una media
 // plana de percentiles. El usuario se dio cuenta de que la versión anterior duplicaba su Composite, y tenía razón.

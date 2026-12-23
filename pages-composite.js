@@ -19,6 +19,7 @@ import { CUALIDADES, UMBRALES_DEFAULT, T, TEND_MARGEN, testsNecesarios, claveDes
 import { orientacionCualidades, corroboracionDropJump, UMBRAL_MEDIA, SEPARACION_MINIMA } from './cohen.js';
 import { BotonesImagen, Copiable, chartToBlob } from './copiar.js';
 import { FUENTE_GRAFICOS } from './fuentes.js';
+import { estiloRef } from './convenio.js';
 import { PAL } from './colores.js';
 import { CartaJugador, ENCUADRE_DEFAULT } from './carta-vista.js';
 import { AJUSTE_CORTES, CORTES_DEFAULT, cortesDe } from './carta.js';
@@ -29,10 +30,14 @@ import { buildHash } from './rutas.js';
 import { nombreCarta, playerLabel } from './jugadores.js';
 import { porCualidad, porGrupo, enPierna, NOTA_METAFORAS } from './metaforas.js';
 import { Metaforas, porQue } from './metaforas-ui.js';
+import { nf as nfBase } from './util.js';
 
 const FONT = FUENTE_GRAFICOS;
 const lc = (s) => String(s ?? '').trim().toLowerCase();
-const nf = (n, d = 2) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
+// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
+// decimales de esta pantalla se conservan; la implementación es una sola.
+const nf = (n, d = 2) => nfBase(n, d);
 const pc = (p) => (Number.isFinite(p) ? String(Math.round(p)) : '—');
 const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']]; // nombres completos, nunca «PA» ni «PB» (26/11/2026)
 // 16/11/2026: el radar puede dibujar Latest, Personal Average y Personal Best A LA VEZ, cada una con su propio polígono. Es un selector APARTE
@@ -54,7 +59,11 @@ const W = 1000, CX = 500, CY = 300, RREF = 190, R0 = 0;
 // 22/12/2026: FUNCIÓN y no constante. Antes era un objeto de nivel superior que leía `PAL.jugador` y `PAL.laLiga` al importar el módulo;
 // desde que la paleta tiene dos modos, eso congelaría los colores del modo que hubiera al cargar la página y el radar se quedaría en
 // negro para siempre al pasar a blanco. Se llama al dibujar.
-const lineas = () => ({ 'jug-last': { color: PAL.jugador, w: 5, dash: null }, 'jug-pa': { color: PAL.jugador, w: 4, dash: [14, 8] }, 'jug-pb': { color: PAL.jugador, w: 3, dash: [3, 7] }, p50: { color: PAL.laLiga, w: 4, dash: null }, p75: { color: PAL.laLiga, w: 3, dash: [10, 6] }, p50pos: { color: PAL.laLiga, w: 3, dash: [14, 6, 2, 6] }, p75pos: { color: PAL.laLiga, w: 2, dash: [2, 6] } });
+// 23/12/2026: el estilo sale de `convenio.js`. Antes este objeto daba a P75 La Liga el trazo «10 6» mientras el radar le daba «12 7» y
+// Evolución «2 3»: la misma referencia con tres dibujos según la pantalla.
+const ESCALA_COMPOSITE = 3.6;
+const lineas = () => Object.fromEntries(['last', 'pa', 'pb', 'p50', 'p75', 'p50pos', 'p75pos']
+  .map((k) => { const e = estiloRef(k, ESCALA_COMPOSITE); return [k, { color: e.color, w: e.w, dash: e.dash }]; }));
 function wrap(label, max = 15) {
   if (label.length <= max || !label.includes(' ')) return [label];
   const words = label.split(' '); const out = []; let cur = '';
@@ -394,7 +403,7 @@ export function CompositeProfile({ player, positionId = null }) {
   // de «Valor», que es la que enseña la tabla: así las columnas del cuadro y los polígonos amarillos siguen diciendo lo mismo.
   const capasOrden = CAPAS.filter(([k]) => capas.includes(k));
   const series = [
-    ...capasOrden.map(([k, n]) => ({ clave: 'jug-' + k, nombre: n, vals: perfil(k).qs.map((q) => (q.estado === 'ok' ? q.score : null)) })),
+    ...capasOrden.map(([k, n]) => ({ clave: k, nombre: n, vals: perfil(k).qs.map((q) => (q.estado === 'ok' ? q.score : null)) })),
     ...referencias,
   ];
   // Los números junto a cada eje son los de la PRIMERA capa marcada; con más de una, el pie del gráfico dice cuál es.

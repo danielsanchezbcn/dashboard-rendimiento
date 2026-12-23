@@ -7,6 +7,7 @@
 //   · que «dentro del ruido» gane a todo lo demás: si la cifra no se distingue del error de medición, no se pinta como si fuera grande.
 import { cortesPlantilla, referenciaDe, nivelDe, claseNivel, asimetriaDeSesion, margenDe, rotuloNivel, CONFIANZA_DEFECTO, MIN_JUGADORES } from './asimetria-contexto.js';
 import { defBanda } from './cohen.js';
+import { readFile, readdir } from 'node:fs/promises';
 
 let fails = 0;
 const check = (n, ok, extra = '') => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${n}${extra ? ' ' + extra : ''}`); if (!ok) fails++; };
@@ -80,6 +81,92 @@ const VAR_ASYM = { id: 8, name: 'ECC DECEL RFD ASYM', testId: 1 };
   check('las ASYM que ya vienen de VALD se leen del lado S', asimetriaDeSesion(VAR_ASYM, ses({ 8: { S: -7.5 } })) === -7.5);
   check('una sesión excluida no entra', asimetriaDeSesion(VAR_LR, ses({ 7: { L: 100, R: 120 } }, 'excluded')) === null);
   check('una pierna sin medir no da asimetría', asimetriaDeSesion(VAR_LR, ses({ 7: { L: 100 } })) === null);
+}
+
+// ---------- El nombre de la referencia (23/12/2026) ----------
+//
+// La referencia construida con TODOS los jugadores de la base se llama «La Liga» en el dashboard, y su mediana, «P50 La Liga». El cuadro de
+// asimetrías la rotuló «squad», un nombre que no existe en ninguna otra pantalla, y el usuario lo vio al primer vistazo: «squad no existe en
+// mi base de datos, se llama p50 La Liga». Esta prueba impide que vuelva a bautizarse sola.
+{
+  const vista = await readFile(new URL('./asimetria-metricas.js', import.meta.url), 'utf8');
+  const rotulos = [...vista.matchAll(/>([^<>{}$`]{3,40})<\/text>/g)].map((m) => m[1].trim());
+  check('la mediana de la referencia se rotula «P50 La Liga»', vista.includes('P50 La Liga'));
+  check('y ningún rótulo del cuadro la llama de otra forma', !rotulos.some((t) => /\bsquad\b|\bplantilla\b|\bteam\b/i.test(t)),
+    JSON.stringify(rotulos.filter((t) => /\bsquad\b|\bplantilla\b|\bteam\b/i.test(t))));
+  check('tampoco la leyenda', !/texto="[^"]*\b(squad|team)\b/i.test(vista), (vista.match(/texto="[^"]*\b(squad|team)\b[^"]*"/i) ?? [''])[0]);
+}
+
+// ---------- El convenio de las referencias (23/12/2026) ----------
+//
+// El dashboard tiene un convenio: EL COLOR DICE LA FUENTE (blanco el jugador, amarillo La Liga, morado la Premier) y EL TRAZO DICE QUÉ
+// REFERENCIA ES. El cuadro de asimetrías lo rompía en los dos sentidos —pintaba la mediana de La Liga en blanco, que es el color del
+// jugador, y la de la Premier en amarillo, que es el de La Liga— y no lo vio ninguna prueba porque ninguna miraba los colores.
+//
+// Desde hoy el convenio vive en `convenio.js` y NADIE escribe un color a mano. Esto vigila las dos cosas: que cada línea use la clave que
+// le toca, y que no haya colores escritos a mano en las líneas de referencia.
+{
+  const vista = await readFile(new URL('./asimetria-metricas.js', import.meta.url), 'utf8');
+  const lineaDe = (txt) => (vista.split('\n').find((l) => l.includes(txt)) ?? '');
+  const laLiga = lineaDe('f.mediana) ? html`<line');
+  const premier = lineaDe('f.premier ? html`<line');
+  check('la mediana de La Liga sale del convenio, con la clave p50', /estiloRef\('p50'/.test(laLiga), laLiga.slice(0, 100));
+  check('la de la Premier, con la clave premier50', /estiloRef\('premier50'/.test(premier), premier.slice(0, 100));
+  check('y ninguna de las dos lleva un color escrito a mano', !/stroke=\$\{PAL\./.test(laLiga) && !/stroke=\$\{PAL\./.test(premier));
+}
+
+// Y el convenio en sí: que las fuentes no se pisen el color y que cada referencia conserve su jerarquía.
+{
+  // Exenta con motivo, no por comodidad: «Balanced» es la referencia del Excel del usuario y lleva el amarillo de La Liga desde el 10/11/2026
+  // por decisión suya («referencia balanced en amarillo»). Está señalada como discrepancia pendiente de que él decida, no como fallo.
+  const EXENTAS = ['pages-fv.js'];
+  const { estiloRef, REFERENCIAS } = await import('./convenio.js');
+  const colorDe = (k) => estiloRef(k).color;
+  check('La Liga y la Premier no comparten color', colorDe('p50') !== colorDe('premier50'));
+  check('el jugador tampoco comparte color con La Liga', colorDe('pa') !== colorDe('p50'));
+  check('la mediana siempre pesa más que su P75', estiloRef('p50').w > estiloRef('p75').w && estiloRef('premier50').w > estiloRef('premier75').w);
+  check('una referencia posicional se rotula con la posición', /\(Winger\)/.test((await import('./convenio.js')).rotuloRef('p50pos', 'Winger')));
+  check('y la no posicional, sin ella', !/\(/.test((await import('./convenio.js')).rotuloRef('p50', 'Winger')));
+  // El mismo trazo en todas las pantallas: lo que se unificó hoy. P75 La Liga llevaba «12 7», «10 6» y «2 3» según dónde se mirara.
+  check('cada referencia tiene un único trazo', Object.keys(REFERENCIAS).every((k) => REFERENCIAS[k].dash === null || Array.isArray(REFERENCIAS[k].dash)));
+  // La comprobación que de verdad importa: que ninguna pantalla vuelva a escribir a mano el color de una referencia. Mientras esto pase,
+  // el convenio tiene un solo dueño y una discrepancia como la de hoy no puede volver a aparecer sin que caiga una prueba.
+  // 23/12/2026, segunda pasada: la lista ya no son cinco pantallas elegidas a mano sino TODAS las que dibujan. Al ampliarla aparecieron tres
+  // más que escribían el color a mano: los cortes de cuadrantes de Relaciones (la mediana de La Liga, dibujada discontinua), la nube de
+  // fondo de ese mismo cuadro y la línea «Balanced» del perfil carga-velocidad, que lleva el amarillo exacto de La Liga sin ser La Liga.
+  const TODOS = (await readdir(new URL('./', import.meta.url))).filter((f) => /^(pages-|vista-|asimetria-|iso-|comparacion-)/.test(f) && f.endsWith('.js'));
+  const PANTALLAS = TODOS.filter((f) => !EXENTAS.includes(f));
+  for (const f of PANTALLAS) {
+    const txt = await readFile(new URL(`./${f}`, import.meta.url), 'utf8');
+    const sueltos = txt.split('\n').filter((l) => /PAL\.(laLiga|premier)/.test(l) && !l.trim().startsWith('//'));
+    check(`${f} no escribe a mano el color de una referencia`, sueltos.length === 0, sueltos.join(' | ').slice(0, 120));
+  }
+}
+
+// ---------- Un solo mínimo de muestra (23/12/2026) ----------
+//
+// «Muestra mínima» es UN ajuste del usuario (`percentileMinN`, Ajustes). Estaba escrito como número suelto en tres sitios más: las bandas de
+// Cohen (`minN = 10` por defecto, justo debajo de un comentario que decía que el mínimo es el configurable), el contexto de asimetrías
+// (`MIN_JUGADORES = 10`) y un texto de Evolución. Con eso, subir el mínimo en Ajustes cambiaba los percentiles y dejaba las asimetrías
+// calculadas con 10, sin avisar. Y la leyenda del cuadro escribía «10 players» pasara lo que pasara.
+{
+  const { bandasDe } = await import('./cohen.js');
+  const { MIN_N_DEFAULT } = await import('./percentiles.js');
+  check('el mínimo de las asimetrías ES el de los percentiles', MIN_JUGADORES === MIN_N_DEFAULT, `${MIN_JUGADORES} vs ${MIN_N_DEFAULT}`);
+  const sinMin = bandasDe({ valores: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] });
+  check('sin mínimo, las bandas de Cohen no se inventan uno', sinMin.suficiente === false && /minimum sample was not supplied/.test(sinMin.razon), sinMin.razon ?? '');
+  const conMin = bandasDe({ valores: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], minN: MIN_N_DEFAULT });
+  check('y con el mínimo puesto, sí', conMin.suficiente === true);
+  // Ningún archivo vuelve a escribir el número a mano en un texto que el usuario lee.
+  const malos = [];
+  for (const f of ['asimetria-metricas.js', 'pages-evolucion.js', 'cohen.js', 'asimetria-contexto.js']) {
+    const txt = await readFile(new URL(`./${f}`, import.meta.url), 'utf8');
+    for (const l of txt.split('\n')) {
+      if (l.trim().startsWith('//')) continue;
+      if (/(minimum|mínimo)\s+10\b/.test(l) || /\?\?\s*10\b/.test(l) || /minN\s*=\s*10\b/.test(l)) malos.push(`${f}: ${l.trim().slice(0, 70)}`);
+    }
+  }
+  check('ni un 10 suelto donde debe ir el mínimo configurado', malos.length === 0, malos.slice(0, 3).join(' | '));
 }
 
 console.log(fails ? `\n${fails} fallo(s)` : '\nTodo correcto');

@@ -13,8 +13,11 @@ import { playerLabel } from './jugadores.js';
 import { parseTwoWaySheet, guessTwoWayTests, loadTests, proposeLinks, commitTwoWay } from './cargas-excel.js';
 import { LOAD_VARIABLE_NAMES } from './isohold.js';
 import { dn } from './nombres.js';
+import { nf as nfBase } from './util.js';
 
-const nf = (n) => (n == null ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: 2 }));
+// 23/12/2026: este archivo tenía su propia copia de `nf`. Había SEIS, con tres decimales por defecto distintos (0, 1 y 2), así que leer
+// `nf(x)` no decía cuántos decimales salían. El nombre y los decimales de esta pantalla se conservan; la implementación es la compartida.
+const nf = (n) => nfBase(n, 2);
 const cargaDe = (cat, t) => cat.variables.find((v) => v.testId === t.id && !v.archived && v.kind !== 'derived' && LOAD_VARIABLE_NAMES.includes(v.name));
 
 export function ImportarCargasDos() {

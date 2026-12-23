@@ -2,7 +2,7 @@
 // Guarda: peso → peso de referencia del jugador; altura → medición fechada. Jugadores que no existen se crean (alias = nombre de la imagen).
 
 import { html, useState } from './libs.js';
-import { aNumero } from './util.js';
+import { aNumero, nf as nfBase } from './util.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, Msg, useRunner } from './componentes.js';
 import * as CA from './copias-auto.js';
@@ -16,7 +16,10 @@ import { useLoad } from './componentes.js';
 import { MIN_N_DEFAULT, evaluate } from './percentiles.js';
 import { massNearest, withReferenceWeights } from './relaciones.js';
 import { Banda } from './vista-percentiles.js';
-const nf = (n, d = 1) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
+// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
+// decimales de esta pantalla se conservan; la implementación es una sola.
+const nf = (n, d = 1) => nfBase(n, d);
 
 const leerArchivo = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('No se pudo leer el archivo.')); r.readAsDataURL(f); });
 const abrir = (u) => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error('No se pudo abrir la imagen.')); im.src = u; });

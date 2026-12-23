@@ -11,8 +11,12 @@ import { playerLabel } from './jugadores.js';
 import { parseLoadSheet, loadTests, guessLoadTest, proposeLinks, commitLoads } from './cargas-excel.js';
 import { LOAD_VARIABLE_NAMES } from './isohold.js';
 import { dn } from './nombres.js';
+import { nf as nfBase } from './util.js';
 
-const nf = (n) => Number(n).toLocaleString('es-ES', { maximumFractionDigits: 2 });
+// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
+// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
+// decimales de esta pantalla se conservan; la implementación es una sola.
+const nf = (n) => nfBase(n, 2);
 
 export function ImportarCargas() {
   const { db, version, bump } = useApp();

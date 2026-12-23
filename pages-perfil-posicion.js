@@ -22,9 +22,13 @@ import { perfilPorPosicion, contraSuPosicion, MIN_JUGADORES_DEFAULT } from './pe
 import { TiraPerfil, PiePerfil } from './vista-perfil-posicion.js';
 import { playerLabel, temporadaDe } from './jugadores.js';
 import { etiquetador } from './poblacion.js';
+import { nf as nfBase } from './util.js';
 
 const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']];
-const nf = (n, d = 0) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
+// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
+// decimales de esta pantalla se conservan; la implementación es una sola.
+const nf = (n, d = 0) => nfBase(n, d);
 
 // Cuánto se aparta el jugador de los suyos. Los umbrales son de LECTURA, no un criterio estadístico: 10 puntos de percentil es el ancho de media
 // banda del dashboard, y por debajo de eso decir «destaca» sería ruido con nombre.
@@ -64,7 +68,7 @@ function Contenido({ playerId, base, setBase, destacado, setDestacado, anonimo =
   }, [db, version, base, anonimo]);
 
   if (error) return html`<p class="status fail">${error}</p>`;
-  if (!data) return html`<p>Computing the six qualities across the squad…</p>`;
+  if (!data) return html`<p>Computing the six qualities across La Liga…</p>`;
   const { perfil } = data;
   const marcado = playerId ?? destacado;
 
@@ -100,7 +104,7 @@ function Contenido({ playerId, base, setBase, destacado, setDestacado, anonimo =
     <${PiePerfil} perfil=${perfil} />
     <${Desplegable} titulo="Criteria for this chart">
       <ul class="deficit-criterios">
-        <li><strong>The grouping is the position</strong>, not a discovered archetype. With a squad this size, groups found by similarity would
+        <li><strong>The grouping is the position</strong>, not a discovered archetype. With a database this size, groups found by similarity would
           change shape every time a new result comes in, and you would see different «archetypes» without anyone having changed.</li>
         <li><strong>The scale is the La Liga percentile</strong>, the same one used everywhere else; 50 is the centre. No standard deviations: they
           would be a second normative language for the same idea.</li>
@@ -110,7 +114,7 @@ function Contenido({ playerId, base, setBase, destacado, setDestacado, anonimo =
           stated: hiding them would be worse, and so would giving them a median.</li>
         <li><strong>Each row counts its own n.</strong> A player may have RSI MOD and no Squat Jump, so a position can reach the minimum on one
           variable and not on the next.</li>
-        <li><strong>It says nothing about causes or about training.</strong> It describes how the squad is spread today.</li>
+        <li><strong>It says nothing about causes or about training.</strong> It describes how La Liga is spread today.</li>
       </ul>
     <//>
   </div>`;
@@ -130,6 +134,6 @@ export function PerfilPosicionPanel({ playerId = null, titulo = 'Profile by posi
     ${abierto
       ? html`<${Contenido} playerId=${playerId} base=${base} setBase=${setBase} destacado=${destacado} setDestacado=${setDestacado} anonimo=${anonimo} />`
       : html`<p><button type="button" class="btn" onClick=${() => setAbierto(true)}>Compute the profile</button>
-        <span class="muted"> It scores the six qualities for the whole squad, so it takes a few seconds: that is why it does not run on its own.</span></p>`}
+        <span class="muted"> It scores the six qualities for every player in La Liga, so it takes a few seconds: that is why it does not run on its own.</span></p>`}
   <//>`;
 }

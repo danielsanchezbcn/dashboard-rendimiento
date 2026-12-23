@@ -23,8 +23,12 @@ import {
   bandaSl, compararSaltos, emparejarConCmj, parejaSlDe, resumenComparacion, variableSlDe,
   DIAS_AVISO, FUENTES_COMPARACION, NOTA_COMPARACION, UMBRAL_NIVEL_SD,
 } from './comparacion-saltos.js';
+import { nf as nfBase } from './util.js';
 
-const nf = (n, d = 1) => (n === null || n === undefined || !Number.isFinite(Number(n)) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
+// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
+// decimales de esta pantalla se conservan; la implementación es una sola.
+const nf = (n, d = 1) => nfBase(n, d);
 const colorDeBanda = (clave) => BANDA_HEX[defBanda(clave)?.banda] ?? PAL.gris3;
 // 3/12/2026: el troceado de las fases es el de la guía de fuerza-plataformas de VALD —que es la que define lo que miden las variables importadas—, y el
 // esquema de la curva, el de Cohen y Kennedy, que es el que cita Cohen en sus informes. Se acreditan los dos.
@@ -34,7 +38,7 @@ const FUENTE_FASES = 'Phases from VALD’s force-plate guide; curve schematic ad
 const EtiquetaBanda = ({ clave, bandas }) => {
   const d = defBanda(clave);
   if (!d) return html`<span class="muted">—</span>`;
-  const limites = bandas?.suficiente ? ` · in this squad: 0.5 SD = ${nf(bandas.limite05)} %, 1 SD = ${nf(bandas.limite1)} %` : '';
+  const limites = bandas?.suficiente ? ` · in La Liga: 0.5 SD = ${nf(bandas.limite05)} %, 1 SD = ${nf(bandas.limite1)} %` : '';
   // 23/12/2026: el grado de asimetría comparte aspecto en TODAS las pantallas —fondo negro, letra de color— y ya no se parece a un
   // percentil. El usuario lo vio así: «las etiquetas de asimetrías aparecen distintas en cada lugar».
   return html`<span class=${'grado-band g-' + d.banda} title=${`${d.titulo} (${d.rango})${limites}`}>${d.titulo}</span>`;
@@ -115,7 +119,10 @@ export function TablaCompensacionCapacidad({ player, perfil, minN }) {
     // El título dice también QUÉ DIRECCIÓN se ha usado para decidir cuál es la pierna baja: con «más alto es mejor» la baja es la del número
     // menor, y al revés. Sin eso, la celda no se puede auditar, y la dirección sale del catálogo, donde el usuario puede cambiarla.
     const dir = n.direccion === 'lower' ? 'lower is better for this variable, so the low leg is the one with the higher number' : 'higher is better for this variable, so the low leg is the one with the lower number';
-    return html`<span class=${'band band-' + banda} title=${`${n.lado === 'L' ? 'Left' : 'Right'} leg: ${nf(n.valor, 1)}. Squad: mean ${nf(n.media, 1)}, SD ${nf(n.sd, 1)} over ${n.n} legs. That is ${nf(Math.abs(n.z), 1)} SD ${n.z < 0 ? 'below' : 'above'}. Per the catalogue, ${dir}.`}>${t}</span>`;
+    // 23/12/2026: esta píldora NO es un percentil, y hasta hoy tenía exactamente el aspecto de uno (relleno de color, forma redonda). El usuario
+    // pidió el 23/12 que lo que el dashboard CONCLUYE se distinga de una posición en una distribución: fondo negro y la letra en color
+    // (`grado-band`), el mismo tratamiento que ya llevaban los grados de Cohen.
+    return html`<span class=${'grado-band g-' + banda} title=${`${n.lado === 'L' ? 'Left' : 'Right'} leg: ${nf(n.valor, 1)}. La Liga: mean ${nf(n.media, 1)}, SD ${nf(n.sd, 1)} over ${n.n} legs. That is ${nf(Math.abs(n.z), 1)} SD ${n.z < 0 ? 'below' : 'above'}. Per the catalogue, ${dir}.`}>${t}</span>`;
   };
   const Asim = ({ d }) => (!Number.isFinite(d.pct)
     ? html`<span class="muted">no data</span>`
@@ -129,14 +136,14 @@ export function TablaCompensacionCapacidad({ player, perfil, minN }) {
     <div class="table-wrap cohen"><table class="cohen-comparacion compacta">
       <thead><tr>
         <th scope="col">Measure</th><th scope="col">CMJ (bilateral)</th><th scope="col">SL CMJ (unilateral)</th>
-        <th scope="col">Low leg vs squad</th><th scope="col">Reading</th>
+        <th scope="col">Low leg vs La Liga</th><th scope="col">Reading</th>
       </tr></thead>
       <tbody>${r.filas.map((x) => html`<tr key=${x.variable.id} class=${'fila-cohen fila-v-' + x.clave}>
         <th scope="row"><span class="cohen-fase-n">${x.def.orden}</span> ${dn(x.variable.name)}<small class="muted">${x.def.titulo}</small></th>
         <td><${Asim} d=${x.cmj} /></td>
         <td>${x.variableSl ? html`<${Asim} d=${x.sl} />` : html`<span class="muted" title=${`“${parejaSlDe(x.clave)?.nombre ?? '—'}” is not imported in the SL CMJ`}>not imported</span>`}</td>
         <td><${Nivel} n=${x.nivel} /></td>
-        <td><span class=${x.def_veredicto?.banda ? 'band band-' + x.def_veredicto.banda : 'muted'}>${x.def_veredicto?.titulo ?? '—'}</span><small class="muted">${x.lectura}</small></td>
+        <td><span class=${x.def_veredicto?.banda ? 'grado-band g-' + x.def_veredicto.banda : 'muted'}>${x.def_veredicto?.titulo ?? '—'}</span><small class="muted">${x.lectura}</small></td>
       </tr>`)}</tbody>
     </table></div>
     <p class="status" role="status">${resumenComparacion(r)}</p>
@@ -264,11 +271,11 @@ export function BloquesCohenCmj({ player, test, catalog, sessions, refData }) {
          Dentro de la página de un test las secciones son <section> con un h4, no tarjetas con h2: así no canta como un injerto al final del CMJ. */ ''}
     <section id="cohen-asimetrias"><h4 class="sec-titulo">CMJ asymmetries by jump phase</h4>
       <p class="muted">The asymmetries the VALD file already provides, placed at the moment of the jump where they occur and classified
-        by <strong>magnitude</strong> with Daniel Cohen's bands: <strong>NORMAL</strong> from 0 to squad mean + 0.5 SD, <strong>MOD HIGH</strong> between 0.5 and 1 SD,
+        by <strong>magnitude</strong> with Daniel Cohen's bands: <strong>NORMAL</strong> from 0 to the La Liga mean + 0.5 SD, <strong>MOD HIGH</strong> between 0.5 and 1 SD,
         and <strong>HIGH</strong> above 1 SD. More asymmetry is worse, in all three.
         An asymmetry in deceleration and one in the push are not the same thing: the first is how much load each leg absorbs to brake the
         descent, the second how much it produces to rise. The player's value is the one from their latest measurement${fechas.length ? ` (${fechas.map(fmtDay).join(', ')})` : ''};
-        the mean and the standard deviation are computed from the squad's Personal Average.</p>
+        the mean and the standard deviation are computed from the Personal Average of every player in La Liga.</p>
       ${sinMuestra ? html`<p class="status warn">${sinMuestra.razon} Without bands nothing is classified: ${conBanda} of ${perfil.filas.length} asymmetries have a band.</p>` : null}
       <${MapaFases} perfil=${perfil} />
       ${perfil.marcado

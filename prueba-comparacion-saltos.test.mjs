@@ -67,7 +67,7 @@ const cerca = (a, b, tol = 1e-9) => Number.isFinite(a) && Math.abs(a - b) <= tol
   // ESTA es la casilla que el esquema original no nombraba y que la objeción de Orishimo obliga a separar.
   const dom = v({ pct: 3, banda: 'normal', lado: 'R' }, { pct: 22, banda: 'alta', lado: 'L' }, n('alto', 'L'));
   check('veredicto: la misma asimetría unilateral, pero con la pierna baja POR ENCIMA de la plantilla → dominancia, NO déficit', dom.clave === 'dominancia', dom.clave);
-  check('veredicto: la lectura de dominancia dice expresamente que no es un déficit', /and not a deficit/.test(dom.lectura) && /the low leg is not below the squad/.test(dom.lectura), dom.lectura);
+  check('veredicto: la lectura de dominancia dice expresamente que no es un déficit', /and not a deficit/.test(dom.lectura) && /the low leg is not below La Liga/.test(dom.lectura), dom.lectura);
   check('veredicto: capacidad y dominancia se distinguen SOLO por el nivel de la pierna baja', cap.clave !== dom.clave, `${cap.clave} vs ${dom.clave}`);
 
   const sinNivel = v({ pct: 3, banda: 'normal', lado: 'R' }, { pct: 22, banda: 'alta', lado: 'L' }, { clave: null, razon: 'Hace falta más de un valor de plantilla.' });

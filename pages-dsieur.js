@@ -14,8 +14,12 @@ import { Migas } from './navegacion.js';
 import { Banda } from './vista-percentiles.js';
 import { buildCsv } from './exportar.js';
 import { downloadBlob } from './io.js';
+import { nf as nfBase } from './util.js';
 
-const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
+// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
+// decimales de esta pantalla se conservan; la implementación es una sola.
+const nf = (n, d = 2) => nfBase(n, d);
 
 // Mismo chip de percentil que en la ficha: el color indica la POSICIÓN en La Liga, no «mejor/peor» (DSI y EUR no tienen dirección de rendimiento).
 const Chip = ({ ev }) => {
@@ -64,7 +68,7 @@ export function DsiEurTodos({ query = {} }) {
   const conEur = filas.filter((f) => f.eur.defined).length;
   return html`<${Card} titulo="DSI and EUR · all players">
     <${Migas} items=${crumbs} />
-    <p class="muted">The DSI and the EUR of the whole squad, with the La Liga percentile and the strength orientation. They are the same numbers and the same labels that appear on each player's profile: they use the whole history (Personal Average of each term) and do not depend on any chosen base. The colour of the percentile shows the position in La Liga, not better or worse: neither the DSI nor the EUR has a performance direction.</p>
+    <p class="muted">The DSI and the EUR of every player in La Liga, with the La Liga percentile and the strength orientation. They are the same numbers and the same labels that appear on each player's profile: they use the whole history (Personal Average of each term) and do not depend on any chosen base. The colour of the percentile shows the position in La Liga, not better or worse: neither the DSI nor the EUR has a performance direction.</p>
     <div class="filters">
       <label>Sort by <select value=${orden} onChange=${(e) => replaceQuery('dsi-eur', { ...query, o: e.target.value })}>${ORDENES.map(([k, n]) => html`<option key=${k} value=${k}>${n}</option>`)}</select></label>
     </div>

@@ -19,15 +19,22 @@ import {
   senalRuido, MIN_BASE, BASE_FIABLE, NOTA_FATIGA, TEXTO_FALSAS_ALERTAS, TEXTO_SENAL_RUIDO, FUENTE_FATIGA, bandaFatiga as bandaDe,
   MODOS_BASE, MODO_BASE,
 } from './fatiga.js';
+import { nf as nfBase } from './util.js';
 
-const nf = (n, d = 1) => (n === null || n === undefined || !Number.isFinite(Number(n)) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
+// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
+// decimales de esta pantalla se conservan; la implementación es una sola.
+const nf = (n, d = 1) => nfBase(n, d);
 const nz = (z) => (Number.isFinite(z) ? `${z > 0 ? '+' : z < 0 ? '−' : ''}${nf(Math.abs(z), 2)}` : '—');
 
 // Una píldora con el nombre de la banda. El color NUNCA es el único canal: el nombre va siempre escrito.
+// 23/12/2026: esta píldora NO es un percentil, y hasta hoy tenía exactamente el aspecto de uno (relleno de color, forma redonda). El usuario
+// pidió el 23/12 que lo que el dashboard CONCLUYE se distinga de una posición en una distribución: fondo negro y la letra en color
+// (`grado-band`), el mismo tratamiento que ya llevaban los grados de Cohen.
 const Pildora = ({ banda, children }) => {
   const d = defBandaFatiga(banda);
   if (!d) return html`<span class="muted">—</span>`;
-  return html`<span class=${`band band-${d.banda}`} title=${d.texto}>${children ?? d.titulo}</span>`;
+  return html`<span class=${`grado-band g-${d.banda}`} title=${d.texto}>${children ?? d.titulo}</span>`;
 };
 
 // Celda de una sesión en una serie: la banda arriba y la Z debajo, con el detalle de la línea base usada en el título (para poder comprobarlo a mano).
@@ -174,7 +181,7 @@ export function LoadMonitoring({ player, q = {}, setQ = null }) {
         <td class="num">${nf(f.base?.sd, 2)}</td>
         <td class="num">${Number.isFinite(f.base?.cv) ? `${nf(f.base.cv * 100, 1)} %` : '—'}</td>
         <td class="num">${nf(sr.swc, 2)}</td>
-        <td>${sr.clase ? html`<span class=${`band band-${sr.clase === 'ideal' ? 'verde' : sr.clase === 'bueno' ? 'verde-suave' : 'amarillo'}`}>${sr.clase === 'ideal' ? 'IDEAL' : sr.clase === 'bueno' ? 'BUENO' : 'JUSTO'}</span> <small class="muted">×${nf(sr.ratio, 2)}</small>` : html`<span class="muted">sin plantilla suficiente</span>`}</td>
+        <td>${sr.clase ? html`<span class=${`grado-band g-${sr.clase === 'ideal' ? 'verde' : sr.clase === 'bueno' ? 'verde-suave' : 'amarillo'}`}>${sr.clase === 'ideal' ? 'IDEAL' : sr.clase === 'bueno' ? 'BUENO' : 'JUSTO'}</span> <small class="muted">×${nf(sr.ratio, 2)}</small>` : html`<span class="muted">sin plantilla suficiente</span>`}</td>
       </tr>`;
     })}</tbody>
   </table>`;
@@ -213,7 +220,7 @@ export function LoadMonitoring({ player, q = {}, setQ = null }) {
 
     <${Desplegable} titulo="Cómo se lee esto, y qué NO dice">
       <p><strong>Las cinco bandas.</strong> Se calculan sobre la distancia en desviaciones típicas entre la sesión y la normalidad del propio jugador, con el signo puesto de modo que negativo signifique siempre «peor».</p>
-      <ul>${BANDAS_FATIGA.map((b) => html`<li key=${b.clave}><span class=${`band band-${b.banda}`}>${b.titulo}</span> ${b.rango} — ${b.texto}.</li>`)}</ul>
+      <ul>${BANDAS_FATIGA.map((b) => html`<li key=${b.clave}><span class=${`grado-band g-${b.banda}`}>${b.titulo}</span> ${b.rango} — ${b.texto}.</li>`)}</ul>
       <p><strong>Las tres informaciones.</strong> Las ${SERIES_FATIGA.length} series no son ${SERIES_FATIGA.length} informaciones distintas: medido sobre datos reales, se agrupan en tres. La síntesis promedia dentro de cada grupo y luego los grupos, para que el bloque con más series no se lleve todos los votos.</p>
       <ul>${BLOQUES_FATIGA.map((b) => html`<li key=${b.clave}><strong>${b.titulo}:</strong> ${b.nota}</li>`)}</ul>
       <p><strong>Cuánto vale una bandera suelta.</strong> ${TEXTO_FALSAS_ALERTAS}</p>

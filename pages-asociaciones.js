@@ -23,8 +23,12 @@ import { dn } from './nombres.js';
 import { BANDA_HEX, PAL } from './colores.js';
 import { asymText } from './catalogo.js';
 import { defBanda, BANDAS_COHEN, NOTA_BANDA_COHEN, TEXTO_DISCORDANCIA } from './cohen.js';
+import { nf as nfBase } from './util.js';
 
-const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
+// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
+// decimales de esta pantalla se conservan; la implementación es una sola.
+const nf = (n, d = 2) => nfBase(n, d);
 const BANDAS = BANDS.map((b) => b.key); // las claves de color salen de percentiles.js: una sola definición
 const ci = (c) => (c ? `[${nf(c[0])} ; ${nf(c[1])}]` : 'no calculable (correlación perfecta o muy pocos datos)');
 

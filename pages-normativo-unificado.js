@@ -28,8 +28,11 @@ import { escalaDe } from './hip.js';
 import { columnasNormativas } from './pages-normativo.js';
 import { PREMIER_SEASON } from './premier.js';
 import { BANDS } from './percentiles.js';
+import { nf as nfBase } from './util.js';
 
-const nf = (n, d = 2) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: este archivo tenía su propia copia de `nf`. Había SEIS, con tres decimales por defecto distintos (0, 1 y 2), así que leer
+// `nf(x)` no decía cuántos decimales salían. El nombre y los decimales de esta pantalla se conservan; la implementación es la compartida.
+const nf = (n, d = 2) => nfBase(n, d);
 const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']];
 // Contra QUÉ se compara el % de cada celda. `columnasNormativas` lo calcula así: con «Latest», la última sesión contra la ANTERIOR; con Personal
 // Average o Personal Best, la última sesión contra ese valor. Antes esto se leía en el rótulo de la fila («Value (% change vs previous session)»);
@@ -190,7 +193,7 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
       cuerpo: html`<span class="nu-caja">
         <span class="nu-val" title=${tipVal(col, sd)}><strong>${nf(l.x.value)}</strong>${col.v.unit ? html`<span class="nu-u">${col.v.unit}</span>` : null}</span>
         ${etiquetaCambio(col, sd, l)}
-        ${pct || sdTxt ? html`<span class="nu-cmp" title=${`The change of the latest session against ${base === 'last' ? 'the previous session' : base === 'pa' ? 'their Personal Average' : 'their Personal Best'}. In SD: the same change in standard deviations of the squad, so it can be compared across different variables.`}>(${[pct ? `${pct} ${CONTRA[base]}` : null, sdTxt].filter(Boolean).join(' · ')})</span>` : null}
+        ${pct || sdTxt ? html`<span class="nu-cmp" title=${`The change of the latest session against ${base === 'last' ? 'the previous session' : base === 'pa' ? 'their Personal Average' : 'their Personal Best'}. In SD: the same change in standard deviations of La Liga, so it can be compared across different variables.`}>(${[pct ? `${pct} ${CONTRA[base]}` : null, sdTxt].filter(Boolean).join(' · ')})</span>` : null}
         ${/* 22/12/2026: cada percentil dice QUÉ REFERENCIA es, además de si manda. `nu-ref-liga` = toda La Liga, `nu-ref-pos` = su
              posición. Hasta ahora los dos números solo se distinguían por negrita contra atenuado, y eso dice cuál manda —lo que
              elige el filtro «Referencia»—, no de quién es cada uno. Sin estas clases, la hoja de estilos no puede darles forma. */ ''}
@@ -228,7 +231,7 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
       ${(() => { const r = ruidoDe(`${col.v.testId}.${col.v.id}.ASIM`); if (!r) return null;
         const dentro = dentroDelRuido(col.asim, r.te);
         return html`<span class=${dentro ? 'nu-ruido' : 'nu-margen'}
-          title=${`Measurement margin of this asymmetry: ± ${nf(r.margen, 1)}, from ${r.n} close session pairs across the squad. Below it, the asymmetry cannot be told apart from zero.`}
+          title=${`Measurement margin of this asymmetry: ± ${nf(r.margen, 1)}, from ${r.n} close session pairs across La Liga. Below it, the asymmetry cannot be told apart from zero.`}
           >± ${nf(r.margen, 1)}${dentro ? ' · ≈ noise' : ''}</span>`; })()}
       ${col.evAsim ? html`<${GradoCohen} ev=${col.evAsim} />` : null}
     </span></td>`;

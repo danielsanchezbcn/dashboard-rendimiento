@@ -13,8 +13,13 @@ import { PAL } from './colores.js';
 import { FUENTE_GRAFICOS } from './fuentes.js';
 import { Banda } from './vista-percentiles.js';
 import { AsimTexto } from './asim-ui.js';
+import { estiloRef, dashSvg } from './convenio.js';
+import { nf as nfBase } from './util.js';
 
-const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
+// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
+// decimales de esta pantalla se conservan; la implementación es una sola.
+const nf = (n, d = 2) => nfBase(n, d);
 
 // Percentil con el mismo formato y colores que en el resto de la aplicación (número visible, color de las seis bandas).
 // Aquí el color indica la POSICIÓN en La Liga, no «mejor/peor»: DSI y EUR no tienen dirección de rendimiento.
@@ -60,9 +65,12 @@ function Cuadrante({ titulo, xLabel, yLabel, bg, cutX, cutY, mine, n, minN, nomb
       <rect x=${L} y=${T} width=${W - L - R} height=${H - T - B} fill="none" stroke=${PAL.rejilla} />
       ${ticks(x0, x1).map((v) => html`<g key=${'x' + v}><line x1=${px(v)} x2=${px(v)} y1=${T} y2=${H - B} stroke=${PAL.rejilla} stroke-width="0.5" /><text x=${px(v)} y=${H - B + 18} text-anchor="middle" font-size="14" fill=${PAL.texto}>${nf(v)}</text></g>`)}
       ${ticks(y0, y1).map((v) => html`<g key=${'y' + v}><line x1=${L} x2=${W - R} y1=${py(v)} y2=${py(v)} stroke=${PAL.rejilla} stroke-width="0.5" /><text x=${L - 8} y=${py(v) + 5} text-anchor="end" font-size="14" fill=${PAL.texto}>${nf(v)}</text></g>`)}
-      ${bg.map((p, i) => html`<circle key=${i} cx=${px(p.x)} cy=${py(p.y)} r="3.5" fill=${PAL.laLiga} opacity="0.6" />`)}
-      ${cutX !== null ? html`<line x1=${px(cutX)} x2=${px(cutX)} y1=${T} y2=${H - B} stroke=${PAL.laLiga} stroke-width="2" stroke-dasharray="6 4" />` : null}
-      ${cutY !== null ? html`<line x1=${L} x2=${W - R} y1=${py(cutY)} y2=${py(cutY)} stroke=${PAL.laLiga} stroke-width="2" stroke-dasharray="6 4" />` : null}
+      ${/* La nube de fondo son los demás jugadores: fuente La Liga, luego su color. 23/12/2026: sale del convenio, no escrito a mano. */ ''}
+      ${bg.map((p, i) => html`<circle key=${i} cx=${px(p.x)} cy=${py(p.y)} r="3.5" fill=${estiloRef('p50').color} opacity="0.6" />`)}
+      ${/* Los cortes son la MEDIANA de La Liga (decisión D18 del usuario), así que se dibujan como la mediana de La Liga se dibuja en todo el
+           dashboard: continua. Hasta el 23/12/2026 iban discontinuas «6 4», un trazo que el convenio no usa para nada. */ ''}
+      ${cutX !== null ? html`<line x1=${px(cutX)} x2=${px(cutX)} y1=${T} y2=${H - B} stroke=${estiloRef('p50', ESCALA_CUADRANTES).color} stroke-width=${estiloRef('p50', ESCALA_CUADRANTES).w} stroke-dasharray=${dashSvg('p50')} />` : null}
+      ${cutY !== null ? html`<line x1=${L} x2=${W - R} y1=${py(cutY)} y2=${py(cutY)} stroke=${estiloRef('p50', ESCALA_CUADRANTES).color} stroke-width=${estiloRef('p50', ESCALA_CUADRANTES).w} stroke-dasharray=${dashSvg('p50')} />` : null}
       ${mine.map((p, i) => html`<g key=${i}><circle cx=${px(p.x)} cy=${py(p.y)} r="9" fill=${p.short === 'R' ? PAL.der : p.short === 'L' ? PAL.izq : PAL.jugador} stroke=${PAL.fondo} stroke-width="2" />${p.label ? html`<text x=${px(p.x) + 14} y=${py(p.y) + 5} font-size="16" font-weight="700" fill=${PAL.texto}>${p.short ?? ''}</text>` : null}</g>`)}
       <text x=${(L + W - R) / 2} y=${H - 8} text-anchor="middle" font-size="15" fill=${PAL.texto}>${xLabel}</text>
       <text transform=${`translate(18 ${(T + H - B) / 2}) rotate(-90)`} text-anchor="middle" font-size="15" fill=${PAL.texto}>${yLabel}</text></svg><//>
@@ -76,6 +84,8 @@ const Orient = ({ o }) => (!o ? '—' : o.text ? html`<span><strong>${o.text}</s
 // DSI en las pantallas de Knee Iso-Push y SL CMJ; EUR en las de CMJ y Squat Jump (9/11/2026). Detalle y comparación, solo con el cursor.
 // Se compara con `mismoTest`, no letra a letra: si el usuario renombra el test (p. ej. «Run-Specific Knee Iso-Push» → «Knee Iso-Push»),
 // el DSI tiene que seguir apareciendo en su pantalla (14/11/2026).
+const ESCALA_CUADRANTES = 1.8;
+
 export function RelacionTest({ player, test }) {
   const name = test.name;
   const isDsi = DSI_TESTS.some((n) => mismoTest(n, name)), isEur = EUR_TESTS.some((n) => mismoTest(n, name));

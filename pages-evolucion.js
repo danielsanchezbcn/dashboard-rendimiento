@@ -20,6 +20,7 @@ import { contextoAsimetria, nivelDe, referenciaDe, MIN_JUGADORES } from './asime
 import { MIN_PAREJAS } from './ruido.js';
 import { asimetriaCohen } from './percentiles.js';
 import { findPremier } from './premier.js';
+import { estiloRef, rotuloRef } from './convenio.js';
 import { puertaPara } from './excentrica.js';
 import { replaceQuery, buildHash } from './rutas.js';
 import { Migas, KEEP } from './navegacion.js';
@@ -52,8 +53,12 @@ import { Angulos } from './pages-angulos.js';
 import { NormativeBenchmarking } from './pages-normativo.js';
 import { NormativoUnificado, parejaNormativa } from './pages-normativo-unificado.js';
 import { dn, mismoTest } from './nombres.js';
+import { nf as nfBase } from './util.js';
 
-const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
+// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
+// decimales de esta pantalla se conservan; la implementación es una sola.
+const nf = (n, d = 2) => nfBase(n, d);
 // Etiqueta de una variable en los selectores (el de arriba y los que hay bajo cada título): nombre, unidad si no viene ya en el nombre, y «I/D» si tiene dos lados.
 const varLabel = (v) => `${dn(v.name)}${v.unit && !v.name.includes(`(${v.unit})`) ? ` (${v.unit})` : ''}${v.sides === 'LR' ? ' · L/R' : ''}`;
 const dayNum = (iso) => Date.parse(iso + 'T00:00:00Z') / 86400000;
@@ -281,6 +286,8 @@ function TablaSesiones({ sessions, vars, variable, player, test, reload }) {
 }
 
 // Asimetría horizontal como en VALD: eje central en 0, azul (izquierda) hacia la izquierda y naranja (derecha) hacia la derecha, con la fecha en el eje vertical.
+const ESCALA_FONDO = 2;
+
 function asymConfig(c, asym, variable, deg = false, ctx = null) {
   // 30/11/2026, decisión del usuario («quiero todos alineados»): el gráfico marca el mismo lado dominante que las tablas. En las variables donde el
   // número más alto es el PEOR —movilidad, tiempo de contacto y demás «más bajo es mejor»— la barra se va hacia el lado bueno, no hacia el grande.
@@ -311,7 +318,8 @@ function asymConfig(c, asym, variable, deg = false, ctx = null) {
       for (const [a, b] of [[-lim, -l1], [l1, lim]]) franja(a, b, BANDA_HEX.rojo, 0.32);
     }
     const raya = (v, color, ancho, guion) => { g.save(); g.strokeStyle = color; g.lineWidth = ancho; if (guion) g.setLineDash(guion); g.beginPath(); g.moveTo(X(v), ar.top); g.lineTo(X(v), ar.bottom); g.stroke(); g.restore(); };
-    if (mediana !== null) raya(mediana, PAL.texto, 1.8, null);
+    // Del convenio, no a mano: es la misma referencia que dibuja el cuadro métrica a métrica, así que tiene que salir del mismo sitio.
+    if (mediana !== null) { const e = estiloRef('p50', ESCALA_FONDO); raya(mediana, e.color, e.w, null); }
     if (mdc !== null) for (const v of [-mdc, mdc]) raya(v, PAL.muted, 1.2, [3, 2]);
   } };
   const etiquetas = { id: 'etiquetasAsim', afterDatasetsDraw(ch) {
@@ -381,9 +389,14 @@ export function calculoVariable({ variable, sessions, f, catalog, test, refData,
     // Referencias de Natera (solo Peak Force relativo de los Run-Specific Iso-Push): tres marcas opcionales, con los colores de sus bandas.
     const nat = findNatera(test, variable);
     const NAT_OPTS = nat ? [['natNormal', 'Natera Normal', [4, 4], 2, NATERA_HEX.normal, nat.normal], ['natGood', 'Natera Good', [4, 4], 2, NATERA_HEX.good, nat.good], ['natExcellent', 'Natera Excellent', [4, 4], 2, NATERA_HEX.excellent, nat.excellent]] : [];
-    const REF_OPTS = [['p50', 'P50 La Liga', 'p50', [], 2], ['p50pos', `P50 La Liga (${posNombre ?? 'position'})`, 'p50pos', [8, 4], 2], ['p75', 'P75 La Liga', 'p75', [2, 3], 2], ['p75pos', `P75 La Liga (${posNombre ?? 'position'})`, 'p75pos', [10, 3, 2, 3], 2], ['premier50', 'P50 Premier League', 'premier50', [], 1.5], ['premier75', 'P75 Premier League', 'premier75', [8, 3], 1.5]];
+    // 23/12/2026: color, trazo y jerarquía salen de `convenio.js`. Aquí solo se elige el grosor base de ESTE gráfico. Antes esta lista daba
+    // a P75 La Liga el trazo «2 3» y dibujaba la mediana de la Premier CONTINUA, igual que la de La Liga: dos referencias distintas con el
+    // mismo dibujo, separadas solo por el color.
+    const ESCALA_EVO = 2;
+    const REF_OPTS = ['p50', 'p50pos', 'p75', 'p75pos', 'premier50', 'premier75']
+      .map((k) => { const e = estiloRef(k, ESCALA_EVO); return [k, rotuloRef(k, posNombre), k, e.dash ?? [], e.w, e.color]; });
     const paOpts = sides.map((sd) => ['pa' + sd, variable.sides === 'LR' ? `Personal Average (${sd})` : 'Personal Average', [6, 4], 2, variable.sides === 'LR' ? colorLado(sd) : PAL.texto, stats[sd].pa.defined ? stats[sd].pa.value : null]);
-    const opts = [...REF_OPTS.map(([k, label, , dash, w]) => [k, label, dash, w, k.startsWith('premier') ? PAL.premier : PAL.laLiga, ctx?.lines[k] ?? null]), ...NAT_OPTS, ...paOpts];
+    const opts = [...REF_OPTS.map(([k, label, , dash, w, color]) => [k, label, dash, w, color, ctx?.lines[k] ?? null]), ...NAT_OPTS, ...paOpts];
     const refLines = opts.filter(([k, , , , , v]) => chosen.includes(k) && v != null).map(([k, label, dash, w, color, v]) => ({ k, label, value: v, dash, w, color }));
     // Escala del gráfico (26/11/2026, pedido del usuario): el eje abarca el MÍNIMO y el MÁXIMO registrados en toda la base de datos para esta variable,
     // no solo los de este jugador. Con el eje ajustado a sus datos, una subida del 2 % llenaba la pantalla y parecía un cambio enorme. Si la variable no
@@ -561,7 +574,7 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
       ${varOpts.length > 1 ? html`<${SelectorVariable} vars=${varOpts} value=${variable.id} onChange=${(v) => setQ({ v })} ancla="longitudinal" />` : null}
       ${/* En la exploración de cadera no se ofrecen referencias de La Liga ni de la Premier: un percentil sobre un grado clínico no significa nada.
            Se conserva el gráfico, que sí sirve para ver cómo evoluciona el grado entre valoraciones (28/11/2026). */ ''}
-      ${esCadera ? null : agruparFiltros(opts, (o) => o[0]).map((fila, i) => html`<div class="ref-fila" key=${'f' + i}>${fila.map(([k, label, , , , v]) => { const off = v == null; return html`<label class="check" key=${k} title=${off ? (k.startsWith('pa') ? 'No valid sessions in the period.' : k.endsWith('pos') && positionId == null ? 'The player has no main position.' : k.startsWith('premier') ? 'This variable is not in the Premier League tables.' : `Insufficient sample (minimum ${ctx?.minN ?? 10} players).`) : ''}><input type="checkbox" disabled=${off} checked=${!off && chosen.includes(k)} onChange=${(e) => setQ({ rl: (e.target.checked ? [...chosen, k] : chosen.filter((x) => x !== k)).join(',') || 'none' })} /> ${label}</label>`; })}</div>`)}
+      ${esCadera ? null : agruparFiltros(opts, (o) => o[0]).map((fila, i) => html`<div class="ref-fila" key=${'f' + i}>${fila.map(([k, label, , , , v]) => { const off = v == null; return html`<label class="check" key=${k} title=${off ? (k.startsWith('pa') ? 'No valid sessions in the period.' : k.endsWith('pos') && positionId == null ? 'The player has no main position.' : k.startsWith('premier') ? 'This variable is not in the Premier League tables.' : `Insufficient sample (minimum ${ctx?.minN ?? MIN_JUGADORES} players).`) : ''}><input type="checkbox" disabled=${off} checked=${!off && chosen.includes(k)} onChange=${(e) => setQ({ rl: (e.target.checked ? [...chosen, k] : chosen.filter((x) => x !== k)).join(',') || 'none' })} /> ${label}</label>`; })}</div>`)}
       ${/* 14/12/2026 (pedido del usuario): el conmutador de la rejilla va DETRÁS de las filas de referencias, pegado al gráfico que gobierna. Si va
            delante, pasa a ser el primer `label.check` del bloque y la letra reducida de las filas deja de medirse donde toca. */ ''}
       ${varOpts.length > 1 ? html`<div class="fila-rejilla"><label class="check" title="One small chart per variable, all with the references chosen here"><input type="checkbox" checked=${rejilla} onChange=${(e) => setQ({ rejilla: e.target.checked ? '1' : '0' })} /> All variables at once</label></div>` : null}</fieldset>

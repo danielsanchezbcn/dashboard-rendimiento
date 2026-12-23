@@ -5,6 +5,7 @@ import { mismoTest } from './nombres.js';
 import { useApp } from './context.js';
 import { Card, useLoad, Msg, Desplegable, agruparFiltros } from './componentes.js';
 import { fmtDay } from './fechas.js';
+import { REFERENCIAS, estiloRef } from './convenio.js';
 import { PAL } from './colores.js';
 import { getSetting, setSetting, clearSetting } from './db.js';
 import { listCatalog } from './catalogo.js';
@@ -15,11 +16,15 @@ import { downloadBlob } from './io.js';
 import { playerLabel, baseName } from './jugadores.js';
 import { Copiable } from './copiar.js';
 
-const nf = (n, d = 2) => (n === null || n === undefined ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
-const fx = (v) => Number(v).toLocaleString('es-ES', { minimumFractionDigits: digits(v), maximumFractionDigits: digits(v) });
+// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
+// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
+// decimales de esta pantalla se conservan; la implementación es una sola.
+const nf = (n, d = 2) => nfBase(n, d);
+const fx = (v) => nfFijo(v, digits(v));
 const digits = (v) => (Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2);
 import { FUENTE_GRAFICOS } from './fuentes.js';
 import { dn } from './nombres.js';
+import { nf as nfBase, nfFijo } from './util.js';
 const FONT = FUENTE_GRAFICOS;
 // 22/12/2026: los colores se leen de colores.js y NO se escriben aquí. Antes este fichero repetía #fec900, #b8a2c9 y #b3b3b3 a mano, que es
 // la copia de un concepto que ya estaba definido en otro sitio: el día que cambiara el amarillo, el radar se quedaba con el viejo sin avisar.
@@ -35,12 +40,14 @@ function wrap(label) {
 
 // Aspecto de cada referencia: color de la paleta (La Liga amarillo, Premier lila, jugador blanco, grises para primera/última) y trazo distinto.
 // Función y no constante: tiene que leer el modo de color activo EN EL MOMENTO de dibujar.
-const refStyle = () => ({
-  p50: { color: PAL.laLiga, w: 3.5 }, p75: { color: PAL.laLiga, w: 3, dash: '12 7' }, p50pos: { color: PAL.laLiga, w: 4, dash: '0.1 9', cap: 'round' }, p75pos: { color: PAL.laLiga, w: 3, dash: '14 6 2 6' },
-  premier50: { color: PAL.premier, w: 4, dash: '0.1 9', cap: 'round' }, premier75: { color: PAL.premier, w: 3, dash: '12 7' },
-  pa: { color: PAL.jugador, w: 3.5 }, pb: { color: PAL.jugador, w: 3, dash: '12 7' }, first: { color: PAL.gris2, w: 3, dash: '14 6 2 6' }, last: { color: PAL.gris2, w: 3 },
-});
-// «Primera» y «última medida» se rotulan con su fecha (si las variables del radar tienen fechas distintas, el intervalo).
+// 23/12/2026: el estilo ya no se escribe aquí. Vive en `convenio.js`, que es el único sitio donde se decide qué color y qué trazo lleva
+// cada referencia en TODO el dashboard. Lo que esta pantalla decide es su propio grosor base, porque un radar grande y un gráfico de
+// líneas pequeño no pueden llevar el mismo grosor en píxeles, pero sí la misma jerarquía y el mismo trazo.
+const ESCALA_RADAR = 3.3;
+const refStyle = () => Object.fromEntries(Object.keys(REFERENCIAS).map((k) => {
+  const e = estiloRef(k, ESCALA_RADAR);
+  return [k, { color: e.color, w: e.w, ...(e.dash ? { dash: e.dash.join(' ') } : {}), ...(e.cap === 'round' ? { cap: 'round' } : {}) }];
+}));// «Primera» y «última medida» se rotulan con su fecha (si las variables del radar tienen fechas distintas, el intervalo).
 const refLabel = (k, posName, dates = null) => {
   const l = RADAR_REFS.find((r) => r.key === k)?.label ?? k;
   const d = (k === 'first' || k === 'last') ? dates?.[k] : null;
@@ -137,7 +144,7 @@ export function RadarSvg({ profile, radar, playerName, shown = ['p50', 'premier5
     <g transform=${`translate(0 ${banda})`}>
     ${pintadas.map((k) => { const st = refStyle()[k]; return html`<polygon key=${k} points=${poly(radar.axes.map((a) => a.ratios[k]))} fill="none" stroke=${st.color} stroke-width=${st.w} stroke-dasharray=${st.dash ?? null} stroke-linecap=${st.cap ?? 'butt'} stroke-linejoin="round" />`; })}
     ${tituloDentro ? html`<g font-family=${FONT} font-weight="700" fill=${PAL.texto} text-anchor="middle">${tituloLineas.map((l, k) => html`<text key=${k} class="radar-titulo" x=${CX} y=${yTit + k * tamTit * 1.15} font-size=${tamTit}>${l}</text>`)}</g>` : null}
-    ${pie ? html`<text x=${CX} y=${HH - 8} text-anchor="middle" font-family=${FONT} font-size="17" fill=${PAL.premier}>${pie}</text>` : null}
+    ${pie ? html`<text x=${CX} y=${HH - 8} text-anchor="middle" font-family=${FONT} font-size="17" fill=${estiloRef('premier50').color}>${pie}</text>` : null}
     ${geo.map((g, i) => (g.eje
       ? html`<g key=${i}>${g.lines.map((l, k) => html`<text key=${k} x=${g.vtxX} y=${g.y0 + k * 22} text-anchor="middle" font-family=${FONT} font-size="21" font-weight="700" fill=${PAL.texto}>${l}</text>`)}
           <text x=${g.vtxX} y=${g.yVal} text-anchor="middle" font-family=${FONT} font-size="20" fill=${PAL.jugador}>${g.vtxt}</text></g>`

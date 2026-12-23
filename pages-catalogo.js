@@ -8,6 +8,7 @@ import { usosDeTest, renombradoSeguro } from './usos.js';
 import * as C from './catalogo.js';
 import { EnlaceAngulos } from './pages-angulos.js';
 import { dn, up } from './nombres.js';
+import { fmtStamp } from './fechas.js';
 
 const ND = html`<span class="muted">No definido</span>`;
 const byId = (list) => Object.fromEntries(list.map((x) => [x.id, x]));
@@ -244,7 +245,7 @@ function VariableRow({ v, test, rawVars, data, history }) {
     <td>${v.kind === 'derived'
       ? html`<strong>${op ? op.label : 'Calculada'}</strong>${src ? ` de «${src}»` : ''}${v.formula?.params?.factor ? ` (factor ${v.formula.params.factor})` : ''}${v.formula?.text ? html`<br /><span class="muted">${v.formula.text}</span>` : null}
         ${op ? html`<br /><span class="muted">${op.definition}</span>` : null}${!v.formula ? html`<br /><span class="muted">Fórmula no definida</span>` : null}
-        ${history.length > 1 ? html`<details><summary>Versiones (${history.length})</summary><ul>${history.map((h) => html`<li key=${h.id}>v${h.version} · ${new Date(h.at).toLocaleDateString('es-ES')} · ${h.reason}${h.formula?.params?.factor ? ` · factor ${h.formula.params.factor}` : ''}</li>`)}</ul></details>` : null}`
+        ${history.length > 1 ? html`<details><summary>Versiones (${history.length})</summary><ul>${history.map((h) => html`<li key=${h.id}>v${h.version} · ${fmtStamp(h.at)} · ${h.reason}${h.formula?.params?.factor ? ` · factor ${h.formula.params.factor}` : ''}</li>`)}</ul></details>` : null}`
       : html`Dato de origen`}</td>
     <td class="acts">
       <button type="button" class="secondary" onClick=${() => setEdit(!edit)}>${edit ? 'Cerrar' : 'Editar'}</button>

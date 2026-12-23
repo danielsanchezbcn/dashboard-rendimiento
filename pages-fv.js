@@ -16,8 +16,11 @@ import { playerLabel } from './jugadores.js';
 import { dn } from './nombres.js';
 import { Copiable } from './copiar.js';
 import { PAL, fv, modoGraficos } from './colores.js';
+import { nfFijo } from './util.js';
 
-const nf = (n, d = 2) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d, minimumFractionDigits: d }));
+// 23/12/2026: este archivo tenía su propia copia de `nf`. Había SEIS, con tres decimales por defecto distintos (0, 1 y 2), así que leer
+// `nf(x)` no decía cuántos decimales salían. El nombre y los decimales de esta pantalla se conservan; la implementación es la compartida.
+const nf = (n, d = 2) => nfFijo(n, d);
 // 22/12/2026: los colores de este cuadro viven en colores.js (bloque `FV`), con su versión para fondo negro y para fondo blanco.
 // Aquí quedan solo los nombres, que se leen AL DIBUJAR: escritos como constantes se quedarían congelados en el modo de arranque.
 const emptyRows = (n = 5) => Array.from({ length: n }, () => ({ load: '', velocity: '' }));
@@ -56,7 +59,7 @@ export function fvChartConfig({ series, reference, name, marcadores = true }) {
   return {
     type: 'line',
     data: { datasets: [
-      { label: 'Balanced (reference)', data: reference.map((p) => ({ x: p.load, y: p.velocity })), borderColor: PAL.laLiga, backgroundColor: PAL.laLiga, borderDash: [8, 5], borderWidth: 3, pointRadius: 0, tension: 0 },
+{ label: 'Balanced (reference)', data: reference.map((p) => ({ x: p.load, y: p.velocity })), borderColor: PAL.laLiga, backgroundColor: PAL.laLiga, borderDash: [8, 5], borderWidth: 3, pointRadius: 0, tension: 0 },
       ...series.flatMap(curva), ...marcas,
     ] },
     options: {

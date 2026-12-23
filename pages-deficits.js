@@ -32,9 +32,13 @@ import { defBanda, BANDAS_COHEN, textoSd } from './cohen.js';
 // 17 % en cada variable y HIGH + MOD HIGH al 28 %; el criterio anterior (percentil ≤ 35) marcaba al 36 %.
 const BANDAS_DEFICIT = ['alta', 'mod-alta'];
 import { ratioIso, esHallazgoRatio, tramoDeRatio, ladoDelTramo, textoTramosRatio, concordanciaSegmento, textoConcordancia, variableRelativa, perimetrosDe, KNEE_ISO, ANKLE_ISO, RATIO_VERDE } from './iso-perimetros.js';
+import { nf as nfBase } from './util.js';
 
 const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']]; // «Latest» primero y por defecto en todas las pantallas (16/11/2026)
-const nf = (n, d = 2) => (n === null || n === undefined || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
+// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
+// decimales de esta pantalla se conservan; la implementación es una sola.
+const nf = (n, d = 2) => nfBase(n, d);
 const LADO = { L: 'Left', R: 'Right', S: '' };
 
 // Déficits de un jugador: una fila por variable y lado cuyo percentil de rendimiento de La Liga sea ≤ umbral, más las asimetrías con percentil bajo
@@ -136,7 +140,7 @@ function filasPercentil(grupos) {
       banda: asim ? defBanda(f.ev?.banda)?.banda ?? null : null,
       textoBanda: asim ? defBanda(f.ev?.banda)?.titulo ?? null : null,
       tituloBanda: asim && f.ev?.suficiente
-        ? `${defBanda(f.ev.banda).titulo}: ${defBanda(f.ev.banda).rango}. In this squad (N = ${f.ev.n}) the mean of this asymmetry is ${nf(f.ev.bandas.media, 1)} and the thresholds are ${nf(f.ev.bandas.limite05, 1)} and ${nf(f.ev.bandas.limite1, 1)}. This asymmetry is ${nf(f.ev.sd, 1)} SD from the mean.`
+        ? `${defBanda(f.ev.banda).titulo}: ${defBanda(f.ev.banda).rango}. In La Liga (N = ${f.ev.n}) the mean of this asymmetry is ${nf(f.ev.bandas.media, 1)} and the thresholds are ${nf(f.ev.bandas.limite05, 1)} and ${nf(f.ev.bandas.limite1, 1)}. This asymmetry is ${nf(f.ev.sd, 1)} SD from the mean.`
         : undefined,
       variable: i === 0 ? dn(f.variable.name) : null,
       crit: 'percentil',
