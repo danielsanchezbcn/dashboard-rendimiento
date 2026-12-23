@@ -34,6 +34,11 @@ export const MIN_PAREJAS = 10;
 // Desde cuántos jugadores tiene sentido calcular la dispersión entre ellos para el SWC.
 export const MIN_ENTRE = 8;
 export const K_IC95 = 1.96;
+// 23/12/2026: el nivel de confianza del margen de medición pasa a ser elegible (Ajustes). 1,96 = 95 %, 1,645 = 90 %. El 95 % es el que
+// usa Exell et al. (2012) al contrastar la asimetría contra la variabilidad intra-pierna, y el que se da por supuesto cuando la literatura
+// escribe «MDC» sin más. El 90 % existe porque parte de las ciencias del deporte lo prefiere cuando dejar pasar un efecto real cuesta más
+// que una falsa alarma. No hay un consenso único: por eso se elige, y por eso el valor por defecto es el más conservador.
+export const K_IC90 = 1.645;
 export const K_SWC = 0.2;
 
 const media = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;

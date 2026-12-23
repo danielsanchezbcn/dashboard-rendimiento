@@ -7,7 +7,7 @@ import { html, useRef, useEffect, Chart } from './libs.js';
 import { useApp } from './context.js';
 import { useLoad, agruparFiltros, SelectorVariable } from './componentes.js';
 import { fmtDay } from './fechas.js';
-import { asimetriaDeSesion } from './asimetria-contexto.js';
+import { asimetriaDeSesion, AJUSTE_CONFIANZA, CONFIANZA_DEFECTO } from './asimetria-contexto.js';
 import { getSetting } from './db.js';
 import { expandRelative } from './relativos.js';
 import { pairContext } from './isohold.js';
@@ -118,7 +118,7 @@ export function useRefData(test) {
     if (!test) return null;
     // `umbralesExc`: el umbral de la puerta de la fase excéntrica, leído aquí junto a los demás ajustes para que ninguna pantalla
     // escriba su clave a mano. Mientras el usuario no lo encienda vale 0 y no hace nada.
-    const [raw, players, records, positions, minN, variables, anthropometry, umbralesExc] = await Promise.all([db.sessions.where('testId').equals(test.id).toArray(), db.players.toArray(), db.playerPositions.toArray(), listPositions(db), getSetting(db, 'percentileMinN'), db.variables.toArray(), db.anthropometry.toArray(), umbralesPuerta(db, getSetting)]);
+    const [raw, players, records, positions, minN, variables, anthropometry, umbralesExc, confRaw] = await Promise.all([db.sessions.where('testId').equals(test.id).toArray(), db.players.toArray(), db.playerPositions.toArray(), listPositions(db), getSetting(db, 'percentileMinN'), db.variables.toArray(), db.anthropometry.toArray(), umbralesPuerta(db, getSetting), getSetting(db, AJUSTE_CONFIANZA)]);
     const sessions = expandRelative(variables, test.id, raw, withReferenceWeights(anthropometry, players), await pairContext(db, await db.tests.toArray(), test)).sessions;
     // 16/12/2026, pedido del usuario: el suelo de ruido se calcula AQUÍ, una sola vez por test, y no dentro de cada variable: `ruidoPorColumna`
     // recorre todas las sesiones de la plantilla y con 21 variables en la rejilla se repetiría veintiuna veces. El margen sale de las parejas de
@@ -134,7 +134,7 @@ export function useRefData(test) {
       const r = ruidoDerivado(sessions, { testId: test.id, valorDe: (s) => asimetriaDeSesion(v, s) });
       if (r) ruidoAsim.set(`${test.id}.${v.id}.ASIM`, r);
     }
-    return { sessions, players, records, positions, ruido, ruidoAsim, umbralesExc, minN: Number.isInteger(minN) && minN >= 1 ? minN : MIN_N_DEFAULT };
+    return { sessions, players, records, positions, ruido, ruidoAsim, umbralesExc, confianza: Number(confRaw) === 90 ? 90 : CONFIANZA_DEFECTO, minN: Number.isInteger(minN) && minN >= 1 ? minN : MIN_N_DEFAULT };
   }, [db, test?.id ?? null, version]);
   return data;
 }

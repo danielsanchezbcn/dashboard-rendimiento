@@ -31,6 +31,10 @@ const TRADUCIDOS = [
   'intervencion.js', 'pages-intervencion.js',
   // 17/12/2026: «Profile by position» nace en inglés —vive dentro de la ficha del jugador, que ya lo está— y entra en el guardia desde el primer día.
   'perfil-posicion.js', 'vista-perfil-posicion.js', 'pages-perfil-posicion.js',
+  // 23/12/2026: el contexto de las asimetrías y la carta del jugador. Entran el mismo día en que se escriben, y no por gusto: el cuadro
+  // métrica a métrica se entregó con un «sin referencia de plantilla» en medio de una pantalla en inglés, y ninguna prueba lo vio porque
+  // estos ficheros no estaban en la lista. Lo que no está aquí no está protegido.
+  'asimetria-contexto.js', 'asimetria-metricas.js', 'asimetrias.js', 'excentrica.js', 'carta.js', 'carta-vista.js',
 ];
 
 // Palabras que delatan español en una frase. Se exigen DOS pistas o un acento, para no marcar por un «no» o un «la» que también existen en inglés

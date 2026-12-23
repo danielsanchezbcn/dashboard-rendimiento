@@ -1505,9 +1505,43 @@ table .var-test { display: block; font-size: .66rem; font-weight: 500; line-heig
    umbral nuevo: si la intensidad tuviera el suyo, el gráfico podría pintar «fuerte» lo que la tabla de al lado llama normal. */
 .asim-izq-0, .asim-izq-1, .asim-izq-2, .asim-izq-3 { fill: var(--side-l); }
 .asim-der-0, .asim-der-1, .asim-der-2, .asim-der-3 { fill: var(--side-r); }
-.asim-izq-0, .asim-der-0 { fill-opacity: .32; }   /* dentro del ruido: no se distingue del error de medición */
-.asim-izq-1, .asim-der-1 { fill-opacity: .58; }   /* normal en esta plantilla */
-.asim-izq-2, .asim-der-2 { fill-opacity: .82; }   /* entre media y una desviación típica por encima */
+.asim-izq-0, .asim-der-0 { fill-opacity: .28; }   /* dentro del margen de la medición: no se distingue del error */
+.asim-izq-1, .asim-der-1 { fill-opacity: .50; }   /* normal en esta plantilla */
+.asim-izq-2, .asim-der-2 { fill-opacity: .74; }   /* entre media y una desviación típica por encima */
 .asim-izq-3, .asim-der-3 { fill-opacity: 1; }     /* por encima de media + 1 SD */
 .asim-sin { fill: var(--muted); fill-opacity: .5; }
 .contexto-asim { margin-top: .35rem; }
+
+/* ---------- Leyenda de los cuadros de asimetría (23/12/2026) ----------
+   El usuario: «hay diferentes zonas de color que al mirar el gráfico no quedan nada claras». Las muestras se dibujan con el mismo relleno y
+   la misma opacidad que el gráfico, así que la muestra ES lo que hay detrás de las barras, no una aproximación pintada aparte. */
+.asim-leyenda { margin: .45rem 0 .2rem; font-size: .8rem; color: var(--muted); }
+.asim-ley-fuente { margin: 0 0 .4rem; color: var(--text); font-size: .82rem; }
+.asim-ley-fila { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.1rem; margin-bottom: .3rem; }
+.asim-ley-item { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
+.asim-ley-sw { width: 34px; height: 13px; flex: none; border-radius: 2px; background: #000; }
+html.graficos-claros .asim-ley-sw { background: #FFFFFF; }
+.asim-ley-tit { font-weight: 650; color: var(--text); }
+.asim-ley-nota { margin: .25rem 0 0; font-size: .78rem; line-height: 1.45; }
+
+/* ---------- Carta del jugador (23/12/2026) ----------
+   Tipografía del dashboard (Agency FB) y tamaños pensados para que la carta se lea igual en pantalla y en el PNG exportado, que sale al
+   doble de resolución. Los colores del metal van en el SVG, porque un degradado necesita sus <defs> y una clase CSS solo pinta plano. */
+.carta-caja { height: auto; max-width: 420px; background: transparent; padding: 0; }
+.carta-svg { width: 100%; height: auto; display: block; }
+.carta-global { font-size: 82px; font-weight: 700; letter-spacing: -.03em; }
+.carta-pos { font-size: 15px; font-weight: 650; letter-spacing: .07em; }
+.carta-etiq { font-size: 10px; font-weight: 650; letter-spacing: .18em; }
+.carta-sello { font-size: 9.5px; font-weight: 600; letter-spacing: .08em; }
+.carta-nombre { font-size: 42px; font-weight: 700; letter-spacing: 0; }
+.carta-cual-val { font-size: 36px; font-weight: 700; }
+.carta-cual-nom { font-size: 14px; font-weight: 600; letter-spacing: .03em; }
+.carta-pie { font-size: 9.5px; font-weight: 500; letter-spacing: .02em; }
+.carta-foto-fila { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; margin: .5rem 0; }
+.carta-foto-fila input[type="file"] { max-width: 20rem; }
+.carta-nota { margin: .4rem 0 0; font-size: .78rem; line-height: 1.45; max-width: 420px; }
+.carta-encuadre { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin: .2rem 0 .6rem; }
+.carta-encuadre input[type="range"] { width: 9rem; }
+svg.asim-pl text.apl-grado { font-size: 9.5px; font-weight: 650; letter-spacing: .07em; }
+.asim-ley-actual { margin: .3rem 0 .4rem; color: var(--text); font-size: .82rem; }
+.asim-grado { font-weight: 700; letter-spacing: .06em; }

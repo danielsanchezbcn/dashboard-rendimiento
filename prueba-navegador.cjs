@@ -2127,6 +2127,47 @@ const server = http.createServer((req, res) => {
   }
   check('al cambiar de variable la pantalla no salta, aunque cambie la altura de lo que hay encima', anclados > 0 && saltos === '', `anclados: ${anclados}; saltos: ${saltos || 'ninguno'}`);
 
+  // ---- CARTA DEL JUGADOR (23/12/2026)
+  // Lo que se vigila: que la carta se dibuje SIN foto (es opcional y el usuario tiene que poder hacerla igual), que pida la foto con un
+  // campo de archivo de verdad, que el número grande sea la media de las seis cualidades de la tabla de al lado —no un segundo cálculo— y
+  // que la carta lleve escrito sobre cuántos jugadores se calcula, porque esta carta puede salir del club.
+  await go(`#jugador-${P}?b=composite`, 'table.composite', 4000);
+  const carta = await page.evaluate(() => {
+    const sec = document.querySelector('.carta-seccion');
+    if (!sec) return { hay: false };
+    const svg = sec.querySelector('svg.carta-svg');
+    const t = (sel) => svg?.querySelector(sel)?.textContent?.trim() ?? null;
+    const cuals = [...(svg?.querySelectorAll('.carta-cual-val') ?? [])].map((x) => x.textContent.trim());
+    const tabla = [...document.querySelectorAll('table.composite > tbody > tr:not(.fila-det)')]
+      .map((tr) => (tr.querySelector('td .band') ?? tr.querySelector('td'))?.textContent.trim());
+    return { hay: true, svg: !!svg, global: t('.carta-global'), nombre: t('.carta-nombre'), cuals, tabla,
+      input: !!sec.querySelector('input[type="file"]'), foto: !!svg?.querySelector('image'),
+      encuadre: !!sec.querySelector('.carta-encuadre'),
+      sello: svg?.querySelector('.carta-sello')?.textContent.trim() ?? '',
+      nota: sec.querySelector('.carta-nota')?.textContent.trim() ?? '' };
+  });
+  check('Carta: existe y se dibuja sin foto', carta.hay && carta.svg && !carta.foto, JSON.stringify({ hay: carta.hay, svg: carta.svg, foto: carta.foto }));
+  check('Carta: pide la foto con un campo de archivo', carta.input === true);
+  // El encuadre solo tiene sentido con una foto delante: sin ella, tres barras que no mueven nada son ruido en pantalla.
+  check('Carta: sin foto no se enseña el control de encuadre', carta.encuadre === false);
+  check('Carta: seis cualidades', carta.cuals.length === 6, JSON.stringify(carta.cuals));
+  {
+    // El número grande tiene que ser la media de lo que enseña la tabla, no un cálculo paralelo que pueda desviarse.
+    const nums = carta.cuals.map((x) => Number(x)).filter((x) => Number.isFinite(x));
+    const esperado = nums.length ? String(Math.round(nums.reduce((a, b) => a + b, 0) / nums.length)) : '—';
+    check('Carta: el número grande es la media de las cualidades que tienen dato', carta.global === esperado,
+      JSON.stringify({ global: carta.global, esperado, cuals: carta.cuals }));
+    check('Carta: las cualidades son las mismas que la tabla del COMPOSITE', carta.cuals.every((v, i) => v === (carta.tabla[i] ?? '').trim() || (v === '—' && /—|n\/a/i.test(carta.tabla[i] ?? ''))),
+      JSON.stringify({ carta: carta.cuals, tabla: carta.tabla }));
+    // El nombre de la carta es el ALIAS, no el nombre completo entre paréntesis que usa el resto del dashboard.
+    check('Carta: el nombre es el alias, sin paréntesis', !/[()]/.test(carta.nombre ?? ''), carta.nombre);
+  }
+  // 23/12/2026: el usuario quita el «N = x players» porque la carta es una pieza de marketing. La fecha y la base se quedan: una carta sin
+  // fecha se lee como si fuera de hoy. Esta prueba vigila justamente eso, que al limpiarla no se quede sin fechar.
+  check('Carta: lleva la fecha del dato y la base', /\d{2}\/\d{2}\/\d{4}/.test(carta.sello), carta.sello);
+  check('Carta: ya no lleva el tamaño de la base de datos', !/N\s*=/.test(carta.sello), carta.sello);
+  check('Carta: advierte de que el número viene sobre todo del CMJ', /CMJ/.test(carta.nota), carta.nota.slice(0, 80));
+
   // ---- COMPOSITE PROFILE SCORE (13/11/2026, especificación v0.3)
   await go(`#jugador-${P}?b=composite`, 'table.composite', 4000);
   const cps = await page.evaluate(() => {
