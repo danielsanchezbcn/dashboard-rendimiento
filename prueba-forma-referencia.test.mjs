@@ -15,10 +15,12 @@ const lee = (f) => readFileSync(new URL('./' + f, import.meta.url), 'utf8');
 const CLASES = ['nu-ref-liga', 'nu-ref-pos'];
 
 // Insignias que llevan la clase `.band` y NO son percentiles: no entran en la convención, y cada una dice por qué.
-// Si mañana una de estas pasa a enseñar un percentil, hay que sacarla de aquí, no añadir la excepción y olvidarse.
+// Si mañana una de estas pasa a enseñar un percentil, hay que sacarla de aquí, no añadir la excepción y olvidarse. Y si deja de dibujar
+// insignias `.band`, también sale: la lista mide lo que hay, no lo que hubo.
 const NO_SON_PERCENTILES = {
-  'asim-ui.js': 'grado de asimetría de Cohen: una etiqueta («LOW», «HIGH»), no un percentil',
-  'pages-cohen.js': 'grados y veredictos del método de Cohen, por desviaciones típicas de la plantilla',
+  // 23/12/2026: `asim-ui.js` sale de esta lista porque ya no dibuja una insignia `.band`. El grado de asimetría pasó a `.grado-band`
+  // —fondo negro, letra de color— justamente para que no se confunda con un percentil, así que no necesita excepción: no se parece.
+  'pages-cohen.js': 'veredictos por pierna del método de Cohen, por desviaciones típicas de la plantilla (el grado de asimetría ya usa `.grado-band`)',
   'pages-deficits.js': 'círculo de hallazgo por criterio clínico, sin número (`band-solo`)',
   'pages-fatiga.js': 'estado de Load Monitoring: cinco bandas con su nombre escrito',
   'vista-percentiles.js': 'es el propio componente `Banda`, que recibe la forma por parámetro',

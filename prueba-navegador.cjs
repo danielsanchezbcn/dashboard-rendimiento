@@ -2950,14 +2950,19 @@ const server = http.createServer((req, res) => {
     const tabla = await page.evaluate(() => [...document.querySelectorAll('#cohen-asimetrias table.cohen-comparacion tbody tr')].map((tr) => {
       const tds = [...tr.querySelectorAll('td')];
       const th = tr.querySelector('th');
+      // Dos lectores distintos a propósito: el GRADO de la asimetría es `.grado-band` (fondo negro, letra de color) y el veredicto de la
+      // PIERNA sigue siendo `.band`. Son dos cosas distintas y desde el 23/12/2026 también se ven distintas.
+      const limGrado = (td) => (td?.querySelector('.grado-band')?.getAttribute('title') ?? '');
       const lim = (td) => (td?.querySelector('.band')?.getAttribute('title') ?? '');
       return {
         nombre: [...th.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim(),
         descripcion: (th.querySelector('small')?.textContent ?? '').trim(),
         orden: (th.querySelector('.cohen-fase-n')?.textContent ?? '').trim(),
-        asim: (tds[0].querySelector('strong')?.textContent ?? '').trim(), banda: (tds[0].querySelector('.band')?.textContent ?? '').trim(),
-        limites: lim(tds[0]),
-        asimSl: (tds[1].querySelector('strong')?.textContent ?? '').trim(), bandaSl: (tds[1].querySelector('.band')?.textContent ?? '').trim(),
+        // 23/12/2026: el grado de asimetría ya no es `.band` (eso es el percentil) sino `.grado-band`, fondo negro y letra de color, para
+        // que no se confundan. La prueba lee la clase nueva; si alguien devuelve el grado a `.band`, se queda sin texto y cae.
+        asim: (tds[0].querySelector('strong')?.textContent ?? '').trim(), banda: (tds[0].querySelector('.grado-band')?.textContent ?? '').trim(),
+        limites: limGrado(tds[0]),
+        asimSl: (tds[1].querySelector('strong')?.textContent ?? '').trim(), bandaSl: (tds[1].querySelector('.grado-band')?.textContent ?? '').trim(),
         nivel: (tds[2].querySelector('.band')?.textContent ?? tds[2].textContent).trim(), nivelTitulo: lim(tds[2]),
         veredicto: (tds[3].querySelector('.band')?.textContent ?? '').trim(), lectura: (tds[3].querySelector('small')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
         clase: tr.className,

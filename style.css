@@ -1499,17 +1499,12 @@ table .var-test { display: block; font-size: .66rem; font-weight: 500; line-heig
   @page { margin: 12mm; }
 }
 
-/* ---------- Intensidad de una asimetría (23/12/2026, decisión del usuario: «color solo por lado») ----------
-   El color es el LADO —azul izquierda, naranja derecha, los reservados de siempre— y la intensidad es el grado que el dashboard ya
-   calcula con el método de Cohen, con un escalón más por debajo cuando la asimetría no se distingue del suelo de ruido. No hay ningún
-   umbral nuevo: si la intensidad tuviera el suyo, el gráfico podría pintar «fuerte» lo que la tabla de al lado llama normal. */
-.asim-izq-0, .asim-izq-1, .asim-izq-2, .asim-izq-3 { fill: var(--side-l); }
-.asim-der-0, .asim-der-1, .asim-der-2, .asim-der-3 { fill: var(--side-r); }
-.asim-izq-0, .asim-der-0 { fill-opacity: .28; }   /* dentro del margen de la medición: no se distingue del error */
-.asim-izq-1, .asim-der-1 { fill-opacity: .50; }   /* normal en esta plantilla */
-.asim-izq-2, .asim-der-2 { fill-opacity: .74; }   /* entre media y una desviación típica por encima */
-.asim-izq-3, .asim-der-3 { fill-opacity: 1; }     /* por encima de media + 1 SD */
-.asim-sin { fill: var(--muted); fill-opacity: .5; }
+/* ---------- El punto del jugador en el cuadro de asimetrías (23/12/2026) ----------
+   Solo el lado, a plena intensidad. Llevó cuatro niveles de opacidad para codificar el grado de Cohen y el usuario señaló el problema: el
+   mismo dato estaba en el tono de un círculo y en una palabra, y para leer el tono había que cruzar una leyenda. Ahora el grado va escrito
+   en su píldora, pegado a la fila, y el círculo dice únicamente de qué pierna es y dónde cae. */
+.asim-punto-izq { fill: var(--side-l); }
+.asim-punto-der { fill: var(--side-r); }
 .contexto-asim { margin-top: .35rem; }
 
 /* ---------- Leyenda de los cuadros de asimetría (23/12/2026) ----------
@@ -1545,3 +1540,33 @@ html.graficos-claros .asim-ley-sw { background: #FFFFFF; }
 svg.asim-pl text.apl-grado { font-size: 9.5px; font-weight: 650; letter-spacing: .07em; }
 .asim-ley-actual { margin: .3rem 0 .4rem; color: var(--text); font-size: .82rem; }
 .asim-grado { font-weight: 700; letter-spacing: .06em; }
+
+/* ---------- Grado de asimetría (23/12/2026) ----------
+   Fondo negro y letra de color, frente al relleno de color de los percentiles. El usuario los veía como la misma escala porque compartían
+   las clases `.band`, y no lo son: el percentil sitúa al jugador en la liga; el grado sitúa su asimetría entre las de su propia plantilla.
+   La forma se mantiene —misma píldora— para que se reconozcan como etiquetas, pero el color se lee al revés. */
+.grado-band { display: inline-block; padding: .14rem .55rem; border-radius: 999px; background: #000; border: 1px solid currentColor;
+  font-size: .74rem; font-weight: 700; letter-spacing: .08em; line-height: 1.25; }
+.grado-band.g-verde { color: var(--b6); } .grado-band.g-amarillo { color: var(--b4); } .grado-band.g-rojo { color: var(--b1); }
+.grado-band.g-naranja { color: var(--b2); } .grado-band.g-verde-suave { color: var(--b5); } .grado-band.g-amarillo-suave { color: var(--b3); }
+html.graficos-claros .grado-band { background: #FFFFFF; }
+
+/* La píldora del grado dibujada dentro de un SVG: mismo aspecto que `.grado-band` de las tablas. */
+/* `color` + `currentColor` NO sirve aquí: `copiar.js` no copia la propiedad `color` al exportar un SVG, así que la píldora saldría sin
+   color en el PNG. Cada banda fija su `fill` y su `stroke` directamente, que sí se copian. Lo cazó `prueba-copiar-imagen`. */
+svg.asim-pl g.grado-svg rect { fill: #000; stroke-width: 1; }
+svg.asim-pl g.grado-svg text { font-size: 9.5px; font-weight: 700; letter-spacing: .08em; }
+svg.asim-pl g.gs-verde rect { stroke: var(--b6); } svg.asim-pl g.gs-verde text { fill: var(--b6); }
+svg.asim-pl g.gs-amarillo rect { stroke: var(--b4); } svg.asim-pl g.gs-amarillo text { fill: var(--b4); }
+svg.asim-pl g.gs-rojo rect { stroke: var(--b1); } svg.asim-pl g.gs-rojo text { fill: var(--b1); }
+svg.asim-pl g.gs-naranja rect { stroke: var(--b2); } svg.asim-pl g.gs-naranja text { fill: var(--b2); }
+html.graficos-claros svg.asim-pl g.grado-svg rect { fill: #FFFFFF; }
+svg.asim-pl text.apl-margen { font-size: 9px; font-weight: 500; letter-spacing: .03em; }
+svg.asim-pl text.apl-extremo { font-size: 8.5px; font-weight: 500; letter-spacing: .02em; }
+
+/* ---------- Zonas de Cohen en el cuadro de asimetrías (23/12/2026) ----------
+   La zona donde cae el punto ES su grado. Dos tintes a elegir: por grado (el mismo color que la píldora) o por lado (azul/naranja). */
+svg.asim-pl rect.z-verde { fill: var(--b6); fill-opacity: .26; }
+.asim-ley-sw rect.z-verde { fill: var(--b6); fill-opacity: .26; } .asim-ley-sw rect.z-amarillo { fill: var(--b4); fill-opacity: .30; } .asim-ley-sw rect.z-rojo { fill: var(--b1); fill-opacity: .32; }
+svg.asim-pl rect.z-amarillo { fill: var(--b4); fill-opacity: .30; }
+svg.asim-pl rect.z-rojo { fill: var(--b1); fill-opacity: .32; }
