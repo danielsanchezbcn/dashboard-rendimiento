@@ -90,3 +90,20 @@ export function conAlfa(hex, alfa) {
 }
 export const ALFA_RELLENO = 0.18; // medido sobre el fondo negro del dashboard: se ve la zona sin tapar la rejilla ni la línea de debajo
 export const colorLadoSuave = (side, alfa = ALFA_RELLENO) => conAlfa(colorLado(side), alfa);
+
+// ---- Perfil carga-velocidad (22/12/2026). Este cuadro tiene colores propios —cinco pasteles para las sesiones, un rojo para el 1RM
+// estimado y un verde para la potencia óptima— que no significan lo mismo que el resto del dashboard: aquí cada pastel es UNA SESIÓN,
+// no una pierna ni una referencia. Viven en este fichero y no dentro de la pantalla para que tengan su versión clara y para que la
+// prueba de paleta los vigile como a los demás. Sobre papel los pasteles no se leen, así que la versión clara es la misma rampa
+// oscurecida, manteniendo el tono de cada una para que una sesión no cambie de color al cambiar de modo.
+export const FV = {
+  negro: {
+    serie: ['#9ED0FF', '#C9A0FF', '#79D7B0', '#FF9FB0', '#FFD27F'],
+    rm1: '#E4572E', pmax: '#2E9E5B', verde: '#7FBF98', amarillo: '#FFC000', rejilla: '#D9D9D9', eje: '#B3B3B3',
+  },
+  blanco: {
+    serie: ['#1F6FB2', '#6B3FA0', '#1C7A55', '#B23A58', '#9A6400'],
+    rm1: '#B33612', pmax: '#1C6B3E', verde: '#2F7A56', amarillo: '#8A6A00', rejilla: '#C9C9C9', eje: '#8A8A8A',
+  },
+};
+export const fv = () => FV[MODO];

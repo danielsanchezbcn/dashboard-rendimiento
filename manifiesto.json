@@ -1,5 +1,5 @@
 {
-"version": "10i-1.3.0",
+"version": "10i-1.8.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -85,6 +85,18 @@
 "bytes": 1889,
 "sha": "b896997ac28c47a7"
 },
+"asimetria-contexto.js": {
+"bytes": 7427,
+"sha": "28c6aef7c639bcc0"
+},
+"asimetria-metricas.js": {
+"bytes": 8457,
+"sha": "212710fdc1ff5680"
+},
+"asimetrias.js": {
+"bytes": 5076,
+"sha": "a8b37a00a7e733a8"
+},
 "asociaciones.js": {
 "bytes": 8988,
 "sha": "7754bb2bff1a1907"
@@ -142,8 +154,8 @@
 "sha": "24a4c464b89fad53"
 },
 "colores.js": {
-"bytes": 7029,
-"sha": "84159d324e82dfcc"
+"bytes": 8128,
+"sha": "709610f11d6be736"
 },
 "comparacion-saltos.js": {
 "bytes": 21296,
@@ -187,7 +199,7 @@
 },
 "db.js": {
 "bytes": 9979,
-"sha": "9f273dee4c645aba"
+"sha": "c806d4b395d31177"
 },
 "dominancia.js": {
 "bytes": 4058,
@@ -212,6 +224,10 @@
 "excel.js": {
 "bytes": 3165,
 "sha": "087772d104f165a6"
+},
+"excentrica.js": {
+"bytes": 9430,
+"sha": "16c8dee0f7f604c8"
 },
 "exportar.js": {
 "bytes": 776,
@@ -334,8 +350,8 @@
 "sha": "aca1229639fc9907"
 },
 "pages-ajustes.js": {
-"bytes": 14263,
-"sha": "4e98a1c21acdb32b"
+"bytes": 16507,
+"sha": "1ff8b06d995a7946"
 },
 "pages-angulos.js": {
 "bytes": 7318,
@@ -346,8 +362,8 @@
 "sha": "e46174959fc33716"
 },
 "pages-asimetrias.js": {
-"bytes": 24445,
-"sha": "64ff11e0622c7974"
+"bytes": 20837,
+"sha": "620a52dea0a7e299"
 },
 "pages-asociaciones.js": {
 "bytes": 70561,
@@ -370,48 +386,48 @@
 "sha": "72ef08bb447e493a"
 },
 "pages-composite.js": {
-"bytes": 53393,
-"sha": "c1d6089d2173860c"
+"bytes": 53845,
+"sha": "dcf1dcc438e288aa"
 },
 "pages-cualidad.js": {
-"bytes": 15039,
-"sha": "e2319295fb85de1f"
+"bytes": 15056,
+"sha": "2c547155706225ab"
 },
 "pages-deficits.js": {
-"bytes": 44930,
-"sha": "f96ebb24ce75fa27"
+"bytes": 44950,
+"sha": "2cad1e4c1d0d3989"
 },
 "pages-dsieur.js": {
-"bytes": 6800,
-"sha": "ec4d6b6494cebd92"
+"bytes": 6820,
+"sha": "cebeeb0cfd95e96d"
 },
 "pages-ely.js": {
 "bytes": 11137,
 "sha": "f11562df87f9452f"
 },
 "pages-evolucion.js": {
-"bytes": 71830,
-"sha": "f013c8002f9f1925"
+"bytes": 80351,
+"sha": "7d221ac5d2df307f"
 },
 "pages-fatiga.js": {
 "bytes": 15680,
 "sha": "e7dccae5da6eb8f2"
 },
 "pages-fiabilidad.js": {
-"bytes": 7235,
-"sha": "e109536661472225"
+"bytes": 13535,
+"sha": "c5a4e1c09fef9e04"
 },
 "pages-fv.js": {
-"bytes": 34327,
-"sha": "df1c63e84d0c3aa8"
+"bytes": 34390,
+"sha": "f9946c45c738d99d"
 },
 "pages-hip.js": {
 "bytes": 21658,
 "sha": "7619517da57bfa2d"
 },
 "pages-imagen.js": {
-"bytes": 14242,
-"sha": "dbf5bd37d5ab64ac"
+"bytes": 14262,
+"sha": "fc031890d1e48a0b"
 },
 "pages-importar.js": {
 "bytes": 56099,
@@ -434,12 +450,12 @@
 "sha": "0b5a18e1ab53ddc5"
 },
 "pages-normativo-unificado.js": {
-"bytes": 24725,
-"sha": "de256608235910f3"
+"bytes": 26386,
+"sha": "7c45e1d1d9d081e9"
 },
 "pages-normativo.js": {
-"bytes": 26558,
-"sha": "775e05c671683353"
+"bytes": 28328,
+"sha": "49987bb10175cac3"
 },
 "pages-perfil-posicion.js": {
 "bytes": 10083,
@@ -454,16 +470,16 @@
 "sha": "766680b812d4ad29"
 },
 "pages-relaciones.js": {
-"bytes": 16960,
-"sha": "117db9f932b26f88"
+"bytes": 16980,
+"sha": "c67441550545b2e3"
 },
 "pages.js": {
-"bytes": 18116,
-"sha": "9d3d2653eccce98b"
+"bytes": 18170,
+"sha": "aae7a9968bfccfa4"
 },
 "percentiles.js": {
-"bytes": 16810,
-"sha": "eb4741b9cd7f6ff0"
+"bytes": 18622,
+"sha": "d40bb30d3fc9c16a"
 },
 "perfil-posicion.js": {
 "bytes": 8461,
@@ -478,8 +494,8 @@
 "sha": "86f5371232bac09b"
 },
 "premier.js": {
-"bytes": 12153,
-"sha": "5d35e8c391a916d2"
+"bytes": 15256,
+"sha": "17efcc16ffe0626a"
 },
 "radar.js": {
 "bytes": 10349,
@@ -510,8 +526,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 139732,
-"sha": "a42b9b1e41d986c5"
+"bytes": 142601,
+"sha": "d31b49780d4b560b"
 },
 "teamwide.js": {
 "bytes": 23342,
@@ -546,16 +562,16 @@
 "sha": "abe9b6fbeaf86fcb"
 },
 "vista-percentiles.js": {
-"bytes": 22770,
-"sha": "372d3fa62939e4aa"
+"bytes": 23571,
+"sha": "5c6fbe9bc3298018"
 },
 "vista-perfil-posicion.js": {
 "bytes": 4694,
 "sha": "e84aa10bb5a0667d"
 },
 "vista-plantilla-variable.js": {
-"bytes": 41150,
-"sha": "d5675d1142e033ea"
+"bytes": 41208,
+"sha": "833cd9c3839603db"
 }
 },
 "grandes": [
