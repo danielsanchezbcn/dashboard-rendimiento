@@ -33,6 +33,10 @@ export function playerLabel(p) {
   if (full && alias && normalizeName(full).key !== normalizeName(alias).key) return `${full} (${alias})`;
   return full || alias;
 }
+// Nombre para la carta del jugador (23/12/2026, decisión del usuario): SOLO el alias, que es el de la camiseta y el de sus Excel. Es corto,
+// y por eso puede ir grande en la carta. Si un jugador no tiene alias, cae al nombre completo: una carta sin nombre no sirve de nada.
+export const nombreCarta = (p) => cleanName(p?.jerseyName) || cleanName(p?.fullName) || '';
+
 export const aliasOf = (p) => { const f = cleanName(p?.fullName), a = cleanName(p?.jerseyName); return f && a && normalizeName(f).key !== normalizeName(a).key ? a : ''; };
 export const nameMatchesPlayer = (p, text) => { const t = cleanName(text); return !!t && (t === cleanName(p?.jerseyName) || t === cleanName(p?.fullName) || t === playerLabel(p)); };
 

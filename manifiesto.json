@@ -1,5 +1,5 @@
 {
-"version": "10i-1.8.0",
+"version": "10i-1.13.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -86,12 +86,12 @@
 "sha": "b896997ac28c47a7"
 },
 "asimetria-contexto.js": {
-"bytes": 7427,
-"sha": "28c6aef7c639bcc0"
+"bytes": 11053,
+"sha": "dc33594fc5a9aed8"
 },
 "asimetria-metricas.js": {
-"bytes": 8457,
-"sha": "212710fdc1ff5680"
+"bytes": 14719,
+"sha": "c8c7b2436a3a7b6f"
 },
 "asimetrias.js": {
 "bytes": 5076,
@@ -140,6 +140,14 @@
 "cargas-excel.js": {
 "bytes": 11673,
 "sha": "1233f013fe906d21"
+},
+"carta-vista.js": {
+"bytes": 11328,
+"sha": "c3f17e59a0e60d2f"
+},
+"carta.js": {
+"bytes": 4033,
+"sha": "bd963d5ab7fb4ee6"
 },
 "catalogo-inicial.js": {
 "bytes": 78229,
@@ -198,8 +206,8 @@
 "sha": "495cab6e437c4fa7"
 },
 "db.js": {
-"bytes": 9979,
-"sha": "c806d4b395d31177"
+"bytes": 9980,
+"sha": "79a0b21e7ae78721"
 },
 "dominancia.js": {
 "bytes": 4058,
@@ -302,8 +310,8 @@
 "sha": "1258ffc5a875018c"
 },
 "jugadores.js": {
-"bytes": 20527,
-"sha": "bc657ef7521e59f4"
+"bytes": 20897,
+"sha": "8a6a75a2518dcd3e"
 },
 "libs.js": {
 "bytes": 345181,
@@ -350,8 +358,8 @@
 "sha": "aca1229639fc9907"
 },
 "pages-ajustes.js": {
-"bytes": 16507,
-"sha": "1ff8b06d995a7946"
+"bytes": 21840,
+"sha": "c881f45107dbd724"
 },
 "pages-angulos.js": {
 "bytes": 7318,
@@ -386,8 +394,8 @@
 "sha": "72ef08bb447e493a"
 },
 "pages-composite.js": {
-"bytes": 53845,
-"sha": "dcf1dcc438e288aa"
+"bytes": 59501,
+"sha": "0d816790cd9e903f"
 },
 "pages-cualidad.js": {
 "bytes": 15056,
@@ -406,8 +414,8 @@
 "sha": "f11562df87f9452f"
 },
 "pages-evolucion.js": {
-"bytes": 80351,
-"sha": "7d221ac5d2df307f"
+"bytes": 79639,
+"sha": "a76ca6c365f02ca8"
 },
 "pages-fatiga.js": {
 "bytes": 15680,
@@ -474,8 +482,8 @@
 "sha": "c67441550545b2e3"
 },
 "pages.js": {
-"bytes": 18170,
-"sha": "aae7a9968bfccfa4"
+"bytes": 18266,
+"sha": "b168b2445201eea4"
 },
 "percentiles.js": {
 "bytes": 18622,
@@ -514,8 +522,8 @@
 "sha": "c166e2c4102c2827"
 },
 "ruido.js": {
-"bytes": 12801,
-"sha": "2cccae58783bfba2"
+"bytes": 13376,
+"sha": "1dc30b58a9fe6be9"
 },
 "rutas.js": {
 "bytes": 1155,
@@ -526,8 +534,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 142601,
-"sha": "d31b49780d4b560b"
+"bytes": 145327,
+"sha": "32bb6fc4097a4457"
 },
 "teamwide.js": {
 "bytes": 23342,
@@ -562,8 +570,8 @@
 "sha": "abe9b6fbeaf86fcb"
 },
 "vista-percentiles.js": {
-"bytes": 23571,
-"sha": "5c6fbe9bc3298018"
+"bytes": 23711,
+"sha": "0a31388be9a2a63d"
 },
 "vista-perfil-posicion.js": {
 "bytes": 4694,
