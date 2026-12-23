@@ -244,7 +244,7 @@ export function VistaTest({ id, query = {}, modo = 'pagina', ids = null, anonimo
   const natCorto = { below: '< Normal', normal: 'Normal', good: 'Good', excellent: 'Excellent' };
   const CeldaNatera = ({ value }) => { const c = classifyNatera(natRef, value ?? null); return c ? html`<span class=${`badge band-${c.band}`} title=${c.text}>${natCorto[c.key]}</span>` : html`<span class="muted">—</span>`; };
   const plOf = (r, sd) => (plRef && r.cells[sd]?.value != null ? placeAgainstPremier(plRef, r.cells[sd].value) : null);
-  const CeldaPremier = ({ pl }) => (!plRef ? html`<span class="muted">—</span>` : pl?.placed ? html`<span class=${`badge band-${pl.band}`}>${pl.text}</span>` : html`<span class="muted" title=${pl?.reason ?? ''}>${pl ? 'sin ubicar' : '—'}</span>`);
+  const CeldaPremier = ({ pl }) => (!plRef ? html`<span class="muted">—</span>` : pl?.placed ? html`<span class=${pl.band ? `badge band-${pl.band}` : 'badge badge-neutro'} title=${pl.reason ?? ''}>${pl.text}</span>` : html`<span class="muted" title=${pl?.reason ?? ''}>${pl ? 'sin ubicar' : '—'}</span>`);
   // Percentil medio del grupo (posición) por lado: media aritmética de los percentiles de rendimiento de La Liga de sus jugadores con muestra suficiente.
   const mediaPct = (g, sd) => { const v = g.rows.map((r) => pctOf(r, sd)).filter((e) => e?.sufficient && e.percentilePerf != null).map((e) => e.percentilePerf); return v.length ? { mean: v.reduce((a, b) => a + b, 0) / v.length, n: v.length } : null; };
   const cell = (c) => {

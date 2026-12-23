@@ -8,7 +8,7 @@
 //
 // Esta prueba lee la hoja de estilos de verdad y la compara valor a valor con la paleta. Si fallan, dicen QUÉ color y DÓNDE.
 import { readFileSync } from 'node:fs';
-import { PALETAS, BANDAS_HEX, PAL, BANDA_HEX, setModoGraficos, modoGraficos } from './colores.js';
+import { PALETAS, BANDAS_HEX, FV, PAL, BANDA_HEX, setModoGraficos, modoGraficos } from './colores.js';
 
 let fails = 0;
 const check = (n, ok, extra = '') => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${n}${extra ? ' ' + extra : ''}`); if (!ok) fails++; };
@@ -85,10 +85,7 @@ if (bloque) {
 
 // ---- Nadie vuelve a escribir un color a mano en un gráfico. Esto es lo que cazó el radar.
 {
-  const UNIFICADOS = ['pages-radar.js', 'pages-composite.js', 'pages-evolucion.js', 'pages-asociaciones.js', 'pages-relaciones.js', 'vista-percentiles.js', 'pages-cohen.js'];
-  // PENDIENTE (22/12/2026): `pages-fv.js` tiene su PROPIA paleta de doce colores para el perfil carga-velocidad (#E4572E, #C9A0FF,
-  // #FF9FB0, #9ED0FF…). No entra en esta lista porque antes hay que decidir con el usuario qué significa cada uno de esos colores y
-  // cuáles pertenecen al sistema común. Mientras tanto, ese cuadro NO cambia al pasar a blanco. Está escrito aquí para que no se olvide.
+  const UNIFICADOS = ['pages-radar.js', 'pages-composite.js', 'pages-evolucion.js', 'pages-asociaciones.js', 'pages-relaciones.js', 'vista-percentiles.js', 'pages-cohen.js', 'pages-fv.js'];
   for (const f of UNIFICADOS) {
     // Se quitan los comentarios antes de mirar: un comentario que NOMBRA el color viejo («antes ponía #fec900») es documentación de por
     // qué se quitó, no un color escrito a mano. Si no se quitan, esta prueba prohíbe explicar sus propios hallazgos.
@@ -96,6 +93,24 @@ if (bloque) {
     const hex = [...src.matchAll(/#[0-9a-fA-F]{3,8}\b/g)].map((m) => m[0]).filter((h) => !/^#[0-9a-fA-F]{1,2}$/.test(h));
     check(`${f} no escribe ningún color a mano`, hex.length === 0, hex.join(' '));
   }
+}
+
+// ---- Los cuadros de LIENZO tienen que volver a dibujarse al cambiar de modo. Es el fallo que se coló en el primer intento: Chart.js
+// guarda los colores DENTRO de la configuración con la que se creó, así que un cambio de CSS no le llega. Si alguien quita esa
+// dependencia del efecto, el gráfico se queda con el texto blanco sobre fondo blanco y desaparece sin dar ningún error.
+{
+  for (const f of ['pages-evolucion.js', 'pages-fv.js']) {
+    const src = readFileSync(new URL('./' + f, import.meta.url), 'utf8');
+    check(`${f}: el gráfico de lienzo se reconstruye cuando cambia el modo de color`, /modoGraficos\(\)\s*\]/.test(src));
+  }
+}
+
+// ---- La paleta del perfil carga-velocidad: cinco sesiones distinguibles entre sí en los dos modos.
+{
+  for (const modo of ['negro', 'blanco']) {
+    check(`perfil F-V (${modo}): las cinco series son cinco colores distintos`, new Set(FV[modo].serie).size === 5, FV[modo].serie.join(' '));
+  }
+  check('perfil F-V: las dos versiones tienen los mismos conceptos', Object.keys(FV.negro).sort().join() === Object.keys(FV.blanco).sort().join());
 }
 
 console.log(fails ? `\n${fails} fallo(s)` : '\nTodo correcto');

@@ -193,6 +193,9 @@ td a small, td a .cell-date { text-decoration: none; }
 
 /* Gráficos con el aspecto de los informes del usuario (fondo oscuro) y «copiar imagen» */
 .chart-box.doc, .doc-panel { background: #000; color: #fff; border-radius: .5rem; padding: .5rem; }
+/* 22/12/2026: el lienzo del perfil carga-velocidad. Antes llevaba el alto y el fondo en un `style=` dentro del JavaScript, que es
+   justo lo que la política de seguridad de esta aplicación no admite y lo que impedía que cambiara de modo. */
+.chart-box.fv-lienzo { background: #000; border-radius: .5rem; height: 380px; }
 
 .copiable { position: relative; cursor: pointer; outline-offset: 2px; }
 .copiable:focus-visible { outline: 2px solid var(--accent); }
@@ -559,7 +562,7 @@ text.asim-r, tspan.asim-r { fill: var(--side-r); } text.asim-l, tspan.asim-l { f
 /* 22/12/2026: este encabezado se queda EN MAYÚSCULA a propósito, contra la regla general de la capa visual. No es un descuido: el usuario
    pidió expresamente (26/11/2026) «variables y tests en minúscula; bloques y subbloques en mayúscula», y hay una prueba de navegador que lo
    comprueba. Una decisión suya no se deshace de rebote al cambiar el aspecto. Pendiente de preguntarle si ahora quiere lo contrario. */
-.asim-h-bloque { margin: 1.4rem 0 .2rem; font-size: 1.1rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
+.asim-h-bloque { margin: 1.4rem 0 .2rem; font-size: 1.1rem; font-weight: 600; letter-spacing: -.005em; border-bottom: 1px solid var(--line); padding-bottom: .3rem; }
 .asim-h-sub { margin: .9rem 0 .2rem; font-size: .9rem; color: var(--muted); font-weight: 650; }
 .asim-test { margin: .5rem 0 1rem; }
 table.asim { width: 100%; table-layout: fixed; border-collapse: collapse; }
@@ -574,7 +577,9 @@ table.asim th[scope=row] { text-align: left; font-weight: 600; white-space: norm
 /* Nombres: variables y tests en minúscula (nombres.js); bloques y subbloques en mayúscula */
 .nombre { text-transform: none; letter-spacing: normal; }
 .tabs .tab, .tabs-nav a.tab { text-transform: uppercase; letter-spacing: .06em; font-size: .78rem; }
-.asim-h-sub { text-transform: uppercase; letter-spacing: .08em; }
+/* 23/12/2026, decisión del usuario: los encabezados de Asimetrías pasan a tipo frase, como el resto del dashboard desde la capa visual de 1.3.0.
+   Deroga la orden del 26/11 que los puso en mayúsculas. */
+.asim-h-sub { letter-spacing: -.005em; }
 .asim-falta { margin: .2rem 0 0; font-size: .8rem; }
 
 ul.plain { list-style: none; padding-left: 0; margin: .4rem 0; }
@@ -753,12 +758,12 @@ table.dsieur th[scope="row"] { text-align: left; font-weight: 600; white-space: 
    distingue este nivel del siguiente es el tamaño y la línea, no un recuadro. Los tres niveles siguen pesando distinto. */
 .plg-bloque { margin-top: 2rem; }
 .plg-bloque > summary.asim-h-bloque { margin: 0; padding: 0 0 .45rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
-  background: none; font-size: 1.1rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--text); }
+  background: none; font-size: 1.1rem; font-weight: 650; letter-spacing: -.005em; color: var(--text); }
 .plg-bloque > .plg-cuerpo { padding: .2rem 0 .4rem .55rem; border-left: 1px solid rgba(255, 255, 255, .07); margin-left: 1px; }
 
 /* Nivel 2 · SUBCATEGORÍA: rótulo pequeño y apagado, con una regla fina que lo separa de lo anterior. */
-.plg-sub > summary.asim-h-sub { margin: .95rem 0 .45rem; padding: 0 0 .3rem; font-size: .78rem; font-weight: 700; letter-spacing: .14em;
-  text-transform: uppercase; color: var(--muted); border-bottom: 1px solid rgba(255, 255, 255, .07); }
+.plg-sub > summary.asim-h-sub { margin: .95rem 0 .45rem; padding: 0 0 .3rem; font-size: .9rem; font-weight: 650; letter-spacing: -.005em;
+  color: var(--muted); border-bottom: 1px solid rgba(255, 255, 255, .07); }
 .plg-sub > .plg-cuerpo { display: flex; flex-direction: column; gap: .7rem; }
 
 /* Nivel 3 · TEST: una caja cerrada, con su cabecera arriba y la tabla dentro. Es lo que delimita cada test del siguiente. */
@@ -884,7 +889,8 @@ table.calor th[scope="row"] { white-space: nowrap; font-weight: 650; text-align:
    `BANDAS_HEX.blanco` de colores.js, valor a valor. Si alguien cambia uno de los dos, la prueba lo dice con su nombre. */
 html.graficos-claros .scatter, html.graficos-claros svg.cuadrante, html.graficos-claros svg.scale,
 html.graficos-claros .asim-svg, html.graficos-claros svg.ranking, html.graficos-claros svg.perfil-pos,
-html.graficos-claros svg.radar-svg, html.graficos-claros table.calor, html.graficos-claros .chart-box, html.graficos-claros .doc-panel {
+html.graficos-claros svg.radar-svg, html.graficos-claros table.calor, html.graficos-claros .chart-box, html.graficos-claros .doc-panel,
+html.graficos-claros .chart-box.fv-lienzo, html.graficos-claros .asim-pl {
   --text: #111111; --muted: rgba(0,0,0,0.55); --line: rgba(0,0,0,0.20); --bg: #FFFFFF; --surface: #FFFFFF; --accent: #111111;
   --side-l: #0A6FB0; --side-r: #A85500; --side-text: #FFFFFF;
   --ok: #1f6b3e; --esc-peor: #a01c1c;
@@ -893,7 +899,7 @@ html.graficos-claros svg.radar-svg, html.graficos-claros table.calor, html.grafi
 }
 /* El fondo del lienzo. `color` va SOLO en los contenedores HTML: puesto sobre un selector que alcanza un SVG, `prueba-copiar-imagen`
    lo caza con razón, porque es una propiedad de presentación que la exportación a PNG tendría que copiar y no copia. */
-html.graficos-claros .chart-box.doc, html.graficos-claros .doc-panel { background: #FFFFFF; color: #111111; }
+html.graficos-claros .chart-box.doc, html.graficos-claros .doc-panel, html.graficos-claros .chart-box.fv-lienzo, html.graficos-claros .asim-pl { background: #FFFFFF; color: #111111; }
 html.graficos-claros svg.radar-svg, html.graficos-claros svg.cuadrante, html.graficos-claros .scatter, html.graficos-claros svg.scale { background: #FFFFFF; }
 /* El conmutador, en la barra de arriba: dos estados visibles, no una casilla que haya que interpretar. */
 .sw-graf { display: inline-flex; gap: .15rem; margin-left: auto; }
@@ -1392,34 +1398,59 @@ table .var-test { display: block; font-size: .66rem; font-weight: 500; line-heig
      seguidos, y una línea fina no basta para eso.
    · Los colores de banda (`--b1`…`--b6`) y los de lado (azul = Left, naranja = Right). Lo que cambia es CUÁNTO sitio ocupan.
 
-   LA INSIGNIA DE PERCENTIL. Antes: una pastilla rellena de color en cada celda. Cuando todo grita, no se oye nada; y una pastilla
-   rellena pesa lo mismo si el percentil es un 48 (que no pide nada) que si es un 4 (que pide algo hoy). Ahora: el número en gris, con
-   un punto de color de 6 px delante, y el punto SOLO aparece por debajo de 35 y por encima de 65. Los dos umbrales no son inventados:
-   son exactamente los límites de banda que ya usa `bandFor` en percentiles.js (35 y 65 separan las dos bandas centrales de las demás),
-   así que esto no añade un criterio nuevo al dashboard, solo deja de pintar las dos bandas que significan «dentro de lo normal».
-   OJO: un jugador con todo por debajo de 35 seguirá viendo casi todos los puntos rojos. Eso es su perfil, no la hoja de estilos.
-   El mapeo banda → color vive en UN solo sitio (las seis reglas de `--punto`); las dos excepciones de abajo leen de ahí mismo. */
-.band { display: inline-flex; align-items: baseline; gap: .34em; padding: 0; border: 0; border-radius: 0; background: none;
-  color: var(--text); font-weight: 600; white-space: nowrap; }
-.band::before { content: ''; flex: none; align-self: center; width: .46em; height: .46em; border-radius: 50%; background: var(--punto); }
-.band { --punto: transparent; --banda: transparent; --banda-t: var(--text); }
-.band.band-rojo { --punto: var(--b1); --banda: var(--b1); --banda-t: var(--b1t); }
-.band.band-naranja { --punto: var(--b2); --banda: var(--b2); --banda-t: var(--b2t); }
-.band.band-amarillo-suave { --punto: transparent; --banda: var(--b3); --banda-t: var(--b3t); }
-.band.band-amarillo { --punto: transparent; --banda: var(--b4); --banda-t: var(--b4t); }
-.band.band-verde-suave { --punto: var(--b5); --banda: var(--b5); --banda-t: var(--b5t); }
-.band.band-verde { --punto: var(--b6); --banda: var(--b6); --banda-t: var(--b6t); }
-
-/* Las DOS excepciones, que siguen siendo pastilla rellena porque sin el relleno no dicen nada:
-   · `.band-solo` (Déficits): un círculo de color SIN número. Es el hallazgo por criterio clínico, que no tiene percentil que enseñar;
-     si se queda en un punto de 6 px sobre fondo negro, desaparece.
-   · `.fatiga-estado-banda` (Load Monitoring): el estado del día, que es un bloque de 11 rem y el titular de la pantalla. */
-.band.band-solo, .fatiga-estado-banda.band { background: var(--banda); color: var(--banda-t); border: 1px solid rgba(0, 0, 0, .25); }
-.band.band-solo { border-radius: 999px; padding: .1rem .25rem; display: inline-block; min-width: 2.1rem; }
-.band.band-solo::before, .fatiga-estado-banda.band::before { content: none; }
+   LA INSIGNIA DE PERCENTIL: SE QUEDA COMO ESTABA. El 22/12/2026 se probó a convertirla en un número gris con un punto de color de 6 px
+   delante, y a pintar ese punto solo por debajo de 35 y por encima de 65. El usuario lo rechazó el mismo día, con dos razones que son
+   correctas y conviene dejar escritas para no volver a intentarlo:
+     1. La pastilla rellena se lee de un vistazo; un punto de 6 px obliga a fijarse en el color de cada fila, una a una.
+     2. Dejar sin color las dos bandas centrales no es «ruido que se calla»: es un hueco que hay que interpretar. Quien mira la tabla no
+        sabe si ese percentil no tiene color porque está en la media o porque falta el dato.
+   En una tabla de percentiles el color NO es un adorno sobre el número: es la forma de barrer la columna entera sin leer cifras. Esa es
+   la diferencia entre esta tabla y una pantalla de producto, y aquí manda la tabla. La definición vive arriba, en su sitio de siempre
+   (línea ~183), y aquí no se escribe nada: una segunda regla para `.band` sería otra vez el mismo concepto en dos lugares. */
 
 /* Sin recuadro, dos tarjetas en columnas contiguas se confunden: el aire entre ellas tiene que hacer el trabajo que hacía el borde. */
 .grid { gap: 1.7rem 2.4rem; }
+
+
+/* ====================================================================================================================================
+   LA FORMA DICE DE QUÉ REFERENCIA ES EL PERCENTIL (22/12/2026, idea del usuario, aprobada sobre la pantalla real).
+
+   REDONDO = contra toda La Liga (todos los jugadores de la base).  RECTO = contra su posición.
+
+   Qué arregla. El color de la insignia dice DÓNDE cae el jugador, pero no CONTRA QUÉ está medido. Mientras la insignia vive en su
+   fila, el rótulo de la izquierda lo dice; en cuanto se saca de ahí —una imagen copiada a un informe, una pantalla enseñada de
+   lejos— el número se queda sin referencia y no hay forma de saberlo. Con la forma, cada insignia lo lleva encima vaya donde vaya.
+   En el cuadro unificado de CMJ + SL CMJ, además, los dos percentiles comparten celda y hasta ahora solo se distinguían por negrita
+   contra atenuado, que dice cuál manda —lo que elige el filtro «Referencia»—, no de quién es cada uno.
+
+   Solo se aplica a los percentiles que comparten el MISMO código de color y por eso se confunden entre sí. La Premier League y
+   Natera no entran: ya se distinguen por el texto que llevan dentro («≤P5», «NORMAL»), y el grado de Cohen y el estado de Load
+   Monitoring tampoco son percentiles. */
+.nu-p strong.nu-ref-liga, .nu-p .nu-ref-liga,
+.nu-p strong.nu-ref-pos, .nu-p .nu-ref-pos {
+  display: inline-block; padding: .02rem .36rem; border: 1px solid currentColor; line-height: 1.25;
+}
+.nu-p .nu-ref-liga { border-radius: 999px; }
+.nu-p .nu-ref-pos { border-radius: 3px; }
+/* En Normative Benchmarking los dos percentiles NO comparten celda: van en dos filas, cada una con su rótulo. Ahí la insignia ya es
+   una pastilla rellena de color, así que basta con cambiarle las esquinas: mismo color, mismo tamaño, misma letra. */
+.band.nu-ref-liga { border-radius: 999px; }
+.band.nu-ref-pos { border-radius: 3px; }
+
+/* Asimetría por métrica frente a la Premier (22/12/2026). Tipos de letra de la escala de gráficos, para que mida igual que los demás. */
+.asim-pl { display: block; width: 100%; height: auto; }
+.asim-pl .apl-nombre { font-size: var(--g-etiqueta); font-weight: 650; }
+.asim-pl .apl-valor { font-size: var(--g-valor); font-weight: 600; }
+.asim-pl .apl-zona { font-size: var(--g-eje); }
+.asim-pl .apl-eje { font-size: var(--g-eje); }
+.chart-box.asim-pl-caja { background: #000; border-radius: .5rem; padding: .5rem; height: auto; }
+/* 23/12/2026: `height: auto` NO es cosmético. `.chart-box` fija 16rem de alto y este cuadro crece con el número de métricas, así que sin
+   esto el SVG se sale de su caja y tapa lo que viene debajo: con el cuadro ya en la pantalla del test, las casillas de «Benchmark-
+   Contextualized Positioning» dejaban de poder pulsarse. Lo cazó la prueba de navegador, no la vista. */
+
+/* Insignia de zona de la Premier SIN color (22/12/2026): asimetrías con signo, donde el jugador sí se ubica pero la rampa de color
+   de rendimiento no aplica, porque los dos extremos son dos dominancias y no un extremo bueno y otro malo. */
+.badge.badge-neutro { background: transparent; color: var(--muted); border: 1px solid var(--line); }
 
 /* ---- Impresión (15/12/2026, pedido del usuario: «que todo sea negro es gran gasto de tinta»). ----------------------------------------------
    No se añade un tema claro: el dashboard YA tiene paleta clara en `:root` y solo se pone oscuro cuando el sistema lo pide
@@ -1446,14 +1477,9 @@ table .var-test { display: block; font-size: .66rem; font-weight: 500; line-heig
   .chart-box, canvas, .rejilla-variables, svg.ranking { display: none !important; }
 
   /* El color pasa al texto: ni un recuadro relleno. */
-  .band.band-solo, td.band-rojo, td.band-naranja, td.band-amarillo, td.band-amarillo-suave, td.band-verde, td.band-verde-suave {
+  .band, td.band-rojo, td.band-naranja, td.band-amarillo, td.band-amarillo-suave, td.band-verde, td.band-verde-suave {
     background: transparent !important; border: 1px solid currentColor !important; font-weight: 700;
   }
-  /* 22/12/2026: en pantalla la insignia ya es texto con un punto de color delante, así que al imprimir se queda en texto y nada más:
-     ni recuadro ni punto. Se gasta aún menos tinta y se lee igual, porque el color sigue estando en el número.
-     `.band-solo` queda FUERA: es un círculo sin número, y sin su borde no se imprimiría nada en esa celda. */
-  .band:not(.band-solo) { background: transparent !important; border: 0 !important; font-weight: 700; }
-  .band:not(.band-solo)::before { display: none !important; }
   .band-rojo, td.band-rojo { color: #a01c1c !important; }
   .band-naranja, td.band-naranja { color: #9a4a00 !important; }
   .band-amarillo, td.band-amarillo, .band-amarillo-suave, td.band-amarillo-suave { color: #6b5200 !important; }
@@ -1472,3 +1498,16 @@ table .var-test { display: block; font-size: .66rem; font-weight: 500; line-heig
   .table-wrap { overflow: visible !important; }
   @page { margin: 12mm; }
 }
+
+/* ---------- Intensidad de una asimetría (23/12/2026, decisión del usuario: «color solo por lado») ----------
+   El color es el LADO —azul izquierda, naranja derecha, los reservados de siempre— y la intensidad es el grado que el dashboard ya
+   calcula con el método de Cohen, con un escalón más por debajo cuando la asimetría no se distingue del suelo de ruido. No hay ningún
+   umbral nuevo: si la intensidad tuviera el suyo, el gráfico podría pintar «fuerte» lo que la tabla de al lado llama normal. */
+.asim-izq-0, .asim-izq-1, .asim-izq-2, .asim-izq-3 { fill: var(--side-l); }
+.asim-der-0, .asim-der-1, .asim-der-2, .asim-der-3 { fill: var(--side-r); }
+.asim-izq-0, .asim-der-0 { fill-opacity: .32; }   /* dentro del ruido: no se distingue del error de medición */
+.asim-izq-1, .asim-der-1 { fill-opacity: .58; }   /* normal en esta plantilla */
+.asim-izq-2, .asim-der-2 { fill-opacity: .82; }   /* entre media y una desviación típica por encima */
+.asim-izq-3, .asim-der-3 { fill-opacity: 1; }     /* por encima de media + 1 SD */
+.asim-sin { fill: var(--muted); fill-opacity: .5; }
+.contexto-asim { margin-top: .35rem; }

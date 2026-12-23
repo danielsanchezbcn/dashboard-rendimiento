@@ -19,7 +19,18 @@ check('el Drop Jump de 30 y 45 cm comparten referencia', P.findPremier(t('DL Dro
 check('zonas con cortes ascendentes', [100, 316, 350, 450, 520, 600, 696, 800].map((x) => P.zoneOf([316, 400, 492, 571, 696], x)).join() === '0,1,1,2,3,4,5,5');
 check('zonas con cortes descendentes (menor es el lado alto: tiempo de contacto)', [0.30, 0.24, 0.22, 0.195, 0.18, 0.16, 0.15, 0.10].map((x) => P.zoneOf([0.24, 0.20, 0.19, 0.17, 0.15], x)).join() === '0,1,1,2,3,4,5,5');
 check('Eccentric Peak Velocity negativa (descendente): -1,5 está entre P50 y P75', P.placeAgainstPremier(P.findPremier(t('CMJ'), v('ECC PEAK VELOCITY')), -1.5).zone === 3);
-check('asimetrías con signo: no se ubica al jugador y se explica', P.placeAgainstPremier(P.findPremier(t('CMJ'), v('CON IMPULSE ASYM')), 3).placed === false && /signo/.test(P.placeAgainstPremier(P.findPremier(t('CMJ'), v('CON IMPULSE ASYM')), 3).reason));
+// 22/12/2026 — CAMBIO DE COMPORTAMIENTO. Hasta hoy, una asimetría con signo NO ubicaba al jugador, porque la convención de signo de
+// ForceDecks no estaba verificada frente a la de la app (D25). El informe 2025/26 de la Premier League la declara en el pie de su figura
+// de asimetrías (página 14): negativo = dominancia izquierda, positivo = derecha, que es justo la de D25. Así que ahora SÍ se ubica.
+// Lo que sigue sin hacerse es colorear, y eso se comprueba más abajo: es un asunto distinto y por otra razón.
+{
+  const asim = P.findPremier(t('CMJ'), v('CON IMPULSE ASYM')); // cortes [-11, -4, 1, 6, 13]
+  const z = (x) => P.placeAgainstPremier(asim, x);
+  check('asimetría con signo: ahora se ubica al jugador', z(3).placed === true && z(3).signed === true);
+  check('asimetría con signo: la dominancia izquierda cae en las zonas bajas y la derecha en las altas',
+    [-20, -8, -2, 3, 9, 20].map((x) => z(x).zone).join() === '0,1,2,3,4,5');
+  check('asimetría con signo: se explica que no lleva color y por qué', z(3).band === null && /dominancia/.test(z(3).reason));
+}
 check('valor no numérico → null', P.placeAgainstPremier(k, NaN) === null && P.placeAgainstPremier(null, 5) === null);
 // Integración con el catálogo real: cada referencia enlaza con una variable existente, con la unidad esperada y sin enlazar nada más
 const db = D.createDb('premier-1'); await D.initDb(db); await I.seedInitialCatalog(db);
@@ -45,6 +56,15 @@ const jh = pj('JH (imp-mom)'); // [29.0,35.3,38.9,42.4,47.3]
 check('color: valor creciente (mayor es mejor)', [20, 30, 37, 40, 45, 50].map((x) => P.placeAgainstPremier(jh, x).band).join() === 'rojo,naranja,amarillo-suave,amarillo,verde-suave,verde');
 const ct = pj('CONTACT TIME', 'DL Drop Jump 30 cm'); // [0.24,0.20,0.19,0.17,0.15] menor es mejor
 check('color: cortes decrecientes (menor es mejor) → mejor valor = verde', P.placeAgainstPremier(ct, 0.30).band === 'rojo' && P.placeAgainstPremier(ct, 0.10).band === 'verde' && P.placeAgainstPremier(ct, 0.195).band === 'amarillo-suave' && P.placeAgainstPremier(ct, 0.185).band === 'amarillo');
-check('color: las asimetrías con signo no se colorean; la del Nordic (valor absoluto) sí', P.placeAgainstPremier(pj('CON IMPULSE ASYM'), 3).band === undefined && P.placeAgainstPremier(P.findPremier({ name: 'Nordic Hamstring Exercise' }, { name: 'Max Force Asymmetry' }), 0.5).band === 'verde');
+// El color de rendimiento (zona 0 roja … zona 5 verde) presupone que subir de zona es mejorar. En una asimetría CON SIGNO eso es falso:
+// los dos extremos son dos dominancias y lo deseable está en el centro, así que se ubica sin colorear. En una asimetría de magnitud
+// ABSOLUTA (Nordic, Seated Calf Raise) sí vale, porque ahí menos siempre es mejor.
+check('color: las asimetrías con signo se ubican pero no se colorean; la del Nordic (valor absoluto) sí',
+  P.placeAgainstPremier(pj('CON IMPULSE ASYM'), 3).band === null && P.placeAgainstPremier(pj('CON IMPULSE ASYM'), 3).placed === true
+  && P.placeAgainstPremier(P.findPremier({ name: 'Nordic Hamstring Exercise' }, { name: 'Max Force Asymmetry' }), 0.5).band === 'verde');
+check('Seated Calf Raise: referencias nuevas del informe 2025/26 (página 9, columna In Season), con la asimetría como magnitud absoluta',
+  P.findPremier({ name: 'Seated Calf Raise Iso-Push' }, { name: 'Peak Force' }).cuts.join() === '806,1258,1491,1710,2023'
+  && P.findPremier({ name: 'Seated Calf Raise Iso-Push' }, { name: 'Peak Force Asymmetry (%)' }).abs === true
+  && P.placeAgainstPremier(P.findPremier({ name: 'Seated Calf Raise Iso-Push' }, { name: 'Peak Force Asymmetry (%)' }), -20).band === 'rojo');
 check('por lado confirmado: Iso-Push y SL CMJ sí; CMJ no', P.isPerSide(pj('Peak Force', 'Run-Specific Knee Iso-Push')) && P.isPerSide(pj('RSI MOD', 'SL CMJ')) && !P.isPerSide(jh));
 process.exit(failed ? 1 : 0);

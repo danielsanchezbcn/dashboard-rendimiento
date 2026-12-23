@@ -7,6 +7,7 @@ import { html, useRef, useEffect, Chart } from './libs.js';
 import { useApp } from './context.js';
 import { useLoad, agruparFiltros, SelectorVariable } from './componentes.js';
 import { fmtDay } from './fechas.js';
+import { asimetriaDeSesion } from './asimetria-contexto.js';
 import { getSetting } from './db.js';
 import { expandRelative } from './relativos.js';
 import { pairContext } from './isohold.js';
@@ -19,6 +20,7 @@ import { asimClase } from './asim-ui.js';
 import { BANDS, MIN_N_DEFAULT, referenciaPlantilla, evaluate, playerValue, perfQuantile } from './percentiles.js';
 import { ruidoPorColumna, ruidoDerivado } from './ruido.js';
 import { PAL, colorLado, BANDA_HEX } from './colores.js';
+import { umbralesPuerta } from './excentrica.js';
 import { isRelative, relFactor } from './relativos.js';
 import { Copiable } from './copiar.js';
 import { ICONO_LALIGA, ICONO_PREMIER, ICONO_NATERA } from './iconos.js';
@@ -35,18 +37,20 @@ const BASIS = { pa: 'Personal Average', last: 'Latest' };
 // EN BRUTO; hoy los dos números coinciden en esas pantallas, pero el día que llegue a ellas una variable donde menos es mejor, la insignia saldría
 // con el color de «bueno» y el número de «malo». `detalle` deja que cada pantalla añada su explicación al texto emergente sin tener que rehacer la
 // insignia, que era la razón por la que existían las copias.
-export function Banda({ ev, detalle = null }) {
+// `forma` (22/12/2026, muestra): clase extra que dice CONTRA QUÉ REFERENCIA es este percentil, para que la hoja de estilos pueda
+// darle forma. No cambia ningún número ni ningún color: solo añade una clase.
+export function Banda({ ev, detalle = null, forma = null }) {
   if (!ev || ev.band === null) return null;
   const b = BANDS[ev.band];
   const tip = `${detalle ? detalle + ' · ' : ''}${b.name} (P${b.range})${ev.positional ? ' · colour from the position in La Liga: the variable has no better/worse direction' : ''}`;
-  return html`<span class=${'band band-' + b.key} title=${tip} aria-label=${tip}>${nf(ev.percentilePerf, 0)}</span>`;
+  return html`<span class=${'band band-' + b.key + (forma ? ' ' + forma : '')} title=${tip} aria-label=${tip}>${nf(ev.percentilePerf, 0)}</span>`;
 }
 
 // Resultado de un percentil para una celda: número siempre visible (el color nunca es el único canal).
 export function CeldaPercentil({ ev }) {
   if (!ev) return '—';
   if (!ev.sufficient || ev.percentileStat === null) return html`<span class="muted">${ev.reason}</span>`;
-  return html`<span>${ev.band !== null ? html`<${Banda} ev=${ev} />` : html`<span class="muted" title=${ev.reason}>P${nf(ev.percentileStat, 0)} statistical (no colour)</span>`}</span>`;
+  return html`<span>${ev.band !== null ? html`<${Banda} ev=${ev} forma="nu-ref-liga" />` : html`<span class="muted" title=${ev.reason}>P${nf(ev.percentileStat, 0)} statistical (no colour)</span>`}</span>`;
 }
 
 // G4 completo (aspecto de los informes del usuario: fondo oscuro, azul = izquierda, naranja = derecha): escala MIN–MAX de la referencia de La Liga con las marcas
@@ -112,7 +116,9 @@ export function useRefData(test) {
   const { db, version } = useApp();
   const { data } = useLoad(async () => {
     if (!test) return null;
-    const [raw, players, records, positions, minN, variables, anthropometry] = await Promise.all([db.sessions.where('testId').equals(test.id).toArray(), db.players.toArray(), db.playerPositions.toArray(), listPositions(db), getSetting(db, 'percentileMinN'), db.variables.toArray(), db.anthropometry.toArray()]);
+    // `umbralesExc`: el umbral de la puerta de la fase excéntrica, leído aquí junto a los demás ajustes para que ninguna pantalla
+    // escriba su clave a mano. Mientras el usuario no lo encienda vale 0 y no hace nada.
+    const [raw, players, records, positions, minN, variables, anthropometry, umbralesExc] = await Promise.all([db.sessions.where('testId').equals(test.id).toArray(), db.players.toArray(), db.playerPositions.toArray(), listPositions(db), getSetting(db, 'percentileMinN'), db.variables.toArray(), db.anthropometry.toArray(), umbralesPuerta(db, getSetting)]);
     const sessions = expandRelative(variables, test.id, raw, withReferenceWeights(anthropometry, players), await pairContext(db, await db.tests.toArray(), test)).sessions;
     // 16/12/2026, pedido del usuario: el suelo de ruido se calcula AQUÍ, una sola vez por test, y no dentro de cada variable: `ruidoPorColumna`
     // recorre todas las sesiones de la plantilla y con 21 variables en la rejilla se repetiría veintiuna veces. El margen sale de las parejas de
@@ -123,12 +129,12 @@ export function useRefData(test) {
     // más el sufijo `.ASIM`, calculado solo para las variables que tienen las dos piernas.
     const ruidoAsim = new Map();
     for (const v of variables.filter((x) => x.testId === test.id && !x.archived)) {
-      const r = ruidoDerivado(sessions, { testId: test.id,
-        valorDe: (s) => { const c = s.values?.[v.id]; const l = Number(c?.L), r = Number(c?.R);
-          return Number.isFinite(l) && Number.isFinite(r) ? asimetriaLR(v, l, r) : null; } });
+      // 23/12/2026: la definición de «asimetría de una sesión» vive en `asimetria-contexto.js` y no aquí. Antes esta línea era una SEGUNDA
+      // definición y además se dejaba fuera a las cinco ASYM que VALD trae ya calculadas, que guardan su valor en el lado 'S'.
+      const r = ruidoDerivado(sessions, { testId: test.id, valorDe: (s) => asimetriaDeSesion(v, s) });
       if (r) ruidoAsim.set(`${test.id}.${v.id}.ASIM`, r);
     }
-    return { sessions, players, records, positions, ruido, ruidoAsim, minN: Number.isInteger(minN) && minN >= 1 ? minN : MIN_N_DEFAULT };
+    return { sessions, players, records, positions, ruido, ruidoAsim, umbralesExc, minN: Number.isInteger(minN) && minN >= 1 ? minN : MIN_N_DEFAULT };
   }, [db, test?.id ?? null, version]);
   return data;
 }

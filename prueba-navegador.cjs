@@ -2707,7 +2707,9 @@ const server = http.createServer((req, res) => {
   check('Asimetrías con Personal Best: la columna lo indica con la fecha', f2.length > 0 && f2.every((x) => /^Personal Best · \d/.test(x)), f2.slice(0, 2).join('|'));
   await page.locator('input[name="asim-base"]').nth(0).check(); await page.waitForTimeout(300);
   check('Asimetrías: barras azules (L) y naranjas (R) y texto coloreado', (await page.locator('.asim-svg .bar-l').count()) > 0 && (await page.locator('.asim-svg .bar-r').count()) > 0 && (await page.locator('table.asim td .asim-r').count()) > 0 && (await page.locator('table.asim td .asim-l').count()) > 0);
-  check('Asimetrías: encabezados de bloque y subbloque en mayúscula', (await page.locator('.asim-h-bloque').first().evaluate((e) => getComputedStyle(e).textTransform)) === 'uppercase' && (await page.locator('.asim-h-sub').first().evaluate((e) => getComputedStyle(e).textTransform)) === 'uppercase');
+  // 23/12/2026: el usuario cambia de criterio y los pasa a tipo frase, alineados con el resto del dashboard. La prueba sigue existiendo, al revés:
+  // lo que vigila es que nadie vuelva a meter mayúsculas aquí por inercia de la orden vieja del 26/11.
+  check('Asimetrías: encabezados de bloque y subbloque en tipo frase', (await page.locator('.asim-h-bloque').first().evaluate((e) => getComputedStyle(e).textTransform)) === 'none' && (await page.locator('.asim-h-sub').first().evaluate((e) => getComputedStyle(e).textTransform)) === 'none');
   const colores = await page.evaluate(() => { const c = (s) => getComputedStyle(document.querySelector(s)).color; return { l: c('table.asim td .asim-l'), r: c('table.asim td .asim-r') }; });
   check('colores de asimetría: azul para Left y naranja para Right', colores.l === 'rgb(49, 179, 254)' && colores.r === 'rgb(252, 145, 47)', JSON.stringify(colores));
   await shot('asimetrias');
@@ -2893,10 +2895,15 @@ const server = http.createServer((req, res) => {
     const orden = await page.evaluate(() => {
       const titulos = [...document.querySelectorAll('h3.sec-titulo, h4.sec-titulo')].map((h) => h.textContent.replace(/\s+/g, ' ').trim());
       const i = (re) => titulos.findIndex((t) => re.test(t));
-      return { titulos, asim: i(/Interlimb Asymmetry Over Time/i), cohen: i(/CMJ asymmetries by jump phase/i), bench: i(/Benchmark-Contextualized Positioning/i) };
+      return { titulos, asim: i(/Interlimb Asymmetry Over Time/i), metrica: i(/^Asymmetry by metric$/i), cohen: i(/CMJ asymmetries by jump phase/i), bench: i(/Benchmark-Contextualized Positioning/i) };
     });
     check('Cohen: el bloque se llama «CMJ asymmetries by jump phase»', orden.cohen >= 0, JSON.stringify(orden.titulos.slice(0, 8)));
-    check('Cohen: va justo después de «Interlimb Asymmetry Over Time», antes del Benchmark', orden.asim >= 0 && orden.cohen === orden.asim + 1 && (orden.bench < 0 || orden.bench > orden.cohen), JSON.stringify({ asim: orden.asim, cohen: orden.cohen, bench: orden.bench, titulos: orden.titulos }));
+    // 23/12/2026: el bloque de asimetrías ahora tiene DOS cuadros —«Interlimb Asymmetry Over Time» y, dentro del mismo bloque y pegado a él,
+    // «Asymmetry by metric»—, porque el usuario lo pidió «justo debajo del bloque ya existente». Lo que la orden del 3/12 protege sigue en pie:
+    // Cohen va inmediatamente después de ESE BLOQUE, sin que se cuele nada más entre medias, y antes del Benchmark.
+    const finAsim = orden.metrica >= 0 ? orden.metrica : orden.asim;
+    check('Asimetrías: «Asymmetry by metric» va pegado a «Interlimb Asymmetry Over Time», en el mismo bloque', orden.metrica < 0 || orden.metrica === orden.asim + 1, JSON.stringify({ asim: orden.asim, metrica: orden.metrica, titulos: orden.titulos }));
+    check('Cohen: va justo después del bloque de asimetrías, antes del Benchmark', orden.asim >= 0 && orden.cohen === finAsim + 1 && (orden.bench < 0 || orden.bench > orden.cohen), JSON.stringify({ asim: orden.asim, metrica: orden.metrica, cohen: orden.cohen, bench: orden.bench, titulos: orden.titulos }));
     // 4/12/2026 — la tabla de bandas se ha sustituido por el cuadro «Compensation or capacity?». Las medias y los dos límites de la plantilla ya no
     // ocupan columnas: viven en el TÍTULO de cada etiqueta de banda, que es de donde se leen aquí.
     const tabla = await page.evaluate(() => [...document.querySelectorAll('#cohen-asimetrias table.cohen-comparacion tbody tr')].map((tr) => {
