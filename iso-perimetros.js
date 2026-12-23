@@ -13,6 +13,7 @@
 // grueso no es mejor ni peor), así que su color dice la POSICIÓN en La Liga, no la calidad, exactamente como en el resto del dashboard (D14).
 import { mismoTest } from './nombres.js';
 import { buildReference, evaluate, MIN_N_DEFAULT } from './percentiles.js';
+import { nf, nfFijo } from './util.js';
 
 export const KNEE_ISO = 'Run-Specific Knee Iso-Push';
 export const ANKLE_ISO = 'Run-Specific Ankle Iso-Push';
@@ -224,9 +225,11 @@ export function orientacionRatio({ ratio, pctKnee, pctAnkle }) {
 // Nada de esto habla de calidad muscular ni de causas: un perímetro incluye grasa, hueso y edema, y no se dirige en una dirección «mejor/peor».
 export const PCT_NIVEL_ALTO = 65;
 const LADO_ES = { L: 'left', R: 'right' };
-const n1 = (x) => Number(x).toLocaleString('es-ES', { maximumFractionDigits: 1 });
+// 23/12/2026: eran dos formateadores propios. Ahora envuelven el compartido de util.js: un solo sitio donde se decide cómo se escribe un
+// número. `n2` conserva los dos decimales fijos, que es lo que distingue un ratio de un valor.
+const n1 = (x) => nf(x, 1);
 // El ratio se escribe siempre con dos decimales, como en la celda de arriba: un «1,1» al lado de un «1,14» parece otro número.
-const n2 = (x) => Number(x).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const n2 = (x) => nfFijo(x, 2);
 const p0 = (x) => `P${Math.round(x)}`;
 
 // La pierna con el valor MÁS BAJO: 'L', 'R', null si son iguales, undefined si falta alguna medida.
@@ -247,7 +250,7 @@ const RESUMEN = {
 const RESUMEN_NIVEL = { 'bajo-bajo': 'low strength and low perimeter', 'bajo-alto': 'low strength with high perimeter', 'alto-bajo': 'high strength with low perimeter' };
 
 // Cómo se nombra cada grado dentro de una frase. Los nombres de Cohen van en inglés en las tablas, pero aquí la conclusión se lee como prosa.
-export const GRADO_TEXTO = { normal: 'NORMAL for the squad', 'mod-alta': 'MOD HIGH: above squad mean + 0.5 SD', alta: 'HIGH: above squad mean + 1 SD' };
+export const GRADO_TEXTO = { normal: 'NORMAL for La Liga', 'mod-alta': 'MOD HIGH: above the La Liga mean + 0.5 SD', alta: 'HIGH: above the La Liga mean + 1 SD' };
 
 export function conclusionPerimetro({ fuerza, perimetro }) {
   const lineas = [];
@@ -266,13 +269,13 @@ export function conclusionPerimetro({ fuerza, perimetro }) {
   } else if (lf === lp) {
     lineas.push({ clave: 'coinciden', texto: `The weaker leg (${LADO_ES[lf]}) is also the one with the smaller perimeter. Strength asymmetry ${tf ?? '—'}; perimeter ${tp ?? '—'}. They agree on side, which is not the same as being correlated: with a single player there is no correlation to compute.` });
   } else {
-    lineas.push({ clave: 'discrepan', texto: `No agreement: strength is lower on the ${LADO_ES[lf]} and perimeter on the ${LADO_ES[lp]}. Strength asymmetry ${tf ?? '—'}; perimeter ${tp ?? '—'}. Look first at the one with the larger grade: that is the big one for this squad.` });
+    lineas.push({ clave: 'discrepan', texto: `No agreement: strength is lower on the ${LADO_ES[lf]} and perimeter on the ${LADO_ES[lp]}. Strength asymmetry ${tf ?? '—'}; perimeter ${tp ?? '—'}. Look first at the one with the larger grade: that is the big one in La Liga.` });
   }
   // 3) Nivel absoluto, pierna por pierna: percentil de fuerza y de perímetro a la vez.
   for (const sd of ['L', 'R']) {
     const f = fuerza?.[sd]?.pct, p = perimetro?.[sd]?.pct;
     if (!Number.isFinite(f) || !Number.isFinite(p)) continue;
-    if (f <= PCT_NIVEL_MIN && p <= PCT_NIVEL_MIN) lineas.push({ clave: 'bajo-bajo', lado: sd, texto: `${LADO_ES[sd] === 'left' ? 'Left' : 'Right'} leg: low strength (${p0(f)}) with low perimeter (${p0(p)}) for this squad.` });
+    if (f <= PCT_NIVEL_MIN && p <= PCT_NIVEL_MIN) lineas.push({ clave: 'bajo-bajo', lado: sd, texto: `${LADO_ES[sd] === 'left' ? 'Left' : 'Right'} leg: low strength (${p0(f)}) with low perimeter (${p0(p)}) for La Liga.` });
     else if (f <= PCT_NIVEL_MIN && p >= PCT_NIVEL_ALTO) lineas.push({ clave: 'bajo-alto', lado: sd, texto: `${LADO_ES[sd] === 'left' ? 'Left' : 'Right'} leg: low strength (${p0(f)}) with high perimeter (${p0(p)}). Segment size is not matched by relative strength.` });
     else if (f >= PCT_NIVEL_ALTO && p <= PCT_NIVEL_MIN) lineas.push({ clave: 'alto-bajo', lado: sd, texto: `${LADO_ES[sd] === 'left' ? 'Left' : 'Right'} leg: high strength (${p0(f)}) with low perimeter (${p0(p)}).` });
   }

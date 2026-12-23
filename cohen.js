@@ -27,6 +27,8 @@
 
 // Las tres bandas, en el orden en que empeoran. Los límites no se solapan y el borde exacto cae SIEMPRE en la banda mejor (misma regla que el usuario
 // fijó el 30/11/2026 para el ratio knee÷ankle: «el P35 exacto cuenta como por encima»). Cohen las escribe así: 0 a +0,5 SD, +0,5 a +1 SD, > 1 SD.
+import { nf } from './util.js';
+
 export const BANDAS_COHEN = [
   { clave: 'normal', titulo: 'NORMAL', banda: 'verde', rango: '0 to mean + 0.5 SD' },
   { clave: 'mod-alta', titulo: 'MOD HIGH', banda: 'amarillo', rango: 'mean + 0.5 SD to mean + 1 SD' },
@@ -53,12 +55,16 @@ export function mediaSd(valores) {
 // Las dos líneas que separan las bandas de UNA variable, a partir de las asimetrías de la plantilla (en MAGNITUD: Cohen clasifica cuánta asimetría
 // hay, no hacia qué pierna). `minN` es la misma «muestra mínima» configurable que usan los percentiles: no se inventa un segundo umbral que el
 // usuario no conozca ni pueda cambiar.
-export function bandasDe({ valores, minN = 10 }) {
+// 23/12/2026: antes ponía `minN = 10` por defecto, justo debajo de este comentario que dice que el mínimo es el configurable. El comentario y el
+// código decían cosas distintas, y un segundo 10 escrito aquí es exactamente el umbral que el usuario no puede cambiar. Ahora es obligatorio: si
+// no llega, no se inventa, se dice.
+export function bandasDe({ valores, minN }) {
   const { n, media, sd } = mediaSd((valores ?? []).map((x) => (Number.isFinite(x) ? Math.abs(x) : x)));
   const base = { n, minN, media, sd, limite05: null, limite1: null, suficiente: false, razon: null };
+  if (!Number.isInteger(minN) || minN < 1) return { ...base, razon: 'The minimum sample was not supplied, so no bands can be set.' };
   if (n < minN) return { ...base, razon: `Insufficient sample to set the bands (N = ${n}, minimum ${minN}).` };
   if (!Number.isFinite(sd)) return { ...base, razon: 'More than one player is required to compute the standard deviation.' };
-  if (sd === 0) return { ...base, razon: 'All squad asymmetries are identical: the standard deviation is 0, so no bands can be set.' };
+  if (sd === 0) return { ...base, razon: 'All La Liga asymmetries are identical: the standard deviation is 0, so no bands can be set.' };
   return { ...base, limite05: media + 0.5 * sd, limite1: media + sd, suficiente: true };
 }
 
@@ -114,7 +120,7 @@ export const ordenarPorFase = (filas) => [...filas].sort((a, b) => (a.def?.orden
 
 // `entradas` = una por variable: { variable, pct (con signo: derecha +, izquierda −), fecha, valores (las asimetrías de la plantilla en esa variable) }.
 // Devuelve las filas ya clasificadas y ordenadas por fase, cada una con su banda y su lado.
-export function perfilAsimetriasCmj({ entradas = [], minN = 10 } = {}) {
+export function perfilAsimetriasCmj({ entradas = [], minN } = {}) {
   const filas = entradas
     .map((e) => {
       const def = defAsimetriaCmj(e.variable);
@@ -144,7 +150,7 @@ export function discrepancias(filas) {
   const apreciables = con.filter((f) => f.banda !== 'normal' && f.lado);
   const lados = [...new Set(apreciables.map((f) => f.lado))];
   const motivos = [];
-  if (altas.length) motivos.push({ clave: 'alta', texto: `${altas.length === 1 ? 'One asymmetry' : `${altas.length} asymmetries`} above squad mean + 1 SD: ${altas.map((f) => f.def.titulo).join(', ')}.` });
+  if (altas.length) motivos.push({ clave: 'alta', texto: `${altas.length === 1 ? 'One asymmetry' : `${altas.length} asymmetries`} above the La Liga mean + 1 SD: ${altas.map((f) => f.def.titulo).join(', ')}.` });
   if (lados.length > 1) motivos.push({ clave: 'lado', texto: `The phases do not point to the same leg: ${apreciables.map((f) => `${f.def.titulo} towards the ${f.lado === 'L' ? 'left' : 'right'}`).join('; ')}.` });
   // Se nombran las MEDIDAS y no las fases: el frenado tiene dos medidas, así que si una sale alta y la otra normal, nombrar la fase haría que
   // «frenado excéntrico» apareciera en las dos listas de la misma frase y pareciera una contradicción.
@@ -159,7 +165,7 @@ export function resumenSinMarca(perfil) {
   const con = (perfil?.filas ?? []).filter((f) => f.banda !== null);
   const apreciables = con.filter((f) => f.banda !== 'normal');
   const lados = [...new Set(apreciables.map((f) => f.lado).filter(Boolean))];
-  const partes = [`None of the ${con.length} graded asymmetries exceeds squad mean + 1 SD`];
+  const partes = [`None of the ${con.length} graded asymmetries exceeds the La Liga mean + 1 SD`];
   if (!apreciables.length) partes.push('and all stay below + 0.5 SD');
   else if (apreciables.length === 1) partes.push(`and only one (${apreciables[0].def.titulo}) exceeds + 0.5 SD`);
   else partes.push(`${lados.length === 1 ? `and the ${apreciables.length} that exceed + 0.5 SD point to the same leg` : `and the ${apreciables.length} that exceed + 0.5 SD do not all point to the same leg, though none reaches HIGH`}`);
@@ -169,7 +175,7 @@ export function resumenSinMarca(perfil) {
 // La recomendación que Cohen escribe en todos sus informes cuando marca a un jugador. Es la única conclusión suya que se automatiza tal cual, porque
 // es una regla, no una interpretación: si hay asimetría en el salto bilateral, el bilateral no distingue la causa y hay que ir al unilateral.
 export const RECOMENDACION_COHEN = 'With a flagged asymmetry in the bilateral jump it is worth looking at the single-leg jump and at per-leg strength, which is what separates the two possible causes: a CAPACITY DEFICIT (the leg does not produce that force, so the unilateral test is asymmetric too) or a COMPENSATORY STRATEGY (the leg produces when measured alone but is not used the same way in the bilateral jump).';
-export const NOTA_BANDA_COHEN = 'The bands are Daniel Cohen’s: computed from the mean and standard deviation of your own squad for that same variable, so a given percentage can be NORMAL in one variable and HIGH in another. Unlike the percentiles, the player DOES count towards that mean: with a small squad their own asymmetry pulls the mean it is compared against.';
+export const NOTA_BANDA_COHEN = 'The bands are Daniel Cohen’s: computed from the mean and standard deviation of La Liga for that same variable, so a given percentage can be NORMAL in one variable and HIGH in another. Unlike the percentiles, the player DOES count towards that mean: with few players their own asymmetry pulls the mean it is compared against.';
 
 // ---------- Orientación del perfil de salto ----------
 
@@ -205,12 +211,12 @@ export function orientacionCualidades({ reactiva = null, propulsiva = null, sepa
   const alta = (x) => x >= UMBRAL_MEDIA;
   const cifras = `${reactiva.nombre}: ${Math.round(r)}. ${propulsiva.nombre}: ${Math.round(p)}.`;
   if (alta(r) && alta(p)) {
-    return { ...base, dif, clave: 'ambas-altas', titulo: 'Both qualities at or above the squad median', resumen: 'No clear priority',
-      texto: `Neither falls below the squad median, so the profile does not point to a priority on its own. ${cifras}` };
+    return { ...base, dif, clave: 'ambas-altas', titulo: 'Both qualities at or above the La Liga median', resumen: 'No clear priority',
+      texto: `Neither falls below the La Liga median, so the profile does not point to a priority on its own. ${cifras}` };
   }
   if (!alta(r) && !alta(p)) {
     return { ...base, dif, clave: 'ambas-bajas', titulo: 'Both qualities below the median', resumen: 'Both below',
-      texto: `Both fall below the squad median. The gap between them only shows which one lags less, not which to prioritise: this reading gives no direction. ${cifras}` };
+      texto: `Both fall below the La Liga median. The gap between them only shows which one lags less, not which to prioritise: this reading gives no direction. ${cifras}` };
   }
   if (Math.abs(dif) < separacion) {
     return { ...base, dif, clave: 'equilibrado', titulo: 'Balanced profile', resumen: 'Balanced',
@@ -218,10 +224,10 @@ export function orientacionCualidades({ reactiva = null, propulsiva = null, sepa
   }
   if (dif > 0) {
     return { ...base, dif, clave: 'reactivo-con-deficit-de-fuerza', titulo: 'Reactive, with force production lagging', resumen: 'Force production lagging',
-      texto: `The player is reactive and stiff — at or above the squad mean — while force production lags: expresses well the little it produces. This is the profile Cohen describes in the Yan Couto report, concluding that strength (eccentric and maximal) comes before more plyometrics. ${cifras}` };
+      texto: `The player is reactive and stiff — at or above the La Liga mean — while force production lags: expresses well the little it produces. This is the profile Cohen describes in the Yan Couto report, concluding that strength (eccentric and maximal) comes before more plyometrics. ${cifras}` };
   }
   return { ...base, dif, clave: 'fuerza-con-deficit-reactivo', titulo: 'Produces force, with reactivity lagging', resumen: 'Reactivity lagging',
-    texto: `The player produces force — at or above the squad mean — but expresses it poorly in the fast cycle: stiffness and RSI below. This is the inverse of the Yan Couto profile. ${cifras}` };
+    texto: `The player produces force — at or above the La Liga mean — but expresses it poorly in the fast cycle: stiffness and RSI below. This is the inverse of the Yan Couto profile. ${cifras}` };
 }
 
 // Corroboración con el Drop Jump, que es el otro dato que Cohen mira en ese mismo resumen: un tiempo de contacto LARGO con una altura de salto buena
@@ -243,8 +249,8 @@ export function corroboracionDropJump({ contacto = null, altura = null } = {}) {
 // Los cinco quintiles tal como los escribe Cohen en sus mapas de calor: «0-20, 21-40, 41-60, 61-80, 81-100». El borde exacto cae en el quintil de
 // abajo, igual que en todas las demás bandas del dashboard.
 export const QUINTILES = [
-  { n: 1, titulo: 'Q1', rango: '0–20', desc: 'the squad’s lowest fifth' },
-  { n: 2, titulo: 'Q2', rango: '21–40', desc: '' }, { n: 3, titulo: 'Q3', rango: '41–60', desc: 'the middle of the squad' },
+  { n: 1, titulo: 'Q1', rango: '0–20', desc: 'the lowest fifth of La Liga' },
+  { n: 2, titulo: 'Q2', rango: '21–40', desc: '' }, { n: 3, titulo: 'Q3', rango: '41–60', desc: 'the middle of La Liga' },
   { n: 4, titulo: 'Q4', rango: '61–80', desc: '' }, { n: 5, titulo: 'Q5', rango: '81–100', desc: 'the highest fifth' },
 ];
 export const quintilDe = (percentil) => (!Number.isFinite(percentil) ? null : percentil <= 20 ? 1 : percentil <= 40 ? 2 : percentil <= 60 ? 3 : percentil <= 80 ? 4 : 5);
@@ -260,7 +266,7 @@ export function discordanciaQuintiles(quintiles) {
   const min = Math.min(...qs), max = Math.max(...qs);
   return { discordante: max - min >= SEPARACION_QUINTILES, min, max, rango: max - min, n: qs.length };
 }
-export const TEXTO_DISCORDANCIA = 'Discordant player: in the lowest squad quintiles for some variables and in the highest for others. The mean percentile hides it, because averaging the two extremes lands in the middle.';
+export const TEXTO_DISCORDANCIA = 'Discordant player: in the lowest La Liga quintiles for some variables and in the highest for others. The mean percentile hides it, because averaging the two extremes lands in the middle.';
 
 // ---------- Cambio longitudinal en desviaciones típicas del grupo (3/12/2026) ----------
 
@@ -274,4 +280,4 @@ export function cambioEnSd({ actual, referencia, valoresGrupo }) {
   return (actual - referencia) / sd;
 }
 // Texto corto para la celda: el signo siempre escrito, porque un cambio de −1,2 SD y otro de +1,2 SD se parecen demasiado de un vistazo.
-export const textoSd = (sd, d = 1) => (Number.isFinite(sd) ? `${sd >= 0 ? '+' : '−'}${Math.abs(sd).toLocaleString('es-ES', { maximumFractionDigits: d })} SD` : null);
+export const textoSd = (sd, d = 1) => (Number.isFinite(sd) ? `${sd >= 0 ? '+' : '−'}${nf(Math.abs(sd), d)} SD` : null);

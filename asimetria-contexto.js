@@ -26,11 +26,15 @@
 import { asimetriaLR, isAsymVariable, esDiferenciaAbsoluta } from './catalogo.js';
 import { valoresAsimetriaPlantilla } from './percentiles.js';
 import { ruidoDerivado, MIN_PAREJAS, K_IC95, K_IC90 } from './ruido.js';
+import { MIN_N_DEFAULT } from './percentiles.js';
 import { defBanda } from './cohen.js';
 
 // El mismo mínimo de jugadores que el usuario fijó para los percentiles (D52). Por debajo no se dibuja banda: una banda hecha con seis
 // jugadores parece un dato y no lo es.
-export const MIN_JUGADORES = 10;
+// 23/12/2026: el mínimo de jugadores NO se define aquí. Es el mismo que usan los percentiles y el usuario lo cambia en Ajustes
+// (`percentileMinN`), así que un número propio en este archivo significaría que subir el mínimo en Ajustes afecta a los percentiles y no a
+// las asimetrías. Se reexporta con el nombre viejo para no tocar a quien ya lo importaba.
+export const MIN_JUGADORES = MIN_N_DEFAULT;
 
 export const NIVELES = ['ruido', 'normal', 'mod-alta', 'alta'];
 
@@ -120,10 +124,10 @@ export function nivelDe(pct, { ruido = null, cohen = null, confianza = CONFIANZA
     return { lado, nivel: 'ruido', i: 0, rotulo: rotuloNivel('ruido'), razon: `Within the measurement margin (±${margen.toFixed(1)}): it cannot be told apart from error.` };
   }
   const banda = cohen?.banda ?? null;
-  if (banda === 'alta') return { lado, nivel: 'alta', i: 3, rotulo: rotuloNivel('alta'), razon: 'Above the squad mean plus one standard deviation.' };
-  if (banda === 'mod-alta') return { lado, nivel: 'mod-alta', i: 2, rotulo: rotuloNivel('mod-alta'), razon: 'Between half and one standard deviation above the squad mean.' };
-  if (banda === 'normal') return { lado, nivel: 'normal', i: 1, rotulo: rotuloNivel('normal'), razon: 'Within what is normal in this squad.' };
-  return { lado, nivel: 'normal', i: 1, rotulo: rotuloNivel('normal'), razon: cohen?.razon ?? 'No squad grade: not enough players.' };
+  if (banda === 'alta') return { lado, nivel: 'alta', i: 3, rotulo: rotuloNivel('alta'), razon: 'Above the La Liga mean plus one standard deviation.' };
+  if (banda === 'mod-alta') return { lado, nivel: 'mod-alta', i: 2, rotulo: rotuloNivel('mod-alta'), razon: 'Between half and one standard deviation above the La Liga mean.' };
+  if (banda === 'normal') return { lado, nivel: 'normal', i: 1, rotulo: rotuloNivel('normal'), razon: 'Within what is normal in La Liga.' };
+  return { lado, nivel: 'normal', i: 1, rotulo: rotuloNivel('normal'), razon: cohen?.razon ?? 'No La Liga grade: not enough players.' };
 }
 
 // Clase CSS del color, que es la MISMA en los dos gráficos y en las insignias. El lado da el color y el nivel la intensidad.

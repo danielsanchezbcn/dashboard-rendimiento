@@ -12,6 +12,7 @@
 //  - Los cambios quedan en el registro de acciones (campo, valor anterior y nuevo). Es configuración, no datos de jugadores.
 
 import { audit } from './db.js';
+import { nf } from './util.js';
 
 export const GRAVITY = 9.80665; // m/s², una sola constante en toda la aplicación (D5).
 export const SW_FACTOR_DEFAULT = 0.29; // D27: SW = 29 % del peso corporal; configurable y versionado; sin fuente verificada.
@@ -50,7 +51,7 @@ export function asymText(pct, d = 1) {
   if (typeof pct !== 'number' || !Number.isFinite(pct)) return '—';
   const a = Math.abs(pct);
   if (a < 0.05) return '0 %';
-  return `${a.toLocaleString('es-ES', { maximumFractionDigits: d })} % ${pct > 0 ? 'R' : 'L'}`;
+  return `${nf(a, d)} % ${pct > 0 ? 'R' : 'L'}`;
 }
 export const asymSideLetter = (pct) => (typeof pct !== 'number' || !Number.isFinite(pct) || Math.abs(pct) < 0.05 ? '' : pct > 0 ? 'R' : 'L');
 

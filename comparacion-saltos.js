@@ -35,6 +35,7 @@ import { bandaDe } from './cohen.js';
 // tenía `asimetriaLR` en catalogo.js, con `max(|L|,|R|)` en lugar de `max(L, R)`: dos definiciones distintas del mismo concepto bajo el mismo
 // nombre, que es exactamente el fallo que costó caro en el bloque Déficits. Una sola definición en todo el dashboard (4/12/2026).
 import { asymmetryPct } from './catalogo.js';
+import { nf } from './util.js';
 
 // 4/12/2026 — SE QUITA el tope de 90 días que había aquí. Decisión del usuario, y es la correcta: «no siempre voy a tener los datos ideales pero
 // no por ello quiero dejar de tener esa referencia». Un tope esconde la comparación justo cuando el dato es escaso, que es cuando más falta hace, y
@@ -63,10 +64,10 @@ export function nivelPiernaBaja({ L, R, valores, direccion = 'higher', umbralSd 
   const peorEsMenor = direccion === 'higher';
   const valor = peorEsMenor ? Math.min(L, R) : Math.max(L, R);
   const lado = (peorEsMenor ? (L <= R) : (L >= R)) ? 'L' : 'R';
-  if (xs.length < 2) return { ...base, valor, lado, razon: 'More than one squad value is required to compute the standard deviation.' };
+  if (xs.length < 2) return { ...base, valor, lado, razon: 'More than one La Liga value is required to compute the standard deviation.' };
   const media = xs.reduce((a, b) => a + b, 0) / xs.length;
   const sd = Math.sqrt(xs.reduce((a, x) => a + (x - media) ** 2, 0) / (xs.length - 1));
-  if (!(sd > 0)) return { ...base, valor, lado, media, sd, razon: 'All squad legs have the same value: the standard deviation is 0.' };
+  if (!(sd > 0)) return { ...base, valor, lado, media, sd, razon: 'All La Liga legs have the same value: the standard deviation is 0.' };
   // z se orienta para que NEGATIVO sea siempre «peor», cualquiera que sea la dirección de la variable.
   const z = ((valor - media) / sd) * (peorEsMenor ? 1 : -1);
   const clave = z < -umbralSd ? 'bajo' : z > umbralSd ? 'alto' : 'medio';
@@ -92,7 +93,7 @@ const pierna = (lado) => (lado === 'L' ? 'left' : lado === 'R' ? 'right' : null)
 // distingue del error de medida de la propia prueba (CV de 3,7 a 13,7 % en Bishop 2019), así que llamarla asimetría sería inventar una señal.
 const apreciable = (banda) => banda !== null && banda !== undefined && banda !== 'normal';
 
-const pc = (x) => `${Math.abs(x).toLocaleString('es-ES', { maximumFractionDigits: 1 })} %`;
+const pc = (x) => `${nf(Math.abs(x), 1)} %`;
 
 // La trampa que destapan sus propios datos (jugador real, 4/12/2026): una medida con 13 % de asimetría en el CMJ y 15,8 % en el SL CMJ salía como
 // «posible compensación», porque 13 % es MOD HIGH entre los CMJ de la plantilla mientras que 15,8 % es corriente entre los SL CMJ. La CLASIFICACIÓN
@@ -114,18 +115,18 @@ export function veredictoMedida({ cmj, sl, nivel } = {}) {
   const altaC = hayC && apreciable(cmj.banda), altaS = apreciable(sl.banda);
   const mismoLado = cmj?.lado && sl?.lado && cmj.lado === sl.lado;
   const pBaja = pierna(nivel?.lado);
-  const situacion = nivel?.clave === 'bajo' ? `and that leg is below the squad` : nivel?.clave === 'alto' ? `but that leg is above the squad` : nivel?.clave === 'medio' ? `and that leg is at the squad mean` : null;
+  const situacion = nivel?.clave === 'bajo' ? `and that leg is below La Liga` : nivel?.clave === 'alto' ? `but that leg is above La Liga` : nivel?.clave === 'medio' ? `and that leg is at the La Liga mean` : null;
 
   if (!altaC && !altaS) {
-    return { clave: 'ninguna', lectura: 'Neither test exceeds squad mean + 0.5 SD: there is no asymmetry to interpret.' };
+    return { clave: 'ninguna', lectura: 'Neither test exceeds the La Liga mean + 0.5 SD: there is no asymmetry to interpret.' };
   }
   if (altaC && !altaS) {
-    return { clave: 'compensacion', lectura: `Stands out in the bilateral jump (towards the ${pierna(cmj.lado) ?? '—'}) and not in the unilateral, where its asymmetry is common in this squad. Consistent with a compensatory strategy: the leg produces when measured alone but is not used the same way in the bilateral jump.${notaEscala(cmj, sl, 'sl')}` };
+    return { clave: 'compensacion', lectura: `Stands out in the bilateral jump (towards the ${pierna(cmj.lado) ?? '—'}) and not in the unilateral, where its asymmetry is common in La Liga. Consistent with a compensatory strategy: the leg produces when measured alone but is not used the same way in the bilateral jump.${notaEscala(cmj, sl, 'sl')}` };
   }
   if (!altaC && altaS) {
     if (nivel?.clave === 'bajo') return { clave: 'capacidad', lectura: `The asymmetry stands out when each leg is measured separately and not in the bilateral jump${pBaja ? `; the ${pBaja} leg is the low one ${situacion}` : ''}. Consistent with a capacity deficit that the bilateral jump masks, because the other leg compensates.${notaEscala(cmj, sl, 'cmj')}` };
-    if (nivel?.clave) return { clave: 'dominancia', lectura: `The asymmetry appears only in the unilateral${pBaja ? `, with the ${pBaja} leg below the other` : ''}, but that leg ${nivel.clave === 'alto' ? 'is above the squad' : 'is at the squad mean'}. This is between-leg dominance and not a deficit: the low leg is not below the squad.` };
-    return { clave: 'solo-unilateral', lectura: `The asymmetry appears only in the unilateral. The low leg could not be placed against the squad${nivel?.razon ? ` (${nivel.razon.toLowerCase()})` : ''}, so a deficit cannot be told apart from dominance.` };
+    if (nivel?.clave) return { clave: 'dominancia', lectura: `The asymmetry appears only in the unilateral${pBaja ? `, with the ${pBaja} leg below the other` : ''}, but that leg ${nivel.clave === 'alto' ? 'is above La Liga' : 'is at the La Liga mean'}. This is between-leg dominance and not a deficit: the low leg is not below La Liga.` };
+    return { clave: 'solo-unilateral', lectura: `The asymmetry appears only in the unilateral. The low leg could not be placed against La Liga${nivel?.razon ? ` (${nivel.razon.toLowerCase()})` : ''}, so a deficit cannot be told apart from dominance.` };
   }
   if (!mismoLado) {
     return { clave: 'discrepante', lectura: `Both tests show an appreciable asymmetry but point to DIFFERENT legs (CMJ towards the ${pierna(cmj.lado) ?? '—'}, SL CMJ towards the ${pierna(sl.lado) ?? '—'}). Not interpreted: this is the pattern the literature attributes to task specificity, and both measures should be repeated before concluding anything.` };
@@ -164,7 +165,7 @@ export function resumenComparacion(r) {
   if (r.compensacion) partes.push(`${r.compensacion} consistent with compensation`);
   if (r.dominancia) partes.push(`${r.dominancia} with dominance and no deficit`);
   if (r.discrepante) partes.push(`${r.discrepante} with the two tests pointing to different legs`);
-  if (!partes.length) return `None of the ${r.conSl} measures compared exceeds squad mean + 0.5 SD in either test.`;
+  if (!partes.length) return `None of the ${r.conSl} measures compared exceeds the La Liga mean + 0.5 SD in either test.`;
   return `Of the ${r.conSl} measures compared: ${partes.join(', ')}.`;
 }
 
@@ -222,7 +223,7 @@ export function bandaSl(pct, bandas) {
   return bandaDe(Number.isFinite(pct) ? Math.abs(pct) : null, bandas);
 }
 
-export const NOTA_COMPARACION = 'The two tests are not interchangeable: in this squad they agree on side little more than by chance (Kappa 0.00 to 0.19 over 49 players), as in the literature. That is why they are read together rather than one instead of the other. Verdicts are conditional: the pattern is consistent with that reading, it does not prove it.';
+export const NOTA_COMPARACION = 'The two tests are not interchangeable: in La Liga they agree on side little more than by chance (Kappa 0.00 to 0.19 over 49 players), as in the literature. That is why they are read together rather than one instead of the other. Verdicts are conditional: the pattern is consistent with that reading, it does not prove it.';
 export const FUENTES_COMPARACION = [
   { texto: 'Cabarkapa D, Cabarkapa DV, Fry AC (2025). Inter-limb asymmetries in professional male basketball and volleyball players: bilateral vs. unilateral jump comparison. Int Biomech 12(1):28-34.', doi: '10.1080/23335432.2025.2554589' },
   { texto: 'Bishop C y cols. (2020). Comparing the magnitude and direction of asymmetry during the squat, countermovement and drop jump tests in elite youth female soccer players. J Sports Sci 38(11-12):1296-1303.', doi: '10.1080/02640414.2019.1649525' },

@@ -20,3 +20,12 @@ export const todayIso = (now = new Date()) => {
 };
 
 export const fmtDay = (iso) => (iso ? iso.split('-').reverse().join('/') : '—');
+
+// Una MARCA DE TIEMPO (milisegundos) escrita como las fechas del dashboard: dd/mm/aaaa con ceros delante. 23/12/2026: el historial de versiones
+// del catálogo era el único sitio que formateaba una fecha por su cuenta (`toLocaleDateString('es-ES')`), y esa no rellena con ceros: «3/1/2026»
+// junto a los «03/01/2026» del resto.
+export const fmtStamp = (ms) => {
+  if (!Number.isFinite(Number(ms))) return '—';
+  const d = new Date(Number(ms));
+  return fmtDay(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+};

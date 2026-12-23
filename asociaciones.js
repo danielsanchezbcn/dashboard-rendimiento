@@ -71,7 +71,12 @@ export function valorDeJugador(sessions, playerId, o, from, to, basis) {
   return personalAverage(pts);
 }
 
-export function crossSectional({ sessions, players, histories, x, y, from, to, posQ = 'all', season = 'all', ids = null, anonimo = false, includeSynthetic = false, minN = 10, basis = 'pa' }) {
+// El N mínimo de una CORRELACIÓN, que no es el de un percentil: lo fijó el usuario el 7/11/2026 junto con el criterio estadístico de la vista de
+// relaciones («Spearman principal + Pearson, N mínimo 10»). Coincide en número con la muestra mínima de los percentiles y NO es lo mismo: aquella
+// se cambia en Ajustes y esta es una regla del método. Estaba escrita como un 10 suelto en dos firmas; ahora se llama por su nombre.
+export const MIN_N_CORRELACION = 10;
+
+export function crossSectional({ sessions, players, histories, x, y, from, to, posQ = 'all', season = 'all', ids = null, anonimo = false, includeSynthetic = false, minN = MIN_N_CORRELACION, basis = 'pa' }) {
   const obs = [];
   const etq = etiquetador(players, anonimo);
   for (const p of poblacion({ players, histories, posQ, season, ids, includeSynthetic })) {
@@ -89,7 +94,7 @@ export function crossSectional({ sessions, players, histories, x, y, from, to, p
   return { mode: 'cross', basis, obs, n: obs.length, minN, sufficient, spearman: sufficient ? girar(spearmanResult(xs, ys)) : null, pearson: sufficient ? girar(pearsonResult(xs, ys)) : null, invX: sgx < 0, invY: sgy < 0, hasSynthetic: obs.some((o) => o.synthetic) };
 }
 
-export function withinPlayer({ sessions, players, histories, x, y, from, to, posQ = 'all', season = 'all', ids = null, anonimo = false, includeSynthetic = false, minN = 10 }) {
+export function withinPlayer({ sessions, players, histories, x, y, from, to, posQ = 'all', season = 'all', ids = null, anonimo = false, includeSynthetic = false, minN = MIN_N_CORRELACION }) {
   const obs = [];
   const etq = etiquetador(players, anonimo);
   for (const p of poblacion({ players, histories, posQ, season, ids, includeSynthetic })) {

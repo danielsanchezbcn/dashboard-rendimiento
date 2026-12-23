@@ -8,6 +8,7 @@ import { nameMatchesPlayer } from './jugadores.js';
 import { asymmetryPct, asimetriaLR } from './catalogo.js';
 import { audit } from './db.js';
 import { isIsoDay } from './fechas.js';
+import { nf } from './util.js';
 
 const SIDE_KEY = { L: 'L', R: 'R', S: 'S' };
 
@@ -138,13 +139,13 @@ export const rotuloComp = (base) => ROTULO_COMP[base] ?? ROTULO_COMP.pa;
 export function fmtVar(p) {
   if (p === null || p === undefined || !Number.isFinite(p)) return null;
   const r = Math.round(Math.abs(p) * 10) / 10;
-  return `${r > 0 ? (p > 0 ? '+' : '−') : ''}${r.toLocaleString('es-ES', { maximumFractionDigits: 1 })} %`;
+  return `${r > 0 ? (p > 0 ? '+' : '−') : ''}${nf(r, 1)} %`;
 }
 // Lo mismo, pero en PUNTOS porcentuales: para magnitudes que YA son un porcentaje (una asimetría del 2 % que pasa al 4 % no ha subido «un 100 %», ha subido 2 puntos).
 export function fmtPuntos(p) {
   if (p === null || p === undefined || !Number.isFinite(p)) return null;
   const r = Math.round(Math.abs(p) * 10) / 10;
-  return `${r > 0 ? (p > 0 ? '+' : '−') : ''}${r.toLocaleString('es-ES', { maximumFractionDigits: 1 })} p.p.`;
+  return `${r > 0 ? (p > 0 ? '+' : '−') : ''}${nf(r, 1)} p.p.`;
 }
 
 // % de la última sesión frente a la base mostrada (con «Latest», frente a la sesión anterior). Misma definición que usa `columnasNormativas`.

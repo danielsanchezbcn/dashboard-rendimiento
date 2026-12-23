@@ -24,6 +24,7 @@ import { PREMIER_SEASON } from './premier.js';
 import { nivelDe, kDe, CONFIANZA_DEFECTO, MIN_JUGADORES } from './asimetria-contexto.js';
 import { defBanda } from './cohen.js';
 import { GradoCohen } from './asim-ui.js';
+import { estiloRef, dashSvg } from './convenio.js';
 
 // La píldora del grado, dibujada en SVG con el mismo aspecto que la de las tablas (`.grado-band`): fondo negro y letra de color. Un SVG no
 // puede meter HTML dentro, así que hay dos dibujos del mismo objeto; lo que NO se duplica es la decisión —el texto y el color salen de
@@ -57,11 +58,23 @@ const MARGEN = 16;
 // Ahora el grado va escrito en su píldora, pegado a su fila, y aquí solo se explica el FONDO: qué son la franja gris y las bandas de color.
 const MUESTRA_W = 34, MUESTRA_H = 13;
 
+// Una muestra de la leyenda dibujada DESDE el convenio: mismo color, mismo trazo y mismo remate que la línea real del gráfico.
+function MuestraRef({ clave, sufijo = '' }) {
+  const e = estiloRef(clave, 2);
+  return html`<${Muestra} texto=${`${e.rotulo}${sufijo}`}>
+    <line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} stroke=${e.color} stroke-width=${e.w}
+      stroke-dasharray=${dashSvg(clave)} stroke-linecap=${e.cap} />
+  <//>`;
+}
+
 function Muestra({ children, texto }) {
   return html`<span class="asim-ley-item"><svg class="asim-ley-sw" viewBox=${`0 0 ${MUESTRA_W} ${MUESTRA_H}`} aria-hidden="true">${children}</svg>${texto}</span>`;
 }
 
 export function LeyendaAsimetria({ ctx = null, filas = null }) {
+  // 23/12/2026: el mínimo que se escribe aquí es el que SE HA USADO, no la constante. Antes decía siempre «10 players» aunque el usuario
+  // hubiera subido la muestra mínima en Ajustes: el texto y el cálculo se contradecían sin que nada avisara.
+  const minJug = ctx?.minN ?? filas?.find((f) => Number.isInteger(f.cohen?.minN))?.cohen?.minN ?? MIN_JUGADORES;
   const claro = modoGraficos() === 'blanco';
   const OP_FUERA = claro ? 0.3 : 0.16, OP_DENTRO = claro ? 0.6 : 0.34;
   const fuentes = filas ? [...new Set(filas.map((f) => f.fuente).filter(Boolean))] : (ctx?.ref?.fuente ? [ctx.ref.fuente] : []);
@@ -72,22 +85,22 @@ export function LeyendaAsimetria({ ctx = null, filas = null }) {
   const mitad = (op) => html`<g><rect x="0" y="0" width=${MUESTRA_W / 2} height=${MUESTRA_H} fill=${PAL.izq} opacity=${op} /><rect x=${MUESTRA_W / 2} y="0" width=${MUESTRA_W / 2} height=${MUESTRA_H} fill=${PAL.der} opacity=${op} /></g>`;
   return html`<div class="asim-leyenda">
     <p class="asim-ley-fuente">${fuentes.includes('premier') && !fuentes.includes('plantilla')
-    ? html`<strong>Reference: Premier League ${PREMIER_SEASON}</strong> — your own squad does not reach ${MIN_JUGADORES} players in this test.`
+    ? html`<strong>Reference: Premier League ${PREMIER_SEASON}</strong> — La Liga does not reach ${minJug} players in this test.`
     : fuentes.includes('premier')
-      ? html`<strong>Reference: your database${nJug ? ` (${nJug} players)` : ''}</strong>, and the Premier League ${PREMIER_SEASON} tables on the rows marked «· PL», where your squad does not reach ${MIN_JUGADORES} players.`
+      ? html`<strong>Reference: La Liga${nJug ? ` (${nJug} players)` : ''}</strong>, and the Premier League ${PREMIER_SEASON} tables on the rows marked «· PL», where La Liga does not reach ${minJug} players.`
       : fuentes.length
         ? html`<strong>Reference: your database${nJug ? ` (${nJug} players)` : ''}</strong>, recalculated every time you import.`
-        : html`<strong>No reference bands:</strong> neither your database nor the Premier League tables can set them for this metric.`}</p>
+        : html`<strong>No reference zones:</strong> neither La Liga nor the Premier League tables can set them for this metric.`}</p>
     ${ctx?.actual ? html`<p class="asim-ley-actual"><strong>Latest measurement:</strong> ${nf(Math.abs(ctx.actual.pct), 1)} % ${ctx.actual.pct > 0 ? 'right' : 'left'}${ctx.actual.fecha ? ` (${ctx.actual.fecha})` : ''} <${GradoCohen} ev=${ctx.actual.cohen} />${ctx.actual.nivel?.nivel === 'ruido' ? html` <span class="muted">— within the measurement margin</span>` : null}</p>` : null}
     <div class="asim-ley-fila">
-      <${Muestra} texto="NORMAL · up to squad mean + ½ SD"><rect class="z-verde" x="0" y="0" width=${MUESTRA_W} height=${MUESTRA_H} /><//>
+      <${Muestra} texto="NORMAL · up to the La Liga mean + ½ SD"><rect class="z-verde" x="0" y="0" width=${MUESTRA_W} height=${MUESTRA_H} /><//>
       <${Muestra} texto="MOD HIGH · up to mean + 1 SD"><rect class="z-amarillo" x="0" y="0" width=${MUESTRA_W} height=${MUESTRA_H} /><//>
       <${Muestra} texto="HIGH · beyond that"><rect class="z-rojo" x="0" y="0" width=${MUESTRA_W} height=${MUESTRA_H} /><//>
       <${Muestra} texto=${`Measurement margin${Number.isFinite(margen) ? ` ±${nf(margen, 1)}` : ''}`}>
         ${[1, MUESTRA_W - 1].map((x, j) => html`<line key=${j} x1=${x} x2=${x} y1="0" y2=${MUESTRA_H} stroke=${PAL.muted} stroke-width="1.2" stroke-dasharray="3 2" />`)}
       <//>
-      <${Muestra} texto="Squad median"><line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} stroke=${PAL.texto} stroke-width="1.8" opacity=".75" /><//>
-      <${Muestra} texto=${`Premier League median · ${PREMIER_SEASON}`}><line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} stroke=${PAL.laLiga} stroke-width="1.8" stroke-dasharray="3 3" /><//>
+      <${Muestra} texto="P50 La Liga"><line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} stroke=${estiloRef('p50', 2).color} stroke-width=${estiloRef('p50', 2).w} /><//>
+      <${Muestra} texto=${`P50 Premier League · ${PREMIER_SEASON}`}><line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} stroke=${estiloRef('premier50', 2).color} stroke-width=${estiloRef('premier50', 2).w} stroke-dasharray=${dashSvg('premier50')} stroke-linecap=${estiloRef('premier50', 2).cap} /><//>
     </div>
     ${Number.isFinite(margen) ? html`<p class="asim-ley-nota">A bar or dot that does not reach past the grey strip cannot be told apart from measurement error: repeat the test the same afternoon and it could come out towards the other leg. The strip is ±${nf(kDe(conf), 3)} × the typical error of this metric (${conf} % confidence, set in Settings), measured on ${ruido?.n ?? '—'} pairs of sessions a few days apart. To call a <em>change between two dates</em> real, the gap has to be bigger still: ${nf(ruido?.mdc95 ?? NaN, 1)}.</p>`
     : html`<p class="asim-ley-nota"><strong>No measurement margin for this test:</strong> it needs ${MIN_PAREJAS} pairs of sessions from the same player a few days apart and this test does not have them, so the chart cannot tell you whether a small asymmetry is real. One reliability session fixes it: repeat the test on about ten healthy players three or four days apart, once.</p>`}
@@ -152,17 +165,23 @@ export function AsimetriaMetricas({ filas, titulo = null, nota = null }) {
           <line x1=${X(v)} x2=${X(v)} y1=${yB - 2} y2=${yB + alto + 2} stroke=${PAL.texto} stroke-width="1" opacity=".45" />
           <text class="apl-extremo" x=${X(v)} y=${yB + alto + 13} text-anchor="middle" fill=${PAL.muted}>${nf(Math.abs(v), 1)}</text>
         </g>`) : null}
-        ${/* La mediana de la plantilla: lo único que se conserva del dibujo anterior, y no por nostalgia. Es lo que enseña si el GRUPO entero
-             está escorado a una pierna —en peak landing force asym, los 84 jugadores aterrizan con un 6,7 % más de fuerza en la derecha— y
-             las zonas de Cohen, que son simétricas por definición, no pueden enseñarlo. */ ''}
-        ${Number.isFinite(f.mediana) ? html`<line x1=${X(dentro(f.mediana))} x2=${X(dentro(f.mediana))} y1=${yB - 6} y2=${yB + alto + 6} stroke=${PAL.texto} stroke-width="1.8" opacity=".75" /><text class="apl-extremo" x=${X(dentro(f.mediana))} y=${yB - 9} text-anchor="middle" fill=${PAL.muted}>squad</text>` : null}
+        ${/* El P50 de La Liga: lo único que se conserva del dibujo anterior, y no por nostalgia. Es lo que enseña si el GRUPO entero está
+             escorado a una pierna —en peak landing force asym, los 84 jugadores aterrizan con un 6,7 % más de fuerza en la derecha— y las
+             zonas de Cohen, que son simétricas por definición, no pueden enseñarlo.
+             23/12/2026: se llamaba «squad», que es un nombre que no existe en el dashboard. La referencia construida con todos los jugadores
+             de la base se llama «La Liga» en todas las demás pantallas, y su mediana, «P50 La Liga». Un nombre nuevo para algo que ya tiene
+             el suyo es el mismo fallo que el usuario viene corrigiendo todo el día. */ ''}
+        ${Number.isFinite(f.mediana) ? html`<line x1=${X(dentro(f.mediana))} x2=${X(dentro(f.mediana))} y1=${yB - 6} y2=${yB + alto + 6} stroke=${estiloRef('p50', 2).color} stroke-width=${estiloRef('p50', 2).w} /><text class="apl-extremo" x=${X(dentro(f.mediana))} y=${yB - 9} text-anchor="middle" fill=${PAL.muted}>P50 La Liga</text>` : null}
         ${Number.isFinite(f.margen)
       ? html`<g>${/* Solo los bordes: el relleno gris se comía el color de las zonas, y aquí el color ES la información. */ ''}
           ${[-f.margen, f.margen].map((v, j) => html`<line key=${j} x1=${X(v)} x2=${X(v)} y1=${yB - 6} y2=${yB + alto + 6} stroke=${PAL.muted} stroke-width="1.2" stroke-dasharray="3 2" opacity=".9" />`)}
         </g>` : null}
-        ${f.premier ? html`<line x1=${X(dentro(f.premier[2]))} x2=${X(dentro(f.premier[2]))} y1=${yB - 6} y2=${yB + alto + 6} stroke=${PAL.laLiga} stroke-width="1.6" stroke-dasharray="3 3" opacity=".9" />` : null}
+        ${f.premier ? html`<line x1=${X(dentro(f.premier[2]))} x2=${X(dentro(f.premier[2]))} y1=${yB - 6} y2=${yB + alto + 6} stroke=${estiloRef('premier50', 2).color} stroke-width=${estiloRef('premier50', 2).w} stroke-dasharray=${dashSvg('premier50')} stroke-linecap=${estiloRef('premier50', 2).cap} />` : null}
         ${!l05 ? html`<text class="apl-eje" x=${cero} y=${yB + alto / 2 + 4} text-anchor="middle" fill=${PAL.muted}>${f.razon ?? 'no reference for this metric'}</text>` : null}
-        <circle class=${f.pct < 0 ? 'asim-punto-izq' : 'asim-punto-der'} cx=${X(dentro(f.pct))} cy=${yB + alto / 2} r="6" stroke=${PAL.fondo} stroke-width="1.5">
+        ${/* El punto es el dato del jugador. En TODOS los demás gráficos el jugador va en blanco (`PAL.jugador`), pero en una asimetría la
+             pierna manda sobre esa regla: azul izquierda, naranja derecha, que son los colores reservados desde el principio. El aro blanco
+             alrededor lo ata al convenio general sin perder el lado. */ ''}
+        <circle class=${f.pct < 0 ? 'asim-punto-izq' : 'asim-punto-der'} cx=${X(dentro(f.pct))} cy=${yB + alto / 2} r="6" stroke=${PAL.jugador} stroke-width="1.6">
           <title>${`${nf(Math.abs(f.pct), 1)} ${f.unidad ?? '%'} ${f.pct > 0 ? 'right' : 'left'}${n ? ` · ${n.rotulo} · ${n.razon}` : ''}`}</title>
         </circle>
         <text class="apl-nombre" x=${X_ETIQUETA - 12} y=${yB + alto / 2 + 4} text-anchor="end" fill=${PAL.texto}>${dn(f.v.name)}${f.fuente === 'premier' ? ' · PL' : ''}</text>
@@ -178,7 +197,7 @@ export function AsimetriaMetricas({ filas, titulo = null, nota = null }) {
       <text class="apl-eje" x=${cero} y=${H - 10} text-anchor="middle" fill=${PAL.muted}>0</text>
     </svg>
     ${nota ?? html`<p class="muted">Every row has its own normal width: the shaded bands are the distribution of that asymmetry, the inner one
-      P25–P75 and the outer one P5–P95, with the median marked. They come from <strong>your own database</strong> wherever it reaches ${MIN_JUGADORES} players${premierUsada ? html` and from the <strong>Premier League</strong> tables (${PREMIER_SEASON}) where it does not — those rows are marked` : null}.
+      P25–P75 and the outer one P5–P95, with the median marked. They come from <strong>your own database</strong> wherever it reaches ${minJug} players${premierUsada ? html` and from the <strong>Premier League</strong> tables (${PREMIER_SEASON}) where it does not — those rows are marked` : null}.
       The grey strip in the middle is the noise floor: inside it the asymmetry cannot be told apart from measurement error. The dashed yellow
       line, where it appears, is the Premier League median, kept as an outside anchor. A given percentage does not mean the same thing in
       every metric, so there is no single threshold here.</p>`}

@@ -14,7 +14,6 @@ export const PALETAS = {
     laLiga: '#FEC900',     // referencia «La Liga» (amarillo)
     premier: '#B8A2C9',    // referencia «Premier League» (morado/lila del radar de los documentos)
     jugador: '#FFFFFF',    // valores del jugador: siempre blanco (9/11/2026); se distinguen con línea continua/discontinua o con la escala de grises
-    lila: '#B8A2C9',
     gris1: '#FFFFFF', gris2: '#B3B3B3', gris3: '#7A7A7A', // escala de grises sin connotación para series del jugador en barras (última sesión, Personal Best, Personal Average)
     rejilla: 'rgba(255,255,255,0.22)',
     ruido: 'rgba(255,255,255,0.13)',
@@ -30,7 +29,6 @@ export const PALETAS = {
     laLiga: '#9A7500',
     premier: '#63457F',
     jugador: '#111111',    // sobre blanco, el jugador es el color del texto, igual que sobre negro
-    lila: '#63457F',
     gris1: '#111111', gris2: '#555555', gris3: '#7D7D7D', // misma escala, del más marcado al más apagado
     rejilla: 'rgba(0,0,0,0.20)',
     ruido: 'rgba(0,0,0,0.09)',
