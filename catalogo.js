@@ -35,6 +35,14 @@ export const OPERATIONS = {
   REL_LEVER: { label: 'Relativo a palanca y masa (N·m/kg)', unit: 'N·m/kg', operands: 1, definition: 'fuerza (N) × longitud de pierna / palanca (m) ÷ masa corporal (kg); fórmula del Excel del usuario (9/11/2026)', params: {} },
   // No lleva «system: true»: es una relación carga/peso corriente, así que se puede usar en cualquier test cuya variable de origen sea una carga en kilos.
   LOAD_BW: { label: 'Carga relativa al peso (%BW)', unit: '%', operands: 1, definition: 'carga movilizada (kg) ÷ masa corporal (kg) × 100; masa medida más cercana a la fecha de la sesión, o peso de referencia (23/11/2026). A diferencia de %BW del Iso-Hold, no usa la masa más cercana a hoy', params: {} },
+  // 24/12/2026 — La ÚNICA operación de dos operandos del catálogo, y la primera que necesita dos (el validador ya lo contemplaba con `operands`).
+  // Fuente: Cohen y cols., «Single vs double leg countermovement jump tests: not half an apple!» (Aspetar): «the use of a jump height adjusted peak
+  // landing force index (peak landing force (N) / jump height (cm)) to try and account for the greater passive impact load on the uninjured side due
+  // to landing from a greater jump height». La pierna que salta más alto cae desde más arriba y por eso recibe más fuerza: parte de la asimetría de
+  // aterrizaje es esa diferencia de altura y no una estrategia de aterrizaje distinta.
+  // Medido en la base del usuario (69 jugadores con SL CMJ): al ajustar, 27 de 69 CAMBIAN DE GRADO de Cohen (15 de NORMAL a apreciable y 9 al revés).
+  // Decisión suya del 24/12/2026: el índice PASA A SER la variable, y la asimetría cruda de aterrizaje del SL CMJ deja de graduarse.
+  LANDING_IDX: { label: 'Fuerza de aterrizaje por cm saltado', unit: 'N/kg/cm', operands: 2, definition: 'fuerza de aterrizaje del lado ÷ altura de salto del mismo lado; el segundo operando es la altura', params: {} },
   REL_SW: { label: 'Relativo al System Weight (SW)', unit: 'SW', operands: 1, definition: 'fuerza del lado (N) ÷ (factor × masa corporal (kg) × 9,80665); factor por defecto 0,29 (D27)', params: { factor: SW_FACTOR_DEFAULT } },
 };
 
@@ -83,6 +91,15 @@ export function asymmetryPct(left, right) {
   const m = Math.max(l, r);
   if (m <= 0) return null;
   return ((r - l) / m) * 100;
+}
+
+// El índice de aterrizaje de un lado. Devuelve null si falta cualquiera de los dos o si la altura no es positiva: un salto de 0 cm no tiene índice,
+// y dividir por una altura negativa daría un número con el signo al revés sin que nada avisara.
+export function landingIndex(force, jumpHeight) {
+  const f = numeroFinito(force);
+  const h = numeroFinito(jumpHeight);
+  if (f === null || h === null || h <= 0) return null;
+  return f / h;
 }
 
 export function bodyWeightN(massKg) {

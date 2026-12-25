@@ -24,7 +24,9 @@ import { PREMIER_SEASON } from './premier.js';
 import { nivelDe, kDe, CONFIANZA_DEFECTO, MIN_JUGADORES } from './asimetria-contexto.js';
 import { defBanda } from './cohen.js';
 import { GradoCohen } from './asim-ui.js';
-import { estiloRef, dashSvg } from './convenio.js';
+import { estiloRef } from './convenio.js';
+// El estilo de la Premier en ESTE cuadro, resuelto en un sitio: pedirlo tres veces con la escala escrita a mano es pedir que un día no coincidan.
+const ESTILO_PREMIER = () => estiloRef('premier50', 2);
 
 // La píldora del grado, dibujada en SVG con el mismo aspecto que la de las tablas (`.grado-band`): fondo negro y letra de color. Un SVG no
 // puede meter HTML dentro, así que hay dos dibujos del mismo objeto; lo que NO se duplica es la decisión —el texto y el color salen de
@@ -63,7 +65,7 @@ function MuestraRef({ clave, sufijo = '' }) {
   const e = estiloRef(clave, 2);
   return html`<${Muestra} texto=${`${e.rotulo}${sufijo}`}>
     <line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} stroke=${e.color} stroke-width=${e.w}
-      stroke-dasharray=${dashSvg(clave)} stroke-linecap=${e.cap} />
+      stroke-dasharray=${e.dashSvg} stroke-linecap=${e.cap} />
   <//>`;
 }
 
@@ -100,7 +102,7 @@ export function LeyendaAsimetria({ ctx = null, filas = null }) {
         ${[1, MUESTRA_W - 1].map((x, j) => html`<line key=${j} x1=${x} x2=${x} y1="0" y2=${MUESTRA_H} stroke=${PAL.muted} stroke-width="1.2" stroke-dasharray="3 2" />`)}
       <//>
       <${Muestra} texto="P50 La Liga"><line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} stroke=${estiloRef('p50', 2).color} stroke-width=${estiloRef('p50', 2).w} /><//>
-      <${Muestra} texto=${`P50 Premier League · ${PREMIER_SEASON}`}><line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} stroke=${estiloRef('premier50', 2).color} stroke-width=${estiloRef('premier50', 2).w} stroke-dasharray=${dashSvg('premier50')} stroke-linecap=${estiloRef('premier50', 2).cap} /><//>
+      <${MuestraRef} clave="premier50" sufijo=${` · ${PREMIER_SEASON}`} />
     </div>
     ${Number.isFinite(margen) ? html`<p class="asim-ley-nota">A bar or dot that does not reach past the grey strip cannot be told apart from measurement error: repeat the test the same afternoon and it could come out towards the other leg. The strip is ±${nf(kDe(conf), 3)} × the typical error of this metric (${conf} % confidence, set in Settings), measured on ${ruido?.n ?? '—'} pairs of sessions a few days apart. To call a <em>change between two dates</em> real, the gap has to be bigger still: ${nf(ruido?.mdc95 ?? NaN, 1)}.</p>`
     : html`<p class="asim-ley-nota"><strong>No measurement margin for this test:</strong> it needs ${MIN_PAREJAS} pairs of sessions from the same player a few days apart and this test does not have them, so the chart cannot tell you whether a small asymmetry is real. One reliability session fixes it: repeat the test on about ten healthy players three or four days apart, once.</p>`}
@@ -176,7 +178,7 @@ export function AsimetriaMetricas({ filas, titulo = null, nota = null }) {
       ? html`<g>${/* Solo los bordes: el relleno gris se comía el color de las zonas, y aquí el color ES la información. */ ''}
           ${[-f.margen, f.margen].map((v, j) => html`<line key=${j} x1=${X(v)} x2=${X(v)} y1=${yB - 6} y2=${yB + alto + 6} stroke=${PAL.muted} stroke-width="1.2" stroke-dasharray="3 2" opacity=".9" />`)}
         </g>` : null}
-        ${f.premier ? html`<line x1=${X(dentro(f.premier[2]))} x2=${X(dentro(f.premier[2]))} y1=${yB - 6} y2=${yB + alto + 6} stroke=${estiloRef('premier50', 2).color} stroke-width=${estiloRef('premier50', 2).w} stroke-dasharray=${dashSvg('premier50')} stroke-linecap=${estiloRef('premier50', 2).cap} />` : null}
+        ${f.premier ? html`<line x1=${X(dentro(f.premier[2]))} x2=${X(dentro(f.premier[2]))} y1=${yB - 6} y2=${yB + alto + 6} stroke=${ESTILO_PREMIER().color} stroke-width=${ESTILO_PREMIER().w} stroke-dasharray=${ESTILO_PREMIER().dashSvg} stroke-linecap=${ESTILO_PREMIER().cap} />` : null}
         ${!l05 ? html`<text class="apl-eje" x=${cero} y=${yB + alto / 2 + 4} text-anchor="middle" fill=${PAL.muted}>${f.razon ?? 'no reference for this metric'}</text>` : null}
         ${/* El punto es el dato del jugador. En TODOS los demás gráficos el jugador va en blanco (`PAL.jugador`), pero en una asimetría la
              pierna manda sobre esa regla: azul izquierda, naranja derecha, que son los colores reservados desde el principio. El aro blanco

@@ -3,6 +3,7 @@
 // (su Personal Average en el periodo; las medidas repetidas no se tratan como independientes). Intra-jugador: pares del mismo jugador
 // y el mismo día, con correlación de medidas repetidas. Solo sesiones válidas; las excluidas no cuentan. Nada se rellena ni se estima.
 import { buildSeries, personalAverage, personalBest, personalBestFor, currentResult } from './evolucion.js';
+import { BASES } from './convenio.js';
 import { isViewable, hasData } from './relativos.js';
 import { positionOnDate } from './posiciones.js';
 import { pearsonResult, spearmanResult, rmcorr } from './estadistica.js';
@@ -53,7 +54,7 @@ const pointsOf = (sessions, playerId, o, from, to) => {
 };
 
 // Bases de la sección (26/11/2026, pedido del usuario): el valor de cada jugador puede ser su Personal Average, su Personal Best o el último.
-export const BASES_TW = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']];
+export const BASES_TW = BASES;
 // Un valor por jugador y variable, con la misma definición que usa el resto del dashboard:
 //   · Personal Average: media de sus sesiones válidas del periodo, ponderada por repeticiones.
 //   · Personal Best: `personalBestFor`, que respeta el criterio «mejor sesión» de los tests que lo tienen (RSI en CMJ, Drop Jump…).

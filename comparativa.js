@@ -5,11 +5,12 @@
 // Las sesiones excluidas no aparecen. Tests por lado: izquierda y derecha en columnas separadas y asimetría D25 calculada con los dos valores mostrados.
 
 import { asimetriaLR } from './catalogo.js';
+import { BASES_CON_HISTORICO } from './convenio.js';
 import { positionOnDate } from './posiciones.js';
 import { buildSeries, personalAverage, personalBestFor, valorPrevio } from './evolucion.js';
 import { playerLabel } from './jugadores.js';
 
-export const MODES = [['pa', 'Personal Average'], ['pb', 'Personal Best'], ['last', 'Latest'], ['hist', 'Histórico completo']];
+export const MODES = BASES_CON_HISTORICO;
 export const NONE_KEY = 'none';
 
 const timeKey = (p) => p.date + (p.time || '');

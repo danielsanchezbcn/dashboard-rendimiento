@@ -5,7 +5,7 @@ import { addManualLoad, LOAD_VARIABLE_NAMES } from './isohold.js';
 import { findCandidates, addAlias } from './jugadores.js';
 import { audit } from './db.js';
 import { mismoTest } from './nombres.js';
-import { LEG_PRESS_BILATERAL, LEG_PRESS_UNILATERAL } from './catalogo-inicial.js';
+import { LEG_PRESS_BILATERAL, LEG_PRESS_UNILATERAL } from './catalogo-definicion.js';
 
 const lc = (s) => String(s ?? '').trim().toLowerCase();
 const LOAD_HEADER = /(added\s+external\s+load|external\s+load(\s+added)?|carga\s+(externa|a[ñn]adida|m[aá]xima))/i;

@@ -30,8 +30,8 @@
 import { nf } from './util.js';
 
 export const BANDAS_COHEN = [
-  { clave: 'normal', titulo: 'NORMAL', banda: 'verde', rango: '0 to mean + 0.5 SD' },
-  { clave: 'mod-alta', titulo: 'MOD HIGH', banda: 'amarillo', rango: 'mean + 0.5 SD to mean + 1 SD' },
+  { clave: 'normal', titulo: 'NORMAL', banda: 'verde', rango: '0 to mean + 0,5 SD' },
+  { clave: 'mod-alta', titulo: 'MOD HIGH', banda: 'amarillo', rango: 'mean + 0,5 SD to mean + 1 SD' },
   { clave: 'alta', titulo: 'HIGH', banda: 'rojo', rango: 'above mean + 1 SD' },
 ];
 export const defBanda = (clave) => BANDAS_COHEN.find((b) => b.clave === clave) ?? null;
@@ -133,7 +133,7 @@ export function perfilAsimetriasCmj({ entradas = [], minN } = {}) {
     })
     .filter(Boolean);
   const ordenadas = ordenarPorFase(filas);
-  return { filas: ordenadas, ...discrepancias(ordenadas) };
+  return { filas: ordenadas, ...discrepancias(ordenadas), notaFrenado: notaFrenado(ordenadas) };
 }
 
 // El marcado de Cohen. En sus informes marca al jugador que tiene «una o más asimetrías HIGH, o discrepancias entre fases». Lo segundo lo escribe en
@@ -158,6 +158,30 @@ export function discrepancias(filas) {
   return { marcado: altas.length > 0 || lados.length > 1, motivos, altas: altas.length, normales: normales.length, clasificadas: con.length, medidas: (filas ?? []).filter((f) => f.magnitud !== null).length };
 }
 
+// 24/12/2026 — EL FRENADO TIENE DOS MEDIDAS Y NO DICEN LO MISMO.
+//
+// Fuente: Cohen y cols., «Single vs double leg countermovement jump tests: not half an apple!» (Aspetar). Sobre el impulso de deceleración:
+// «while a more reliable variable than EDRFD, it appears to be far less sensitive marker of prior lower limb injury following RTC», con los
+// tamaños de efecto de Hart y cols. (d = 1,05 para la EDRFD frente a d = 0,33 para el impulso), y su propia observación: «we often observe a
+// common pattern of parallel EDI and EDRFD asymmetries at 6 months, followed by normalisation of EDI asymmetries between 6 to 9 months while
+// EDRFD asymmetries persist».
+//
+// Por qué se escribe. En la base del usuario, el 22 % de las sesiones del CMJ tienen el impulso en NORMAL y la RFD apreciable. El dashboard las
+// presentaba como dos grados que no se hablan, y leerlo así invita a pensar que uno de los dos se equivoca. No se equivocan: miden la misma fase
+// de distinta manera, y la literatura dice cuál de las dos es la sensible.
+//
+// SOLO EN ESE SENTIDO. Si el que destaca es el impulso y la RFD está normal, ese patrón NO es el que describe el artículo y no se dice nada:
+// inventarle una lectura simétrica sería ponerle al artículo palabras que no tiene.
+export function notaFrenado(filas) {
+  const de = (clave) => (filas ?? []).find((f) => f.def?.clave === clave && f.banda !== null) ?? null;
+  const rfd = de('ecc-decel-rfd'), imp = de('ecc-decel-impulso');
+  if (!rfd || !imp) return null;
+  if (imp.banda !== 'normal' || rfd.banda === 'normal') return null;
+  return `Deceleration impulse is ${defBanda(imp.banda).titulo} while deceleration RFD is ${defBanda(rfd.banda).titulo}. Both measure the braking phase, but not in the same way: `
+    + 'the impulse is the more reliable and the RFD the more sensitive, and Cohen and colleagues describe impulse asymmetries normalising while RFD asymmetries persist. '
+    + 'The two disagreeing is a documented pattern, not a contradiction between them.';
+}
+
 // Qué decir cuando el criterio NO marca al jugador. 3/12/2026: antes era una frase fija, «ninguna por encima de +1 SD y todas las apreciables
 // apuntan a la misma pierna», y con una sola asimetría apreciable esa segunda mitad es verdad por vacío: suena a hallazgo y no dice nada. Ahora se
 // cuentan los hechos y la frase solo afirma lo que de verdad ha comprobado.
@@ -166,9 +190,9 @@ export function resumenSinMarca(perfil) {
   const apreciables = con.filter((f) => f.banda !== 'normal');
   const lados = [...new Set(apreciables.map((f) => f.lado).filter(Boolean))];
   const partes = [`None of the ${con.length} graded asymmetries exceeds the La Liga mean + 1 SD`];
-  if (!apreciables.length) partes.push('and all stay below + 0.5 SD');
-  else if (apreciables.length === 1) partes.push(`and only one (${apreciables[0].def.titulo}) exceeds + 0.5 SD`);
-  else partes.push(`${lados.length === 1 ? `and the ${apreciables.length} that exceed + 0.5 SD point to the same leg` : `and the ${apreciables.length} that exceed + 0.5 SD do not all point to the same leg, though none reaches HIGH`}`);
+  if (!apreciables.length) partes.push('and all stay below + 0,5 SD');
+  else if (apreciables.length === 1) partes.push(`and only one (${apreciables[0].def.titulo}) exceeds + 0,5 SD`);
+  else partes.push(`${lados.length === 1 ? `and the ${apreciables.length} that exceed + 0,5 SD point to the same leg` : `and the ${apreciables.length} that exceed + 0,5 SD do not all point to the same leg, though none reaches HIGH`}`);
   return `${partes.join(' ')}: the Cohen criterion does not flag this player.`;
 }
 

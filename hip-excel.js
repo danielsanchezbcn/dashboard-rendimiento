@@ -9,10 +9,10 @@
 //
 // Lo que NO se hace: no se corrige ningún valor. La escala es 0 a 3 y solo enteros (decisión del usuario del 27/11/2026), así que un 4, un 0,5 o un texto
 // desconocido se rechazan diciendo la fila y la columna. Una celda vacía es «no explorado», nunca 0. Un jugador cuya fila esté entera en blanco no se importa.
-import { HIP_VARIABLES } from './catalogo-inicial.js';
+import { HIP_VARIABLES } from './catalogo-definicion.js';
 import { ESCALA_IMPINGEMENT, ESCALA_TOBILLO, escalaDe, validarValorEscala, HIP_TEST } from './hip.js';
 import { TOBILLO_TEST, TOBILLO_VARIABLE } from './tobillo.js';
-import { ELY_TEST, ELY_VARIABLE } from './catalogo-inicial.js';
+import { ELY_TEST, ELY_VARIABLE } from './catalogo-definicion.js';
 import { admiteTexto } from './ely.js';
 import { addManualSession } from './alta-manual.js';
 import { addAlias } from './jugadores.js';

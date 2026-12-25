@@ -33,7 +33,7 @@ function svgToCanvas(svg, bg) {
   return new Promise((ok, no) => {
     const img = new Image();
     img.onload = () => { const c = document.createElement('canvas'); c.width = w0 * k; c.height = h0 * k; const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); ok(c); };
-    img.onerror = () => no(new Error('No se pudo crear la imagen del gráfico.'));
+    img.onerror = () => no(new Error('The chart image could not be created.'));
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
   });
 }
@@ -44,7 +44,7 @@ export async function chartToBlob(box) {
   let c;
   if (canvas) { c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); g.drawImage(canvas, 0, 0); }
   else if (svg) c = await svgToCanvas(svg, bg);
-  else throw new Error('No hay ningún gráfico que copiar.');
+  else throw new Error('There is no chart to copy.');
   return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('The PNG could not be generated.'))), 'image/png'));
 }
 
@@ -69,8 +69,8 @@ export function Copiable({ children, nombre = 'grafico', omitir = null }) {
       catch (e2) { setMsg(`The image could not be copied: ${e2.message}`); }
     }
   };
-  const download = async () => { setOpen(false); try { downloadBlob(await chartToBlob(box.current), `${nombre}.png`.replace(/[^\w.-]+/g, '_')); setMsg('Image downloaded (PNG).'); } catch (e) { setMsg(`No se pudo descargar: ${e.message}`); } };
-  return html`<div class="copiable" ref=${box} onClick=${(e) => { if (omitir?.(e)) return; if (!e.target.closest?.('.copiable-menu')) setOpen(true); }} onKeyDown=${(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === box.current) { e.preventDefault(); setOpen((v) => !v); } }} tabindex="0" role="group" aria-label="Gráfico: pulsa para copiar la imagen">
+  const download = async () => { setOpen(false); try { downloadBlob(await chartToBlob(box.current), `${nombre}.png`.replace(/[^\w.-]+/g, '_')); setMsg('Image downloaded (PNG).'); } catch (e) { setMsg(`It could not be downloaded: ${e.message}`); } };
+  return html`<div class="copiable" ref=${box} onClick=${(e) => { if (omitir?.(e)) return; if (!e.target.closest?.('.copiable-menu')) setOpen(true); }} onKeyDown=${(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === box.current) { e.preventDefault(); setOpen((v) => !v); } }} tabindex="0" role="group" aria-label="Chart: click to copy the image">
     ${children}
     ${open ? html`<div class="copiable-menu" role="menu"><button type="button" role="menuitem" onClick=${copy}>Copy image</button><button type="button" role="menuitem" class="secondary" onClick=${download}>Download PNG</button></div>` : null}
     ${msg ? html`<p class="muted copiable-msg" role="status">${msg}</p>` : null}
@@ -158,7 +158,7 @@ function dibujarDom(el, titulo, escala) {
       }
     }
   }
-  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('No se pudo generar el PNG.'))), 'image/png'));
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('The PNG could not be generated.'))), 'image/png'));
 }
 
 // Botones «Copiar imagen» / «Descargar PNG» para un elemento HTML (p. ej. la tabla de Normative Benchmarking).
@@ -170,11 +170,11 @@ export function BotonesImagen({ obtener, nombre = 'imagen', titulo = '', hacerBl
   const copiar = async () => {
     try {
       if (!window.ClipboardItem || !navigator.clipboard?.write) throw new Error('sin-portapapeles');
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': img() })]); setMsg('Imagen copiada al portapapeles.');
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': img() })]); setMsg('Image copied to the clipboard.');
     } catch (e) {
-      try { downloadBlob(await img(), arch); setMsg('Este navegador no permite copiar al portapapeles aquí: se ha descargado la imagen (PNG).'); } catch (e2) { setMsg(`No se pudo copiar la imagen: ${e2.message}`); }
+      try { downloadBlob(await img(), arch); setMsg('This browser does not allow copying to the clipboard here: the image has been downloaded (PNG).'); } catch (e2) { setMsg(`The image could not be copied: ${e2.message}`); }
     }
   };
-  const bajar = async () => { try { downloadBlob(await img(), arch); setMsg('Imagen descargada (PNG).'); } catch (e) { setMsg(`The image could not be downloaded: ${e.message}`); } };
+  const bajar = async () => { try { downloadBlob(await img(), arch); setMsg('Image downloaded (PNG).'); } catch (e) { setMsg(`The image could not be downloaded: ${e.message}`); } };
   return html`<div class="img-botones">${rotulo ? html`<span class="muted">${rotulo}</span> ` : null}<button type="button" class="secondary" onClick=${copiar}>Copy image</button> <button type="button" class="secondary" onClick=${bajar}>Download PNG</button>${msg ? html` <span class="muted" role="status">${msg}</span>` : null}</div>`;
 }

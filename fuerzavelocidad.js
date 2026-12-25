@@ -254,7 +254,7 @@ export const FV_METRICS = [
 const ex = (e) => String(e ?? '').trim().toLowerCase();
 // La MVT es una propiedad del EJERCICIO, no de cada sesión, así que entra como un solo número y se aplica igual a todos los jugadores: si cada perfil
 // llevara la suya, el percentil del 1RM compararía peras con manzanas.
-export function compareWithSquad({ profiles, players, anthropometry, playerId, current, minN = MIN_N_DEFAULT, mvt = MVT_DEFAULT }) {
+export function compareWithLaLiga({ profiles, players, anthropometry, playerId, current, minN = MIN_N_DEFAULT, mvt = MVT_DEFAULT }) {
   const latest = new Map();
   for (const p of profiles) {
     const pl = players[p.playerId];

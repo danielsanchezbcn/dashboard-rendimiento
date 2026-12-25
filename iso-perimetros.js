@@ -102,13 +102,13 @@ export const evaluaRatio = (entries, { playerId, value, minN = MIN_N_DEFAULT }) 
 // normativos ni umbrales de riesgo para este cociente. Es el criterio de lectura del usuario, y así se dice en pantalla.
 export const RATIO_VERDE = { min: 1.3, max: 1.5 };
 export const TRAMOS_RATIO = [
-  { banda: 'rojo', desde: -Infinity, hasta: 1.1, texto: 'below 1.10' },
-  { banda: 'naranja', desde: 1.1, hasta: 1.2, texto: '1.10 to 1.19' },
-  { banda: 'amarillo', desde: 1.2, hasta: 1.3, texto: '1.20 to 1.29' },
-  { banda: 'verde', desde: 1.3, hasta: 1.505, texto: '1.30 to 1.50' },
-  { banda: 'amarillo', desde: 1.505, hasta: 1.605, texto: '1.51 to 1.60' },
-  { banda: 'naranja', desde: 1.605, hasta: 1.705, texto: '1.61 to 1.70' },
-  { banda: 'rojo', desde: 1.705, hasta: Infinity, texto: 'above 1.70' },
+  { banda: 'rojo', desde: -Infinity, hasta: 1.1, texto: 'below 1,10' },
+  { banda: 'naranja', desde: 1.1, hasta: 1.2, texto: '1,10 to 1,19' },
+  { banda: 'amarillo', desde: 1.2, hasta: 1.3, texto: '1,20 to 1,29' },
+  { banda: 'verde', desde: 1.3, hasta: 1.505, texto: '1,30 to 1,50' },
+  { banda: 'amarillo', desde: 1.505, hasta: 1.605, texto: '1,51 to 1,60' },
+  { banda: 'naranja', desde: 1.605, hasta: 1.705, texto: '1,61 to 1,70' },
+  { banda: 'rojo', desde: 1.705, hasta: Infinity, texto: 'above 1,70' },
 ];
 // Un ratio naranja o rojo es hallazgo: se lista en Déficits. El amarillo no, igual que un percentil 40 tampoco entra.
 export const BANDAS_HALLAZGO_RATIO = ['naranja', 'rojo'];
@@ -250,7 +250,7 @@ const RESUMEN = {
 const RESUMEN_NIVEL = { 'bajo-bajo': 'low strength and low perimeter', 'bajo-alto': 'low strength with high perimeter', 'alto-bajo': 'high strength with low perimeter' };
 
 // Cómo se nombra cada grado dentro de una frase. Los nombres de Cohen van en inglés en las tablas, pero aquí la conclusión se lee como prosa.
-export const GRADO_TEXTO = { normal: 'NORMAL for La Liga', 'mod-alta': 'MOD HIGH: above the La Liga mean + 0.5 SD', alta: 'HIGH: above the La Liga mean + 1 SD' };
+export const GRADO_TEXTO = { normal: 'NORMAL for La Liga', 'mod-alta': 'MOD HIGH: above the La Liga mean + 0,5 SD', alta: 'HIGH: above the La Liga mean + 1 SD' };
 
 export function conclusionPerimetro({ fuerza, perimetro }) {
   const lineas = [];

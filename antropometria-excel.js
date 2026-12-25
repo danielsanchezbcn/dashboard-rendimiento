@@ -9,7 +9,7 @@
 //   · La LATERALIDAD y la TEMPORADA no se importan: la primera es el pie dominante, que el dashboard no guarda todavía, y la segunda es redundante
 //     con la fecha. Se dice en pantalla para que no parezca que se han perdido.
 //   · Donde no hay dato, no se guarda nada: una celda vacía NUNCA es un 0.
-import { PERIMETERS, PERIMETERS_TEST } from './catalogo-inicial.js';
+import { PERIMETERS, PERIMETERS_TEST } from './catalogo-definicion.js';
 import { aNumero } from './util.js';
 import { addManualSession } from './alta-manual.js';
 import { addAlias } from './jugadores.js';

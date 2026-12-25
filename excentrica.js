@@ -37,11 +37,17 @@ import { isAsymVariable } from './catalogo.js';
 // cualquier número habría sido inventado por el dashboard y presentado con la autoridad de la fuente. Si algún día aparece publicado,
 // se añade aquí.
 //
-// CONSECUENCIA, que conviene no disimular: el CMJ bilateral se queda SIN puerta, porque ForceDecks dejó de exportarle la velocidad
-// excéntrica (ver catalogo-inicial.js). No hay forma de poner esta puerta ahí sin recuperar esa columna en la exportación.
+// CONSECUENCIA, que conviene no disimular: el CMJ bilateral tiene puerta desde el 24/12/2026, pero de UN SOLO VALOR. Su exportación trae la
+// velocidad excéntrica del conjunto y no por pierna, así que ahí la puerta juzga la sesión entera y no una pierna sí y la otra no.
 // El umbral nace APAGADO (0). La pantalla de Fiabilidad enseña lo que haría antes de encender nada.
 export const TESTS_CON_PUERTA = {
   'SL CMJ': { velocidad: 'ECC PEAK VELOCITY', sugeridoVel: 0.6 },
+  // 24/12/2026 — CORRECCIÓN. Lo de abajo decía que el CMJ bilateral se quedaba sin puerta porque ForceDecks ya no le exporta la velocidad
+  // excéntrica. Es falso, y el error es mío: la exportación del usuario (CMJ-07_11_2026.csv) la trae en las 481 sesiones, como valor único —no por
+  // pierna, que es lo que falta—. Con el objetivo de 1,2 m/s que propone el mismo artículo, 21 de esas 481 (4,4 %) no clasifican, y esas 21 tienen
+  // aproximadamente el DOBLE de asimetría en las cuatro medidas: EDRFD 23 % frente a 13 %, impulso de deceleración 14 % frente a 7,3 %, fuerza de
+  // aterrizaje 15 % frente a 10 %, impulso concéntrico 6,8 % frente a 3,7 %. El mismo patrón que el usuario ya aceptó para el unilateral.
+  CMJ: { velocidad: 'ECC PEAK VELOCITY', sugeridoVel: 1.2 },
 };
 
 export const puertaDe = (test) => (test?.name ? TESTS_CON_PUERTA[test.name.trim()] ?? null : null);

@@ -4,6 +4,8 @@
 // vuelve a decidir cómo se calcula un percentil, solo cómo se combinan. La capa de pantalla (pages-composite.js) resuelve cada descriptor
 // en una medida {pct, value, unit, date, …} y esta la combina; así se puede probar con datos sintéticos sin navegador.
 import { massNearest } from './relaciones.js';
+import { expandRelative } from './relativos.js';
+import { mismoTest } from './nombres.js';
 
 // Nombres de los tests y variables tal como están en el catálogo.
 export const T = { cmj: 'CMJ', knee: 'Run-Specific Knee Iso-Push', hop: 'Double-Leg Hop Test', dj30: 'DL Drop Jump 30 cm', dj45: 'DL Drop Jump 45 cm',
@@ -326,4 +328,33 @@ export function expandirImpulsos({ variables, testId, sessions, anthropometry })
     kind: 'raw', archived: false, virtual: true, order: 9000, notes: `${r.src} ÷ body mass (kg). Virtual variable of the COMPOSITE PROFILE SCORE block: it is not stored in the catalogue.`,
   }));
   return { variables: nuevas, sessions: out, sinMasa };
+}
+
+
+// Los cinco tests que alimentan el Composite, con sus sesiones ya expandidas (variables relativas e impulsos relativizados a la masa) y su
+// «refData» de toda la plantilla. 30/11/2026: se exporta para que la pantalla de una cualidad en todos los jugadores parta exactamente de los
+// mismos datos que la ficha; antes vivía dentro del componente.
+export function testsDelComposite({ catalog, allSessions, players, records, positions, anth, minN }) {
+  const testDe = (nombre) => catalog.tests.find((t) => mismoTest(t.name, nombre) && !t.archived) ?? null;
+  const porTest = new Map();
+  for (const s of allSessions) (porTest.get(s.testId) ?? porTest.set(s.testId, []).get(s.testId)).push(s);
+  // Un «refData» por test, igual que en Déficits: sesiones de TODOS los jugadores con las variables relativas ya calculadas.
+  const prep = (nombre) => {
+    const test = testDe(nombre);
+    if (!test) return null;
+    const crudas = porTest.get(test.id) ?? [];
+    const { sessions } = expandRelative(catalog.variables, test.id, crudas, anth, { tests: catalog.tests, allSessions });
+    const imp = expandirImpulsos({ variables: catalog.variables, testId: test.id, sessions, anthropometry: anth });
+    return { test, refData: { sessions: imp.sessions, players, records, positions, minN }, variables: [...catalog.variables.filter((v) => v.testId === test.id), ...imp.variables], sinMasa: imp.sinMasa };
+  };
+  const tests = {};
+  // La lista sale de las propias cualidades (`testsNecesarios`), más los dos Drop Jump, que no se nombran en ningún descriptor porque la altura la
+  // elige el jugador. Así, añadir una variable de un test nuevo a CUALIDADES basta para que ese test se cargue: no hay una segunda lista que
+  // actualizar ni filas que resuelvan a nada.
+  // 14/12/2026: `faltan` recoge los tests que el Composite espera y no encuentra (renombrados en el catálogo, archivados o borrados). Antes se
+  // omitían en silencio: la puntuación seguía saliendo, repartiendo el peso entre las variables que sí tenían dato, sin decir que faltaba una fuente.
+  // El nombre es la ÚNICA unión entre el código y el catálogo, y el catálogo es editable, así que esta comprobación es la que avisa de la rotura.
+  const faltan = [];
+  for (const nombre of [...testsNecesarios(), T.dj30, T.dj45]) { const p = prep(nombre); if (p) tests[nombre] = p; else faltan.push(nombre); }
+  return { tests, testDe, faltan };
 }

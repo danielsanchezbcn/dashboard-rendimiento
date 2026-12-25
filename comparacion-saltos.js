@@ -118,7 +118,7 @@ export function veredictoMedida({ cmj, sl, nivel } = {}) {
   const situacion = nivel?.clave === 'bajo' ? `and that leg is below La Liga` : nivel?.clave === 'alto' ? `but that leg is above La Liga` : nivel?.clave === 'medio' ? `and that leg is at the La Liga mean` : null;
 
   if (!altaC && !altaS) {
-    return { clave: 'ninguna', lectura: 'Neither test exceeds the La Liga mean + 0.5 SD: there is no asymmetry to interpret.' };
+    return { clave: 'ninguna', lectura: 'Neither test exceeds the La Liga mean + 0,5 SD: there is no asymmetry to interpret.' };
   }
   if (altaC && !altaS) {
     return { clave: 'compensacion', lectura: `Stands out in the bilateral jump (towards the ${pierna(cmj.lado) ?? '—'}) and not in the unilateral, where its asymmetry is common in La Liga. Consistent with a compensatory strategy: the leg produces when measured alone but is not used the same way in the bilateral jump.${notaEscala(cmj, sl, 'sl')}` };
@@ -136,6 +136,17 @@ export function veredictoMedida({ cmj, sl, nivel } = {}) {
 
 // El cuadro entero. `filas` = una por medida, ya con las dos asimetrías, sus bandas y los valores de plantilla:
 //   { clave, def, variable, cmj: { pct, banda, lado }, sl: { L, R, pct, banda, lado, fecha }, valoresPlantillaSl, direccion }
+// 24/12/2026 — La frase del aterrizaje. En el salto unilateral esa fila ya no mide la fuerza cruda sino la fuerza POR CENTÍMETRO SALTADO, y conviene
+// decir por qué cuando el jugador tiene además una diferencia de altura entre piernas: es justo el caso en el que las dos lecturas discrepan.
+// Sale solo cuando hay algo que explicar, no en cada fila.
+export function fraseAterrizaje({ clave, variableSl, asimAltura = null }) {
+  if (clave !== 'fuerza-aterrizaje' || !/per\s*cm\s*jumped/i.test(String(variableSl?.name ?? ''))) return null;
+  if (!Number.isFinite(asimAltura) || Math.abs(asimAltura) < 5) return null;
+  const pierna = asimAltura > 0 ? 'right' : 'left';
+  return `The ${pierna} leg also jumps ${nf(Math.abs(asimAltura), 1)} % higher, so it lands from higher up. This row divides landing force by the height each leg jumped, `
+    + 'so what it shows is the landing itself and not the drop it came from.';
+}
+
 export function compararSaltos({ filas = [], umbralSd = UMBRAL_NIVEL_SD } = {}) {
   const salida = (filas ?? []).map((f) => {
     const nivel = nivelPiernaBaja({ L: f.sl?.L, R: f.sl?.R, valores: f.valoresPlantillaSl ?? [], direccion: f.direccion, umbralSd });
@@ -165,7 +176,7 @@ export function resumenComparacion(r) {
   if (r.compensacion) partes.push(`${r.compensacion} consistent with compensation`);
   if (r.dominancia) partes.push(`${r.dominancia} with dominance and no deficit`);
   if (r.discrepante) partes.push(`${r.discrepante} with the two tests pointing to different legs`);
-  if (!partes.length) return `None of the ${r.conSl} measures compared exceeds the La Liga mean + 0.5 SD in either test.`;
+  if (!partes.length) return `None of the ${r.conSl} measures compared exceeds the La Liga mean + 0,5 SD in either test.`;
   return `Of the ${r.conSl} measures compared: ${partes.join(', ')}.`;
 }
 
@@ -204,7 +215,11 @@ export const PAREJAS_SL = [
   { clave: 'ecc-decel-impulso', re: /^ecc\s*decel(eration)?\s*impulse$/i, nombre: 'ECC DECELERATION IMPULSE' },
   { clave: 'con-impulso-100', re: /^con\s*impulse\s*100\s*ms$/i, nombre: 'CON IMPULSE 100ms' },
   { clave: 'con-impulso', re: /^con\s*impulse$/i, nombre: 'CON IMPULSE' },
-  { clave: 'fuerza-aterrizaje', re: /^peak\s*landing\s*force(\s*\/\s*bm)?$/i, nombre: 'PEAK LANDING FORCE / BM' },
+  // 24/12/2026: del lado del SL CMJ, el aterrizaje ya no es la fuerza cruda sino la fuerza POR CENTÍMETRO SALTADO (artículo de Aspetar, decisión del
+  // usuario). Se admite el nombre viejo como respaldo: una base que todavía no haya recibido la semilla 30 sigue emparejando con la cruda en vez de
+  // dejar la fila vacía. Lo que esta fila compara sigue siendo «¿es apreciable el aterrizaje en cada prueba?», pero conviene saber que del lado del
+  // CMJ es la asimetría cruda —ahí no hay datos por pierna para construir el índice— y del lado del SL CMJ es el índice.
+  { clave: 'fuerza-aterrizaje', re: /^(landing\s*force\s*per\s*cm\s*jumped|peak\s*landing\s*force(\s*\/\s*bm)?)$/i, nombre: 'LANDING FORCE PER CM JUMPED', prefiere: /^landing\s*force\s*per\s*cm\s*jumped$/i },
 ];
 export const parejaSlDe = (clave) => PAREJAS_SL.find((p) => p.clave === clave) ?? null;
 // La variable del catálogo del SL CMJ que corresponde a una asimetría del CMJ. Si el usuario no importa esa medida, devuelve null y la fila sale
@@ -212,7 +227,10 @@ export const parejaSlDe = (clave) => PAREJAS_SL.find((p) => p.clave === clave) ?
 export function variableSlDe(clave, variables = []) {
   const p = parejaSlDe(clave);
   if (!p) return null;
-  return (variables ?? []).find((v) => !v.archived && p.re.test(String(v.name ?? '').trim())) ?? null;
+  const vivas = (variables ?? []).filter((v) => !v.archived);
+  // Con dos candidatas, gana la preferida: el índice sustituye a la cruda, no convive con ella.
+  return (p.prefiere ? vivas.find((v) => p.prefiere.test(String(v.name ?? '').trim())) : null)
+    ?? vivas.find((v) => p.re.test(String(v.name ?? '').trim())) ?? null;
 }
 
 // Banda de Cohen de una asimetría del SL CMJ. Se calcula con las MISMAS reglas que la del CMJ (media y SD de la plantilla en esa misma medida, el
@@ -223,7 +241,7 @@ export function bandaSl(pct, bandas) {
   return bandaDe(Number.isFinite(pct) ? Math.abs(pct) : null, bandas);
 }
 
-export const NOTA_COMPARACION = 'The two tests are not interchangeable: in La Liga they agree on side little more than by chance (Kappa 0.00 to 0.19 over 49 players), as in the literature. That is why they are read together rather than one instead of the other. Verdicts are conditional: the pattern is consistent with that reading, it does not prove it.';
+export const NOTA_COMPARACION = 'The two tests are not interchangeable: in La Liga they agree on side little more than by chance (Kappa 0,00 to 0,19 over 49 players), as in the literature. That is why they are read together rather than one instead of the other. Verdicts are conditional: the pattern is consistent with that reading, it does not prove it.';
 export const FUENTES_COMPARACION = [
   { texto: 'Cabarkapa D, Cabarkapa DV, Fry AC (2025). Inter-limb asymmetries in professional male basketball and volleyball players: bilateral vs. unilateral jump comparison. Int Biomech 12(1):28-34.', doi: '10.1080/23335432.2025.2554589' },
   { texto: 'Bishop C y cols. (2020). Comparing the magnitude and direction of asymmetry during the squat, countermovement and drop jump tests in elite youth female soccer players. J Sports Sci 38(11-12):1296-1303.', doi: '10.1080/02640414.2019.1649525' },
