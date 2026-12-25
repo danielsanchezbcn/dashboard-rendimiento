@@ -2,6 +2,7 @@
 import { html, useState } from './libs.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, Msg, useLoad, useRunner } from './componentes.js';
+import { useDatosImportacion, SelectorJugador, elegirJugador, ResultadoImportacion } from './importacion-ui.js';
 import * as CA from './copias-auto.js';
 import { APP_VERSION } from './db.js';
 import { readFileGrid } from './excel.js';
@@ -11,16 +12,15 @@ import { playerLabel } from './jugadores.js';
 import { parseLoadSheet, loadTests, guessLoadTest, proposeLinks, commitLoads } from './cargas-excel.js';
 import { LOAD_VARIABLE_NAMES } from './isohold.js';
 import { dn } from './nombres.js';
-import { nf as nfBase } from './util.js';
 
 // 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
 // (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
 // decimales de esta pantalla se conservan; la implementación es una sola.
-const nf = (n) => nfBase(n, 2);
+import { nf2 as nf } from './util.js';
 
 export function ImportarCargas() {
-  const { db, version, bump } = useApp();
-  const { data } = useLoad(async () => ({ cat: await listCatalog(db), players: (await db.players.toArray()).sort((a, b) => playerLabel(a).localeCompare(playerLabel(b), 'es')) }), [db, version]);
+  const { db, bump } = useApp();
+  const { data } = useDatosImportacion();
   const { msg, setMsg, busy, run } = useRunner();
   const [hojas, setHojas] = useState(null); // [{ name, parsed, testId, on, links }]
   const [fecha, setFecha] = useState(todayIso());
@@ -48,7 +48,7 @@ export function ImportarCargas() {
     if (!lista.some((h) => h.parsed.ok)) throw new Error('Ninguna hoja tiene una columna de carga reconocible («ADDED EXTERNAL LOAD», «EXTERNAL LOAD ADDED» o «Carga externa»).');
   })(); };
   const setHoja = (name, patch) => setHojas(hojas.map((h) => (h.name === name ? { ...h, ...patch } : h)));
-  const playerFor = (h, r) => { const k = `${h.name}|${r.name}`; return k in elegido ? (elegido[k] === '' ? null : Number(elegido[k])) : h.links[r.name]?.autoId ?? null; };
+  const playerFor = (h, r) => elegirJugador(elegido, h.links, `${h.name}|${r.name}`, r.name);
   const activas = (hojas ?? []).filter((h) => h.on && h.parsed.ok);
   const total = activas.reduce((n, h) => n + h.parsed.rows.filter((r) => r.load != null && playerFor(h, r)).length, 0);
   const listo = activas.length > 0 && activas.every((h) => h.testId) && isIsoDay(fecha) && total > 0;
@@ -76,14 +76,14 @@ export function ImportarCargas() {
           <label>Test <select value=${h.testId} onChange=${(e) => setHoja(h.name, { testId: e.target.value })}><option value="">Elige…</option>${tests.map((t) => html`<option key=${t.id} value=${t.id}>${dn(t.name)}</option>`)}</select></label></div>
         ${h.on ? html`<div class="table-wrap"><table><caption>Columna de carga: ${h.parsed.loadCol + 1} · nombres: columna ${h.parsed.nameCol + 1} · ${h.parsed.rows.length} filas con nombre</caption>
           <thead><tr><th>Nombre en el Excel</th><th>Jugador</th><th class="num">Carga (kg)</th><th>Estado</th></tr></thead>
-          <tbody>${h.parsed.rows.map((r) => { const pid = playerFor(h, r); const L = h.links[r.name]; const ids = new Set((L?.candidates ?? []).map((c) => c.id));
+          <tbody>${h.parsed.rows.map((r) => { const pid = playerFor(h, r); const L = h.links[r.name];
             return html`<tr key=${r.rowNumber} class=${pid ? '' : 'excluded'}><th scope="row">${r.name}</th>
-              <td>${r.load == null ? html`<span class="muted">—</span>` : html`<select aria-label=${`Jugador para ${r.name}`} value=${pid ?? ''} onChange=${(e) => setElegido({ ...elegido, [`${h.name}|${r.name}`]: e.target.value })}><option value="">— omitir —</option>${(L?.candidates ?? []).map((c) => html`<option key=${'c' + c.id} value=${c.id}>${playerLabel(data.players.find((p) => p.id === c.id))}${c.level === 'alta' ? '' : ' (parecido)'}</option>`)}${data.players.filter((p) => !ids.has(p.id)).map((p) => html`<option key=${p.id} value=${p.id}>${playerLabel(p)}</option>`)}</select>`}</td>
+              <td>${r.load == null ? html`<span class="muted">—</span>` : html`<${SelectorJugador} nombre=${r.name} valor=${pid} candidatos=${L?.candidates ?? []} jugadores=${data.players} onChange=${(v) => setElegido({ ...elegido, [`${h.name}|${r.name}`]: v })} />`}</td>
               <td class="num">${r.load == null ? '—' : nf(r.load)}</td>
               <td>${r.error ? html`<span class="status fail">${r.error}</span>` : r.empty ? html`<span class="muted">sin carga: se omite</span>` : pid ? 'Se importará' : html`<span class="muted" title=${(L?.reasons ?? []).join(' ')}>sin jugador vinculado: se omite</span>`}</td></tr>`; })}</tbody></table></div>` : null}`}
       </section>`)}
       <p>${total} carga(s) listas para importar${isIsoDay(fecha) ? ` con fecha ${fmtDay(fecha)}` : ''}. Las filas sin jugador vinculado o sin carga se omiten; si ya existe una sesión de ese jugador y test en esa fecha, no se duplica. Si eliges un jugador a mano, su nombre del Excel se guarda como alias (fuente Excel).</p>
       <button type="button" disabled=${busy || !listo} onClick=${importar}>Importar ${total} carga(s)</button>` : null}
-    ${res ? html`<p class="status ok" role="status">Creadas: ${res.creadas} · ya existían: ${res.duplicadas} · omitidas: ${res.omitidas}${res.alias ? ` · alias guardados: ${res.alias}` : ''}.</p>${res.incidencias.map((x, i) => html`<p class="status warn" key=${i}>${x}</p>`)}` : null}
+    <${ResultadoImportacion} res=${res} />
   <//>`;
 }

@@ -11,6 +11,7 @@
 // EL HUECO ENTRE LAS COLUMNAS NO ES DECORATIVO. El percentil del CMJ se calcula contra la distribución de valores BILATERALES y el del SL CMJ contra
 // la de piernas sueltas: son dos referencias distintas y sus colores no son comparables entre sí. La separación lo recuerda a la vista.
 import { dentroDelRuido } from './ruido.js';
+import { BASES, rotuloBase } from './convenio.js';
 import { MarcaCambio } from './ruido-ui.js';
 import { html, useRef } from './libs.js';
 import { orderVars, isViewable, hasData } from './relativos.js';
@@ -25,15 +26,13 @@ import { dn, mismoTest } from './nombres.js';
 import { BotonesImagen } from './copiar.js';
 import { playerLabel } from './jugadores.js';
 import { escalaDe } from './hip.js';
-import { columnasNormativas } from './pages-normativo.js';
+import { columnasNormativas } from './normativo.js';
 import { PREMIER_SEASON } from './premier.js';
 import { BANDS } from './percentiles.js';
-import { nf as nfBase } from './util.js';
 
 // 23/12/2026: este archivo tenía su propia copia de `nf`. Había SEIS, con tres decimales por defecto distintos (0, 1 y 2), así que leer
 // `nf(x)` no decía cuántos decimales salían. El nombre y los decimales de esta pantalla se conservan; la implementación es la compartida.
-const nf = (n, d = 2) => nfBase(n, d);
-const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']];
+import { nf2 as nf } from './util.js';
 // Contra QUÉ se compara el % de cada celda. `columnasNormativas` lo calcula así: con «Latest», la última sesión contra la ANTERIOR; con Personal
 // Average o Personal Best, la última sesión contra ese valor. Antes esto se leía en el rótulo de la fila («Value (% change vs previous session)»);
 // girada la tabla ese rótulo desapareció y el usuario se quedó sin saber qué comparaba el número (6/12/2026). Ahora va dentro del paréntesis.
@@ -154,9 +153,9 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
   const crit = todas.find((v) => v.pbCriterion)?.pbCriterion ?? null;
   const critCorto = crit ? (/\bRSI\b/i.test(crit.name) ? 'RSI' : crit.name) : '';
   const etq = (k, n) => {
-    if (k !== base) return k === 'pb' && crit ? `Personal Best (best ${critCorto} session)` : n;
+    if (k !== base) return k === 'pb' && crit ? rotuloBase('pb', `best ${critCorto} session`) : n;
     if (k === 'last') return `Latest${fechasUltima ? ` (${fechasUltima})` : ''}`;
-    if (k === 'pb') return crit ? `Personal Best (best ${critCorto} session)` : 'Personal Best';
+    if (k === 'pb') return rotuloBase('pb', crit ? `best ${critCorto} session` : null);
     return `Personal Average${fechasRango ? ` (${fechasRango})` : ''}`;
   };
   // Al pulsar el nombre de una variable se selecciona la del TEST QUE SE ESTÁ MIRANDO (el gráfico longitudinal de abajo es de ese test). Si la fila
@@ -274,14 +273,14 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
     ${posJugador == null ? html`<p class="muted">This player has no main position assigned: it is set on their profile. In the meantime each cell shows a single percentile (La Liga, all positions).</p>` : null}
     ${sinPB.length ? html`<p class="muted">${sinPB.join(' · ')}</p>` : null}
     <${Desplegable} titulo="How to read this table">
-      <p class="muted"><strong>Por qué hay un hueco entre el CMJ y el SL CMJ.</strong> El percentil del CMJ se calcula contra la distribución de valores bilaterales de La Liga y el del SL CMJ contra la de piernas sueltas (las dos piernas de todos los jugadores juntas). Son dos referencias distintas: los colores de un lado y del otro no se pueden comparar entre sí, y el hueco lo recuerda a la vista.</p>
-      <p class="muted"><strong>Qué hay en cada celda.</strong> Arriba el valor y, entre paréntesis, el cambio respecto a la referencia de la base elegida; debajo, en desviaciones típicas de la plantilla. Después los dos percentiles de La Liga: en negrita el que manda (el elegido en «Referencia»), detrás y atenuado el otro. Abajo, la banda de la Premier League.</p>
-      <p class="muted"><strong>El filtro «Referencia» solo cambia la lectura, no los datos.</strong> Decide cuál de los dos percentiles va en negrita y pinta el fondo de la celda: contra toda La Liga o contra la posición principal del jugador${nombrePos ? ` (${nombrePos})` : ''}. Los dos números siguen viéndose siempre.</p>
-      <p class="muted"><strong>Percentiles.</strong> Percentil exacto por rango medio, con el jugador fuera de su propia referencia, sin datos sintéticos y con un mínimo de ${minN} jugadores (se cambia en Ajustes). «n&lt;${minN}» = muestra insuficiente. Con dos piernas, la referencia junta la izquierda y la derecha de todos los jugadores (un solo P50) y <strong>cada pierna se ordena por separado</strong> contra ella.</p>
-      <p class="muted"><strong>Premier League (${PREMIER_SEASON}).</strong> La Premier publica cortes (P5, P25, P50, P75, P95), no percentiles exactos: por eso se enseña la ZONA entre cortes y nunca un número interpolado. «*» = corte estimado.${tienePl ? '' : ' Ninguna variable de este cuadro tiene referencia Premier.'}</p>
-      <p class="muted"><strong>Asimetría.</strong> |R − L| ÷ máximo × 100 con la letra del lado dominante (en las medidas en grados, R − L en su unidad), y debajo el grado de Cohen contra la misma asimetría en el resto de la plantilla. Es la asimetría del SL CMJ: la del salto bilateral solo existe en las variables que VALD da por pierna. ${NOTA_DOMINANCIA}</p>
-      <p class="muted"><strong>Benchmarks de Natera.</strong> No aparecen: solo existen para los tres Iso-Push, nunca para CMJ ni SL CMJ.</p>
-      <p class="muted"><strong>Filas con una columna vacía.</strong> Una variable que solo existe en uno de los dos tests ocupa igualmente su fila, con la otra columna en gris. No se emparejan variables «parecidas»: solo las que se llaman igual.</p>
+      <p class="muted"><strong>Why there is a gap between the CMJ and the SL CMJ.</strong> The CMJ percentile is computed against La Liga’s distribution of bilateral values and the SL CMJ one against the single-leg distribution (both legs of every player pooled). They are two different references: the colours on one side and the other cannot be compared with each other, and the gap is there to remind you.</p>
+      <p class="muted"><strong>What is in each cell.</strong> At the top the value and, in brackets, the change against the reference of the chosen basis; below it, in standard deviations of the team. Then the two La Liga percentiles: in bold the one in charge (the one chosen in «Reference»), behind it and dimmed the other. At the bottom, the Premier League band.</p>
+      <p class="muted"><strong>The «Reference» filter only changes the reading, not the data.</strong> It decides which of the two percentiles goes in bold and colours the cell background: against all of La Liga or against the player’s main position${nombrePos ? ` (${nombrePos})` : ''}. Both numbers are always still visible.</p>
+      <p class="muted"><strong>Percentiles.</strong> Exact percentile by mid-rank, with the player out of their own reference, no synthetic data and a minimum of ${minN} players (changed in Settings). «n&lt;${minN}» = sample too small. With two legs, the reference pools the left and the right of every player (a single P50) and <strong>each leg is ranked separately</strong> against it.</p>
+      <p class="muted"><strong>Premier League (${PREMIER_SEASON}).</strong> The Premier League publishes cut-offs (P5, P25, P50, P75, P95), not exact percentiles: that is why the ZONE between cut-offs is shown and never an interpolated number. «*» = estimated cut-off.${tienePl ? '' : ' No variable in this panel has a Premier reference.'}</p>
+      <p class="muted"><strong>Asymmetry.</strong> |R − L| ÷ max × 100 with the letter of the dominant side (in measurements in degrees, R − L in their own unit), and below it the Cohen grade against the same asymmetry across the rest of the team. It is the SL CMJ asymmetry: the bilateral jump only has one in the variables VALD reports by leg. ${NOTA_DOMINANCIA}</p>
+      <p class="muted"><strong>Natera benchmarks.</strong> They do not appear: they exist only for the three Iso-Push tests, never for the CMJ or the SL CMJ.</p>
+      <p class="muted"><strong>Rows with an empty column.</strong> A variable that exists in only one of the two tests still takes its row, with the other column greyed out. «Similar» variables are not paired: only those with the same name.</p>
     <//>
     ${/* 22/12/2026 — el MISMO cuadro que en Normative Benchmarking, aquí también. El CMJ se dibuja con este panel unificado y es
          precisamente el test con más asimetrías con referencia de la Premier (cinco): dejarlo fuera habría sido dejarlo fuera justo

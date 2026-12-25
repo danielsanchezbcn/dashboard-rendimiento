@@ -3,6 +3,7 @@
 // Variables por lado (L y R): asimetría D25 = (R − L) ÷ máx × 100; en grados (ángulos) = R − L en °, con su propia escala. Variables «ASYM» de VALD (un valor con signo, %): se usan tal cual.
 // Valores de la base elegida (Latest, Personal Average o Personal Best), calculados con las mismas funciones que el resto del perfil. Las variables relativas (BW/SW) no se repiten.
 import { html, useMemo } from './libs.js';
+import { BASES } from './convenio.js';
 import { orderVars, isViewable, hasData, isRelative, expandRelative } from './relativos.js';
 import { isAsymVariable, asymText, esDiferenciaAbsoluta, unidadAsimetria, asimetriaLR, testExcluidoDeAsimetrias, variableExcluidaDeAsimetrias } from './catalogo.js';
 import { valorBase, valorPrevio, variacionBase, fmtVar, fmtPuntos, rotuloComp, TIP_COMP, asimetriaDeBases } from './evolucion.js';
@@ -21,22 +22,20 @@ import { getSetting } from './db.js';
 import { withReferenceWeights } from './relaciones.js';
 import { asimetriaCohen, MIN_N_DEFAULT } from './percentiles.js';
 import { esTestDeCarga, esPorcentajeBW } from './isohold.js';
-import { grupoNme, ordenNme, ORDEN_GRUPOS_NME, grupoFuerza, ordenFuerza, ORDEN_GRUPOS_FUERZA, MANIFESTACIONES_UNIDAS } from './catalogo-inicial.js';
+import { grupoNme, ordenNme, ORDEN_GRUPOS_NME, grupoFuerza, ordenFuerza, ORDEN_GRUPOS_FUERZA, MANIFESTACIONES_UNIDAS } from './catalogo-definicion.js';
 import { TablaCompensacionCapacidad, entradasCohenCmj } from './pages-cohen.js';
 import { PanelPerimetros } from './pages-isoperim.js';
 import { claveIso } from './iso-perimetros.js';
 import { perfilAsimetriasCmj } from './cohen.js';
 import { NOTA_COMPARACION } from './comparacion-saltos.js';
-import { nf as nfBase } from './util.js';
 
 // Variables de asimetría (VALD) del catálogo de un test en las que este jugador no tiene ningún valor.
 export const asimSinDatos = (test, catalog, tsess) => orderVars(candidatas(test, catalog).filter((v) => isAsymVariable(v) && isViewable(v) && !hasData(v, tsess)));
 export const BLOQUES_ASIM = [['fuerza', 'Strength manifestations'], ['perimetros', 'Anthropometrics'], ['nme', 'NME']];
-const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']];
 // 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
 // (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
 // decimales de esta pantalla se conservan; la implementación es una sola.
-const nf = (n, d = 1) => nfBase(n, d);
+import { nf } from './util.js';
 
 // Subapartados de un bloque: en NME, los dos grupos del usuario (Flexibility y Range of Motion), en su orden y con sus tests dentro también en su
 // orden; en el resto de bloques, la manifestación del test, como siempre. 29/11/2026, pedido del usuario: en NME cada test tiene una manifestación con
@@ -154,12 +153,12 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador, player })
       <fieldset class="modes"><legend>Value shown</legend>${BASES.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="asim-base" checked=${base === k} onChange=${() => setQ({ am: k })} /> ${n}</label>`)}</fieldset>
     <//>
     ${!bloques.length ? html`<p class="muted">This player has no calculable asymmetries yet (tests with per-side values — left and right — or VALD asymmetry variables are required).</p>` : html`
-      <${Desplegable} titulo="How to read the bars"><p class="muted">Barra hacia la izquierda y <span class="asim-l">azul</span>: domina Left. Hacia la derecha y <span class="asim-r">naranja</span>: domina Right. Escala común de ±${limPct} % (la barra llena = ese valor o más)${hayDeg ? `; los tests que se miden en diferencia absoluta (${unidades.join(', ')}) usan su propia escala: ${unidades.map((u) => `±${limUni[u]} ${u}`).join(', ')}` : ''}. Asimetría = |R − L| ÷ máx × 100 con el valor del lado más alto. ${NOTA_DOMINANCIA} La columna «${rotuloComp(base)}» compara, en cada lado, el valor de la última sesión con la base elegida (con «Latest», con la sesión válida anterior): es la misma comparación que muestra el cuadro «Normative Benchmarking» de cada test.</p><//>
+      <${Desplegable} titulo="How to read the bars"><p class="muted">Bar to the left and <span class="asim-l">blue</span>: Left dominates. To the right and <span class="asim-r">orange</span>: Right dominates. Common scale of ±${limPct} % (a full bar = that value or more)${hayDeg ? `; the tests measured as an absolute difference (${unidades.join(', ')}) use their own scale: ${unidades.map((u) => `±${limUni[u]} ${u}`).join(', ')}` : ''}. Asymmetry = |R − L| ÷ max × 100 with the value of the higher side. ${NOTA_DOMINANCIA} The «${rotuloComp(base)}» column compares, on each side, the value of the latest session against the chosen basis (with «Latest», against the previous valid session): it is the same comparison the «Normative Benchmarking» panel of each test shows.</p><//>
       ${bloques.map((b) => html`<${Plegable} key=${b.key} nivel="bloque" clase="asim-h-bloque" titulo=${b.nombre} extra=${`${b.grupos.reduce((n, g) => n + g.tests.length, 0)} test(s)`}>
         ${b.grupos.map((g) => html`<${Plegable} key=${g.g ?? '-'} nivel="sub" clase="asim-h-sub" titulo=${g.g ?? 'No manifestation'}>
           ${g.tests.map(({ t, rows, falta }) => html`<${Plegable} key=${t.id} nivel="test" clase="asim-h-test" titulo=${html`<strong>${dn(t.name)}</strong>${zName(t) ? html` <span class="muted">· ${zName(t)}</span>` : null}`}>
             <div class="table-wrap asim-test"><table class="asim">
-            <thead><tr><th scope="col">Variable</th><th scope="col" class="asim-th-barra"><span class="asim-l">◄ Left</span> <span class="asim-r">Right ►</span></th><th scope="col">Asymmetry</th><th scope="col">Values</th><th scope="col" title="SD grade (Daniel Cohen's method): NORMAL up to the La Liga mean + 0.5 SD for this same variable, MOD HIGH up to mean + 1 SD, HIGH above that. Below it, how many standard deviations from that mean: the magnitude of the asymmetry RELATIVE to La Liga.">Grade</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">${base === 'last' ? 'Date' : base === 'pa' ? 'Period' : 'Session'}</th></tr></thead>
+            <thead><tr><th scope="col">Variable</th><th scope="col" class="asim-th-barra"><span class="asim-l">◄ Left</span> <span class="asim-r">Right ►</span></th><th scope="col">Asymmetry</th><th scope="col">Values</th><th scope="col" title="SD grade (Daniel Cohen's method): NORMAL up to the La Liga mean + 0,5 SD for this same variable, MOD HIGH up to mean + 1 SD, HIGH above that. Below it, how many standard deviations from that mean: the magnitude of the asymmetry RELATIVE to La Liga.">Grade</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">${base === 'last' ? 'Date' : base === 'pa' ? 'Period' : 'Session'}</th></tr></thead>
             <tbody>${rows.map((r) => { const rn = ruidoDe(r); return html`<tr key=${r.v.id} title=${fmtDay(r.date)} class=${rn?.dentro ? 'fila-en-ruido' : undefined}>
               <th scope="row">${dn(r.v.name)}</th>
               <td class="asim-barra"><${Barra} pct=${r.dom} lim=${limDe(r)} /></td>

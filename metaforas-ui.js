@@ -23,11 +23,11 @@ export const porQue = (m) => `${m.grupoTitulo}: ${m.condicion}${m.lados?.length 
 // La imagen a su tamaño natural, en un blob PNG. Si se le pasa el <img> ya cargado, no hace falta volver a pedir el archivo.
 export function blobDeImagen(img) {
   const w = img?.naturalWidth || 0, h = img?.naturalHeight || 0;
-  if (!w || !h) return Promise.reject(new Error('La imagen todavía no ha terminado de cargarse.'));
+  if (!w || !h) return Promise.reject(new Error('The image has not finished loading yet.'));
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   c.getContext('2d').drawImage(img, 0, 0, w, h);
-  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('El navegador no ha podido generar la imagen.'))), 'image/png'));
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('The browser could not generate the image.'))), 'image/png'));
 }
 
 // El visor. Se cierra con Escape, con el botón y pinchando fuera de la imagen.
@@ -65,7 +65,7 @@ export function VisorMetafora({ m, onCerrar }) {
         onLoad=${(e) => { setCaja(encajar(e.target.naturalWidth, e.target.naturalHeight)); setListo(true); }} />
       ${listo
         ? html`<${BotonesImagen} rotulo="Imagen a tamaño original:" nombre=${m.clave} hacerBlob=${() => blobDeImagen(refImg.current)} />`
-        : html`<p class="muted">Cargando la imagen…</p>`}
+        : html`<p class="muted">Loading the image…</p>`}
       <p class="muted">${NOTA_METAFORAS}</p>
     </div>
   </div>`;
@@ -79,7 +79,7 @@ export const LADO_MINI = 34; // ≈ 0,9 cm a 96 ppp, muy por debajo de los 4 cm 
 // La miniatura que va al lado del nombre de la cualidad. Es un botón, no una imagen suelta: se abre con el teclado igual que con el ratón.
 export function MiniMetafora({ m, onAbrir }) {
   const et = etiquetaLados(m.lados);
-  return html`<button type="button" class="metafora-mini" title=${porQue(m)} aria-label=${`Ver la metáfora «${m.titulo}». ${porQue(m)}`} onClick=${() => onAbrir(m)}>
+  return html`<button type="button" class="metafora-mini" title=${porQue(m)} aria-label=${`See the «${m.titulo}» metaphor. ${porQue(m)}`} onClick=${() => onAbrir(m)}>
     <img src=${m.archivo} alt="" loading="lazy" width=${LADO_MINI} height=${LADO_MINI} />
     ${et ? html`<span class="metafora-lado" aria-hidden="true">${et}</span>` : null}
   </button>`;

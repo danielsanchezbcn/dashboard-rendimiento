@@ -11,6 +11,7 @@
 //  · La PUNTUACIÓN ya es una media ponderada de percentiles de La Liga: es la posición del jugador frente a la base.
 //  · El PERCENTIL de esta tabla dice dónde cae esa puntuación entre sus compañeros. Son dos preguntas distintas, y por eso están las dos columnas.
 import { html } from './libs.js';
+import { BASES } from './convenio.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, useLoad } from './componentes.js';
 import { listCatalog } from './catalogo.js';
@@ -19,21 +20,20 @@ import { getSetting } from './db.js';
 import { withReferenceWeights, relationsFor, locate } from './relaciones.js';
 import { MIN_N_DEFAULT, BANDS, bandFor, evaluate } from './percentiles.js';
 import { CUALIDADES, UMBRALES_DEFAULT, T, calcular, alturaDropJump } from './composite.js';
-import { testsDelComposite, medidasNormales } from './pages-composite.js';
+import { testsDelComposite } from './composite.js';
+import { medidasNormales } from './pages-composite.js';
 import { buildHash, replaceQuery } from './rutas.js';
 import { playerLabel, temporadaDe } from './jugadores.js';
 import { Migas } from './navegacion.js';
 import { buildCsv } from './exportar.js';
 import { downloadBlob } from './io.js';
 import { dn } from './nombres.js';
-import { nf as nfBase } from './util.js';
 
-const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']];
 const ORDENES = [['alta', 'Score (highest first)'], ['baja', 'Score (lowest first)'], ['jugador', 'Player (A–Z)']];
 const RUTA = 'composite-cualidad';
 // 23/12/2026: este archivo tenía su propia copia de `nf`. Había SEIS, con tres decimales por defecto distintos (0, 1 y 2), así que leer
 // `nf(x)` no decía cuántos decimales salían. El nombre y los decimales de esta pantalla se conservan; la implementación es la compartida.
-const nf = (n, d = 0) => nfBase(n, d);
+import { nf0 as nf } from './util.js';
 
 export const cualidadDe = (id) => CUALIDADES.find((c) => c.id === id) ?? CUALIDADES[0];
 
@@ -175,9 +175,9 @@ export function CualidadTodos({ query = {} }) {
         <td class="num muted">${puestoDe(f.playerId) ? `${puestoDe(f.playerId)} of ${total}` : '—'}</td></tr>`)}</tbody>
     </table></div>`}
     <${Desplegable} titulo="How it is computed and what each column means">
-      <p class="muted">La <strong>puntuación</strong> es la media ponderada de los percentiles de La Liga de las variables que puntúan la cualidad, con los pesos del Composite y la base que elijas arriba. Es exactamente el número que enseña el cuadro «COMPOSITE PROFILE SCORE» de ese jugador con esa misma base: sale de las mismas funciones, no de una copia. Si una variable <strong>crítica</strong> no tiene dato, la cualidad no puntúa y la fila sale con una raya.</p>
-      <p class="muted">El <strong>percentil en la plantilla</strong> no es lo mismo que la puntuación. La puntuación ya dice dónde cae el jugador frente a la base en cada variable; esta columna dice dónde cae <strong>esa puntuación</strong> entre sus compañeros, con las reglas de siempre: sin datos sintéticos en la referencia, sin el propio jugador y con un mínimo de ${data.minN} jugadores. Por eso un jugador puede tener 55 de puntuación y estar en el percentil 80 de la plantilla: 55 es su posición frente a La Liga, 80 es su posición frente a los suyos.</p>
-      <p class="muted">El <strong>puesto</strong> ordena por puntuación de mayor a menor; los empates comparten número. En esta lista <strong>sí aparecen los jugadores sintéticos</strong>, marcados como tales: es la lista de la plantilla, no una referencia estadística (de la referencia sí quedan fuera, como en todo el dashboard).</p>
+      <p class="muted">The <strong>score</strong> is the weighted mean of the La Liga percentiles of the variables that score the quality, with the Composite weights and the basis you choose above. It is exactly the number the «COMPOSITE PROFILE SCORE» panel shows for that player on that same basis: it comes out of the same functions, not a copy. If a <strong>critical</strong> variable has no data, the quality does not score and the row comes out with a dash.</p>
+      <p class="muted">The <strong>percentile within the team</strong> is not the same as the score. The score already says where the player falls against the basis in each variable; this column says where <strong>that score</strong> falls among their team-mates, with the usual rules: no synthetic data in the reference, not the player themselves, and a minimum of ${data.minN} players. That is why a player can have a score of 55 and sit in percentile 80 of the team: 55 is their place against La Liga, 80 is their place against their own team-mates.</p>
+      <p class="muted">The <strong>rank</strong> sorts by score from highest to lowest; ties share a number. Synthetic players <strong>do appear</strong> in this list, marked as such: it is the team list, not a statistical reference (they are left out of the reference, as everywhere else in the dashboard).</p>
     <//>
   <//>`;
 }

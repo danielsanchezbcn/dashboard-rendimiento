@@ -14,12 +14,11 @@ import { Migas } from './navegacion.js';
 import { Banda } from './vista-percentiles.js';
 import { buildCsv } from './exportar.js';
 import { downloadBlob } from './io.js';
-import { nf as nfBase } from './util.js';
 
 // 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
 // (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
 // decimales de esta pantalla se conservan; la implementación es una sola.
-const nf = (n, d = 2) => nfBase(n, d);
+import { nf2 as nf } from './util.js';
 
 // Mismo chip de percentil que en la ficha: el color indica la POSICIÓN en La Liga, no «mejor/peor» (DSI y EUR no tienen dirección de rendimiento).
 const Chip = ({ ev }) => {
@@ -82,8 +81,8 @@ export function DsiEurTodos({ query = {} }) {
         <td><${Celda} d=${f.eur} /></td></tr>`)}</tbody>
     </table></div>`}
     <${Desplegable} titulo="How they are computed">
-      <p class="muted">DSI = SL CMJ Peak Force (BW) ÷ Knee Iso-Push Peak Force (BW), una pierna contra la misma pierna. EUR = CMJ (JH imp-mom, Personal Average) ÷ Squat Jump (JH imp-mom, Personal Best). El percentil compara con La Liga sin datos sintéticos y sin el propio jugador, con un mínimo de ${data.minN} jugadores; en el DSI las dos piernas de todos los jugadores forman una única referencia, así que el mismo valor da el mismo percentil en las dos piernas.</p>
-      <p class="muted">La orientación de fuerza sale de la misma regla que en la ficha y en el COMPOSITE: con el Knee Iso-Push de esa pierna en el percentil 0–35 de La Liga, la orientación del DSI es siempre «Iso maximal strength training orientation», sea cual sea el ratio.</p>
+      <p class="muted">DSI = SL CMJ Peak Force (BW) ÷ Knee Iso-Push Peak Force (BW), one leg against the same leg. EUR = CMJ (JH imp-mom, Personal Average) ÷ Squat Jump (JH imp-mom, Personal Best). The percentile compares against La Liga with no synthetic data and without the player themselves, with a minimum of ${data.minN} players; in the DSI both legs of every player form a single reference, so the same value gives the same percentile on either leg.</p>
+      <p class="muted">The strength orientation follows the same rule as on the player’s page and in the COMPOSITE: with that leg’s Knee Iso-Push in La Liga percentile 0–35, the DSI orientation is always «Iso maximal strength training orientation», whatever the ratio.</p>
     <//>
   <//>`;
 }

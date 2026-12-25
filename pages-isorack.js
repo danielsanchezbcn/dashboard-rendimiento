@@ -7,12 +7,11 @@ import { useLoad, Msg, useRunner, Desplegable } from './componentes.js';
 import { playerLabel, baseName, temporadaDe, ordenDorsal } from './jugadores.js';
 import { fmtDay } from './fechas.js';
 import { ISO_RACK_TESTS, CALZADO, listIsoRack, setIsoRack, alturaDe, vacio } from './isorack.js';
-import { nf as nfBase } from './util.js';
 
 // 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
 // (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
 // decimales de esta pantalla se conservan; la implementación es una sola.
-const nf = (n) => nfBase(n, 1);
+import { nf } from './util.js';
 
 export function ConfiguracionIsoRack() {
   const { db, version } = useApp();

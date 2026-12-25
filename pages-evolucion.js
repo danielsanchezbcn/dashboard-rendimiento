@@ -1,23 +1,21 @@
 // pages-evolucion.js — fase 5a: resultados del jugador por bloque, gráfico de evolución (G1), asimetría (G5) y gestión de sesiones.
-import { FUENTE_GRAFICOS } from './fuentes.js';
-import './fuentes.js';
-import { html, useState, useEffect, useRef, useMemo, Chart } from './libs.js';
+// 24/12/2026: este fichero tenía 691 líneas y dependía de 54 módulos, el peor número del dashboard. Se ha repartido por responsabilidad en
+// `evolucion-formato.js`, `grafico-config.js`, `sesiones-edicion.js` y `alta-manual-ui.js`. Aquí queda lo que de verdad es esta pantalla:
+// el cálculo de la serie de una variable, el panel de un test y la ficha del jugador por bloques. Ningún cambio de comportamiento.
+import { html, useState, useMemo } from './libs.js';
 import { useApp } from './context.js';
-import { Card, Desplegable, Msg, useLoad, useRunner, agruparFiltros, SelectorVariable } from './componentes.js';
-import { fmtDay, todayIso } from './fechas.js';
-import { addManualLoad, LOAD_VARIABLE_NAMES, RM_MISMA_CARGA } from './isohold.js';
-import { addManualSession, admiteAltaManual, variablesAltaManual } from './alta-manual.js';
-import { escalaDe, gradosDeEscala, etiquetaValor, ESCALA_TOBILLO } from './hip.js';
-import { testHip } from './hip-excel.js';
-import { GRUPOS_NME } from './catalogo-inicial.js';
+import { Card, Desplegable, useLoad, agruparFiltros, SelectorVariable } from './componentes.js';
+import { fmtDay } from './fechas.js';
+import { LOAD_VARIABLE_NAMES } from './isohold.js';
+import { admiteAltaManual } from './alta-manual.js';
+import { escalaDe, ESCALA_TOBILLO } from './hip.js';
+import { GRUPOS_NME } from './catalogo-definicion.js';
 import { admiteTexto } from './ely.js';
-import { PanelEly, PanelToeTouch, RejillaEly } from './pages-ely.js';
-import { RejillaCadera, PanelCadera, RejillaTobillo, PanelTobillo } from './pages-hip.js';
-import { UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
-import { listCatalog, SIDES } from './catalogo.js';
+import { PanelEly, PanelToeTouch } from './pages-ely.js';
+import { PanelCadera, PanelTobillo } from './pages-hip.js';
+import { listCatalog } from './catalogo.js';
 import { AsimetriaMetricas, LeyendaAsimetria } from './asimetria-metricas.js';
 import { contextoAsimetria, nivelDe, referenciaDe, MIN_JUGADORES } from './asimetria-contexto.js';
-import { MIN_PAREJAS } from './ruido.js';
 import { asimetriaCohen } from './percentiles.js';
 import { findPremier } from './premier.js';
 import { estiloRef, rotuloRef } from './convenio.js';
@@ -32,9 +30,7 @@ import { expandRelative, isViewable, hasData, orderVars, isRelative, defaultVar,
 import { PercentilesPanel, useRefData, refContext } from './vista-percentiles.js';
 import { positionOnDate } from './posiciones.js';
 import { withReferenceWeights } from './relaciones.js';
-import { isAsymVariable, asymText, esDiferenciaAbsoluta, unidadAsimetria } from './catalogo.js';
-import { signoDominancia } from './dominancia.js';
-import { AsimTexto } from './asim-ui.js';
+import { isAsymVariable, esDiferenciaAbsoluta, unidadAsimetria } from './catalogo.js';
 import { Deficits } from './pages-deficits.js';
 import { PropuestaIntervencion } from './pages-intervencion.js';
 import { CompositeProfile } from './pages-composite.js';
@@ -42,303 +38,25 @@ import { PerfilPosicionPanel } from './pages-perfil-posicion.js';
 import { LoadMonitoring } from './pages-fatiga.js';
 import { PanelAsimetrias } from './pages-asimetrias.js';
 import { BloquesCohenCmj } from './pages-cohen.js';
-import { buildSeries, personalAverage, personalBestFor, currentResult, asymmetrySeries, asymmetryValueSeries, setSessionExcluded, deleteSessionPermanently, correctSession } from './evolucion.js';
-import { playerLabel, nameMatchesPlayer } from './jugadores.js';
+import { buildSeries, personalAverage, personalBestFor, currentResult, asymmetrySeries, asymmetryValueSeries } from './evolucion.js';
+import { playerLabel } from './jugadores.js';
 import { findNatera, NATERA_HEX } from './natera.js';
-import { BANDA_HEX, PAL, colorLado, colorLadoSuave, modoGraficos } from './colores.js';
-import { buildReference, rangoGlobal, ejeLongitudinal } from './percentiles.js';
-import { Copiable } from './copiar.js';
+import { PAL, colorLado, modoGraficos } from './colores.js';
+import { rangoGlobal, ejeLongitudinal } from './percentiles.js';
 import { RadarPanel } from './pages-radar.js';
 import { Angulos } from './pages-angulos.js';
 import { NormativeBenchmarking } from './pages-normativo.js';
 import { NormativoUnificado, parejaNormativa } from './pages-normativo-unificado.js';
 import { dn, mismoTest } from './nombres.js';
-import { nf as nfBase } from './util.js';
+import { candidatas } from './asimetrias.js';
+import { lecturaPiernas } from './cambio.js';
+import { esConfundida, cambioTecnica, fraseCambio } from './confusores.js';
+import { AltaManualCarga, AltaManualResultado } from './pages-alta-manual.js';
+import { varLabel } from './evolucion-formato.js';
+import { nf2 as nf } from './util.js';
+import { Grafico, asymConfig, lineConfig } from './grafico-config.js';
+import { TablaSesiones } from './sesiones-edicion.js';
 
-// 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
-// (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
-// decimales de esta pantalla se conservan; la implementación es una sola.
-const nf = (n, d = 2) => nfBase(n, d);
-// Etiqueta de una variable en los selectores (el de arriba y los que hay bajo cada título): nombre, unidad si no viene ya en el nombre, y «I/D» si tiene dos lados.
-const varLabel = (v) => `${dn(v.name)}${v.unit && !v.name.includes(`(${v.unit})`) ? ` (${v.unit})` : ''}${v.sides === 'LR' ? ' · L/R' : ''}`;
-const dayNum = (iso) => Date.parse(iso + 'T00:00:00Z') / 86400000;
-const dayFromNum = (n) => new Date(n * 86400000).toISOString().slice(0, 10);
-
-// Colores del tema actual (variables CSS): el gráfico se vuelve a crear si cambia el tema del sistema.
-const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-function useTheme() {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    const m = window.matchMedia?.('(prefers-color-scheme: dark)');
-    const f = () => setN((x) => x + 1);
-    m?.addEventListener?.('change', f);
-    return () => m?.removeEventListener?.('change', f);
-  }, []);
-  return n;
-}
-
-// Gráfico con Chart.js (solo líneas/puntos/barras, D20) con el aspecto de los informes del usuario (fondo oscuro, colores de colores.js).
-// `build` recibe los colores y devuelve la configuración. Clic sobre el gráfico: copiar imagen.
-function Grafico({ build, label, deps, nombre = 'grafico', alto, onPoint = null }) {
-  const ref = useRef(null);
-  const hit = useRef(null); // un clic sobre un punto selecciona la medida y no abre el menú de copiar
-  useEffect(() => {
-    if (!ref.current || !Chart) return undefined;
-    const colors = { text: PAL.texto, muted: PAL.texto, line: PAL.rejilla, accent: PAL.jugador, ok: PAL.texto, fail: PAL.jugador, warn: PAL.texto };
-    let chart;
-    try {
-      const cfg = build(colors);
-      if (onPoint) {
-        const punto = (els) => { const x = els.find((el) => cfg.data.datasets[el.datasetIndex].side && cfg.data.datasets[el.datasetIndex].data[el.index]?.p); return x ? { side: cfg.data.datasets[x.datasetIndex].side, p: cfg.data.datasets[x.datasetIndex].data[x.index].p } : null; };
-        cfg.options.interaction = { mode: 'nearest', intersect: true };
-        cfg.options.onClick = (e, els) => { const pt = punto(els); if (pt) onPoint(pt.side, pt.p); };
-        hit.current = { punto, cfg };
-        cfg.options.onHover = (e, els) => { if (e.native?.target) e.native.target.style.cursor = punto(els) ? 'pointer' : 'default'; };
-      }
-      chart = new Chart(ref.current, cfg);
-      if (hit.current) hit.current.chart = chart;
-    } catch (e) {
-      // 23/12/2026: este `catch` se tragaba el error y dejaba un lienzo en blanco sin una sola pista. Al reescribir el fondo se perdió el
-      // complemento de los rótulos y el gráfico desapareció entero: las pruebas pasaron, la consola estaba limpia y solo se vio mirando la
-      // captura. Ahora el fallo se escribe en la consola, que es donde la prueba de navegador sí lo caza.
-      console.error('The asymmetry chart could not be built:', e?.message ?? e);
-    }
-    return () => chart?.destroy();
-    // 22/12/2026 — `modoGraficos()` ES una dependencia, y olvidarla fue el fallo del primer intento del modo blanco. Un gráfico de
-    // lienzo no reacciona a un cambio de CSS: sus colores están DENTRO de la configuración con la que se creó. Al pasar a blanco, el
-    // contenedor se ponía blanco y el gráfico seguía con el texto, la rejilla y los ejes en blanco: desaparecían. Hay que destruirlo y
-    // volver a construirlo, que es lo que hace este efecto cuando cambia esta dependencia.
-  }, [...deps, modoGraficos()]);
-  return html`<${Copiable} nombre=${nombre} omitir=${(e) => !!(onPoint && hit.current?.chart && hit.current.punto(hit.current.chart.getElementsAtEventForMode(e, 'nearest', { intersect: true }, false)))}><div class="chart-box doc" style=${alto ? `height:${alto}` : ''}><canvas ref=${ref} role="img" aria-label=${label}></canvas></div><//>`;
-}
-
-// Puntos donde una serie con signo cruza el cero. Sin ellos el color del tramo tendría que decidirse en el punto de dato y medio tramo quedaría
-// pintado del lado equivocado: el gráfico diría que la asimetría es de una pierna cuando ya es de la otra. Se interpola la fecha del cruce y se
-// marca `cruce` para que ese punto no lleve marcador ni salga en el tooltip: es geometría, no una sesión (14/12/2026, pedido del usuario).
-export function conCrucesCero(datos) {
-  const out = [];
-  for (let i = 0; i < datos.length; i++) {
-    const a = datos[i], b = datos[i + 1];
-    out.push(a);
-    if (!b || !Number.isFinite(a.y) || !Number.isFinite(b.y)) continue;
-    if ((a.y < 0 && b.y > 0) || (a.y > 0 && b.y < 0)) {
-      const t = a.y / (a.y - b.y); // proporción del tramo hasta el cero
-      out.push({ x: a.x + (b.x - a.x) * t, y: 0, cruce: true });
-    }
-  }
-  return out;
-}
-
-const baseOptions = (c, unit, yMin, yMax) => ({
-  responsive: true, maintainAspectRatio: false, animation: false,
-  plugins: { legend: { labels: { color: c.text, usePointStyle: false, boxWidth: 28 } }, tooltip: { callbacks: { title: (items) => fmtDay(dayFromNum(items[0].parsed.x)) } } },
-  scales: {
-    x: { type: 'linear', ticks: { color: c.muted, maxTicksLimit: 8, callback: (v) => fmtDay(dayFromNum(v)) }, grid: { color: c.line } },
-    y: { min: yMin, max: yMax, title: { display: !!unit, text: unit ?? '', color: c.muted }, ticks: { color: c.muted }, grid: { color: c.line } },
-  },
-});
-
-// Gráfico único con los dos lados (azul = izquierda, naranja = derecha): sesiones, Personal Average (discontinua) y Personal Best (punteada).
-function lineConfig(c, { sides, series, unit, yMin, yMax, refLines = [], info, sel = [], relleno = true, asimetria = false, margenRuido = null }) {
-  const lr = sides.length === 2;
-  const sfx = (sd) => (lr ? ` (${sd})` : '');
-  const all = sides.flatMap((sd) => series[sd].valid.map((p) => dayNum(p.date)));
-  const x0 = all.length ? Math.min(...all) : 0, x1 = all.length ? Math.max(...all) : 1;
-  const datasets = [];
-  for (const sd of sides) {
-    const col = colorLado(sd);
-    // 14/12/2026, pedido del usuario: en una variable de asimetría el signo ES la pierna (derecha positiva), así que la serie se pinta con el código
-    // de color del resto del dashboard —azul la izquierda, naranja la derecha— y cambia EN EL CRUCE del cero, no en la sesión siguiente.
-    const datos = asimetria ? conCrucesCero(series[sd].valid.map((p) => ({ x: dayNum(p.date), y: p.value, p }))) : series[sd].valid.map((p) => ({ x: dayNum(p.date), y: p.value, p }));
-    const colorSigno = (y) => colorLado(y >= 0 ? 'R' : 'L');
-    const marca = (d, grande, normal) => (d.cruce ? 0 : sel.includes(sd + ':' + d.p.sessionId) ? grande : normal);
-    if (asimetria) datasets.push({ side: sd, label: `Session average${sfx(sd)}`, data: datos,
-      borderColor: PAL.texto, backgroundColor: PAL.texto,
-      segment: { borderColor: (x) => colorSigno((x.p0.parsed.y + x.p1.parsed.y) / 2) },
-      pointBackgroundColor: datos.map((d) => (d.cruce ? 'transparent' : colorSigno(d.y))),
-      pointBorderColor: datos.map((d) => (d.cruce ? 'transparent' : sel.includes(sd + ':' + d.p.sessionId) ? PAL.texto : colorSigno(d.y))),
-      pointBorderWidth: datos.map((d) => marca(d, 3, 1)), pointRadius: datos.map((d) => marca(d, 9, 4)),
-      fill: relleno ? { value: 0, above: colorLadoSuave('R'), below: colorLadoSuave('L') } : false,
-      hitRadius: 12, tension: 0, borderWidth: 2 });
-    else datasets.push({ side: sd, label: `Session average${sfx(sd)}`, data: datos, borderColor: col, backgroundColor: col, pointRadius: series[sd].valid.map((p) => (sel.includes(sd + ':' + p.sessionId) ? 9 : 4)), pointBorderColor: series[sd].valid.map((p) => (sel.includes(sd + ':' + p.sessionId) ? PAL.texto : col)), pointBorderWidth: series[sd].valid.map((p) => (sel.includes(sd + ':' + p.sessionId) ? 3 : 1)), hitRadius: 12, tension: 0, borderWidth: 2 });
-    if (series[sd].excluded.length) datasets.push({ label: `Excluded session${sfx(sd)}`, data: series[sd].excluded.map((p) => ({ x: dayNum(p.date), y: p.value })), showLine: false, borderColor: PAL.texto, backgroundColor: 'transparent', pointStyle: 'crossRot', pointRadius: 6, borderWidth: 2 });
-    // el Personal Best no se dibuja como línea (es el punto más alto) y el Personal Average solo si se marca entre las líneas de referencia (10/11/2026)
-  }
-  // 29/11/2026, pedido del usuario: el hueco entre las dos piernas se rellena con el color de la que va por ENCIMA, en tono suave. Es una sola
-  // superficie entre las dos líneas: donde la izquierda va arriba se tiñe de azul y donde va arriba la derecha, de naranja. Se monta sobre la serie
-  // de la izquierda, con la de la derecha como objetivo (`fill.target`), y los índices se buscan por el lado y no por su posición en el array: entre
-  // una serie y otra puede haberse colado la de las sesiones excluidas. Sin dos piernas no hay hueco que rellenar y no se toca nada.
-  if (relleno && lr) {
-    const idx = (sd) => datasets.findIndex((d) => d.side === sd);
-    const iL = idx('L'), iR = idx('R');
-    // `above` es el área en la que ESTA serie (la izquierda) queda por encima del objetivo (la derecha); `below`, al revés. Así cada zona lleva el
-    // color de la pierna que la domina, que es lo que se quiere leer de un vistazo.
-    if (iL >= 0 && iR >= 0) datasets[iL].fill = { target: iR, above: colorLadoSuave('L'), below: colorLadoSuave('R') };
-  }
-  refLines.forEach((r) => datasets.push({ label: r.label, data: [{ x: x0, y: r.value }, { x: x1 === x0 ? x0 + 1 : x1, y: r.value }], borderColor: r.color, borderDash: r.dash, pointRadius: 0, borderWidth: r.w, fill: false }));
-  // El cero es la línea más importante de un gráfico de asimetría, porque es donde cambia la pierna, y hasta hoy era una raya de rejilla más. Se
-  // dibuja aparte (no como dataset) para que no aparezca en la leyenda ni en el tooltip, junto a los rótulos que dicen qué lado es cada extremo:
-  // así no hay que recordar que el positivo es la derecha (14/12/2026, pedido del usuario).
-  const ladosCero = { id: 'asimetriaLados', beforeDatasetsDraw(ch) {
-    // La banda del suelo de ruido va DEBAJO de las series: marca la zona indistinguible de cero, donde el vaivén no es información
-    // (16/12/2026, pedido del usuario). Solo se pinta si hay margen medido; si no, no hay banda.
-    if (!Number.isFinite(margenRuido) || margenRuido <= 0) return;
-    const { ctx: g, chartArea: ar, scales } = ch;
-    const yA = scales.y.getPixelForValue(margenRuido), yB = scales.y.getPixelForValue(-margenRuido);
-    g.save(); g.fillStyle = PAL.ruido; g.fillRect(ar.left, Math.min(yA, yB), ar.right - ar.left, Math.abs(yB - yA)); g.restore();
-  },
-  afterDatasetsDraw(ch) {
-    const { ctx: g, chartArea: ar, scales } = ch; const y0 = scales.y.getPixelForValue(0);
-    g.save();
-    if (y0 >= ar.top && y0 <= ar.bottom) { g.strokeStyle = PAL.texto; g.lineWidth = 1.5; g.beginPath(); g.moveTo(ar.left, y0); g.lineTo(ar.right, y0); g.stroke(); }
-    g.font = `${Chart.defaults.font.size}px ${FUENTE_GRAFICOS}`; g.textAlign = 'right';
-    g.fillStyle = colorLado('R'); g.textBaseline = 'top'; g.fillText('Right higher', ar.right - 4, ar.top + 3);
-    g.fillStyle = colorLado('L'); g.textBaseline = 'bottom'; g.fillText('Left higher', ar.right - 4, ar.bottom - 3);
-    if (Number.isFinite(margenRuido) && margenRuido > 0) {
-      g.fillStyle = PAL.muted; g.textAlign = 'left'; g.textBaseline = 'top';
-      g.fillText(`± ${nf(margenRuido, 1)} · measurement margin`, ar.left + 4, ar.top + 3);
-    }
-    g.restore();
-  } };
-  const o = baseOptions(c, unit, yMin, yMax);
-  if (asimetria) o.plugins.tooltip.filter = (it) => !it.raw?.cruce; // los cruces son geometría, no sesiones
-  o.plugins.tooltip.callbacks.label = (it) => {
-    const p = it.raw?.p;
-    return p ? `${it.dataset.label}: ${nf(p.value)} ${unit ?? ''} · ${p.reps ?? '?'} reps` : `${it.dataset.label}: ${nf(it.parsed.y)} ${unit ?? ''}`;
-  };
-  o.plugins.tooltip.callbacks.afterLabel = (it) => (it.raw?.p && info ? info(it.raw.p.value) : []); // percentil de La Liga y zona de la Premier League del punto
-  return { type: 'line', data: { datasets }, options: o, plugins: asimetria ? [ladosCero] : [] };
-}
-
-const numIn = (t) => { const x = String(t ?? '').trim(); return x === '' ? null : Number(x.replace(',', '.')); };
-
-// Corrección de una sesión guardada: sustituye fecha, hora, valores de ESTA variable y repeticiones en la misma fila (no crea otra sesión).
-function FormCorregir({ s, variable, done, cancel }) {
-  const { db } = useApp();
-  const { msg, busy, run } = useRunner();
-  const sides = variable.sides === 'LR' ? ['L', 'R'] : ['S'];
-  const [f, setF] = useState(() => ({
-    date: s.date, time: s.time ?? '',
-    ...Object.fromEntries(sides.map((sd) => ['v' + sd, String(s.values?.[variable.id]?.[sd] ?? '').replace('.', ',')])),
-    ...Object.fromEntries(sides.map((sd) => ['r' + sd, String((sd === 'S' ? s.reps?.total : s.reps?.[sd]) ?? '')])),
-  }));
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const name = { L: 'Left', R: 'Right', S: 'Value' };
-  const save = run(async () => {
-    const values = { [variable.id]: Object.fromEntries(sides.filter((sd) => sd in (s.values?.[variable.id] ?? {})).map((sd) => [sd, numIn(f['v' + sd])])) };
-    for (const sd of Object.keys(values[variable.id])) if (values[variable.id][sd] === null || Number.isNaN(values[variable.id][sd])) throw new Error('Type a number in every value.');
-    const reps = {};
-    for (const sd of sides) { const k = sd === 'S' ? 'total' : sd; const x = numIn(f['r' + sd]); if (Number.isNaN(x)) throw new Error('Reps must be a whole number.'); if (x !== null || k in (s.reps ?? {})) reps[k] = x; }
-    await correctSession(db, s.id, { date: f.date, time: f.time, values, reps });
-    done();
-  });
-  return html`<form class="inline-form" role="group" aria-label="Correct session" onSubmit=${save}>
-    <p><strong>Correct this session</strong>: it replaces the saved data (no second session is created). The audit log records which fields change, without the values.</p>
-    <label>Date <input type="date" value=${f.date} onInput=${set('date')} required /></label>
-    <label>Time (optional) <input type="time" value=${f.time} onInput=${set('time')} /></label>
-    ${sides.map((sd) => html`<label key=${'v' + sd}>${name[sd]} (${dn(variable.name)}${variable.unit ? `, ${variable.unit}` : ''}) <input inputmode="decimal" value=${f['v' + sd]} onInput=${set('v' + sd)} /></label>`)}
-    ${sides.map((sd) => html`<label key=${'r' + sd}>Reps${sides.length === 2 ? ' ' + name[sd].toLowerCase() : ''} <input inputmode="numeric" value=${f['r' + sd]} onInput=${set('r' + sd)} /></label>`)}
-    <${Desplegable} titulo="About the reps"><p class="muted">Cambiar las repeticiones modifica el peso de la sesión en el Personal Average. Solo se corrige la variable que estás viendo; las demás variables de la sesión no cambian.</p><//>
-    <button type="submit" disabled=${busy}>Save correction</button> <button type="button" class="secondary" onClick=${cancel}>Cancel</button><${Msg} msg=${msg} /></form>`;
-}
-
-function AccionesSesion({ s, player, test, reload, many, variable }) {
-  const { db } = useApp();
-  const [open, setOpen] = useState(null);
-  const [reason, setReason] = useState('');
-  const [cn, setCn] = useState(''); const [cd, setCd] = useState('');
-  const { msg, busy, run } = useRunner();
-  const done = () => { setOpen(null); reload(); };
-  if (open === 'corregir') return html`<${FormCorregir} s=${s} variable=${variable} done=${done} cancel=${() => setOpen(null)} />`;
-  if (open === 'excluir') return html`<div class="inline-form"><label>Reason (optional) <input value=${reason} onInput=${(e) => setReason(e.target.value)} /></label>
-    <button type="button" disabled=${busy} onClick=${run(async () => { await setSessionExcluded(db, s.id, true, reason); done(); })}>Exclude (reversible)</button>
-    <button type="button" class="secondary" onClick=${() => setOpen(null)}>Cancel</button><${Msg} msg=${msg} /></div>`;
-  if (open === 'eliminar') return html`<div class="inline-form" role="group" aria-label="Permanent deletion">
-    <p><strong>Delete permanently</strong> the session of <em>${playerLabel(player)}</em> in <em>${dn(test.name)}</em> from <em>${fmtDay(s.date)}</em>${s.time ? ` (${s.time})` : ''}. No other session is deleted. Older backups may still hold it.</p>
-    <label>Type the player's name <input value=${cn} onInput=${(e) => setCn(e.target.value)} /></label>
-    <label>Type the date (YYYY-MM-DD) <input value=${cd} onInput=${(e) => setCd(e.target.value)} placeholder=${s.date} /></label>
-    <button type="button" class="danger" disabled=${busy || !nameMatchesPlayer(player, cn) || cd.trim() !== s.date} onClick=${run(async () => { await deleteSessionPermanently(db, s.id, { playerName: cn, date: cd }); done(); })}>Delete for good</button>
-    <button type="button" class="secondary" onClick=${() => setOpen(null)}>Cancel</button><${Msg} msg=${msg} /></div>`;
-  return html`<span class="row-actions">
-    ${s.status === 'excluded'
-      ? html`<button type="button" class="secondary" disabled=${busy} onClick=${run(async () => { await setSessionExcluded(db, s.id, false); reload(); })}>Reinstate</button>`
-      : html`<button type="button" class="secondary" onClick=${() => setOpen('excluir')}>Exclude</button>`}
-    ${variable && variable.kind !== 'derived' ? html`<button type="button" class="secondary" onClick=${() => setOpen('corregir')}>Correct…</button>` : null}
-    <button type="button" class="secondary" onClick=${() => setOpen('eliminar')}>Delete…</button></span>`;
-}
-
-function TablaSesiones({ sessions, vars, variable, player, test, reload }) {
-  const lr = variable.sides === 'LR';
-  const sorted = [...sessions].sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')) || b.id - a.id);
-  const cell = (s, side) => { const v = s.values?.[variable.id]?.[side]; return Number.isFinite(v) ? (isAsymVariable(variable) ? html`<${AsimTexto} pct=${v} />` : nf(v)) : '—'; };
-  const reps = (s, side) => (side === 'S' ? s.reps?.total : s.reps?.[side]) ?? '—';
-  // 26/11/2026: el listado de sesiones pasa a ser un apartado con su encabezado, «Timeline», como el resto de la pantalla.
-  return html`<section class="timeline"><h4 class="sec-titulo">Timeline</h4>
-    <div class="table-wrap"><table><caption>Sessions of ${dn(test.name)} · ${dn(variable.name)}${variable.unit ? ` (${variable.unit})` : ''}</caption>
-    <thead><tr><th>Date</th>${lr ? html`<th>Left</th><th>Right</th><th>Reps L / R</th>` : html`<th>Value</th><th>Reps</th>`}<th>Status</th><th>Source</th><th>Actions</th></tr></thead>
-    <tbody>${sorted.map((s) => html`<tr key=${s.id} class=${s.status === 'excluded' ? 'excluded' : ''}>
-      <td>${fmtDay(s.date)}${s.time ? ` ${s.time}` : ''}</td>
-      ${lr ? html`<td>${cell(s, 'L')}</td><td>${cell(s, 'R')}</td><td>${reps(s, 'L')} / ${reps(s, 'R')}</td>` : html`<td>${cell(s, 'S')}</td><td>${reps(s, 'S')}</td>`}
-      <td>${s.status === 'excluded' ? html`Excluded${s.excludedReason ? `: ${s.excludedReason}` : ''}` : 'Valid'}${Array.isArray(s.mergedRows) ? ` · merge of ${s.mergedRows.length} rows` : ''}</td>
-      <td>${s.source ?? '—'}${s.synthetic ? ' (synthetic)' : ''}</td>
-      <td><${AccionesSesion} s=${s} player=${player} test=${test} reload=${reload} variable=${variable} /></td></tr>`)}</tbody></table></div>
-  </section>`;
-}
-
-// Asimetría horizontal como en VALD: eje central en 0, azul (izquierda) hacia la izquierda y naranja (derecha) hacia la derecha, con la fecha en el eje vertical.
-const ESCALA_FONDO = 2;
-
-function asymConfig(c, asym, variable, deg = false, ctx = null) {
-  // 30/11/2026, decisión del usuario («quiero todos alineados»): el gráfico marca el mismo lado dominante que las tablas. En las variables donde el
-  // número más alto es el PEOR —movilidad, tiempo de contacto y demás «más bajo es mejor»— la barra se va hacia el lado bueno, no hacia el grande.
-  // Las variables de asimetría de VALD se quedan como están: ahí el signo YA es el lado, no una calidad, y voltearlo sería mentir sobre la pierna.
-  const sg = isAsymVariable(variable) ? 1 : signoDominancia(variable);
-  const pct = (a) => a.pct * sg;
-  const fmtA = (v, d = 1) => (deg ? `${nf(Math.abs(v), d)} °${Math.abs(v) < 0.05 ? '' : v > 0 ? ' R' : ' L'}` : asymText(v, d));
-  // 23/12/2026 — EL FONDO DEL GRÁFICO. Dos capas, dibujadas antes que las barras, que contestan lo que una barra sola no puede:
-  //   · la franja central gris es el SUELO DE RUIDO: dentro de ella la asimetría no se distingue del error de medición;
-  //   · las dos bandas de color son la DISTRIBUCIÓN DE LA PLANTILLA en esa variable (P25–P75 la interior, P5–P95 la exterior),
-  //     partidas por el cero para que el azul siga siendo izquierda y el naranja derecha también en el fondo.
-  // Chart.js no lee variables CSS, así que los colores entran como texto desde `colores.js` (esa es la regla de los gráficos de lienzo).
-  const bz = ctx?.actual?.cohen?.bandas ?? null;
-  const l05 = Number.isFinite(bz?.limite05) ? bz.limite05 : null;
-  const l1 = Number.isFinite(bz?.limite1) ? bz.limite1 : null;
-  const mediana = Number.isFinite(ctx?.ref?.cortes?.[2]) ? ctx.ref.cortes[2] : null;
-  const mdc = Number.isFinite(ctx?.margen) ? ctx.margen : null;
-  const m = Math.max(1, ...asym.map((a) => Math.abs(a.pct)), l1 ? l1 * 1.2 : 0, mdc ?? 0); const lim = Math.ceil(m * 1.2);
-  const fondo = { id: 'fondoAsim', beforeDatasetsDraw(ch) {
-    const { ctx: g, chartArea: ar, scales } = ch; if (!ar || !scales.x) return;
-    const X = (v) => scales.x.getPixelForValue(v);
-    const franja = (a, b, color, alfa) => { const d = X(Math.min(a, b)), h = X(Math.max(a, b)); g.save(); g.globalAlpha = alfa; g.fillStyle = color; g.fillRect(d, ar.top, Math.max(0, h - d), ar.bottom - ar.top); g.restore(); };
-    // Las mismas zonas de Cohen que el cuadro métrica a métrica: verde hasta ½ SD, amarillo hasta 1 SD, rojo más allá. La barra que entra en
-    // una zona tiene ese grado, y no hay que leer nada para saberlo.
-    if (l05 && l1) {
-      franja(-lim, lim, BANDA_HEX.verde, 0.26);
-      for (const [a, b] of [[-l1, -l05], [l05, l1]]) franja(a, b, BANDA_HEX.amarillo, 0.30);
-      for (const [a, b] of [[-lim, -l1], [l1, lim]]) franja(a, b, BANDA_HEX.rojo, 0.32);
-    }
-    const raya = (v, color, ancho, guion) => { g.save(); g.strokeStyle = color; g.lineWidth = ancho; if (guion) g.setLineDash(guion); g.beginPath(); g.moveTo(X(v), ar.top); g.lineTo(X(v), ar.bottom); g.stroke(); g.restore(); };
-    // Del convenio, no a mano: es la misma referencia que dibuja el cuadro métrica a métrica, así que tiene que salir del mismo sitio.
-    if (mediana !== null) { const e = estiloRef('p50', ESCALA_FONDO); raya(mediana, e.color, e.w, null); }
-    if (mdc !== null) for (const v of [-mdc, mdc]) raya(v, PAL.muted, 1.2, [3, 2]);
-  } };
-  const etiquetas = { id: 'etiquetasAsim', afterDatasetsDraw(ch) {
-    const meta = ch.getDatasetMeta(0); const g = ch.ctx; g.save(); // 13/12/2026: estos rótulos se dibujaban con «bold 12px sans-serif» escrito a mano, así que NUNCA usaron la letra de los gráficos: dentro
-    // del mismo dibujo convivían dos tipografías. Lo vio el usuario en una captura. Ahora usan la misma que Chart.js.
-    g.font = `bold ${Chart.defaults.font.size}px ${FUENTE_GRAFICOS}`; g.fillStyle = PAL.texto; g.textBaseline = 'middle';
-    meta.data.forEach((bar, i) => { const v = pct(asym[i]); g.textAlign = v >= 0 ? 'left' : 'right'; g.fillText(deg ? `${nf(Math.abs(v), 1)} °` : `${nf(Math.abs(v), 1)} %`, bar.x + (v >= 0 ? 6 : -6), bar.y); });
-    g.restore(); } };
-  return { type: 'bar', plugins: [fondo, etiquetas], data: { labels: asym.map((a) => fmtDay(a.date)), datasets: [{ label: deg ? 'Asymmetry (°)' : 'Asymmetry (%)', data: asym.map(pct), backgroundColor: asym.map((a) => (pct(a) >= 0 ? PAL.der : PAL.izq)), barPercentage: 0.7 }] },
-    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: false, layout: { padding: { right: 36, left: 4 } },
-      plugins: { legend: { display: false }, tooltip: { callbacks: { label: (it) => { const a = asym[it.dataIndex]; return `${fmtA(it.parsed.x)}${a.left === null || a.right === null ? '' : ` · L ${nf(a.left)} / R ${nf(a.right)} ${variable.unit ?? ''}`}`; } } } },
-      scales: { x: { min: -lim, max: lim, title: { display: true, text: deg ? 'Interlimb asymmetry (°, right − left) · left ◄  ► right' : 'Interlimb asymmetry (%) · left ◄  ► right', color: PAL.texto }, ticks: { color: PAL.texto, callback: (v) => `${Math.abs(v)}` }, grid: { color: (ctx) => (ctx.tick.value === 0 ? PAL.texto : PAL.rejilla) } },
-        y: { ticks: { color: PAL.texto }, grid: { display: false } } } } };
-}
-
-// Comparar dos medidas de un jugador (clic en dos puntos del gráfico o elección aquí). 26/11/2026, pedido del usuario: el cuadro deja de hacer
-// análisis estadístico —fuera el valor de p, el intervalo de confianza, el cambio mínimo detectable y el cambio mínimo importante (SWC)— y pasa a
-// enseñar las tres diferencias que se miran de verdad: entre las dos medidas elegidas, y la medida posterior frente al Personal Average y al
-// Personal Best del jugador en esa variable y ese lado.
 function CompararPanel({ variable, sides, series, cmp, setCmp, stats }) {
   const side = sides.includes(cmp.side) ? cmp.side : sides[0];
   const pts = series[side].valid;
@@ -356,7 +74,7 @@ function CompararPanel({ variable, sides, series, cmp, setCmp, stats }) {
   const vPA = st?.pa?.defined ? st.pa.value : null;
   const vPB = st?.pb?.defined ? st.pb.value : null;
   return html`<section class="comparar"><h4 class="sec-titulo">Compare two measurements</h4>
-    <${Desplegable} titulo="How to compare two points"><p class="muted">Pulsa dos puntos del gráfico (del mismo lado) o elígelos aquí. El cuadro muestra la diferencia entre las dos medidas y, además, la medida posterior frente al Personal Average y al Personal Best de este jugador en esta variable y este lado, calculados con las sesiones válidas del periodo y protocolo elegidos.</p><//>
+    <${Desplegable} titulo="How to compare two points"><p class="muted">Click two points on the chart (on the same side) or pick them here. The panel shows the difference between the two measurements and, on top of that, the later measurement against this player’s Personal Average and Personal Best in this variable and on this side, computed from the valid sessions of the chosen period and protocol.</p><//>
     <div class="filters">
       ${sides.length === 2 ? html`<label>Lado <select value=${side} onChange=${(e) => setCmp({ side: e.target.value, a: null, b: null })}>${sides.map((sd) => html`<option key=${sd} value=${sd}>${sideName[sd]}</option>`)}</select></label>` : null}
       <label>Measurement A <select value=${cmp.a ?? ''} onChange=${(e) => setCmp({ side, a: e.target.value ? Number(e.target.value) : null, b: cmp.b })}><option value="">Choose…</option>${pts.map((p) => html`<option key=${p.sessionId} value=${p.sessionId}>${lbl(p)}</option>`)}</select></label>
@@ -393,11 +111,19 @@ export function calculoVariable({ variable, sessions, f, catalog, test, refData,
     // a P75 La Liga el trazo «2 3» y dibujaba la mediana de la Premier CONTINUA, igual que la de La Liga: dos referencias distintas con el
     // mismo dibujo, separadas solo por el color.
     const ESCALA_EVO = 2;
+    // 23/12/2026, segunda corrección: el REMATE viaja con el trazo. El punteado del convenio es «0.1 9» CON remate redondo —un trazo de 0,1
+    // que el remate convierte en un punto—. Al traer el convenio a este cuadro se trajo el trazo y no el remate, y en lienzo un trazo de 0,1
+    // con remate plano no pinta casi nada: el P50 de la Premier y el P50 por posición se volvieron invisibles. Lo vio el usuario, no las pruebas.
     const REF_OPTS = ['p50', 'p50pos', 'p75', 'p75pos', 'premier50', 'premier75']
-      .map((k) => { const e = estiloRef(k, ESCALA_EVO); return [k, rotuloRef(k, posNombre), k, e.dash ?? [], e.w, e.color]; });
-    const paOpts = sides.map((sd) => ['pa' + sd, variable.sides === 'LR' ? `Personal Average (${sd})` : 'Personal Average', [6, 4], 2, variable.sides === 'LR' ? colorLado(sd) : PAL.texto, stats[sd].pa.defined ? stats[sd].pa.value : null]);
-    const opts = [...REF_OPTS.map(([k, label, , dash, w, color]) => [k, label, dash, w, color, ctx?.lines[k] ?? null]), ...NAT_OPTS, ...paOpts];
-    const refLines = opts.filter(([k, , , , , v]) => chosen.includes(k) && v != null).map(([k, label, dash, w, color, v]) => ({ k, label, value: v, dash, w, color }));
+      .map((k) => { const e = estiloRef(k, ESCALA_EVO); return [k, rotuloRef(k, posNombre), k, e.dash ?? [], e.w, e.color, e.cap]; });
+    // 24/12/2026: la línea del PROPIO JUGADOR se quedó fuera de la unificación del 23/12. Las seis referencias de arriba ya sacaban trazo,
+    // grosor y remate del convenio, pero su Personal Average seguía con un «[6, 4]» y un grosor «2» escritos aquí a mano, así que la misma
+    // serie se dibujaba distinta en este gráfico que en el radar, el COMPOSITE y los percentiles. El rótulo también sale ya del convenio.
+    // El COLOR no: en una variable por lados manda la regla de los lados (azul izquierda, naranja derecha), que es anterior y más fuerte.
+    const ePa = estiloRef('pa', ESCALA_EVO);
+    const paOpts = sides.map((sd) => ['pa' + sd, variable.sides === 'LR' ? `${ePa.rotulo} (${sd})` : ePa.rotulo, ePa.dash ?? [], ePa.w, variable.sides === 'LR' ? colorLado(sd) : PAL.texto, stats[sd].pa.defined ? stats[sd].pa.value : null, ePa.cap]);
+    const opts = [...REF_OPTS.map(([k, label, , dash, w, color, cap]) => [k, label, dash, w, color, ctx?.lines[k] ?? null, cap]), ...NAT_OPTS, ...paOpts];
+    const refLines = opts.filter(([k, , , , , v]) => chosen.includes(k) && v != null).map(([k, label, dash, w, color, v, cap]) => ({ k, label, value: v, dash, w, color, cap }));
     // Escala del gráfico (26/11/2026, pedido del usuario): el eje abarca el MÍNIMO y el MÁXIMO registrados en toda la base de datos para esta variable,
     // no solo los de este jugador. Con el eje ajustado a sus datos, una subida del 2 % llenaba la pantalla y parecía un cambio enorme. Si la variable no
     // tiene rango global (un solo valor en toda la base), se vuelve al comportamiento anterior. Las referencias dibujadas siempre caben: si alguna se sale
@@ -469,13 +195,43 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
   // El cálculo de la variable seleccionada sale de `calculoVariable`, la misma función con la que se dibuja cada miniatura de la rejilla.
   const { sides, series, stats, srcVar, ctx, opts, refLines, yMin, yMax, margenRuido } = calculoVariable({ variable, sessions, f, catalog, test, refData, playerId: player.id, positionId, posNombre, chosen });
   const abs = srcVar ? (() => { const ser = Object.fromEntries(sides.map((sd) => [sd, buildSeries(sessions, srcVar.id, sd, f)])); return { variable: srcVar, stats: Object.fromEntries(sides.map((sd) => [sd, { pa: personalAverage(ser[sd].valid), pb: personalBestFor(sessions, srcVar, sd, f) }])), current: Object.fromEntries(sides.map((sd) => [sd, currentResult(ser[sd].valid)])) }; })() : null;
+  // 24/12/2026 — ¿ESTE CAMBIO ES DEL JUGADOR O DE CÓMO SALTÓ? Cohen y cols. (Aspetar), textual: «consider EPV and CMD trends when
+  // interpreting trends in EDRFD». En las variables EXCÉNTRICAS, la profundidad del contramovimiento y la velocidad de bajada mueven el
+  // número por su cuenta: en la base del usuario la profundidad correlaciona con la EDRFD a rho = −0,48, y al descontar las parejas en las
+  // que la técnica cambió, el suelo de ruido de la EDRFD cae de 97,9 a 55,3 N/s/kg. Casi la mitad del «ruido» era técnica.
+  // Este es el sitio porque es donde se lee la tendencia: el gráfico ya dibuja la banda de ruido, y esta frase dice cuándo esa banda no
+  // basta para creerse el cambio. Sale SOLO entre las dos últimas sesiones del gráfico y SOLO si un confusor se movió más que su propio
+  // margen de medición; cuando no, no se escribe nada, porque una frase que aparece siempre deja de leerse. Los márgenes se calculan una
+  // vez por test en `useRefData` y aquí solo se leen. Toda la lógica y las frases viven en confusores.js, con sus pruebas.
+  const avisoConfusor = (() => {
+    if (!esConfundida(variable) || !refData?.confusores?.length) return null;
+    const puntos = sides.flatMap((sd) => series[sd]?.valid ?? []).sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')));
+    const ids = [...new Set(puntos.map((p) => p.sessionId))];
+    if (ids.length < 2) return null;
+    const porId = new Map((sessions ?? []).map((s) => [s.id, s]));
+    const antes = porId.get(ids[ids.length - 2]), despues = porId.get(ids[ids.length - 1]);
+    if (!antes || !despues) return null;
+    return fraseCambio(variable, cambioTecnica(antes, despues, refData.confusores, refData.margenesConf ?? {}));
+  })();
   // Asimetrías del test (13/11/2026, pedido por el usuario): entran tanto las variables por lados (asimetría calculada) como las variables de asimetría
   // que VALD ya trae calculadas (CMJ, Hop, Drop Jump: un valor con signo). Se eligen con un selector propio, independiente de la variable de la página.
-  const asimVars = orderVars(catalog.variables.filter((v) => v.testId === test.id && isViewable(v) && hasData(v, sessions) && (v.sides === 'LR' || isAsymVariable(v))));
+  // 24/12/2026: esta lista se construía por su cuenta y NO miraba `excluirAsimetrias`, la casilla del Catálogo que la pantalla de Asimetrías sí
+  // respeta desde siempre. Dos listas para la misma pregunta: al retirar la asimetría cruda del aterrizaje del SL CMJ, desapareció de una pantalla
+  // y siguió apareciendo en la otra, con su grado. Ahora las dos salen de `candidatas`, que es donde está escrito qué variable tiene asimetría.
+  const asimVars = orderVars(candidatas(test, catalog).filter((v) => isViewable(v) && hasData(v, sessions)));
   const asimSerie = (v) => (v.sides === 'LR' ? asymmetrySeries(sessions, v.id, { ...f, diff: esDiferenciaAbsoluta(v) }) : asymmetryValueSeries(sessions, v.id, f));
   const asimCon = asimVars.map((v) => ({ v, serie: asimSerie(v) })).filter((x) => x.serie.length);
   // Por defecto, la asimetría de la variable seleccionada arriba (si la tiene); si no, la primera del test. Una vez elegida una en el selector, manda ella.
   const asimSel = asimCon.find((x) => String(x.v.id) === String(q.va)) ?? asimCon.find((x) => x.v.id === variable.id) ?? asimCon[0] ?? null;
+  // La lectura pierna a pierna de la ÚLTIMA comparación de la asimetría que se está mirando. Necesita los dos lados, así que no existe para las
+  // variables de asimetría que VALD ya trae calculadas: ahí el fichero da el porcentaje y no los valores de cada pierna.
+  const lecturaPiernasAsim = (() => {
+    const v = asimSel?.v, serie = asimSel?.serie ?? [];
+    if (!v || isAsymVariable(v) || serie.length < 2) return null;
+    const r = refData?.ruidoAsim?.get(`${test.id}.${v.id}.ASIM`) ?? null;
+    return lecturaPiernas({ antes: serie[serie.length - 2], despues: serie[serie.length - 1], direction: v.direction ?? null,
+      unidad: v.unit ?? '', mdc: Number.isFinite(r?.mdc95) ? r.mdc95 : null, nombreTest: `The ${dn(test.name)}` });
+  })();
   // 23/12/2026 — EL CONTEXTO DE LAS ASIMETRÍAS. Dos capas detrás de la barra del jugador: el suelo de ruido (¿se distingue del error de
   // medición?) y la distribución de la plantilla (¿es grande entre mis jugadores?). Las dos salen de `asimetria-contexto.js`, que es el
   // único sitio donde se definen, y la segunda se gradúa con la MISMA banda de Cohen que usan las tablas.
@@ -584,6 +340,8 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
       : sides.some((sd) => series[sd].valid.length)
       ? html`<${Grafico} onPoint=${onPoint} deps=${[key, 'lineas', refLines.map((r) => r.k + r.value).join(), !!ctx, selIds.join()]} nombre=${`evolucion-${variable.name}`} label=${`Evolución de ${dn(variable.name)}: ${sides.map((sd) => `${sideName[sd]} ${series[sd].valid.length} sesiones`).join(', ')}`} build=${(c) => lineConfig(c, { sides, series, unit: variable.unit, yMin, yMax, refLines, asimetria: isAsymVariable(variable), margenRuido, info: ctx ? (v) => ctx.info(v, 'last') : null, sel: selIds })} />`
       : html`<p class="muted">No valid sessions in the period.</p>`}
+    ${/* 24/12/2026: va pegado al gráfico, que es lo que la frase corrige. En la rejilla no sale: una frase bajo cada miniatura sería ruido. */ ''}
+    ${!rejilla && avisoConfusor ? html`<p class="status warn" role="note">${avisoConfusor}</p>` : null}
     ${sides.some((sd) => series[sd].valid.length >= 2) ? html`<${CompararPanel} key=${'cmp' + variable.id} variable=${variable} sides=${sides} series=${series} cmp=${cmpV} setCmp=${setCmpV} stats=${stats} />` : null}
     ${!esCadera && asym && asym.length ? html`<section><h4 class="sec-titulo">Interlimb Asymmetry Over Time</h4>
       ${asimCon.length > 1 ? html`<${SelectorVariable} vars=${asimCon.map(({ v }) => ({ id: v.id, label: varLabel(v) + (isAsymVariable(v) ? ' · ya calculada (VALD)' : '') }))} value=${asimVar.id} onChange=${(va) => setQ({ va })} etiqueta="Asimetría de" ancla="asimetria" />` : null}
@@ -591,9 +349,13 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
       <details class="notas"><summary>How the asymmetry is computed</summary>
       ${isAsymVariable(asimVar)
         ? html`<p class="muted">This variable is an asymmetry already computed in the VALD file («12 R», «5.9 L»): it is stored as a single signed value (right positive) and drawn as it is, without recomputing it. Blue bar to the left if the left side dominates, orange to the right if the right side does.</p>`
-        : html`<p class="muted">${esDiferenciaAbsoluta(asimVar) ? `Esta variable se mide en diferencia absoluta: right − left, en ${unidadAsimetria(asimVar)}; positivo = valor mayor en el lado right. ` : null}|D − I| ÷ máx × 100 (en variables que no son grados) y la letra del lado con el valor más alto (L left, R right). Como en VALD: barra azul hacia la izquierda del eje si el lado left es mayor, naranja hacia la derecha si lo es el right.</p>`}
+        : html`<p class="muted">${esDiferenciaAbsoluta(asimVar) ? `This variable is measured as an absolute difference: right − left, in ${unidadAsimetria(asimVar)}; positive = higher value on the right side. ` : null}|R − L| ÷ max × 100 (in variables that are not degrees) and the letter of the side with the higher value (L left, R right). As in VALD: a blue bar to the left of the axis if the left side is higher, orange to the right if the right side is.</p>`}
       </details>
       <${Grafico} key=${'asim' + asimVar.id} deps=${[key, 'asim', asimVar.id, asym.map((a) => a.date + a.pct).join(), modoGraficos(), ctxAsim?.plantilla?.n ?? 0, ctxAsim?.margen ?? 0]} nombre=${`asimetria-${asimVar.name}`} alto=${`${Math.max(9, 3.2 + asym.length * 2.2)}rem`} label=${`Asymmetry of ${dn(asimVar.name)}: ${asym.length} sessions`} build=${(c) => asymConfig(c, asym, asimVar, esDiferenciaAbsoluta(asimVar), ctxAsim)} />
+      ${/* 24/12/2026 — «Monitoring trends in asymmetry percentage only is a blunt instrument» (Cohen y cols., Aspetar). La asimetría sola no
+           distingue una brecha que se abre porque una pierna gana de otra que se abre porque la otra pierde. Sale solo cuando las dos piernas
+           se mueven en el mismo sentido y la asimetría se mueve con ellas: en los demás casos el porcentaje ya cuenta bien lo que pasa. */ ''}
+      ${lecturaPiernasAsim ? html`<p class="muted" role="note">${lecturaPiernasAsim}</p>` : null}
       <${LeyendaAsimetria} ctx=${ctxAsim} />
       ${filasMetricas.filas.length ? html`<h4 class="sec-titulo">Asymmetry by metric</h4>
         <${AsimetriaMetricas} filas=${filasMetricas.filas} nota=${html`<${LeyendaAsimetria} filas=${filasMetricas.filas} />`} />
@@ -614,106 +376,25 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
     ${esIsoConPerimetros(test) ? html`<${PanelRatioIso} key=${'ratio' + test.id + player.id} player=${player} test=${test} />` : null}
     <${TablaSesiones} sessions=${sessions.filter((s) => s.values?.[variable.id] && (protocolId === undefined || (s.protocolId ?? null) === protocolId) && (!f.from || s.date >= f.from) && (!f.to || s.date <= f.to))} variable=${variable} player=${player} test=${test} reload=${reload} />
     <details class="notas"><summary>Notes on the chart and table data</summary>
-    <p class="muted">Cada punto es el Average de una sesión (media de sus repeticiones). Las sesiones excluidas no cuentan en el Personal Best, el Personal Average ni en ningún análisis. La Máxima repetición no está disponible: los datos importados traen una media por sesión.</p>
+    <p class="muted">Each point is a session’s Average (the mean of its repetitions). Excluded sessions count towards neither the Personal Best, nor the Personal Average, nor any analysis. The best single repetition is not available: the imported data brings one mean per session.</p>
     </details>
   </div>`;
 }
 
 // Alta manual (opción A, 8/11/2026): la carga de Iso-Hold y RM no viene de VALD; se escribe aquí y crea una sesión con la variable de carga del test.
-function AltaManualCarga({ player, catalog, reload, fixedTest = null }) {
-  const { db } = useApp();
-  const { msg, busy, run } = useRunner();
-  const tests = catalog.tests.filter((t) => (!fixedTest || t.id === fixedTest.id) && !t.archived && catalog.variables.some((v) => v.testId === t.id && !v.archived && v.kind !== 'derived' && LOAD_VARIABLE_NAMES.includes(v.name)));
-  const [f, setF] = useState({ testId: fixedTest ? String(fixedTest.id) : '', date: todayIso(), time: '', load: '', loadL: '', loadR: '' });
-  if (!tests.length) return null;
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  // Hay tests cuya carga se registra por pierna (23/11/2026): entonces el formulario pide izquierda y derecha en vez de un solo valor.
-  const varCarga = catalog.variables.find((v) => v.testId === Number(f.testId) && !v.archived && v.kind !== 'derived' && LOAD_VARIABLE_NAMES.includes(v.name));
-  const porPierna = varCarga?.sides === 'LR';
-  // En los calf raise la carga es la misma en las dos piernas, así que basta con escribir una (25/11/2026).
-  const testSel = tests.find((x) => x.id === Number(f.testId));
-  const espejo = porPierna && testSel && RM_MISMA_CARGA.some((n) => mismoTest(n, testSel.name));
-  const save = run(async () => {
-    await addManualLoad(db, { playerId: player.id, testId: Number(f.testId), date: f.date, time: f.time, load: f.load, loadL: f.loadL, loadR: f.loadR });
-    setF({ ...f, load: '', loadL: '', loadR: '' }); reload();
-  }, 'Session saved.');
-  return html`<${Card} titulo="Manual load entry (Iso-Hold and RM)" id="alta-manual">
-    <${Desplegable} titulo="About the external load"><p class="muted">La carga de estos tests no viene de VALD: escríbela aquí. Se guarda una sesión con la carga (kg); las variables calculadas (MVIC, %PIMA, %BW/%SW, 1RM estimado) se obtienen solas. Si te equivocas, corrígela desde la tabla de sesiones del test.</p><//>
-    <${Desplegable} titulo="Load-derived variables"><p class="muted">Las variables calculadas (MVIC iso-push, %PIMA, %BW/%SW) <strong>aparecen en el selector de variables solo después de guardar la primera carga</strong> y requieren, además, una sesión del Iso-Push emparejado y la masa corporal (o el peso de referencia) del jugador.</p><//>
-    <form class="filters" onSubmit=${save} aria-label="Manual load entry">
-      ${fixedTest ? html`<p><strong>${fixedTest.name}</strong></p>` : html`<label>Test <select value=${f.testId} onChange=${set('testId')} required><option value="">Choose…</option>${tests.map((t) => html`<option key=${t.id} value=${t.id}>${dn(t.name)}</option>`)}</select></label>`}
-      <label>Date <input type="date" value=${f.date} onInput=${set('date')} required /></label>
-      <label>Time (optional) <input type="time" value=${f.time} onInput=${set('time')} /></label>
-      ${porPierna
-        ? html`<label>Left load (kg) <input inputmode="decimal" value=${f.loadL} onInput=${set('loadL')} /></label>
-          <label>Right load (kg) <input inputmode="decimal" value=${f.loadR} onInput=${set('loadR')} /></label>`
-        : html`<label>Load (kg) <input inputmode="decimal" value=${f.load} onInput=${set('load')} required /></label>`}
-      <button type="submit" disabled=${busy || !f.testId || (porPierna ? !String(f.loadL).trim() && !String(f.loadR).trim() : !String(f.load).trim())}>Save load</button>
-      ${espejo ? html`<p class="muted">In this test the load is the same on both legs: if you type only one, it is saved the same on the other.</p>` : null}
-    </form><${Msg} msg=${msg} /><//>`;
-}
 
-// Alta manual de resultados (15/11/2026): tests que no vienen de VALD ni de Excel. Va al final de la pantalla del test, debajo de todo lo demás.
-function AltaManualResultado({ player, test, catalog, reload }) {
-  const { db } = useApp();
-  const { msg, busy, run } = useRunner();
-  const vars = variablesAltaManual(catalog.variables, test.id);
-  const [f, setF] = useState({ date: todayIso(), time: '', valores: {}, nota: '' });
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const setVal = (vid, sd) => (e) => setF({ ...f, valores: { ...f.valores, [vid]: { ...(f.valores[vid] ?? {}), [sd]: e.target.value } } });
-  const save = run(async () => {
-    await addManualSession(db, { playerId: player.id, testId: test.id, date: f.date, time: f.time, valores: f.valores, nota: f.nota });
-    setF({ date: f.date, time: '', valores: {}, nota: '' }); reload();
-  }, 'Result saved.');
-  // Variables con escala cerrada (los grados clínicos de la cadera): desplegable con el texto de cada grado, no una casilla numérica. Así no se puede
-  // escribir un 4 ni un 2,5, y se ve lo que significa cada número sin tener que recordarlo (27/11/2026).
-  const conEscala = vars.some((v) => escalaDe(v)) || vars.some((v) => admiteTexto(v));
-  const hip = conEscala ? testHip(catalog) : null; // la exploración de cadera se escribe en rejilla, no en una lista de casillas (28/11/2026)
-  const varTobillo = conEscala ? vars.find((v) => escalaDe(v) === ESCALA_TOBILLO) : null; // el tobillo, igual pero con una sola fila y centímetros
-  const varEly = vars.find((v) => admiteTexto(v)) ?? null; // Ely's: una casilla por pierna que admite un número o un texto («LCA»)
-  const campo = (v, sd, etiqueta) => {
-    const esc = escalaDe(v);
-    if (esc) return html`<label key=${`${v.id}-${sd}`}>${etiqueta}
-      <select value=${f.valores[v.id]?.[sd] ?? ''} onChange=${setVal(v.id, sd)}>
-        <option value="">Not assessed</option>
-        ${gradosDeEscala(esc).map((g) => html`<option key=${g.valor} value=${String(g.valor)}>${etiquetaValor(esc, g.valor)}</option>`)}
-      </select></label>`;
-    return html`<label key=${`${v.id}-${sd}`}>${etiqueta}${v.unit ? html` <span class="muted">(${v.unit})</span>` : null}
-      <input inputmode="decimal" value=${f.valores[v.id]?.[sd] ?? ''} onInput=${setVal(v.id, sd)} /></label>`;
-  };
-  return html`<${Card} titulo="Manual results entry" id="alta-manual-resultado">
-    ${varEly
-      ? html`<p class="muted">Type the player's measure here, in centimetres and with decimals if it has them. On one leg you may type a <strong>text</strong> instead of the result (for example «ACL») when the measure is not relevant: that leg is left without a value and does not enter the percentile, the between-leg difference or Deficits. If you get it wrong, correct it in the sessions table.</p>`
-      : varTobillo
-      ? html`<p class="muted">Type the player's measure here, in centimetres and with decimals if it has them (12.5). It is stored as an assessment with its date: each leg below ${UMBRAL_TOBILLO} cm goes to «Deficits», and the asymmetry from ${UMBRAL_ASIMETRIA_CM} cm of difference. It does not enter the La Liga percentiles or the percentage asymmetries: this test is assessed by criterion. If you get it wrong, correct it in the sessions table.</p>`
-      : conEscala
-      ? html`<p class="muted">Type the player's assessment here. Each grade is picked from its dropdown, the only value the scale accepts; «Not assessed» stores nothing, and it is not the same as a 0. It is stored as an assessment with its date: <strong>positive impingements</strong> and <strong>range-of-motion deficits of 2 or more</strong> appear in the «Deficits» block, with the origin note for the rotations. It does not enter the La Liga percentiles or the asymmetries: these are clinical grades, not measures comparable across players. If you get it wrong, correct it in the sessions table.</p>`
-      : html`<p class="muted">This test is not imported: type the player's result here. It is stored as one more session, with its date, and enters the percentiles, the asymmetries and the deficits like any other. Boxes you leave blank are not stored; if you get it wrong, correct it in the sessions table.</p>`}
-    ${vars.length === 0 ? html`<p class="status warn" role="status">This test has no variables yet. Create them in the test catalogue and come back here.</p>` : html`
-    <form onSubmit=${save} aria-label="Manual results entry">
-      <div class="fields">
-        <label>Date <input type="date" value=${f.date} onInput=${set('date')} required /></label>
-        <label>Time (optional) <input type="time" value=${f.time} onInput=${set('time')} /></label>
-      </div>
-      ${varEly
-        ? html`<${RejillaEly} variable=${varEly} valores=${f.valores} setVal=${setVal} />`
-        : varTobillo
-        ? html`<${RejillaTobillo} variable=${varTobillo} valores=${f.valores} setVal=${setVal} />`
-        : hip
-        ? html`<${RejillaCadera} porClave=${hip.porClave} valores=${f.valores} setVal=${setVal} />`
-        : html`<div class="fields alta-manual-vars">${vars.flatMap((v) => (v.sides === 'LR'
-          ? [campo(v, 'L', html`${dn(v.name)} · left`), campo(v, 'R', html`${dn(v.name)} · right`)]
-          : [campo(v, 'S', dn(v.name))]))}</div>`}
-      ${conEscala ? html`<label class="nota-valoracion">Assessment note (optional)
-        <textarea rows="2" value=${f.nota} onInput=${set('nota')} placeholder="Notes on this assessment: reported discomfort, findings, context…"></textarea></label>` : null}
-      <button type="submit" disabled=${busy}>Save result</button>
-    </form>`}
-    <${Msg} msg=${msg} /><//>`;
-}
 
 // 3/12/2026: se retira «PERFIL DE SALTO», que estuvo aquí dos días. Duplicaba el Composite (sus cualidades reactiva y propulsiva son las mismas
 // variables, y ponderadas), así que la conclusión de Cohen se ha movido dentro del propio Composite.
-const BLOQUES = [['edicion', 'Edición'], ['fuerza', 'Manifestaciones de la fuerza'], ['perimetros', 'Datos antropométricos'], ['nme', 'NME'], ['asimetrias', 'Asimetrías'], ['deficits', 'Déficits'], ['composite', 'COMPOSITE PROFILE SCORE'], ['carga', 'LOAD MONITORING'], ['intervencion', 'Specific Intervention Proposal']];
+// 24/12/2026 — EL NOMBRE DE UN BLOQUE VIVÍA EN DOS SITIOS. Tres de estas pestañas («fuerza», «perimetros», «nme») SON bloques del catálogo y
+// tienen su nombre guardado en la base de datos, que es lo que enseña el editor de catálogo. Aquí estaban además escritos a mano, así que si
+// Dani renombraba un bloque en el catálogo la pestaña NO le seguía: dos nombres para el mismo dato. Ahora el nombre lo pone el catálogo.
+// Las otras seis no son bloques del catálogo, son secciones del dashboard: su nombre sí es texto de la aplicación y vive aquí.
+const BLOQUES_ORDEN = ['edicion', 'fuerza', 'perimetros', 'nme', 'asimetrias', 'deficits', 'composite', 'carga', 'intervencion'];
+const BLOQUES_PROPIOS = { edicion: 'Edición', asimetrias: 'Asimetrías', deficits: 'Déficits', composite: 'COMPOSITE PROFILE SCORE', carga: 'LOAD MONITORING', intervencion: 'Specific Intervention Proposal' };
+// El catálogo manda sobre el nombre de sus tres bloques; si uno faltara (base recién creada), la pestaña se queda con su clave antes que
+// desaparecer, porque es la vía de navegación del perfil.
+const bloquesDe = (blocks = []) => BLOQUES_ORDEN.map((k) => [k, BLOQUES_PROPIOS[k] ?? blocks.find((b) => b.key === k)?.name ?? k]);
 
 // Edición y Datos antropométricos llegan ya hechos desde la ficha (`edicion`, `antrop`); el perfil carga-velocidad (`fv`) solo se muestra en los tests de perfil F–V.
 export function ResultadosJugador({ player, query = {}, edicion = null, antrop = null, fv = null }) {
@@ -729,7 +410,7 @@ export function ResultadosJugador({ player, query = {}, edicion = null, antrop =
     const [positions, hist, fvProfiles] = await Promise.all([db.positions.toArray(), db.playerPositions.where('playerId').equals(player.id).toArray(), db.fvProfiles.where('playerId').equals(player.id).toArray()]);
     return { catalog, sessions, omitted, positions, fvProfiles, positionId: positionOnDate(hist).principal?.positionId ?? null };
   }, [db, player.id, version, tick]);
-  const block = BLOQUES.some(([k]) => k === query.b) ? query.b : 'composite'; // 15/11/2026: al escoger jugador se abre COMPOSITE PROFILE SCORE (decisión del usuario)
+  const block = BLOQUES_ORDEN.includes(query.b) ? query.b : 'composite'; // 15/11/2026: al escoger jugador se abre COMPOSITE PROFILE SCORE (decisión del usuario)
   const testId = query.t ? Number(query.t) : null;
   const setQ = (patch) => replaceQuery(`jugador-${player.id}`, { ...query, ...patch });
   // Al elegir un test, la pantalla baja sola hasta «Normative Benchmarking» (15/11/2026, pedido del usuario): es lo primero que se mira del test.
@@ -782,7 +463,7 @@ export function ResultadosJugador({ player, query = {}, edicion = null, antrop =
       ${cuerpoTest()}`;
   return html`<${Card} titulo="Results by block">
     ${test ? html`<${Migas} items=${[{ label: 'Players', href: '#jugadores' }, { label: playerLabel(player) }, { label: dn(test.name) }]} />` : null}
-    <div role="tablist" aria-label="Blocks" class="tabs">${BLOQUES.map(([k, n]) => html`<button type="button" role="tab" key=${k} aria-selected=${block === k} class=${block === k ? 'tab on' : 'tab'} onClick=${() => setQ({ b: k, t: undefined, v: undefined, va: undefined })}>${n}${['edicion', 'asimetrias', 'deficits', 'composite', 'carga', 'intervencion'].includes(k) ? '' : html` <span class="muted">(${allOf(k).filter(hasSessions).length})</span>`}</button>`)}</div>
+    <div role="tablist" aria-label="Blocks" class="tabs">${bloquesDe(data?.catalog?.blocks).map(([k, n]) => html`<button type="button" role="tab" key=${k} aria-selected=${block === k} class=${block === k ? 'tab on' : 'tab'} onClick=${() => setQ({ b: k, t: undefined, v: undefined, va: undefined })}>${n}${['edicion', 'asimetrias', 'deficits', 'composite', 'carga', 'intervencion'].includes(k) ? '' : html` <span class="muted">(${allOf(k).filter(hasSessions).length})</span>`}</button>`)}</div>
     ${block === 'edicion' ? edicion : block === 'intervencion' ? html`<${PropuestaIntervencion} player=${player} />` : block === 'composite' ? html`<${CompositeProfile} player=${player} positionId=${positionId} /><${PerfilPosicionPanel} playerId=${player.id} titulo="Against his position" />` : block === 'carga' ? html`<${LoadMonitoring} player=${player} q=${query} setQ=${setQ} />` : block === 'deficits' ? html`<${Deficits} player=${player} />` : block === 'asimetrias' ? html`<${PanelAsimetrias} catalog=${catalog} sessions=${sessions} q=${query} setQ=${setQ} jugador=${playerLabel(player)} player=${player} />` : block === 'perimetros' ? html`${listaTests()}${antrop}` : listaTests()}
   <//>`;
 }

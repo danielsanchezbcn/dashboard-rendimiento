@@ -19,12 +19,11 @@ import {
   senalRuido, MIN_BASE, BASE_FIABLE, NOTA_FATIGA, TEXTO_FALSAS_ALERTAS, TEXTO_SENAL_RUIDO, FUENTE_FATIGA, bandaFatiga as bandaDe,
   MODOS_BASE, MODO_BASE,
 } from './fatiga.js';
-import { nf as nfBase } from './util.js';
 
 // 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
 // (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
 // decimales de esta pantalla se conservan; la implementación es una sola.
-const nf = (n, d = 1) => nfBase(n, d);
+import { nf } from './util.js';
 const nz = (z) => (Number.isFinite(z) ? `${z > 0 ? '+' : z < 0 ? '−' : ''}${nf(Math.abs(z), 2)}` : '—');
 
 // Una píldora con el nombre de la banda. El color NUNCA es el único canal: el nombre va siempre escrito.
@@ -40,11 +39,11 @@ const Pildora = ({ banda, children }) => {
 // Celda de una sesión en una serie: la banda arriba y la Z debajo, con el detalle de la línea base usada en el título (para poder comprobarlo a mano).
 const Celda = ({ c }) => {
   if (!c) return html`<td class="num muted">—</td>`;
-  if (!c.suficiente) return html`<td class="num muted" title=${c.razon ?? ''}>${nf(c.valor, 2)}<small>sin base</small></td>`;
-  const t = `Valor ${nf(c.valor, 2)}. Línea base de sus otras ${c.base.n} sesiones: media ${nf(c.base.media, 2)}, desviación ${nf(c.base.sd, 2)}. Z = (${nf(c.valor, 2)} − ${nf(c.base.media, 2)}) ÷ ${nf(c.base.sd, 2)} = ${nz(c.bruto)}${c.fiable ? '' : ` · con solo ${c.base.n} sesiones de referencia la lectura es orientativa`}`;
+  if (!c.suficiente) return html`<td class="num muted" title=${c.razon ?? ''}>${nf(c.valor, 2)}<small>no baseline</small></td>`;
+  const t = `Value ${nf(c.valor, 2)}. Baseline from their other ${c.base.n} sessions: mean ${nf(c.base.media, 2)}, SD ${nf(c.base.sd, 2)}. Z = (${nf(c.valor, 2)} − ${nf(c.base.media, 2)}) ÷ ${nf(c.base.sd, 2)} = ${nz(c.bruto)}${c.fiable ? '' : ` · con solo ${c.base.n} sesiones de referencia la lectura es orientativa`}`;
   return html`<td class=${`num fatiga-${c.banda}`} title=${t}>
     <${Pildora} banda=${c.banda} />
-    <small>${nz(c.z)} SD${c.fiable ? null : html` <abbr class="fatiga-orient" title=${`Solo ${c.base.n} sesiones de referencia: lectura orientativa`}>~</abbr>`}</small>
+    <small>${nz(c.z)} SD${c.fiable ? null : html` <abbr class="fatiga-orient" title=${`Only ${c.base.n} reference sessions: indicative reading`}>~</abbr>`}</small>
   </td>`;
 };
 
@@ -67,23 +66,23 @@ export function LoadMonitoring({ player, q = {}, setQ = null }) {
   const cambiarModo = (m) => { setModoLocal(m); if (setQ) setQ({ lmb: m }); };
 
   if (error) return html`<${Card} titulo="Load Monitoring"><p class="status fail">${error}</p><//>`;
-  if (!data) return html`<${Card} titulo="Load Monitoring"><p>Cargando…</p><//>`;
+  if (!data) return html`<${Card} titulo="Load Monitoring"><p>Loading…</p><//>`;
   const { catalog, test, todas } = data;
   const sessions = todas.filter((s) => s.playerId === player.id);
-  if (!test) return html`<${Card} titulo="Load Monitoring"><p class="status warn">No hay ningún test «${TEST_FATIGA}» en el catálogo, que es de donde sale este método.</p><//>`;
+  if (!test) return html`<${Card} titulo="Load Monitoring"><p class="status warn">There is no «${TEST_FATIGA}» test in the catalogue, which is where this method takes its data from.</p><//>`;
   const sesionesTest = sessions;
   const varDe = (nombre) => catalog.variables.find((v) => v.testId === test.id && !v.archived && String(v.name).trim().toLowerCase() === nombre.trim().toLowerCase());
 
   // Una fila por serie. `puntos` sale de las sesiones del jugador en ese test, en orden; `serieFatiga` pone la Z y la banda.
   const filas = SERIES_FATIGA.map((sp) => {
     const v = varDe(sp.variable);
-    if (!v) return { sp, v: null, celdas: [], motivo: `La variable «${sp.variable}» no está en el catálogo. Se añade sola al abrir la aplicación nueva.` };
+    if (!v) return { sp, v: null, celdas: [], motivo: `The «${sp.variable}» variable is not in the catalogue. It is added on its own when the new version is opened.` };
     const puntos = buildSeries(sesionesTest, v.id, sp.lado, {}).valid.map((p) => ({ fecha: p.date, tiempo: p.time, sessionId: p.sessionId, valor: p.value }));
     const direccion = sp.direccion ?? v.direction ?? null;
     const celdas = serieFatiga({ puntos, direccion, minBase, magnitud: !!sp.magnitud, modo });
     return {
       sp, v, direccion, celdas,
-      motivo: !puntos.length ? `Todavía no hay sesiones de «${dn(v.name)}»${sp.lado === 'S' ? '' : sp.lado === 'L' ? ' (izquierda)' : ' (derecha)'} en este jugador.` : !direccion ? 'La variable no tiene dirección «mejor/peor» en el catálogo.' : null,
+      motivo: !puntos.length ? `This player has no «${dn(v.name)}»${sp.lado === 'S' ? '' : sp.lado === 'L' ? ' (left)' : ' (right)'} sessions yet.` : !direccion ? 'The variable does not say whether higher or lower is better in the catalogue.' : null,
       base: lineaBase(celdas.map((c) => c.valor)),
       unidad: v.unit ?? '',
     };
@@ -100,8 +99,8 @@ export function LoadMonitoring({ player, q = {}, setQ = null }) {
 
   if (!sesiones.length) {
     return html`<${Card} titulo="Load Monitoring">
-      <p class="status warn">Este jugador todavía no tiene sesiones de ${dn(test.name)} con las variables de este método.</p>
-      <p class="muted">Hacen falta: ${SERIES_FATIGA.map((x) => x.etiqueta).join(', ')}.</p>
+      <p class="status warn">This player has no ${dn(test.name)} sessions with this method’s variables yet.</p>
+      <p class="muted">These are needed: ${SERIES_FATIGA.map((x) => x.etiqueta).join(', ')}.</p>
     <//>`;
   }
 
@@ -120,19 +119,19 @@ export function LoadMonitoring({ player, q = {}, setQ = null }) {
   const Estado = () => html`<div class="fatiga-estado">
     <div class=${`fatiga-estado-banda band band-${dUlt ? dUlt.banda : 'verde-suave'}`}>
       <strong>${dUlt ? dUlt.titulo : 'SIN BASE'}</strong>
-      <span>${Number.isFinite(sUlt.z) ? `${nz(sUlt.z)} SD` : 'sin normalidad suficiente'}</span>
+      <span>${Number.isFinite(sUlt.z) ? `${nz(sUlt.z)} SD` : 'not enough normal yet'}</span>
     </div>
     <div class="fatiga-estado-texto">
-      <p><strong>${fmtDay(ultima.fecha)}</strong> · ${dUlt ? dUlt.texto : `Aún no hay ${minBase} sesiones de referencia en ninguna de las informaciones`}.</p>
-      <p class="muted">Síntesis de ${sUlt.bloquesConDato} de ${BLOQUES_FATIGA.length} informaciones (${sUlt.series} serie${sUlt.series === 1 ? '' : 's'} con base suficiente).${sUlt.avisos ? ` ${sUlt.avisos} serie${sUlt.avisos === 1 ? '' : 's'} en ALERT o LOW.` : ''}</p>
+      <p><strong>${fmtDay(ultima.fecha)}</strong> · ${dUlt ? dUlt.texto : `No reading has ${minBase} reference sessions yet`}.</p>
+      <p class="muted">Summary of ${sUlt.bloquesConDato} of ${BLOQUES_FATIGA.length} readings (${sUlt.series} series with enough baseline).${sUlt.avisos ? ` ${sUlt.avisos} serie${sUlt.avisos === 1 ? '' : 's'} en ALERT o LOW.` : ''}</p>
       <ul class="fatiga-bloques">${sUlt.bloques.map((b) => html`<li key=${b.clave}>
         <span class="fatiga-bloque-nombre">${b.titulo}</span>
         ${Number.isFinite(b.z)
-          ? html`<${Pildora} banda=${bandaDe(b.z)} /> <strong>${nz(b.z)} SD</strong> <span class="muted">(${b.n} serie${b.n === 1 ? '' : 's'})</span>`
-          : html`<span class="muted">sin base suficiente</span>`}
+          ? html`<${Pildora} banda=${bandaDe(b.z)} /> <strong>${nz(b.z)} SD</strong> <span class="muted">(${b.n} series)</span>`
+          : html`<span class="muted">not enough baseline</span>`}
       </li>`)}</ul>
       ${lecturas.length ? html`<div class="fatiga-lecturas">
-        <p class="muted">Posibles lecturas de este patrón. Son hipótesis sobre la causa, no un diagnóstico: quien dice si la sesión se sale de lo normal es la síntesis de arriba.</p>
+        <p class="muted">Possible readings of this pattern. They are hypotheses about the cause, not a diagnosis: what says whether the session is outside normal is the summary above.</p>
         <ul>${lecturas.map((l) => html`<li key=${l.clave}>${l.texto}${l.matiz ? html` <span class="muted">${l.matiz}</span>` : null}</li>`)}</ul>
       </div>` : null}
     </div>
@@ -141,7 +140,7 @@ export function LoadMonitoring({ player, q = {}, setQ = null }) {
   // ---- 2) Tabla de sesiones × series
   const Tabla = () => html`<div class="table-wrap"><table class="fatiga-tabla">
     <thead>
-      <tr><th class="fatiga-fecha">Sesión</th><th>Síntesis</th>${filas.map((f) => html`<th key=${f.sp.clave} title=${f.sp.etiqueta}>${f.sp.corto ?? f.sp.etiqueta}${f.unidad ? html`<small>${f.unidad}</small>` : null}</th>`)}</tr>
+      <tr><th class="fatiga-fecha">Session</th><th>Summary</th>${filas.map((f) => html`<th key=${f.sp.clave} title=${f.sp.etiqueta}>${f.sp.corto ?? f.sp.etiqueta}${f.unidad ? html`<small>${f.unidad}</small>` : null}</th>`)}</tr>
       <tr class="fatiga-bloquefila"><th></th><th></th>${filas.map((f) => html`<th key=${f.sp.clave}>${BLOQUES_FATIGA.find((b) => b.clave === f.sp.bloque)?.titulo ?? ''}</th>`)}</tr>
     </thead>
     <tbody>${sesiones.map((s) => {
@@ -171,7 +170,7 @@ export function LoadMonitoring({ player, q = {}, setQ = null }) {
     return entre.n >= 5 ? entre.sd : null;
   };
   const Normalidad = () => html`<table class="refs fatiga-base">
-    <thead><tr><th>Serie</th><th class="num">Sesiones</th><th class="num">Media</th><th class="num">Desviación</th><th class="num">CV</th><th class="num">SWC (0,2)</th><th>Señal / ruido</th></tr></thead>
+    <thead><tr><th>Series</th><th class="num">Sessions</th><th class="num">Mean</th><th class="num">SD</th><th class="num">CV</th><th class="num">SWC (0,2)</th><th>Signal / noise</th></tr></thead>
     <tbody>${filas.map((f) => {
       const sr = senalRuido({ sdDentro: f.base?.sd, sdEntre: sdEntreDe(f) });
       return html`<tr key=${f.sp.clave}>
@@ -181,7 +180,7 @@ export function LoadMonitoring({ player, q = {}, setQ = null }) {
         <td class="num">${nf(f.base?.sd, 2)}</td>
         <td class="num">${Number.isFinite(f.base?.cv) ? `${nf(f.base.cv * 100, 1)} %` : '—'}</td>
         <td class="num">${nf(sr.swc, 2)}</td>
-        <td>${sr.clase ? html`<span class=${`grado-band g-${sr.clase === 'ideal' ? 'verde' : sr.clase === 'bueno' ? 'verde-suave' : 'amarillo'}`}>${sr.clase === 'ideal' ? 'IDEAL' : sr.clase === 'bueno' ? 'BUENO' : 'JUSTO'}</span> <small class="muted">×${nf(sr.ratio, 2)}</small>` : html`<span class="muted">sin plantilla suficiente</span>`}</td>
+        <td>${sr.clase ? html`<span class=${`grado-band g-${sr.clase === 'ideal' ? 'verde' : sr.clase === 'bueno' ? 'verde-suave' : 'amarillo'}`}>${sr.clase === 'ideal' ? 'IDEAL' : sr.clase === 'bueno' ? 'GOOD' : 'TIGHT'}</span> <small class="muted">×${nf(sr.ratio, 2)}</small>` : html`<span class="muted">not enough players</span>`}</td>
       </tr>`;
     })}</tbody>
   </table>`;
@@ -193,38 +192,38 @@ export function LoadMonitoring({ player, q = {}, setQ = null }) {
     <${Estado} />
 
     <div class="filters">
-      <label>Sesiones de referencia mínimas
+      <label>Minimum reference sessions
         <select value=${String(minBase)} onChange=${(e) => cambiarMin(Number(e.target.value))}>
-          ${[3, 5, 8, 10, 15].map((n) => html`<option key=${n} value=${String(n)}>${n}${n < BASE_FIABLE ? ' (orientativo)' : ''}</option>`)}
+          ${[3, 5, 8, 10, 15].map((n) => html`<option key=${n} value=${String(n)}>${n}${n < BASE_FIABLE ? ' (indicative)' : ''}</option>`)}
         </select>
       </label>
-      <label>Qué sesiones forman su normalidad
+      <label>Which sessions make up their normal
         <select value=${modo} onChange=${(e) => cambiarModo(e.target.value)}>
           ${MODOS_BASE.map((m) => html`<option key=${m.clave} value=${m.clave}>${m.titulo}</option>`)}
         </select>
       </label>
       <p class="muted fatiga-minnota">
-        ${MODOS_BASE.find((m) => m.clave === modo)?.nota} La sesión que se juzga nunca entra en su propia referencia, y en la última sesión las dos
-        opciones dan lo mismo. Por debajo de ${BASE_FIABLE} sesiones de referencia la banda sale marcada como orientativa: con tan pocas, la
-        desviación típica es casi ruido.
+        ${MODOS_BASE.find((m) => m.clave === modo)?.nota} The session being judged never enters its own reference, and on the latest session both
+        options give the same result. Below ${BASE_FIABLE} reference sessions the band is marked as indicative: with so few, the standard
+        deviation is mostly noise.
       </p>
     </div>
 
-    <h3 class="sec-titulo">Sesión a sesión</h3>
+    <h3 class="sec-titulo">Session by session</h3>
     <${Tabla} />
-    ${sinDatos.length ? html`<p class="muted">Sin datos todavía: ${sinDatos.map((f) => `${f.sp.etiqueta} (${f.motivo})`).join(' · ')}</p>` : null}
+    ${sinDatos.length ? html`<p class="muted">No data yet: ${sinDatos.map((f) => `${f.sp.etiqueta} (${f.motivo})`).join(' · ')}</p>` : null}
 
     <h3 class="sec-titulo">Su normalidad</h3>
     <${Normalidad} />
     <p class="muted">${TEXTO_SENAL_RUIDO}</p>
 
-    <${Desplegable} titulo="Cómo se lee esto, y qué NO dice">
-      <p><strong>Las cinco bandas.</strong> Se calculan sobre la distancia en desviaciones típicas entre la sesión y la normalidad del propio jugador, con el signo puesto de modo que negativo signifique siempre «peor».</p>
+    <${Desplegable} titulo="How to read this, and what it does NOT say">
+      <p><strong>The five bands.</strong> They are computed on the distance, in standard deviations, between the session and the player’s own normal, with the sign set so that negative always means «worse».</p>
       <ul>${BANDAS_FATIGA.map((b) => html`<li key=${b.clave}><span class=${`grado-band g-${b.banda}`}>${b.titulo}</span> ${b.rango} — ${b.texto}.</li>`)}</ul>
-      <p><strong>Las tres informaciones.</strong> Las ${SERIES_FATIGA.length} series no son ${SERIES_FATIGA.length} informaciones distintas: medido sobre datos reales, se agrupan en tres. La síntesis promedia dentro de cada grupo y luego los grupos, para que el bloque con más series no se lleve todos los votos.</p>
+      <p><strong>The three pieces of information.</strong> The ${SERIES_FATIGA.length} series are not ${SERIES_FATIGA.length} separate pieces of information: measured on real data, they group into three. The summary averages within each group and then across the groups, so that the block with the most series does not take all the votes.</p>
       <ul>${BLOQUES_FATIGA.map((b) => html`<li key=${b.clave}><strong>${b.titulo}:</strong> ${b.nota}</li>`)}</ul>
-      <p><strong>Cuánto vale una bandera suelta.</strong> ${TEXTO_FALSAS_ALERTAS}</p>
-      <p><strong>Lo que esto NO dice.</strong> No distingue fatiga de un mal día, de una sesión mal ejecutada o de un cambio de estrategia de salto. Dice que una sesión se sale de la normalidad del jugador, y por dónde. La causa la pones tú.</p>
+      <p><strong>What a single flag is worth.</strong> ${TEXTO_FALSAS_ALERTAS}</p>
+      <p><strong>What this does NOT say.</strong> It does not tell fatigue apart from a bad day, a badly executed session or a change of jump strategy. It says that a session falls outside the player’s normal, and in which direction. The cause is yours to put in.</p>
       <p class="muted">${FUENTE_FATIGA}</p>
     <//>
   <//>`;

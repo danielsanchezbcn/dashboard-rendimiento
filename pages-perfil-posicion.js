@@ -8,6 +8,7 @@
 // cuesta la pantalla «una cualidad en todos los jugadores». Hacerlo al abrir Team-Wide o la ficha penalizaría dos pantallas que hoy van rápidas, así
 // que el panel no calcula nada hasta que se pulsa el botón.
 import { html, useState } from './libs.js';
+import { BASES } from './convenio.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, useLoad } from './componentes.js';
 import { listCatalog } from './catalogo.js';
@@ -16,19 +17,17 @@ import { getSetting } from './db.js';
 import { withReferenceWeights, locate } from './relaciones.js';
 import { MIN_N_DEFAULT } from './percentiles.js';
 import { UMBRALES_DEFAULT } from './composite.js';
-import { testsDelComposite } from './pages-composite.js';
+import { testsDelComposite } from './composite.js';
 import { cualidadesPlantilla } from './pages-cualidad.js';
 import { perfilPorPosicion, contraSuPosicion, MIN_JUGADORES_DEFAULT } from './perfil-posicion.js';
 import { TiraPerfil, PiePerfil } from './vista-perfil-posicion.js';
 import { playerLabel, temporadaDe } from './jugadores.js';
 import { etiquetador } from './poblacion.js';
-import { nf as nfBase } from './util.js';
 
-const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']];
 // 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
 // (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
 // decimales de esta pantalla se conservan; la implementación es una sola.
-const nf = (n, d = 0) => nfBase(n, d);
+import { nf0 as nf } from './util.js';
 
 // Cuánto se aparta el jugador de los suyos. Los umbrales son de LECTURA, no un criterio estadístico: 10 puntos de percentil es el ancho de media
 // banda del dashboard, y por debajo de eso decir «destaca» sería ruido con nombre.

@@ -5,6 +5,7 @@
 // El cuadro 1 se lee como la tabla del Passive Ely's (imagen que dio el usuario): una fila por medida, la izquierda en su columna y la derecha en la
 // suya, y el color de la celda es el percentil. Lo que decide qué perímetro va con qué iso-push vive en iso-perimetros.js, no aquí.
 import { html } from './libs.js';
+import { rotuloBase } from './convenio.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, useLoad } from './componentes.js';
 import { getSetting } from './db.js';
@@ -19,12 +20,11 @@ import { referenciaPlantilla, asimetriaCohen, BANDS, MIN_N_DEFAULT } from './per
 import { defBanda } from './cohen.js';
 import { asymmetryPct } from './catalogo.js';
 import { claveIso, variableRelativa, perimetrosDe, testPareja, ratioIso, entradasRatio, evaluaRatio, tramoDeRatio, textoTramosRatio, orientacionRatio, conclusionPerimetro, PCT_NIVEL_MIN, PCT_NIVEL_ALTO, RATIO_OBJETIVO, KNEE_ISO, ANKLE_ISO } from './iso-perimetros.js';
-import { nf as nfBase } from './util.js';
 
 // 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
 // (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
 // decimales de esta pantalla se conservan; la implementación es una sola.
-const nf = (n, d = 2) => nfBase(n, d);
+import { nf2 as nf } from './util.js';
 const LADOS = ['L', 'R'];
 
 // Carga de datos de los dos cuadros: las sesiones del propio test, las del otro iso-push y las de Perímetros, con las variables relativas ya
@@ -119,7 +119,9 @@ function TablaIso({ filas, conclusiones = {} }) {
     </tr>`)}</tbody></table></div>`;
 }
 
-const ROTULO_BASE = { last: 'latest session of each test', pa: 'Personal Average', pb: 'Personal Best' };
+// 24/12/2026: la palabra base la pone el convenio; aquí solo el matiz, porque este cuadro mezcla varios tests y «Latest» a secas no diría
+// de cuál habla.
+const ROTULO_BASE = { last: rotuloBase('last', 'each test'), pa: rotuloBase('pa'), pb: rotuloBase('pb') };
 
 // --- Cuadro 1: iso-push frente a los perímetros de su segmento -----------------------------------------------------------------------------------
 // 10/12/2026 (pedido del usuario): este cuadro sale también en «Asimetrías», debajo del Knee Iso-Push y del Ankle Iso-Push, dentro de su propio
@@ -146,10 +148,10 @@ export function PanelPerimetros({ player, test, q = {}, comoSeccion = false }) {
     ${!hayPerim ? html`<p class="status warn" role="status">This player has no ${segmento} perimeter measurements yet: the iso-push row is shown, but there is nothing to compare it with. They are imported from “Import → Anthropometrics (Excel)”.</p>` : null}
     ${d.perim.faltan.length ? html`<p class="status warn" role="status">These perimeters are not in the catalogue: ${d.perim.faltan.map((x) => dn(x)).join(', ')}. Open “Test catalogue” once so they are created.</p>` : null}
     <${Desplegable} titulo="What is compared here and what the colour means">
-      <p class="muted">Arriba, la <strong>medida relativa al peso</strong> del iso-push (${dn(rel.name)}); debajo, los perímetros ${segmento} del mismo jugador. Cada celda enseña el <strong>percentil de esa pierna frente a La Liga</strong> y, en pequeño, el valor con el que se ha calculado. El percentil sale de la misma función que «Normative Benchmarking» (las dos piernas de todos los jugadores en una sola distribución, sin el propio jugador y sin datos sintéticos, mínimo ${d.minN} jugadores), así que no puede salir aquí distinto que allí.</p>
-      <p class="muted">Se usa el valor de la base que elijas arriba, en «Normative Benchmarking» (ahora: <strong>${ROTULO_BASE[base]}</strong>), y cada fila lleva su propia fecha: el iso-push y los perímetros casi nunca se miden el mismo día. Los perímetros no tienen Personal Best (no hay un perímetro «mejor»), así que con esa base sus celdas salen vacías.</p>
-      <p class="muted"><strong>La conclusión no es una correlación</strong>, y la diferencia importa: una correlación necesita una muestra, y aquí hay dos números por pierna. Lo que se dice es comprobable: si la pierna con menos fuerza es también la de menor perímetro (<strong>concordancia de lado</strong>), cómo de grande es cada asimetría <strong>comparada con la plantilla</strong> (su grado de Cohen: un 2 % de fuerza y un 2 % de perímetro pueden salir NORMAL uno y HIGH el otro, misma cifra e importancia muy distinta) y si en una misma pierna <strong>coinciden percentil de fuerza bajo y percentil de perímetro bajo</strong> (o fuerza baja con perímetro alto). Se usan ${PCT_NIVEL_MIN} y ${PCT_NIVEL_ALTO} como cortes de «bajo» y «alto», los mismos del resto del dashboard.</p>
-      <p class="muted"><strong>Cuidado con el color de los perímetros.</strong> En el iso-push el verde es mejor: la variable tiene dirección «más alto es mejor». En un perímetro <strong>no hay mejor ni peor</strong> —un muslo más grueso no es un muslo mejor—, así que su color indica solo <strong>dónde cae en la plantilla</strong>. La lectura útil es la comparación entre filas y entre piernas: un percentil de fuerza bajo con un perímetro alto, o al revés, en una sola pierna, es lo que merece una mirada. Esto es descriptivo; no es una medida de calidad muscular ni sustituye a una ecografía o una DEXA.</p>
+      <p class="muted">At the top, the iso-push <strong>measure relative to body weight</strong> (${dn(rel.name)}); below it, the same player’s ${segmento} girths. Each cell shows <strong>that leg’s percentile against La Liga</strong> and, in small print, the value it was computed from. The percentile comes out of the same function as «Normative Benchmarking» (both legs of every player in a single distribution, without the player themselves and without synthetic data, minimum ${d.minN} players), so it cannot come out different here than there.</p>
+      <p class="muted">The value of the basis you choose above, in «Normative Benchmarking» (currently: <strong>${ROTULO_BASE[base]}</strong>), is used, and each row carries its own date: the iso-push and the girths are almost never measured on the same day. Girths have no Personal Best (there is no «better» girth), so on that basis their cells come out empty.</p>
+      <p class="muted"><strong>The conclusion is not a correlation</strong>, and the difference matters: a correlation needs a sample, and here there are two numbers per leg. What is said is checkable: whether the leg with less force is also the one with the smaller girth (<strong>side agreement</strong>), how big each asymmetry is <strong>compared with the team</strong> (its Cohen grade: 2 % of force and 2 % of girth can come out NORMAL for one and HIGH for the other, the same figure and a very different importance) and whether, on one and the same leg, <strong>a low force percentile and a low girth percentile coincide</strong> (or low force with a high girth). ${PCT_NIVEL_MIN} and ${PCT_NIVEL_ALTO} are used as the «low» and «high» cut-offs, the same as everywhere else in the dashboard.</p>
+      <p class="muted"><strong>Careful with the colour of the girths.</strong> In the iso-push green is better: the variable has the direction «higher is better». In a girth <strong>there is no better or worse</strong> —a thicker thigh is not a better thigh—, so its colour only shows <strong>where it falls within the team</strong>. The useful reading is the comparison between rows and between legs: a low force percentile with a high girth, or the other way round, on a single leg, is what deserves a look. This is descriptive; it is not a measure of muscle quality and it does not replace an ultrasound or a DEXA.</p>
     <//>`;
   return comoSeccion
     ? html`<section class="asim-perim"><h4 class="sec-titulo">Strength vs. Perimeters</h4>${cuerpo}</section>`
@@ -205,10 +207,10 @@ export function PanelRatioIso({ player, test }) {
       </tbody></table></div>
     <p><a class="button" href=${`#ratio-knee-ankle?j=${player.id}`}>View all players</a></p>
     <${Desplegable} titulo="How it is computed and how to read it">
-      <p class="muted">Medida relativa al peso del <strong>${dn(KNEE_ISO)}</strong> dividida entre la del <strong>${dn(ANKLE_ISO)}</strong>, pierna por pierna. Las dos están en múltiplos del peso corporal (BW), así que el cociente <strong>no tiene unidad</strong>: por encima de 1 el knee da más fuerza relativa que el ankle, por debajo de 1 al revés.</p>
-      <p class="muted">De cada test se usa el <strong>Personal Average</strong> de esa pierna, con toda la historia del jugador, igual que en el DSI: los dos iso-push casi nunca se miden el mismo día y emparejar dos «últimas sesiones» separadas por meses daría un cociente que no describe a nadie. Si falta una de las dos medidas, la celda se queda vacía y dice cuál falta.</p>
-      <p class="muted">La <strong>orientación</strong> de cada pierna sale de tu regla: si los <strong>dos percentiles están por debajo de ${PCT_NIVEL_MIN}</strong>, lo primero es subir la fuerza isométrica máxima de los dos, porque un cociente bueno entre dos valores bajos no describe un buen perfil; con los <strong>dos por encima de ${PCT_NIVEL_MIN}</strong>, se trata de subir el término deficitario hasta alcanzar un ratio de 1,50 o más, y ese término es el <strong>knee</strong>, que es el numerador (nunca «bajar el ankle»: no es un objetivo de entrenamiento). En el caso <strong>mixto</strong> —uno por debajo de ${PCT_NIVEL_MIN} y el otro por encima— manda el que está por debajo, porque es un déficit absoluto frente a La Liga (criterio que cerraste el 30/11/2026). Los percentiles que usa son los del <strong>Personal Average</strong> de cada iso-push, la misma base con la que se calcula el ratio.</p>
-      <p class="muted">El <strong>color sale del criterio del usuario</strong>: ${textoTramosRatio()}. No es un estándar publicado ni una referencia de La Liga: son <strong>cortes de trabajo</strong> fijados por él, iguales para todos los jugadores y para las dos piernas, y se pueden cambiar. El percentil del ratio dentro de la plantilla sigue calculándose y aparece al pasar el ratón por la celda, pero ya no decide el color.</p>
+      <p class="muted">The <strong>${dn(KNEE_ISO)}</strong> measure relative to body weight divided by that of the <strong>${dn(ANKLE_ISO)}</strong>, leg by leg. Both are in multiples of body weight (BW), so the ratio <strong>has no unit</strong>: above 1 the knee gives more relative force than the ankle, below 1 the other way round.</p>
+      <p class="muted">That leg’s <strong>Personal Average</strong> is used from each test, over the player’s whole history, as in the DSI: the two iso-push tests are almost never measured on the same day, and pairing two «latest sessions» months apart would give a ratio that describes nobody. If one of the two measurements is missing, the cell is left empty and says which one.</p>
+      <p class="muted">Each leg’s <strong>orientation</strong> follows your rule: if <strong>both percentiles are below ${PCT_NIVEL_MIN}</strong>, the first thing is to raise the maximum isometric strength of both, because a good ratio between two low values does not describe a good profile; with <strong>both above ${PCT_NIVEL_MIN}</strong>, the aim is to raise the deficient term until the ratio reaches 1,50 or more, and that term is the <strong>knee</strong>, which is the numerator (never «lower the ankle»: that is not a training goal). In the <strong>mixed</strong> case —one below ${PCT_NIVEL_MIN} and the other above— the one below is in charge, because it is an absolute deficit against La Liga (the criterion you settled on 30/11/2026). The percentiles it uses are those of each iso-push’s <strong>Personal Average</strong>, the same basis the ratio is computed on.</p>
+      <p class="muted">The <strong>colour comes from your own criterion</strong>: ${textoTramosRatio()}. It is not a published standard and not a La Liga reference: they are <strong>working cut-offs</strong> you set yourself, the same for every player and for both legs, and they can be changed. The ratio’s percentile within the team is still computed and appears when you hover over the cell, but it no longer decides the colour.</p>
     <//>
   <//>`;
 }

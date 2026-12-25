@@ -2,7 +2,8 @@
 // sobrescriba, que una celda vacía NO se convierta en un 0, y que «borrar lo anterior» borre exactamente lo que dice y nada más.
 import 'fake-indexeddb/auto';
 import { createDb, initDb } from './db.js';
-import { seedInitialCatalog, PERIMETERS } from './catalogo-inicial.js';
+import { PERIMETERS } from './catalogo-definicion.js';
+import { seedInitialCatalog } from './catalogo-inicial.js';
 import { listCatalog } from './catalogo.js';
 import { addManualSession } from './alta-manual.js';
 import { parseAntropometria, agruparPorJugador, testPerimetros, commitAntropometria, fechaIso, RANGO_ALTURA_M } from './antropometria-excel.js';

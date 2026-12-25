@@ -20,7 +20,7 @@ import { isAsymVariable } from './catalogo.js';
 import { Calidad } from './ruido-ui.js';
 import * as RU from './ruido.js';
 
-const VENTANAS = [[3, '3 días'], [7, '7 días'], [14, '14 días'], [21, '21 días'], [30, '30 días']];
+const VENTANAS = [[3, '3 days'], [7, '7 days'], [14, '14 days'], [21, '21 days'], [30, '30 days']];
 
 export function Fiabilidad({ query = {}, setQ = null }) {
   const { db, version } = useApp();
@@ -84,34 +84,34 @@ export function Fiabilidad({ query = {}, setQ = null }) {
   const malas = filas.filter((f) => f.calidad?.clave === 'mala').length;
 
   return html`<div>
-    <h1 class="page-title">Fiabilidad de los tests</h1>
-    <${Card} titulo="Cuánto baila cada test por sí solo">
-      <p>Si repites un test a un jugador sin que haya pasado nada entre medias, el número no sale igual. Esta pantalla mide ese baile con <strong>tus propios datos</strong>: busca parejas de sesiones del mismo jugador y el mismo test separadas por pocos días y mira cuánto se movió el valor.</p>
-      <p class="muted">Las dos columnas que importan son <strong>«Baila»</strong> —cuánto se mueve el número solo— y <strong>«Cambio que importa»</strong> —a partir de cuánto un cambio significaría algo—. Si lo primero es mayor que lo segundo, ese test no sirve para seguir a un jugador en el tiempo, aunque siga sirviendo para compararlo con sus compañeros.</p>
+    <h1 class="page-title">Test reliability</h1>
+    <${Card} titulo="How much each test moves on its own">
+      <p>If you repeat a test on a player with nothing happening in between, the number does not come out the same. This screen measures that movement with <strong>your own data</strong>: it looks for pairs of sessions of the same player and the same test a few days apart and sees how much the value moved.</p>
+      <p class="muted">The two columns that matter are <strong>«Moves»</strong> —how much the number moves on its own— and <strong>«Change that matters»</strong> —how big a change has to be to mean something—. If the first is larger than the second, that test is no use for following a player over time, although it still works for comparing them with their team-mates.</p>
       <div class="filters">
-        <label>Separación máxima entre las dos sesiones
+        <label>Maximum gap between the two sessions
           <select value=${String(ventana)} onChange=${(e) => { setVentana(Number(e.target.value)); setQ?.({ fv: e.target.value }); }}>
             ${VENTANAS.map(([d, n]) => html`<option key=${d} value=${String(d)}>${n}</option>`)}
           </select>
         </label>
       </div>
-      <p class="muted">Cuanto más larga es la ventana, más parejas hay —y la medida es más estable— pero también se cuela más cambio real del jugador, y el baile sale inflado. Siete días es el punto por defecto.</p>
+      <p class="muted">The longer the window, the more pairs there are —and the steadier the measure— but more of the player’s real change leaks in too, and the movement comes out inflated. Seven days is the default.</p>
       ${error ? html`<p class="status fail" role="status">${error}</p>` : null}
-      ${!data ? html`<p class="muted">Calculando…</p>` : html`
-        <p><strong>${parejas}</strong> parejas de sesiones utilizables con esta ventana. Se publican ${filas.length} variables; el resto no llega a ${RU.MIN_PAREJAS} parejas y se deja en blanco a propósito, porque con menos la medida del baile es a su vez ruido.</p>
-        ${malas ? html`<p class="status warn" role="status">${malas} de ${filas.length} variables bailan más de lo que te importaría detectar. Sirven para comparar entre jugadores, no para seguir a uno solo.</p>` : null}`}
+      ${!data ? html`<p class="muted">Computing…</p>` : html`
+        <p><strong>${parejas}</strong> usable session pairs with this window. ${filas.length} variables are published; the rest do not reach ${RU.MIN_PAREJAS} pairs and are deliberately left blank, because with fewer the measure of the movement is itself noise.</p>
+        ${malas ? html`<p class="status warn" role="status">${malas} of ${filas.length} variables move more than what you would care to detect. They work for comparing between players, not for following one.</p>` : null}`}
     <//>
     ${filas.length ? html`<${Card} titulo="Variable a variable">
       <${Copiable} nombre="fiabilidad"><div class="table-wrap alto-limitado"><table class="calor fiabilidad">
         <thead><tr>
           <th scope="col">Test · variable</th>
-          <th scope="col" class="num" title="Cuánto se mueve el número solo, en sus propias unidades. Es el error típico.">Baila</th>
-          <th scope="col" class="num" title="El mismo baile en porcentaje. No se calcula en variables que pueden ser negativas, como las asimetrías.">Baila %</th>
-          <th scope="col" class="num" title="A partir de cuánto un cambio significaría algo: una quinta parte de lo que se reparten los jugadores entre sí.">Cambio que importa</th>
-          <th scope="col" class="num" title="Cuánto tiene que moverse un jugador entre dos tests para poder decir que se ha movido de verdad.">Cambio detectable</th>
-          <th scope="col" class="num" title="Cuánto puede valer de más o de menos una medida suelta. Una asimetría más pequeña que esto no se distingue de cero.">Margen de una medida</th>
-          <th scope="col" class="num">Parejas</th>
-          <th scope="col">Para qué sirve</th>
+          <th scope="col" class="num" title="How much the number moves on its own, in its own units. It is the typical error.">Moves</th>
+          <th scope="col" class="num" title="The same movement as a percentage. It is not computed on variables that can be negative, such as the asymmetries.">Moves %</th>
+          <th scope="col" class="num" title="How big a change has to be to mean something: a fifth of what the players spread between themselves.">Change that matters</th>
+          <th scope="col" class="num" title="How much a player has to move between two tests before you can say they really moved.">Detectable change</th>
+          <th scope="col" class="num" title="How much a single measurement can be out by. An asymmetry smaller than this cannot be told apart from zero.">Single-measure margin</th>
+          <th scope="col" class="num">Pairs</th>
+          <th scope="col">What it is good for</th>
         </tr></thead>
         <tbody>${filas.map((f) => html`<tr key=${f.clave}>
           <th scope="row">${dn(f.test)} · ${dn(f.variable)}${f.lado !== 'S' ? html` <small class=${f.lado === 'L' ? 'asim-l' : f.lado === 'R' ? 'asim-r' : 'asim-m'}>${f.lado}</small>` : null}</th>
@@ -124,17 +124,17 @@ export function Fiabilidad({ query = {}, setQ = null }) {
           <td><${Calidad} calidad=${f.calidad} /></td>
         </tr>`)}</tbody>
       </table></div><//>
-      <p class="muted">Método de Hopkins: el baile es la desviación típica de las diferencias entre las dos sesiones dividida por √2 (se divide porque la diferencia entre dos medidas arrastra el error de las dos). El cambio que importa es 0,2 × la dispersión entre jugadores, el convenio de Cohen para «efecto pequeño». El cambio detectable es el baile × 2,77.</p>
+      <p class="muted">Hopkins’ method: the movement is the standard deviation of the differences between the two sessions divided by √2 (divided because the difference between two measurements carries the error of both). The change that matters is 0,2 × the between-player spread, Cohen’s convention for a «small effect». The detectable change is the movement × 2,77.</p>
     <//>` : null}
-    ${puerta && puerta.cuenta.total ? html`<${Card} titulo=${`¿Esa repetición llegó a exigir la fase excéntrica? · ${dn(puerta.test.name)}`}>
-      <p>Para medir la capacidad de frenar hay que haber frenado. Un salto en el que el jugador baja despacio produce igualmente un valor
-        excéntrico, con sus decimales y su color, pero no mide lo que dice medir. Cohen y sus colaboradores lo resumen así: «no se puede
-        insistir lo suficiente en que exigir la capacidad de deceleración excéntrica es un requisito previo para cuantificarla», y
-        proponen ${nf(puerta.cfg.sugeridoVel, 2)} m/s de velocidad de bajada como objetivo en este test.</p>
-      <p class="muted">Esta tabla no cambia nada: enseña lo que pasaría si enciendes el umbral en Ajustes. <strong>${puerta.cuenta.fuera}</strong> de ${puerta.cuenta.total} lecturas excéntricas (pierna por pierna) se quedarían fuera.
-        ${puerta.cuenta.sinMedida ? html` ${puerta.cuenta.sinMedida} no tienen la velocidad medida: esas nunca se descartan, porque un dato que falta no es un dato malo.` : null}</p>
+    ${puerta && puerta.cuenta.total ? html`<${Card} titulo=${`Did that repetition actually demand the eccentric phase? · ${dn(puerta.test.name)}`}>
+      <p>To measure the ability to brake, braking has to have happened. A jump in which the player descends slowly still produces an
+        eccentric value, with its decimals and its colour, but it does not measure what it claims to. Cohen and colleagues put it like this:
+        «it cannot be stressed enough that taxing eccentric deceleration capability is a prerequisite to quantifying it», and they propose
+        ${nf(puerta.cfg.sugeridoVel, 2)} m/s of descent velocity as a target in this test.</p>
+      <p class="muted">This table changes nothing: it shows what would happen if you switched the threshold on in Settings. <strong>${puerta.cuenta.fuera}</strong> of ${puerta.cuenta.total} eccentric readings (leg by leg) would be left out.
+        ${puerta.cuenta.sinMedida ? html` ${puerta.cuenta.sinMedida} have no velocity measured: those are never discarded, because a missing value is not a bad value.` : null}</p>
       <div class="table-wrap"><table>
-        <thead><tr><th scope="col">Variable</th><th scope="col" class="num">Dispersión de la plantilla</th><th scope="col" class="num">Solo las que clasifican</th><th scope="col" class="num">Diferencia</th><th scope="col" class="num">Jugadores</th></tr></thead>
+        <thead><tr><th scope="col">Variable</th><th scope="col" class="num" title="Standard deviation of the asymmetry across this team, with every repetition.">Spread: all</th><th scope="col" class="num" title="The same standard deviation with only the repetitions that pass the threshold.">Spread: only the qualifying ones</th><th scope="col" class="num">Difference</th><th scope="col" class="num">Players</th></tr></thead>
         <tbody>${puerta.filas.filter((f) => f.nA > 0).map((f) => {
     const d = f.sdA && f.sdD ? ((f.sdD - f.sdA) / f.sdA) * 100 : null;
     return html`<tr key=${f.v.id}>
@@ -146,16 +146,16 @@ export function Fiabilidad({ query = {}, setQ = null }) {
         </tr>`;
   })}</tbody>
       </table></div>
-      <p class="muted">La <strong>dispersión de la plantilla</strong> es la desviación típica de la asimetría entre jugadores, y es lo que
-        fija las bandas de Cohen: la banda empieza en la media más media desviación. Si la dispersión baja, las bandas se estrechan y una
-        asimetría que hoy se lee como normal puede dejar de serlo. Dicho al revés: unos pocos saltos en los que no se frenó te están
-        subiendo el listón para todos los demás.</p>
-      ${puerta.paresTest < RU.MIN_PAREJAS ? html`<p class="muted"><strong>Lo que esta tabla NO puede contestar.</strong> La otra pregunta
-        —si el suelo de ruido se estrecharía— necesita parejas de sesiones del mismo jugador separadas por pocos días, y en este test hay ${puerta.paresTest} (el mínimo son ${RU.MIN_PAREJAS}). Eso significa algo más gordo que una tabla vacía: <strong>la fiabilidad de ${dn(puerta.test.name)} no está establecida</strong>, así que la regla de «cambio real» en sus variables no se apoya en nada
-        medido. Se arregla repitiendo el test a unos diez jugadores sanos con tres o cuatro días de separación, una sola vez.</p>` : null}
-      <p class="muted">El umbral de ${nf(puerta.cfg.sugeridoVel, 2)} m/s es el que <em>sugieren</em> los autores, no un corte validado:
-        sus palabras son «lo proponemos como objetivo potencial». No hay ningún criterio de profundidad del contramovimiento porque el
-        artículo no propone ninguno, y un número puesto por el dashboard parecería suyo.</p>
+      <p class="muted">The <strong>between-player spread</strong> is the standard deviation of the asymmetry across this team, and it is what sets
+        Cohen’s bands: the band starts at the mean plus half a standard deviation. If the spread drops, the bands narrow and an asymmetry
+        that reads as normal today may stop being normal. Put the other way round: a few jumps in which nobody braked are raising the bar
+        for everyone else.</p>
+      ${puerta.paresTest < RU.MIN_PAREJAS ? html`<p class="muted"><strong>What this table can NOT answer.</strong> The other question
+        —whether the noise floor would narrow— needs pairs of sessions of the same player a few days apart, and this test has ${puerta.paresTest} (the minimum is ${RU.MIN_PAREJAS}). That means something bigger than an empty table: <strong>the reliability of ${dn(puerta.test.name)} is not established</strong>, so the «real change» rule on its variables rests on nothing
+        measured. It is fixed by repeating the test on about ten healthy players three or four days apart, once.</p>` : null}
+      <p class="muted">The ${nf(puerta.cfg.sugeridoVel, 2)} m/s threshold is the one the authors <em>suggest</em>, not a validated cut-off:
+        their words are «we propose it as a potential target». There is no countermovement depth criterion because the article proposes
+        none, and a number put there by the dashboard would look like theirs.</p>
     <//>` : null}
   </div>`;
 }

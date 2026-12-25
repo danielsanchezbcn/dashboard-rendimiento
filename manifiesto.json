@@ -1,5 +1,5 @@
 {
-"version": "10i-1.19.0",
+"version": "10i-1.33.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -70,8 +70,8 @@
 "sha": "a68dfbf13407a0f1"
 },
 "antropometria-excel.js": {
-"bytes": 11500,
-"sha": "872dd28864b03cfa"
+"bytes": 11503,
+"sha": "7c06f068fb00f403"
 },
 "antropometria.js": {
 "bytes": 5799,
@@ -90,16 +90,16 @@
 "sha": "8450dd0a4dd2c29c"
 },
 "asimetria-metricas.js": {
-"bytes": 19015,
-"sha": "5c3de0f0325f1a5e"
+"bytes": 18938,
+"sha": "2d729a8e90ec993a"
 },
 "asimetrias.js": {
 "bytes": 5076,
 "sha": "a8b37a00a7e733a8"
 },
 "asociaciones.js": {
-"bytes": 9493,
-"sha": "3a57b68c1ff824a2"
+"bytes": 9464,
+"sha": "a908d48f0042dafd"
 },
 "atipicos.js": {
 "bytes": 3664,
@@ -134,12 +134,12 @@
 "sha": "046ee27d8bddc6b6"
 },
 "cambio.js": {
-"bytes": 3421,
-"sha": "2d40f03bfa9dbbeb"
+"bytes": 7297,
+"sha": "40463fd43047f35e"
 },
 "cargas-excel.js": {
-"bytes": 11673,
-"sha": "1233f013fe906d21"
+"bytes": 11676,
+"sha": "6dc37c2627f8f05c"
 },
 "carta-vista.js": {
 "bytes": 11328,
@@ -149,41 +149,49 @@
 "bytes": 4033,
 "sha": "bd963d5ab7fb4ee6"
 },
+"catalogo-definicion.js": {
+"bytes": 28481,
+"sha": "b651d7e612937be4"
+},
 "catalogo-inicial.js": {
-"bytes": 78229,
-"sha": "52272d0afbac8c54"
+"bytes": 57128,
+"sha": "610a31fa1b4b5b9b"
 },
 "catalogo.js": {
-"bytes": 29615,
-"sha": "1e1ad9b38d9d0af6"
+"bytes": 31266,
+"sha": "1a88244ca185cac7"
 },
 "cohen.js": {
-"bytes": 25847,
-"sha": "104e44c0ceb7bd3e"
+"bytes": 27920,
+"sha": "e7ab116172aca895"
 },
 "colores.js": {
 "bytes": 8086,
 "sha": "c7cbc94f09bcea8b"
 },
 "comparacion-saltos.js": {
-"bytes": 21285,
-"sha": "bd1c2121b6b177ba"
+"bytes": 23120,
+"sha": "bd91186ddbd01e6b"
 },
 "comparativa.js": {
-"bytes": 7885,
-"sha": "2c815cddd6b282cb"
+"bytes": 7851,
+"sha": "72f42c6a6ba5a7f7"
 },
 "componentes.js": {
 "bytes": 12373,
 "sha": "54e21ea6772f55dc"
 },
 "composite.js": {
-"bytes": 23845,
-"sha": "1b0235c54df2534b"
+"bytes": 26365,
+"sha": "1c563e34a3ed5543"
 },
 "comprobar.html": {
 "bytes": 13363,
 "sha": "d4efd865f84f3c63"
+},
+"confusores.js": {
+"bytes": 8579,
+"sha": "6847883dd5a1749a"
 },
 "context.js": {
 "bytes": 154,
@@ -194,12 +202,12 @@
 "sha": "f16172851014ba5d"
 },
 "convenio.js": {
-"bytes": 6222,
-"sha": "2665b56310a6fcd8"
+"bytes": 8606,
+"sha": "fa13c39b27eca813"
 },
 "copiar.js": {
-"bytes": 15494,
-"sha": "319d3962f0eef2d5"
+"bytes": 15492,
+"sha": "00ca227f3229ba35"
 },
 "copias-auto-ui.js": {
 "bytes": 4494,
@@ -211,7 +219,7 @@
 },
 "db.js": {
 "bytes": 9980,
-"sha": "4e3b37bf42fef9c7"
+"sha": "3ea0709c76f9a1ab"
 },
 "dominancia.js": {
 "bytes": 4058,
@@ -229,6 +237,10 @@
 "bytes": 3834,
 "sha": "6c477bf5e343cdd5"
 },
+"evolucion-formato.js": {
+"bytes": 901,
+"sha": "5a8e8bf023aade80"
+},
 "evolucion.js": {
 "bytes": 20490,
 "sha": "fe233b7b43bd509d"
@@ -238,8 +250,8 @@
 "sha": "087772d104f165a6"
 },
 "excentrica.js": {
-"bytes": 9430,
-"sha": "16c8dee0f7f604c8"
+"bytes": 10249,
+"sha": "4e14f489fcbfef71"
 },
 "exportar.js": {
 "bytes": 776,
@@ -258,16 +270,20 @@
 "sha": "18c8f39aec0d0fa0"
 },
 "fuerzavelocidad.js": {
-"bytes": 21699,
-"sha": "8c2b83ecc2442f17"
+"bytes": 21700,
+"sha": "3fb982fb8f22a2bb"
+},
+"grafico-config.js": {
+"bytes": 20265,
+"sha": "3da23cb50f6883c8"
 },
 "grupo.js": {
 "bytes": 9262,
 "sha": "c8063ccf300a1da8"
 },
 "hip-excel.js": {
-"bytes": 14844,
-"sha": "beeb9a35d1a92cfd"
+"bytes": 14850,
+"sha": "12c42617c00998eb"
 },
 "hip.js": {
 "bytes": 12042,
@@ -284,6 +300,10 @@
 "imagen-ocr.js": {
 "bytes": 4282,
 "sha": "62af9baf686c9ba3"
+},
+"importacion-ui.js": {
+"bytes": 4167,
+"sha": "17704f342b8acc4d"
 },
 "importacion.js": {
 "bytes": 47296,
@@ -303,7 +323,7 @@
 },
 "iso-perimetros.js": {
 "bytes": 25375,
-"sha": "75e4624e5b9d87cd"
+"sha": "fc6587d3529889eb"
 },
 "isohold.js": {
 "bytes": 12866,
@@ -326,8 +346,8 @@
 "sha": "ac26c6e3396a7aa2"
 },
 "metaforas-ui.js": {
-"bytes": 6727,
-"sha": "aa3c01df33abd5b9"
+"bytes": 6715,
+"sha": "8ac4ac2cd79a0912"
 },
 "metaforas.js": {
 "bytes": 13357,
@@ -349,6 +369,10 @@
 "bytes": 1957,
 "sha": "f3ce8ed6fcfbe91e"
 },
+"normativo.js": {
+"bytes": 7415,
+"sha": "4fa39bad2261b828"
+},
 "ocr-core.js": {
 "bytes": 3938657,
 "sha": "ce20eda9533cbed1"
@@ -362,84 +386,88 @@
 "sha": "aca1229639fc9907"
 },
 "pages-ajustes.js": {
-"bytes": 21840,
-"sha": "c881f45107dbd724"
+"bytes": 21531,
+"sha": "884be780185c93db"
+},
+"pages-alta-manual.js": {
+"bytes": 10306,
+"sha": "3fbf278923de69ea"
 },
 "pages-angulos.js": {
 "bytes": 7318,
 "sha": "79785a2f115f85a4"
 },
 "pages-antropometria.js": {
-"bytes": 9722,
-"sha": "e46174959fc33716"
+"bytes": 9154,
+"sha": "0add6091c9509500"
 },
 "pages-asimetrias.js": {
-"bytes": 21123,
-"sha": "f297a792e9a3b1e7"
+"bytes": 21023,
+"sha": "1834f7c55c1b77e0"
 },
 "pages-asociaciones.js": {
-"bytes": 70867,
-"sha": "21bf2a5c9ccac042"
+"bytes": 70851,
+"sha": "e7e45685c0490611"
 },
 "pages-cargas-dos.js": {
-"bytes": 10690,
-"sha": "b7a75906eac5c30f"
+"bytes": 10065,
+"sha": "d08640a448f08276"
 },
 "pages-cargas.js": {
-"bytes": 9231,
-"sha": "f080a2dbf8df37c0"
+"bytes": 8432,
+"sha": "5314270af6acad41"
 },
 "pages-catalogo.js": {
 "bytes": 27875,
 "sha": "8e867d496b1364fe"
 },
 "pages-cohen.js": {
-"bytes": 32278,
-"sha": "b05113b813bd9ae2"
+"bytes": 35688,
+"sha": "811b9fe571e88892"
 },
 "pages-composite.js": {
-"bytes": 59886,
-"sha": "ff1fe6cb1cb745a0"
+"bytes": 57222,
+"sha": "3b6453454f5ba9ef"
 },
 "pages-cualidad.js": {
-"bytes": 15263,
-"sha": "1d324737432fa1ca"
+"bytes": 15148,
+"sha": "95405e38e0ea5531"
 },
 "pages-deficits.js": {
-"bytes": 45230,
-"sha": "cf6f6780c6d0d5db"
+"bytes": 45085,
+"sha": "363de984fe7816a1"
 },
 "pages-dsieur.js": {
-"bytes": 7134,
-"sha": "d77cd8432902b2ca"
+"bytes": 7074,
+"sha": "6b6bd4a23d3e75d0"
 },
 "pages-ely.js": {
 "bytes": 11137,
 "sha": "f11562df87f9452f"
 },
 "pages-evolucion.js": {
-"bytes": 81170,
-"sha": "b00c7219dce22cc7"
+"bytes": 52226,
+"sha": "3f6cb0a79748d95b"
 },
 "pages-fatiga.js": {
-"bytes": 16320,
-"sha": "b3b7685e29206ea4"
+"bytes": 16165,
+"sha": "3a46b52092f1f5af"
 },
 "pages-fiabilidad.js": {
-"bytes": 13535,
-"sha": "c5a4e1c09fef9e04"
+"bytes": 13589,
+"sha": "4abd3dddba776f1b"
 },
 "pages-fv.js": {
-"bytes": 34561,
-"sha": "294fe930fb58eb22"
+"bytes": 34540,
+"sha": "45f29faf33c27c91"
 },
 "pages-hip.js": {
-"bytes": 21658,
-"sha": "7619517da57bfa2d"
+"bytes": 20894,
+"sha": "1245b1b0077e8170"
 },
 "pages-imagen.js": {
-"bytes": 14540,
-"sha": "653cafabb87b3fd8"
+"bytes": 14519,
+"sha": "f6b46f93ac7b2a89"
 },
 "pages-importar.js": {
 "bytes": 56099,
@@ -450,40 +478,40 @@
 "sha": "0956b072b5167729"
 },
 "pages-isoperim.js": {
-"bytes": 20939,
-"sha": "5171dfb230460563"
+"bytes": 21050,
+"sha": "cd554eda1964ddd9"
 },
 "pages-isorack.js": {
-"bytes": 6238,
-"sha": "ed09d2cee0e30ace"
+"bytes": 6196,
+"sha": "e4258d5b56fbf2c4"
 },
 "pages-jugadores.js": {
 "bytes": 25917,
 "sha": "0b5a18e1ab53ddc5"
 },
 "pages-normativo-unificado.js": {
-"bytes": 26591,
-"sha": "b48743d88c040a82"
+"bytes": 26502,
+"sha": "778b701e1efcdd6c"
 },
 "pages-normativo.js": {
-"bytes": 28609,
-"sha": "84f67f5fac6f191d"
+"bytes": 22536,
+"sha": "56c3bb7a172e5e06"
 },
 "pages-perfil-posicion.js": {
-"bytes": 10373,
-"sha": "3efcde10d6708e6d"
+"bytes": 10275,
+"sha": "03f444e44273f9a3"
 },
 "pages-radar.js": {
-"bytes": 28515,
-"sha": "5aaca88ff206b48c"
+"bytes": 28793,
+"sha": "f65416404b77a60d"
 },
 "pages-ratioiso.js": {
-"bytes": 8180,
-"sha": "3168bab91f080235"
+"bytes": 8138,
+"sha": "6087dd2eb05c5edf"
 },
 "pages-relaciones.js": {
-"bytes": 17959,
-"sha": "78b98bbf2dc7ee79"
+"bytes": 17732,
+"sha": "c8ee0728d56bac5c"
 },
 "pages.js": {
 "bytes": 18266,
@@ -510,28 +538,32 @@
 "sha": "17efcc16ffe0626a"
 },
 "radar.js": {
-"bytes": 10349,
-"sha": "fdfcad48489c73ea"
+"bytes": 10521,
+"sha": "3735a97445e6d61b"
 },
 "relaciones.js": {
 "bytes": 20861,
 "sha": "212a391ae4fc7287"
 },
 "relativos.js": {
-"bytes": 7060,
-"sha": "9dcdaa83f08ac529"
+"bytes": 8531,
+"sha": "eabb8e90089b3cef"
 },
 "ruido-ui.js": {
 "bytes": 2787,
 "sha": "c166e2c4102c2827"
 },
 "ruido.js": {
-"bytes": 13376,
-"sha": "1dc30b58a9fe6be9"
+"bytes": 14873,
+"sha": "77e7d69ac42ad92d"
 },
 "rutas.js": {
 "bytes": 1155,
 "sha": "fb0eddf7374049f5"
+},
+"sesiones-edicion.js": {
+"bytes": 8115,
+"sha": "beba403251ff97c4"
 },
 "sinteticos.js": {
 "bytes": 6251,
@@ -554,8 +586,8 @@
 "sha": "e0ca257b9abddfec"
 },
 "util.js": {
-"bytes": 3767,
-"sha": "f2bcee1f0830d103"
+"bytes": 4808,
+"sha": "f6a5cfeae5543802"
 },
 "vald.js": {
 "bytes": 30568,
@@ -574,16 +606,16 @@
 "sha": "abe9b6fbeaf86fcb"
 },
 "vista-percentiles.js": {
-"bytes": 23799,
-"sha": "c5eced21e60975a9"
+"bytes": 24667,
+"sha": "ac8d6285c6594b63"
 },
 "vista-perfil-posicion.js": {
-"bytes": 4991,
-"sha": "a270c14902ae508f"
+"bytes": 4949,
+"sha": "0a979b064560dab6"
 },
 "vista-plantilla-variable.js": {
-"bytes": 41510,
-"sha": "ce4920fe58dde42b"
+"bytes": 41202,
+"sha": "9ec23dc216df131d"
 }
 },
 "grandes": [

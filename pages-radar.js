@@ -19,12 +19,12 @@ import { Copiable } from './copiar.js';
 // 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
 // (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
 // decimales de esta pantalla se conservan; la implementación es una sola.
-const nf = (n, d = 2) => nfBase(n, d);
+import { nf2 as nf } from './util.js';
 const fx = (v) => nfFijo(v, digits(v));
 const digits = (v) => (Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2);
 import { FUENTE_GRAFICOS } from './fuentes.js';
 import { dn } from './nombres.js';
-import { nf as nfBase, nfFijo } from './util.js';
+import { nfFijo } from './util.js';
 const FONT = FUENTE_GRAFICOS;
 // 22/12/2026: los colores se leen de colores.js y NO se escriben aquí. Antes este fichero repetía #fec900, #b8a2c9 y #b3b3b3 a mano, que es
 // la copia de un concepto que ya estaba definido en otro sitio: el día que cambiara el amarillo, el radar se quedaba con el viejo sin avisar.
@@ -114,7 +114,9 @@ export function RadarSvg({ profile, radar, playerName, shown = ['p50', 'premier5
     const right = c > 0; const lx = vtxX + (right ? 10 : -10); const y0 = vtxY + (s < 0 ? -2 : 6) - (lines.length - 1) * 11;
     return { eje: false, right, lines, lx, y0, vtxY, vtxt, xVal: lx + (right ? wid + 26 : -wid - 26), yMax: Math.max(y0 + (lines.length - 1) * 22, vtxY + 5) };
   });
-  const BASE_NOMBRE = { pa: 'Personal Average', pb: 'Personal Best', last: 'latest measurement', first: 'first measurement' };
+  // 24/12/2026: el tercer nombre de la misma referencia vivía aquí, en minúscula («latest measurement»), mientras el convenio decía «Latest»
+  // y la tabla del radar «Player latest measurement». Ahora los tres salen del mismo sitio.
+  const BASE_NOMBRE = Object.fromEntries(Object.keys(REFERENCIAS).map((k) => [k, REFERENCIAS[k].rotulo]));
   // Los números de los ejes son de UNA serie (la primera activada en este orden: PA, última, PB, primera): el gráfico lo dice (13/11/2026).
   const basisText = mainKey ? (mainKey === 'last' || mainKey === 'first' ? `${BASE_NOMBRE[mainKey]} (${refLabel(mainKey, '', radar.dates)})` : BASE_NOMBRE[mainKey]) : '';
   const pie = [zoom ? `Radius zoomed to the data: ${Math.round(lo * 100)}% to ${Math.round(hi * 100)}% of the La Liga P50 (does not start at zero)` : '',
@@ -265,9 +267,9 @@ export function RadarPanel({ player, testName }) {
         <td class="num">${nf(a.laLiga.p50, digits(a.laLiga.p50))} ${a.unit} (${a.laLiga.n})</td>
         ${drawOrd.filter((k) => k !== 'p50').map((k) => html`<td key=${k} class="num">${nf(a.refs[k], digits(a.refs[k]))} ${a.unit} <span class="muted">· ${nf(a.ratios[k] * 100, 0)} %</span></td>`)}</tr>`)}</tbody></table></div><//>` : null}
     ${radar.omitted.length ? html`<p class="muted">Variables left out of the radar: ${radar.omitted.map((o) => `${o.label} (${o.reason})`).join(' · ')}</p>` : null}
-    <details class="notas"><summary>How to read the radar</summary><p class="muted">Each axis is the value divided by the La Liga P50 (the 50th percentile) of that variable, all positions, so the solid yellow polygon (La Liga = 100 %) is regular. Every other reference is its value ÷ that same P50: La Liga P75 and the by-position P50/P75 (yellow), Premier League in-season P50 and P75 (purple; only when the Premier publishes that reference for every axis) and the player's own measurements (white: Personal Average and Personal Best; grey: first and latest measurement). The La Liga P50/P75 exclude the player himself and any synthetic data; the minimum number of players is the one set in Ajustes. Only single-value variables where «higher is better» are eligible.</p>
+    <details class="notas"><summary>How to read the radar</summary><p class="muted">Each axis is the value divided by the La Liga P50 (the 50th percentile) of that variable, all positions, so the solid yellow polygon (La Liga = 100 %) is regular. Every other reference is its value ÷ that same P50: La Liga P75 and the by-position P50/P75 (yellow), Premier League in-season P50 and P75 (purple; only when the Premier publishes that reference for every axis) and the player's own measurements, always in white (what tells them apart is the stroke, not the colour: Latest solid and thickest, then Personal Average, Personal Best and First measurement). The La Liga P50/P75 exclude the player himself and any synthetic data; the minimum number of players is the one set in Settings. Only single-value variables where «higher is better» are eligible.</p>
       <p class="muted"><strong>↓</strong> marks the variables where a lower value is better (contact time, for instance): that axis is drawn inverted (P50 ÷ value) so that, as everywhere else, further out is always better. On those axes «P75» is also the 75th performance percentile (the 0.25 quantile of the values), so it means the same on every axis.</p>
       <p class="muted"><strong>The radius starts at zero</strong> and is proportional to the ratio with the La Liga P50, so the shape can be compared from one radar to the next. If a value goes above 112 % everything is scaled down so the labels still fit. <strong>Zoom the radius to the data range</strong> turns that off: the radius then spans only the range of what is drawn (minimum width 10 %) and no longer starts at zero, which is the way to tell apart differences of 3 or 4 % when every line sits on top of the next (Hop Test, Drop Jump). While it is on, the foot of the chart says so and gives the two percentages — read it before comparing two radars, because the scale is no longer the same.</p>
-      <p class="muted">The numbers printed next to each axis come from ONE series, the first of these that is switched on: Personal Average, latest measurement, Personal Best, first measurement. The chart states which one under the «Axis values» line. A reference further than half or twice the La Liga P50 (almost always a different unit in the Premier League tables) is not drawn and is named at the foot of the chart.</p></details>
+      <p class="muted">The numbers printed next to each axis come from ONE series, the first of these that is switched on: Personal Average, Latest, Personal Best, First measurement. The chart states which one under the «Axis values» line. A reference further than half or twice the La Liga P50 (almost always a different unit in the Premier League tables) is not drawn and is named at the foot of the chart.</p></details>
   <//>`;
 }

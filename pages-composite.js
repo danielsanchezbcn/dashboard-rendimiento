@@ -10,7 +10,7 @@ import { listPositions, positionOnDate } from './posiciones.js';
 import { getSetting } from './db.js';
 import { expandRelative } from './relativos.js';
 import { withReferenceWeights, massNearest, relationsFor, ratioReferences, strengthOrientation, locate } from './relaciones.js';
-import { columnasNormativas } from './pages-normativo.js';
+import { columnasNormativas } from './normativo.js';
 import { MarcaCambio } from './ruido-ui.js';
 import { Banda } from './vista-percentiles.js';
 import { MIN_N_DEFAULT, perfQuantile, bandFor, BANDS, evaluate } from './percentiles.js';
@@ -19,7 +19,7 @@ import { CUALIDADES, UMBRALES_DEFAULT, T, TEND_MARGEN, testsNecesarios, claveDes
 import { orientacionCualidades, corroboracionDropJump, UMBRAL_MEDIA, SEPARACION_MINIMA } from './cohen.js';
 import { BotonesImagen, Copiable, chartToBlob } from './copiar.js';
 import { FUENTE_GRAFICOS } from './fuentes.js';
-import { estiloRef } from './convenio.js';
+import { estiloRef, BASES } from './convenio.js';
 import { PAL } from './colores.js';
 import { CartaJugador, ENCUADRE_DEFAULT } from './carta-vista.js';
 import { AJUSTE_CORTES, CORTES_DEFAULT, cortesDe } from './carta.js';
@@ -30,19 +30,20 @@ import { buildHash } from './rutas.js';
 import { nombreCarta, playerLabel } from './jugadores.js';
 import { porCualidad, porGrupo, enPierna, NOTA_METAFORAS } from './metaforas.js';
 import { Metaforas, porQue } from './metaforas-ui.js';
-import { nf as nfBase } from './util.js';
+
+import { testsDelComposite } from './composite.js';
 
 const FONT = FUENTE_GRAFICOS;
 const lc = (s) => String(s ?? '').trim().toLowerCase();
 // 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
 // (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
 // decimales de esta pantalla se conservan; la implementación es una sola.
-const nf = (n, d = 2) => nfBase(n, d);
+import { nf2 as nf } from './util.js';
 const pc = (p) => (Number.isFinite(p) ? String(Math.round(p)) : '—');
-const BASES = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']]; // nombres completos, nunca «PA» ni «PB» (26/11/2026)
+// nombres completos, nunca «PA» ni «PB» (26/11/2026)
 // 16/11/2026: el radar puede dibujar Latest, Personal Average y Personal Best A LA VEZ, cada una con su propio polígono. Es un selector APARTE
 // del de «Valor»: ese sigue mandando sobre la tabla de cualidades y sobre el desglose, que solo pueden mostrar una base a la vez.
-const CAPAS = [['last', 'Latest'], ['pa', 'Personal Average'], ['pb', 'Personal Best']];
+const CAPAS = BASES;
 // 15/11/2026: el usuario deja SOLO las referencias posicionales. Los polígonos regulares de P50 y P75 de La Liga (que en un radar de percentiles
 // no aportan nada que no diga ya el propio eje) desaparecen del selector, de la tabla y del radar.
 // 26/11/2026: un solo texto para la referencia posicional en TODO el dashboard: «P50 La Liga (External Midfielder)». Antes el filtro decía
@@ -131,34 +132,6 @@ export function RadarCualidades({ ejes, series, playerName, svgRef, pie = '' }) 
   </svg>`;
 }
 
-// Los cinco tests que alimentan el Composite, con sus sesiones ya expandidas (variables relativas e impulsos relativizados a la masa) y su
-// «refData» de toda la plantilla. 30/11/2026: se exporta para que la pantalla de una cualidad en todos los jugadores parta exactamente de los
-// mismos datos que la ficha; antes vivía dentro del componente.
-export function testsDelComposite({ catalog, allSessions, players, records, positions, anth, minN }) {
-  const testDe = (nombre) => catalog.tests.find((t) => mismoTest(t.name, nombre) && !t.archived) ?? null;
-  const porTest = new Map();
-  for (const s of allSessions) (porTest.get(s.testId) ?? porTest.set(s.testId, []).get(s.testId)).push(s);
-  // Un «refData» por test, igual que en Déficits: sesiones de TODOS los jugadores con las variables relativas ya calculadas.
-  const prep = (nombre) => {
-    const test = testDe(nombre);
-    if (!test) return null;
-    const crudas = porTest.get(test.id) ?? [];
-    const { sessions } = expandRelative(catalog.variables, test.id, crudas, anth, { tests: catalog.tests, allSessions });
-    const imp = expandirImpulsos({ variables: catalog.variables, testId: test.id, sessions, anthropometry: anth });
-    return { test, refData: { sessions: imp.sessions, players, records, positions, minN }, variables: [...catalog.variables.filter((v) => v.testId === test.id), ...imp.variables], sinMasa: imp.sinMasa };
-  };
-  const tests = {};
-  // La lista sale de las propias cualidades (`testsNecesarios`), más los dos Drop Jump, que no se nombran en ningún descriptor porque la altura la
-  // elige el jugador. Así, añadir una variable de un test nuevo a CUALIDADES basta para que ese test se cargue: no hay una segunda lista que
-  // actualizar ni filas que resuelvan a nada.
-  // 14/12/2026: `faltan` recoge los tests que el Composite espera y no encuentra (renombrados en el catálogo, archivados o borrados). Antes se
-  // omitían en silencio: la puntuación seguía saliendo, repartiendo el peso entre las variables que sí tenían dato, sin decir que faltaba una fuente.
-  // El nombre es la ÚNICA unión entre el código y el catálogo, y el catálogo es editable, así que esta comprobación es la que avisa de la rotura.
-  const faltan = [];
-  for (const nombre of [...testsNecesarios(), T.dj30, T.dj45]) { const p = prep(nombre); if (p) tests[nombre] = p; else faltan.push(nombre); }
-  return { tests, testDe, faltan };
-}
-
 // Medidas de los descriptores NORMALES (test + variable) de un jugador con una base dada: valor, percentil de La Liga y fecha de cada uno.
 // 30/11/2026: estaba dentro del componente y ahora se exporta, porque la pantalla «esta cualidad en todos los jugadores» tiene que puntuar a cada
 // jugador EXACTAMENTE igual que su ficha. Dos copias de esta cuenta acabarían dando dos puntuaciones distintas para el mismo jugador.
@@ -223,12 +196,12 @@ const ConclusionCohen = ({ orientacion: o, dj }) => html`<section class="cohen-c
   </div>
   <${Desplegable} titulo="Criteria for this conclusion">
     <ul class="deficit-criterios">
-      <li>Compara las puntuaciones de <strong>Energy Storage / Reactivity</strong> y <strong>Propulsive / Dynamic Strength</strong> tal como las calcula este mismo cuadro, <strong>con tus pesos</strong>. No se recalcula nada por separado: una sola definición de cada cualidad en todo el dashboard.</li>
-      <li><strong>En la media o por encima</strong> significa ${UMBRAL_MEDIA} o más. El ${UMBRAL_MEDIA} exacto cuenta como por encima.</li>
-      <li><strong>Separación mínima de ${SEPARACION_MINIMA} puntos</strong> entre las dos para hablar de un perfil. <strong>Este número no es de Cohen</strong>: está puesto para que un 52 frente a un 48 no se presente como un perfil cuando es ruido. Se puede cambiar.</li>
-      <li>La <strong>comprobación del Drop Jump</strong> —contacto largo con buena altura— es la observación de Cohen en el resumen de Yan Couto. Es una comprobación aparte: no decide la conclusión. En el tiempo de contacto el percentil está orientado a rendimiento, así que un percentil bajo es un contacto largo.</li>
-      <li>Donde Cohen usa FT:CT, aquí se usa el <strong>RSI</strong>, que es la variable principal de tu cualidad reactiva. VALD describe FT:CT como «comparable a RSImod».</li>
-      <li>Dice <strong>qué cualidad va por detrás y con qué números</strong>. No prescribe ejercicios: esa parte de los informes de Cohen es criterio del preparador, no una regla que se pueda calcular.</li>
+      <li>It compares the <strong>Energy Storage / Reactivity</strong> and <strong>Propulsive / Dynamic Strength</strong> scores exactly as this same panel computes them, <strong>with your weights</strong>. Nothing is recomputed separately: one single definition of each quality across the whole dashboard.</li>
+      <li><strong>At or above average</strong> means ${UMBRAL_MEDIA} or more. Exactly ${UMBRAL_MEDIA} counts as above.</li>
+      <li><strong>A minimum gap of ${SEPARACION_MINIMA} points</strong> between the two before calling it a profile. <strong>This number is not Cohen’s</strong>: it is there so that 52 against 48 is not presented as a profile when it is noise. It can be changed.</li>
+      <li>The <strong>Drop Jump check</strong> —a long contact with a good height— is Cohen’s observation in the Yan Couto summary. It is a separate check: it does not decide the conclusion. In contact time the percentile is performance-oriented, so a low percentile means a long contact.</li>
+      <li>Where Cohen uses FT:CT, the <strong>RSI</strong> is used here, which is the main variable of your reactive quality. VALD describes FT:CT as «comparable to RSImod».</li>
+      <li>It says <strong>which quality is lagging and with what numbers</strong>. It prescribes no exercises: that part of Cohen’s reports is the coach’s judgement, not a rule that can be computed.</li>
     </ul>
   <//>
 </section>`;
@@ -668,9 +641,9 @@ function aFotoPequena(file) {
 const posNombre = (positions, id) => (id == null ? null : positions.find((p) => p.id === id)?.name ?? null); // null → la etiqueta cae en «(by position)»
 
 const NotaMetodo = ({ umbrales, minN }) => html`<${Desplegable} titulo="How it is computed">
-  <p class="muted">Cada cualidad es la media ponderada de los percentiles de rendimiento de La Liga de sus variables de puntuación, redondeada a entero. Los percentiles son los mismos que muestra «Normative Benchmarking» de cada test: la referencia excluye al propio jugador y a los sintéticos, y hace falta un mínimo de ${minN} jugadores. Las variables interpretativas nunca puntúan: están para leer el número.</p>
-  <p class="muted">Las 6 cualidades puntúan siempre que haya datos: ninguna regla anula una cualidad; el texto de la columna «Orientation» dice qué hacer con ese número. Jump height de p${umbrales.p35} para abajo → «Prioritize foundational dynamic strength», por encima → «Acceptable output»; depth de p${umbrales.p90} para arriba → «Prioritize increase functional depth», y de p${umbrales.p35} para abajo → «Propulsive strategy»; contraction time de p${umbrales.p65} para arriba → «Snappy», y de p${umbrales.p35} para abajo → «Prioritize decrease contraction time, improve SSC utilization»; cada una de las dos cualidades propulsiva y reactiva lee la puntuación de la otra y dice si esa característica está bien o mal; Propulsive / Dynamic Strength por encima de p${umbrales.p65} → «Prioritize Power», y por debajo de p${umbrales.p35} → «Prioritize Strength». En Propulsive y en Explosive / Snappy se compara además el percentil de con impulse 100 ms con el de con peak power: hacen falta ${TEND_MARGEN} puntos de diferencia para hablar de tendencia (por debajo de eso es ruido de medida), y entonces se dice explosiva si manda el primero y propulsiva si manda el segundo. Con el Knee Iso-Push en el percentil 0–${umbrales.p35} de La Liga, la orientación del DSI es siempre «Iso maximal strength training orientation», sea cual sea el ratio. «${SIN_DATOS}» significa que no hay datos suficientes para puntuar, y nunca se muestra como 0.</p>
-  <p class="muted">Los impulsos (con impulse, con impulse 100 ms y ecc deceleration impulse) llegan de VALD en N·s absolutos y aquí se usan divididos por la masa corporal (N·s/kg), también en la referencia de La Liga: comparar un valor relativo con una referencia absoluta sería un error. La masa es la medida más cercana a la fecha de la sesión (la misma regla que el resto del dashboard); sin masa utilizable, esa sesión no tiene impulso relativo. En el Drop Jump se usa la altura de la ORZ, y las interpretativas son de esa misma altura. Los tests de Groin, Hip y Ankle no entran en este bloque.</p>
-  <p class="muted">El radar puede dibujar a la vez Latest, Personal Average y Personal Best: son tres polígonos blancos que se distinguen por el trazo (continuo, a rayas y de puntos), y la leyenda dice cuál es cada uno. Esas capas son independientes del selector «Valor», que manda sobre la tabla de cualidades y sobre el desglose, porque esos solo pueden enseñar una base a la vez. Los números junto a cada eje son los de la primera capa marcada; con más de una, el pie del gráfico lo dice.</p>
-  <p class="muted">El radar tiene los ejes en percentil 0–100 (el centro es 0) y no normaliza por el P50, porque los ejes ya son percentiles. Las referencias son posicionales: para cada variable, el percentil de La Liga del P50 (o P75) de la posición del jugador, combinado con los mismos pesos de la cualidad. Sin posición principal no hay referencia que dibujar. Un eje sin puntuación deja un hueco en el polígono; nunca se dibuja como 0.</p>
+  <p class="muted">Each quality is the weighted mean of the La Liga performance percentiles of its scoring variables, rounded to a whole number. The percentiles are the same ones the «Normative Benchmarking» panel of each test shows: the reference excludes the player themselves and the synthetic ones, and a minimum of ${minN} players is needed. Interpretive variables never score: they are there to read the number by.</p>
+  <p class="muted">All 6 qualities score whenever there is data: no rule cancels a quality; the text in the «Orientation» column says what to do with that number. Jump height from p${umbrales.p35} downwards → «Prioritize foundational dynamic strength», above it → «Acceptable output»; depth from p${umbrales.p90} upwards → «Prioritize increase functional depth», and from p${umbrales.p35} downwards → «Propulsive strategy»; contraction time from p${umbrales.p65} upwards → «Snappy», and from p${umbrales.p35} downwards → «Prioritize decrease contraction time, improve SSC utilization»; each of the propulsive and reactive qualities reads the other’s score and says whether that characteristic is good or bad; Propulsive / Dynamic Strength above p${umbrales.p65} → «Prioritize Power», and below p${umbrales.p35} → «Prioritize Strength». In Propulsive and in Explosive / Snappy the percentile of con impulse 100 ms is also compared with that of con peak power: ${TEND_MARGEN} points of difference are needed before calling it a tendency (below that it is measurement noise), and then it reads explosive if the first one leads and propulsive if the second does. With the Knee Iso-Push in La Liga percentile 0–${umbrales.p35}, the DSI orientation is always «Iso maximal strength training orientation», whatever the ratio. «${SIN_DATOS}» means there is not enough data to score, and it is never shown as 0.</p>
+  <p class="muted">The impulses (con impulse, con impulse 100 ms and ecc deceleration impulse) arrive from VALD in absolute N·s and are used here divided by body mass (N·s/kg), in the La Liga reference too: comparing a relative value against an absolute reference would be a mistake. The mass is the measurement closest to the session’s date (the same rule as everywhere else in the dashboard); with no usable mass, that session has no relative impulse. In the Drop Jump the ORZ height is used, and the interpretive variables are of that same height. The Groin, Hip and Ankle tests do not enter this block.</p>
+  <p class="muted">The radar can draw Latest, Personal Average and Personal Best at the same time: three white polygons told apart by their stroke (solid, dashed and dotted), with the legend saying which is which. Those layers are independent of the «Value» selector, which governs the qualities table and the breakdown, because those can only show one basis at a time. The numbers beside each axis are those of the first layer ticked; with more than one, the chart footer says so.</p>
+  <p class="muted">The radar has its axes in percentile 0–100 (the centre is 0) and does not normalise by the P50, because the axes are already percentiles. The references are positional: for each variable, the La Liga percentile of the P50 (or P75) of the player’s position, combined with the same weights of the quality. With no main position there is no reference to draw. An axis with no score leaves a gap in the polygon; it is never drawn as 0.</p>
 <//>`;

@@ -111,7 +111,7 @@ const VAR_ASYM = { id: 8, name: 'ECC DECEL RFD ASYM', testId: 1 };
   const laLiga = lineaDe('f.mediana) ? html`<line');
   const premier = lineaDe('f.premier ? html`<line');
   check('la mediana de La Liga sale del convenio, con la clave p50', /estiloRef\('p50'/.test(laLiga), laLiga.slice(0, 100));
-  check('la de la Premier, con la clave premier50', /estiloRef\('premier50'/.test(premier), premier.slice(0, 100));
+  check('la de la Premier, con la clave premier50', /ESTILO_PREMIER\(\)/.test(premier) && /estiloRef\('premier50', 2\)/.test(vista), premier.slice(0, 100));
   check('y ninguna de las dos lleva un color escrito a mano', !/stroke=\$\{PAL\./.test(laLiga) && !/stroke=\$\{PAL\./.test(premier));
 }
 
@@ -167,6 +167,55 @@ const VAR_ASYM = { id: 8, name: 'ECC DECEL RFD ASYM', testId: 1 };
     }
   }
   check('ni un 10 suelto donde debe ir el mínimo configurado', malos.length === 0, malos.slice(0, 3).join(' | '));
+}
+
+// ---------- El remate viaja con el trazo (23/12/2026) ----------
+//
+// Lo contó el usuario mirando el cuadro: «P50 Premier League apenas se ve», «P50 La Liga posición apenas se ve». El convenio dibuja esas dos
+// punteadas con un trazo de 0,1 y REMATE REDONDO —el remate es lo que convierte un trazo de 0,1 en un punto—. Al traer el convenio al gráfico
+// longitudinal viajó el trazo y no el remate: en lienzo, un trazo de 0,1 con remate plano no pinta casi nada. Y además el hueco iba en píxeles
+// fijos, medidos en el radar, donde la línea es casi el doble de gruesa. Las pruebas miraban color y grosor; el remate, nadie.
+{
+  const { lineConfig } = await import('./grafico-config.js'); // 24/12/2026: la capa de dibujo salió de pages-evolucion
+  const { estiloRef } = await import('./convenio.js');
+  const ESC = 2;
+  const refLines = ['p50', 'p50pos', 'premier50', 'p75'].map((k) => { const e = estiloRef(k, ESC); return { k, label: k, value: 10, dash: e.dash ?? [], w: e.w, color: e.color, cap: e.cap }; });
+  const cfg = lineConfig({ text: '#fff', muted: '#fff', line: '#333', accent: '#fff', ok: '#fff', fail: '#fff', warn: '#fff' },
+    { sides: ['S'], series: { S: { valid: [{ x: 1, y: 1, date: '2026-01-01' }], excluded: [] } }, unit: 'N', yMin: 0, yMax: 20, refLines });
+  const de = (k) => cfg.data.datasets.find((d) => d.label === k);
+  for (const k of ['p50pos', 'premier50']) {
+    const d = de(k);
+    check(`${k}: la línea llega al lienzo`, !!d, '');
+    check(`${k}: con remate redondo, que es lo que la hace visible`, d?.borderCapStyle === 'round', String(d?.borderCapStyle));
+    check(`${k}: el hueco escala con el grosor y no son 9 px fijos`, Array.isArray(d?.borderDash) && d.borderDash[1] < 9 && d.borderDash[1] > d.borderWidth, JSON.stringify({ dash: d?.borderDash, w: d?.borderWidth }));
+  }
+  check('una referencia continua no pide remate redondo', de('p50')?.borderCapStyle === 'butt', String(de('p50')?.borderCapStyle));
+  // Y el trazo del radar no se ha movido: es la escala en la que se midió el convenio.
+  const r = estiloRef('premier50', 3.3);
+  check('el punteado del radar sigue siendo el de siempre', Math.abs(r.dash[1] - 9) < 0.2 && Math.abs(r.dash[0] - 0.1) < 0.05, JSON.stringify(r.dash));
+}
+
+// ---------- Qué variable tiene asimetría se decide en UN sitio (24/12/2026) ----------
+//
+// La pantalla de Asimetrías usaba `candidatas`, que respeta la casilla «excluir de asimetrías» del Catálogo. El gráfico por métrica de Evolución
+// construía su propia lista y no la miraba. Mientras nadie excluyó nada, las dos listas coincidieron y nadie lo notó. Al retirar la asimetría cruda
+// del aterrizaje del SL CMJ —sustituida por el índice ajustado por altura— desapareció de una pantalla y siguió graduándose en la otra.
+{
+  const { candidatas } = await import('./asimetrias.js');
+  const evo = await readFile(new URL('./pages-evolucion.js', import.meta.url), 'utf8');
+  check('Evolución toma sus asimetrías de `candidatas`, no de una lista propia', /candidatas\(test, catalog\)/.test(evo), '');
+  // La línea 481 construye la lista GENERAL de variables del test (el selector), que no es una lista de asimetrías: esa sigue siendo suya.
+  check('…y ya no decide por su cuenta qué variable tiene asimetría', !/sides === 'LR' \|\| isAsymVariable/.test(evo), '');
+
+  const test = { id: 1, name: 'SL CMJ' };
+  const catalog = { variables: [
+    { id: 1, testId: 1, name: 'PEAK LANDING FORCE / BM', sides: 'LR', archived: false, kind: 'raw', excluirAsimetrias: true },
+    { id: 2, testId: 1, name: 'LANDING FORCE PER CM JUMPED', sides: 'LR', archived: false, kind: 'derived', formula: { op: 'LANDING_IDX', operands: [1, 3], params: {} } },
+    { id: 3, testId: 1, name: 'JH (imp-mom)', sides: 'LR', archived: false, kind: 'raw' },
+  ] };
+  const nombres = candidatas(test, catalog).map((v) => v.name);
+  check('la excluida no es candidata a asimetría', !nombres.includes('PEAK LANDING FORCE / BM'), nombres.join(' | '));
+  check('y el índice que la sustituye sí lo es', nombres.includes('LANDING FORCE PER CM JUMPED'), nombres.join(' | '));
 }
 
 console.log(fails ? `\n${fails} fallo(s)` : '\nTodo correcto');

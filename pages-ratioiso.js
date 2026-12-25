@@ -18,12 +18,11 @@ import { downloadBlob } from './io.js';
 import { dn } from './nombres.js';
 import { mismoTest } from './nombres.js';
 import { KNEE_ISO, ANKLE_ISO, variableRelativa, ratioIsoTodos, tramoDeRatio, textoTramosRatio, TRAMOS_RATIO, ORDENES_RATIO, ordenarRatio } from './iso-perimetros.js';
-import { nf as nfBase } from './util.js';
 
 // 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
 // (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
 // decimales de esta pantalla se conservan; la implementación es una sola.
-const nf = (n, d = 2) => nfBase(n, d);
+import { nf2 as nf } from './util.js';
 
 const Celda = ({ d }) => {
   if (!d.defined) return html`<td class="muted" title=${d.reason ?? ''}>—</td>`;

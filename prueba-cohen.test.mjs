@@ -234,11 +234,11 @@ check('sin valor no hay texto', textoSd(null) === null && textoSd(NaN) === null)
 {
   const fila = (clave, banda, lado) => ({ def: { clave, titulo: clave }, banda, lado });
   const r1 = resumenSinMarca({ filas: [fila('a', 'normal', 'L'), fila('b', 'normal', 'R'), fila('c', 'normal', 'L')] });
-  check('sin marca: si todas son NORMAL, lo dice y no habla de piernas', /the 3 graded asymmetries/.test(r1) && /below \+ 0\.5 SD/.test(r1) && !/leg/.test(r1), r1);
+  check('sin marca: si todas son NORMAL, lo dice y no habla de piernas', /the 3 graded asymmetries/.test(r1) && /below \+ 0,5 SD/.test(r1) && !/leg/.test(r1), r1);
   const r2 = resumenSinMarca({ filas: [fila('a', 'normal', 'L'), fila('b', 'mod-alta', 'R')] });
-  check('sin marca con UNA sola apreciable: no afirma que «todas apuntan a la misma pierna»', /only one \(b\) exceeds \+ 0\.5 SD/.test(r2) && !/same leg/.test(r2), r2);
+  check('sin marca con UNA sola apreciable: no afirma que «todas apuntan a la misma pierna»', /only one \(b\) exceeds \+ 0,5 SD/.test(r2) && !/same leg/.test(r2), r2);
   const r3 = resumenSinMarca({ filas: [fila('a', 'mod-alta', 'R'), fila('b', 'mod-alta', 'R'), fila('c', 'normal', 'L')] });
-  check('sin marca con dos apreciables del mismo lado: ahí sí lo dice, porque lo ha comprobado', /the 2 that exceed \+ 0\.5 SD point to the same leg/.test(r3), r3);
+  check('sin marca con dos apreciables del mismo lado: ahí sí lo dice, porque lo ha comprobado', /the 2 that exceed \+ 0,5 SD point to the same leg/.test(r3), r3);
   const r4 = resumenSinMarca({ filas: [fila('a', 'mod-alta', 'R'), fila('b', 'mod-alta', 'L')] });
   check('sin marca con dos apreciables de lados distintos: lo dice en lugar de callarlo', /do not all point to the same leg/.test(r4), r4);
   check('sin marca: siempre termina diciendo que el criterio no marca', [r1, r2, r3, r4].every((x) => /the Cohen criterion does not flag this player\.$/.test(x)));

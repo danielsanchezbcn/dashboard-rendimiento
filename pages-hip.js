@@ -4,6 +4,7 @@
 import { html, useState } from './libs.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, Msg, useLoad, useRunner } from './componentes.js';
+import { useDatosImportacion, SelectorJugador, elegirJugador, ResultadoImportacion } from './importacion-ui.js';
 import * as CA from './copias-auto.js';
 import { APP_VERSION } from './db.js';
 import { readFileGrid } from './excel.js';
@@ -16,8 +17,8 @@ import { asimetriaCm as asimetriaTobillo, bandaDeTobillo, redondea, textoTramos,
 import { GRADOS_ROM, HIP_TEST, UMBRAL_ROM, bandaDeGrado, FILAS_REJILLA, GRUPOS_REJILLA, LADOS_REJILLA, escalaDe, gradosDeEscala, etiquetaValor, etiquetaGradoConOrigen, esHallazgo } from './hip.js';
 
 export function ImportarHip() {
-  const { db, version, bump } = useApp();
-  const { data } = useLoad(async () => ({ cat: await listCatalog(db), players: (await db.players.toArray()).sort((a, b) => playerLabel(a).localeCompare(playerLabel(b), 'es')) }), [db, version]);
+  const { db, bump } = useApp();
+  const { data } = useDatosImportacion();
   const { msg, setMsg, busy, run } = useRunner();
   const [hojas, setHojas] = useState(null); // [{ name, parsed, links, on }]
   const [fecha, setFecha] = useState(todayIso());
@@ -41,7 +42,7 @@ export function ImportarHip() {
   })(); };
   const setHoja = (name, patch) => setHojas(hojas.map((h) => (h.name === name ? { ...h, ...patch } : h)));
   const clave = (h, r) => `${h.name}|${r.name}`;
-  const playerFor = (h, r) => { const k = clave(h, r); return k in elegido ? (elegido[k] === '' ? null : Number(elegido[k])) : h.links[r.name]?.autoId ?? null; };
+  const playerFor = (h, r) => elegirJugador(elegido, h.links, clave(h, r), r.name);
   const activas = (hojas ?? []).filter((h) => h.on && h.parsed.ok);
   const total = activas.reduce((n, h) => n + h.parsed.filas.filter((r) => !r.vacia && playerFor(h, r)).length, 0);
   const celdasMal = activas.reduce((n, h) => n + h.parsed.filas.reduce((m, r) => m + r.incidencias.length, 0), 0);
@@ -79,16 +80,16 @@ export function ImportarHip() {
         <div class="filters"><label class="check"><input type="checkbox" checked=${h.on} onChange=${(e) => setHoja(h.name, { on: e.target.checked })} /> Importar esta hoja</label></div>
         ${h.on ? html`<div class="table-wrap"><table><caption>Hoja reconocida como <strong>${h.parsed.perfil.nombre}</strong> · ${h.parsed.cols.length} columnas reconocidas · nombres en la columna ${h.parsed.nameCol + 1} · ${h.parsed.filas.length} filas con nombre</caption>
           <thead><tr><th>Nombre en el Excel</th><th>Jugador</th><th>Valores leídos</th><th>Anotación (opcional)</th><th>Estado</th></tr></thead>
-          <tbody>${h.parsed.filas.map((r) => { const pid = playerFor(h, r); const L = h.links[r.name]; const ids = new Set((L?.candidates ?? []).map((c) => c.id));
+          <tbody>${h.parsed.filas.map((r) => { const pid = playerFor(h, r); const L = h.links[r.name];
             return html`<tr key=${r.rowNumber} class=${pid && !r.vacia ? '' : 'excluded'}><th scope="row">${r.name}</th>
-              <td>${r.vacia ? html`<span class="muted">—</span>` : html`<select aria-label=${`Jugador para ${r.name}`} value=${pid ?? ''} onChange=${(e) => setElegido({ ...elegido, [clave(h, r)]: e.target.value })}><option value="">— omitir —</option>${(L?.candidates ?? []).map((c) => html`<option key=${'c' + c.id} value=${c.id}>${playerLabel(data.players.find((p) => p.id === c.id))}${c.level === 'alta' ? '' : ' (parecido)'}</option>`)}${data.players.filter((p) => !ids.has(p.id)).map((p) => html`<option key=${p.id} value=${p.id}>${playerLabel(p)}</option>`)}</select>`}</td>
+              <td>${r.vacia ? html`<span class="muted">—</span>` : html`<${SelectorJugador} nombre=${r.name} valor=${pid} candidatos=${L?.candidates ?? []} jugadores=${data.players} onChange=${(v) => setElegido({ ...elegido, [clave(h, r)]: v })} />`}</td>
               <td class="hip-valores">${r.vacia ? html`<span class="muted">—</span>` : resumenFila(r.valores, h.parsed.perfil, r.textos)}</td>
               <td>${r.vacia ? html`<span class="muted">—</span>` : html`<input aria-label=${`Anotación para ${r.name}`} value=${notas[clave(h, r)] ?? ''} onInput=${(e) => setNotas({ ...notas, [clave(h, r)]: e.target.value })} />`}</td>
               <td>${r.incidencias.map((x, i) => html`<span class="status fail" key=${i}>${x}</span>`)}${r.vacia ? html`<span class="muted">fila sin ningún valor: se omite</span>` : pid ? 'Se importará' : html`<span class="muted" title=${(L?.reasons ?? []).join(' ')}>sin jugador vinculado: se omite</span>`}</td></tr>`; })}</tbody></table></div>` : null}`}
       </section>`)}
       <p>${total} valoración(es) listas para importar${isIsoDay(fecha) ? ` con fecha ${fmtDay(fecha)}` : ''}${celdasMal ? ` · ${celdasMal} celda(s) no se importan por no ser un valor válido de la escala` : ''}. Las filas sin jugador vinculado o sin ningún valor se omiten; si ya existe una valoración de ese jugador en esa fecha, no se duplica. Si eliges un jugador a mano, su nombre del Excel se guarda como alias (fuente Excel).</p>
       <button type="button" disabled=${busy || !listo} onClick=${importar}>Importar ${total} valoración(es)</button>` : null}
-    ${res ? html`<p class="status ok" role="status">Creadas: ${res.creadas} · ya existían: ${res.duplicadas} · omitidas: ${res.omitidas}${res.alias ? ` · alias guardados: ${res.alias}` : ''}.</p>${res.incidencias.map((x, i) => html`<p class="status warn" key=${i}>${x}</p>`)}` : null}
+    <${ResultadoImportacion} res=${res} />
   <//>`;
 }
 

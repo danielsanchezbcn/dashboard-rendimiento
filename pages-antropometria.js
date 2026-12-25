@@ -4,6 +4,7 @@
 import { html, useState } from './libs.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, Msg, useLoad, useRunner } from './componentes.js';
+import { useDatosImportacion, SelectorJugador, elegirJugador, ResultadoImportacion } from './importacion-ui.js';
 import * as CA from './copias-auto.js';
 import { APP_VERSION } from './db.js';
 import { readFileGrid } from './excel.js';
@@ -12,11 +13,11 @@ import { fmtDay } from './fechas.js';
 import { playerLabel } from './jugadores.js';
 import { proposeLinks } from './cargas-excel.js';
 import { parseAntropometria, agruparPorJugador, testPerimetros, commitAntropometria, HOJA_ANTROPOMETRIA, RANGO_ALTURA_M } from './antropometria-excel.js';
-import { PERIMETERS } from './catalogo-inicial.js';
+import { PERIMETERS } from './catalogo-definicion.js';
 
 export function ImportarAntropometria() {
-  const { db, version, bump } = useApp();
-  const { data } = useLoad(async () => ({ cat: await listCatalog(db), players: (await db.players.toArray()).sort((a, b) => playerLabel(a).localeCompare(playerLabel(b), 'es')) }), [db, version]);
+  const { db, bump } = useApp();
+  const { data } = useDatosImportacion();
   const { msg, setMsg, busy, run } = useRunner();
   const [hoja, setHoja] = useState(null); // { nombre, parsed, grupos, links }
   const [elegido, setElegido] = useState({});
@@ -40,7 +41,7 @@ export function ImportarAntropometria() {
     setHoja(mejor);
   })(); };
 
-  const playerFor = (g) => (g.name in elegido ? (elegido[g.name] === '' ? null : Number(elegido[g.name])) : hoja.links[g.name]?.autoId ?? null);
+  const playerFor = (g) => elegirJugador(elegido, hoja.links, g.name);
   const grupos = hoja?.grupos ?? [];
   const elegidos = grupos.filter((g) => playerFor(g));
   const totalMed = elegidos.reduce((n, g) => n + g.mediciones.length, 0);
@@ -78,14 +79,10 @@ export function ImportarAntropometria() {
       ${borrar === 'borrar' ? html`<p class="status warn" role="status">Se borrarán <strong>todas</strong> las sesiones de «Perímetros» y todo el historial de alturas de los ${elegidos.length} jugador(es) vinculados, de cualquier fecha. Los demás jugadores no se tocan. Haz una copia de seguridad antes si no estás seguro.</p>` : null}
       <div class="table-wrap"><table>
         <thead><tr><th>Nombre en el Excel</th><th>Jugador</th><th>Mediciones</th><th>Fechas</th><th>Altura</th><th>Estado</th></tr></thead>
-        <tbody>${grupos.map((g) => { const pid = playerFor(g); const L = hoja.links[g.name]; const ids = new Set((L?.candidates ?? []).map((c) => c.id));
+        <tbody>${grupos.map((g) => { const pid = playerFor(g); const L = hoja.links[g.name];
           const fechas = g.mediciones.map((m) => m.date).sort();
           return html`<tr key=${g.name} class=${pid ? '' : 'excluded'}><th scope="row">${g.name}</th>
-            <td><select aria-label=${`Jugador para ${g.name}`} value=${pid ?? ''} onChange=${(e) => setElegido({ ...elegido, [g.name]: e.target.value })}>
-              <option value="">— omitir —</option>
-              ${(L?.candidates ?? []).map((c) => html`<option key=${'c' + c.id} value=${c.id}>${playerLabel(data.players.find((p) => p.id === c.id))}${c.level === 'alta' ? '' : ' (parecido)'}</option>`)}
-              ${data.players.filter((p) => !ids.has(p.id)).map((p) => html`<option key=${p.id} value=${p.id}>${playerLabel(p)}</option>`)}
-            </select></td>
+            <td><${SelectorJugador} nombre=${g.name} valor=${pid} candidatos=${L?.candidates ?? []} jugadores=${data.players} onChange=${(v) => setElegido({ ...elegido, [g.name]: v })} /></td>
             <td class="num">${g.mediciones.length}</td>
             <td class="muted">${fechas.length ? `${fmtDay(fechas[0])} → ${fmtDay(fechas.at(-1))}` : '—'}</td>
             <td>${g.altura === null ? html`<span class="muted">—</span>` : html`${String(g.altura).replace('.', ',')} cm <span class="muted">· ${fmtDay(g.alturaFecha)}</span>${g.alturasDistintas.length > 1 ? html`<br /><span class="status warn">En el fichero hay ${g.alturasDistintas.length} alturas distintas (${g.alturasDistintas.map((x) => String(x).replace('.', ',')).join(', ')} cm): se guarda la más reciente.</span>` : null}`}</td>

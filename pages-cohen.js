@@ -22,13 +22,18 @@ import { defBanda, bandasDe, FASES_SALTO, esAsimetriaCmjDeCohen, perfilAsimetria
 import {
   bandaSl, compararSaltos, emparejarConCmj, parejaSlDe, resumenComparacion, variableSlDe,
   DIAS_AVISO, FUENTES_COMPARACION, NOTA_COMPARACION, UMBRAL_NIVEL_SD,
+  fraseAterrizaje,
 } from './comparacion-saltos.js';
-import { nf as nfBase } from './util.js';
+
+import { withReferenceWeights } from './relaciones.js';
+import { expandRelative } from './relativos.js';
+import { puertaDe, epvDe } from './excentrica.js';
+import { fraseBajadaLenta } from './confusores.js';
 
 // 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
 // (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
 // decimales de esta pantalla se conservan; la implementación es una sola.
-const nf = (n, d = 1) => nfBase(n, d);
+import { nf } from './util.js';
 const colorDeBanda = (clave) => BANDA_HEX[defBanda(clave)?.banda] ?? PAL.gris3;
 // 3/12/2026: el troceado de las fases es el de la guía de fuerza-plataformas de VALD —que es la que define lo que miden las variables importadas—, y el
 // esquema de la curva, el de Cohen y Kennedy, que es el que cita Cohen en sus informes. Se acreditan los dos.
@@ -38,7 +43,7 @@ const FUENTE_FASES = 'Phases from VALD’s force-plate guide; curve schematic ad
 const EtiquetaBanda = ({ clave, bandas }) => {
   const d = defBanda(clave);
   if (!d) return html`<span class="muted">—</span>`;
-  const limites = bandas?.suficiente ? ` · in La Liga: 0.5 SD = ${nf(bandas.limite05)} %, 1 SD = ${nf(bandas.limite1)} %` : '';
+  const limites = bandas?.suficiente ? ` · in La Liga: 0,5 SD = ${nf(bandas.limite05)} %, 1 SD = ${nf(bandas.limite1)} %` : '';
   // 23/12/2026: el grado de asimetría comparte aspecto en TODAS las pantallas —fondo negro, letra de color— y ya no se parece a un
   // percentil. El usuario lo vio así: «las etiquetas de asimetrías aparecen distintas en cada lugar».
   return html`<span class=${'grado-band g-' + d.banda} title=${`${d.titulo} (${d.rango})${limites}`}>${d.titulo}</span>`;
@@ -78,7 +83,11 @@ export function TablaCompensacionCapacidad({ player, perfil, minN }) {
     const catalog = await listCatalog(db);
     const test = catalog.tests.find((t) => !t.archived && mismoTest(t.name, 'SL CMJ'));
     if (!test) return { test: null };
-    const [sesiones, players] = await Promise.all([db.sessions.where('testId').equals(test.id).toArray(), db.players.toArray()]);
+    const [crudas, players, anthropometry] = await Promise.all([db.sessions.where('testId').equals(test.id).toArray(), db.players.toArray(), db.anthropometry.toArray()]);
+    // 24/12/2026: las sesiones se EXPANDEN antes de usarlas. Este componente leía la tabla `sessions` en crudo, y las variables calculadas al vuelo
+    // —ahora, el índice de aterrizaje del SL CMJ— no están ahí: se construyen al leer. Sin esto, la fila del aterrizaje decía «No SL CMJ» teniendo
+    // el dato delante. Lo encontró la prueba de navegador al cambiar la variable de esa fila, no se vio escribiendo el código.
+    const { sessions: sesiones } = expandRelative(catalog.variables, test.id, crudas, withReferenceWeights(anthropometry, players), { tests: catalog.tests, allSessions: crudas });
     return { test, sesiones, variables: catalog.variables.filter((v) => v.testId === test.id), players };
   }, [db, player.id, version]);
   if (!data) return html`<p class="muted">Loading the SL CMJ…</p>`;
@@ -89,6 +98,10 @@ export function TablaCompensacionCapacidad({ player, perfil, minN }) {
   const fechaCmj = [...new Set(perfil.filas.map((x) => x.fecha).filter(Boolean))].sort().pop() ?? null;
   const par = emparejarConCmj({ fechaCmj, sesionesSl: mias });
 
+  // La asimetría de altura del salto unilateral: hace falta para explicar la fila del aterrizaje, que desde el 24/12/2026 va por centímetro saltado.
+  const vAltura = (data.variables ?? []).find((v) => !v.archived && /^jh\s*\(imp-mom\)$/i.test(String(v.name ?? '').trim())) ?? null;
+  const asimAltura = vAltura && par.sesion ? asymmetryPct(par.sesion.values?.[vAltura.id]?.L, par.sesion.values?.[vAltura.id]?.R) : null;
+
   const filas = perfil.filas.map((x) => {
     const vSl = variableSlDe(x.def.clave, data.variables);
     const L = vSl && par.sesion ? par.sesion.values?.[vSl.id]?.L : null;
@@ -96,6 +109,7 @@ export function TablaCompensacionCapacidad({ player, perfil, minN }) {
     const pctSl = asymmetryPct(L, R);
     // Bandas del SL CMJ: la MISMA regla de Cohen, pero con la plantilla del SL CMJ. Una asimetría del 10 % no significa lo mismo en las dos pruebas
     // —en los datos del usuario la media del SL CMJ es mayor que la del CMJ en 4 de las 5 medidas—, así que cada prueba se juzga con la suya.
+    const nota = fraseAterrizaje({ clave: x.def.clave, variableSl: vSl, asimAltura });
     const refAsim = vSl ? entradasAsimetria({ sessions: data.sesiones, variable: vSl, players: playersById, basis: 'pa' }) : [];
     const bandasSl = bandasDe({ valores: refAsim.map((e) => e.value), minN });
     // Referencia POR PIERNA para situar la pierna baja: el Personal Average de cada jugador en cada pierna. Cada jugador aporta sus dos piernas,
@@ -104,7 +118,7 @@ export function TablaCompensacionCapacidad({ player, perfil, minN }) {
       ? ['L', 'R'].flatMap((lado) => buildReference({ sessions: data.sesiones, variable: vSl, side: lado, players: playersById, basis: 'pa' }).map((e) => e.value))
       : [];
     return {
-      clave: x.def.clave, def: x.def, variable: x.variable, variableSl: vSl, direccion: vSl?.direction ?? null,
+      clave: x.def.clave, def: x.def, variable: x.variable, variableSl: vSl, direccion: vSl?.direction ?? null, nota,
       cmj: { pct: x.pct, banda: x.banda, lado: x.lado, bandas: x.bandas },
       sl: { L, R, pct: pctSl, banda: bandaSl(pctSl, bandasSl), lado: !Number.isFinite(pctSl) || Math.abs(pctSl) < 0.05 ? '' : pctSl > 0 ? 'R' : 'L', bandas: bandasSl, n: refAsim.length },
       valoresPlantillaSl: porPierna,
@@ -143,7 +157,7 @@ export function TablaCompensacionCapacidad({ player, perfil, minN }) {
         <td><${Asim} d=${x.cmj} /></td>
         <td>${x.variableSl ? html`<${Asim} d=${x.sl} />` : html`<span class="muted" title=${`“${parejaSlDe(x.clave)?.nombre ?? '—'}” is not imported in the SL CMJ`}>not imported</span>`}</td>
         <td><${Nivel} n=${x.nivel} /></td>
-        <td><span class=${x.def_veredicto?.banda ? 'grado-band g-' + x.def_veredicto.banda : 'muted'}>${x.def_veredicto?.titulo ?? '—'}</span><small class="muted">${x.lectura}</small></td>
+        <td><span class=${x.def_veredicto?.banda ? 'grado-band g-' + x.def_veredicto.banda : 'muted'}>${x.def_veredicto?.titulo ?? '—'}</span><small class="muted">${x.lectura}${x.nota ? ` ${x.nota}` : ''}</small></td>
       </tr>`)}</tbody>
     </table></div>
     <p class="status" role="status">${resumenComparacion(r)}</p>
@@ -259,6 +273,19 @@ export function BloquesCohenCmj({ player, test, catalog, sessions, refData }) {
   const fechas = [...new Set(perfil.filas.map((x) => x.fecha).filter(Boolean))].sort();
   const conBanda = perfil.filas.filter((x) => x.banda !== null).length;
   const sinMuestra = perfil.filas.find((x) => !x.bandas.suficiente)?.bandas ?? null;
+  // 24/12/2026 — ¿El salto que se está clasificando llegó a exigir la fase excéntrica? Si bajó despacio, las cinco asimetrías de arriba están
+  // medidas sobre una repetición que no frenó, y en la base del usuario las sesiones por debajo del objetivo del artículo tienen aproximadamente
+  // el doble de asimetría en las cuatro medidas. El objetivo es el que el artículo propone para esta prueba (1,2 m/s en el bilateral) y se avisa
+  // aunque la puerta esté apagada en Ajustes: apagarla decide si esas lecturas entran en los cálculos, no si se puede avisar de ellas.
+  const avisoBajada = (() => {
+    const cfg = puertaDe(test);
+    if (!cfg) return null;
+    const vVel = (catalog?.variables ?? []).find((v) => v.testId === test.id && !v.archived && v.name.trim().toUpperCase() === cfg.velocidad);
+    if (!vVel) return null;
+    const ultima = (sessions ?? []).filter((x) => x.playerId === player.id && (!x.status || x.status === 'valid'))
+      .sort((a, b) => String(a.date).localeCompare(String(b.date))).pop();
+    return fraseBajadaLenta(epvDe(ultima, vVel, 'S'), cfg.sugeridoVel, { prueba: 'two-leg jump' });
+  })();
   // Enlaces a los tests que distinguen déficit de capacidad de estrategia compensatoria: el salto unilateral y la fuerza por pierna. No se comprueba
   // aquí si el jugador tiene sesiones de cada uno: en esta pantalla solo están las del CMJ, y la página de destino ya avisa si no hay datos.
   const enlaces = catalog.tests
@@ -271,11 +298,12 @@ export function BloquesCohenCmj({ player, test, catalog, sessions, refData }) {
          Dentro de la página de un test las secciones son <section> con un h4, no tarjetas con h2: así no canta como un injerto al final del CMJ. */ ''}
     <section id="cohen-asimetrias"><h4 class="sec-titulo">CMJ asymmetries by jump phase</h4>
       <p class="muted">The asymmetries the VALD file already provides, placed at the moment of the jump where they occur and classified
-        by <strong>magnitude</strong> with Daniel Cohen's bands: <strong>NORMAL</strong> from 0 to the La Liga mean + 0.5 SD, <strong>MOD HIGH</strong> between 0.5 and 1 SD,
+        by <strong>magnitude</strong> with Daniel Cohen's bands: <strong>NORMAL</strong> from 0 to the La Liga mean + 0,5 SD, <strong>MOD HIGH</strong> between 0,5 and 1 SD,
         and <strong>HIGH</strong> above 1 SD. More asymmetry is worse, in all three.
         An asymmetry in deceleration and one in the push are not the same thing: the first is how much load each leg absorbs to brake the
         descent, the second how much it produces to rise. The player's value is the one from their latest measurement${fechas.length ? ` (${fechas.map(fmtDay).join(', ')})` : ''};
         the mean and the standard deviation are computed from the Personal Average of every player in La Liga.</p>
+      ${avisoBajada ? html`<p class="status warn" role="status">${avisoBajada}</p>` : null}
       ${sinMuestra ? html`<p class="status warn">${sinMuestra.razon} Without bands nothing is classified: ${conBanda} of ${perfil.filas.length} asymmetries have a band.</p>` : null}
       <${MapaFases} perfil=${perfil} />
       ${perfil.marcado
@@ -290,43 +318,49 @@ export function BloquesCohenCmj({ player, test, catalog, sessions, refData }) {
         : conBanda
           ? html`<p class="status ok" role="status">${resumenSinMarca(perfil)}</p>`
           : null}
+      ${/* 24/12/2026: sale marque o no marque el criterio de Cohen. Es una observación sobre las dos medidas del frenado, no sobre el jugador. */ ''}
+      ${perfil.notaFrenado ? html`<p class="muted" role="note">${perfil.notaFrenado}</p>` : null}
       <h5 class="sec-sub">Compensation or capacity?</h5>
       <p class="muted">The same measure, in the two-leg jump and in the single-leg jump. The bilateral jump cannot separate the two possible causes
         of an asymmetry; the unilateral one supplies the other half. ${NOTA_COMPARACION}</p>
+      ${/* 24/12/2026: el aterrizaje ya no compara lo mismo a los dos lados, y callarlo sería peor que decirlo. */ ''}
+      <p class="muted">Landing is the one row where the two sides are not the same variable. In the single-leg jump it is
+        the <strong>landing force per cm jumped</strong>, because a leg that jumps higher falls from higher and takes more force for that reason alone.
+        In the two-leg jump the export gives no force or height per limb, so there it is still the raw asymmetry.</p>
       <${TablaCompensacionCapacidad} player=${player} perfil=${perfil} minN=${minN} />
       <${Desplegable} titulo="How each reading is decided, and what it does not prove">
         <ul class="deficit-criterios">
-          <li><strong>Apreciable = por encima de media + 0,5 SD de la plantilla</strong> (MOD HIGH o HIGH), en cada prueba con SU propia plantilla. Por debajo de ahí la asimetría no se distingue del error de medida de la propia prueba, que en estas pruebas va del 3,7 % al 13,7 % de CV.</li>
-          <li><strong>Posible compensación:</strong> apreciable en el CMJ y no en el SL CMJ. La pierna sí produce cuando se la mide sola, pero no se usa igual en el salto a dos piernas.</li>
-          <li><strong>Posible déficit de capacidad:</strong> apreciable en el SL CMJ y no en el CMJ, <em>y además</em> la pierna baja está por debajo de la plantilla. El salto bilateral lo enmascara porque la otra pierna compensa.</li>
-          <li><strong>Dominancia, sin déficit:</strong> lo mismo, pero la pierna baja NO está por debajo de la plantilla. Es una diferencia entre piernas, no una pierna floja: un jugador puede tener un 15 % de asimetría con las dos piernas por encima de la media.</li>
-          <li><strong>Asimetría consistente:</strong> apreciable en las dos pruebas y hacia la misma pierna. Es el patrón más fuerte de los cinco.</li>
-          <li><strong>Discrepante:</strong> apreciable en las dos pero hacia piernas distintas. No se interpreta; conviene repetir las dos medidas.</li>
-          <li><strong>La «pierna baja»</strong> es la peor según la dirección de la variable en el catálogo, no la del número menor, y se compara con el Personal Average de cada pierna de la plantilla. El umbral es ${nf(UMBRAL_NIVEL_SD, 1)} SD, la misma granularidad que las bandas de Cohen.</li>
-          <li><strong>Las dos sesiones</strong> se emparejan por proximidad: el SL CMJ más cercano en el tiempo al CMJ que se muestra, y se escribe cuántos días hay en medio. <strong>No hay tope</strong>: si hay un SL CMJ, se compara, por lejos que quede. A partir de ${DIAS_AVISO} días se añade un aviso con la distancia, y la decisión de si eso invalida la lectura la tomas tú, que sabes lo que pasó entre las dos fechas.</li>
-          <li><strong>Esto no es un diagnóstico.</strong> Los veredictos van en condicional porque el patrón es compatible con esa lectura, no la demuestra. Sin grupo de control, sin dosis de entrenamiento y con un valor agregado por sesión, no hay causa que atribuir.</li>
+          <li><strong>Appreciable = above the team mean + 0,5 SD</strong> (MOD HIGH or HIGH), in each test against ITS own team distribution. Below that, the asymmetry cannot be told apart from the test’s own measurement error, which in these tests runs from 3,7 % to 13,7 % of CV.</li>
+          <li><strong>Possible compensation:</strong> appreciable in the CMJ and not in the SL CMJ. The leg does produce when measured on its own, but it is not used the same way in the two-legged jump.</li>
+          <li><strong>Possible capacity deficit:</strong> appreciable in the SL CMJ and not in the CMJ, <em>and on top of that</em> the weaker leg is below the team. The bilateral jump masks it because the other leg compensates.</li>
+          <li><strong>Dominance, with no deficit:</strong> the same, but the weaker leg is NOT below the team. It is a difference between legs, not a weak leg: a player can have 15 % asymmetry with both legs above the mean.</li>
+          <li><strong>Consistent asymmetry:</strong> appreciable in both tests and towards the same leg. It is the strongest of the five patterns.</li>
+          <li><strong>Discrepant:</strong> appreciable in both but towards different legs. It is not interpreted; both measurements are worth repeating.</li>
+          <li><strong>The «weaker leg»</strong> is the worse one according to the variable’s direction in the catalogue, not the one with the smaller number, and it is compared against the Personal Average of each leg across the team. The threshold is ${nf(UMBRAL_NIVEL_SD, 1)} SD, the same granularity as Cohen’s bands.</li>
+          <li><strong>The two sessions</strong> are paired by proximity: the SL CMJ closest in time to the CMJ being shown, with the number of days in between written out. <strong>There is no cap</strong>: if there is an SL CMJ, it is compared, however far away. From ${DIAS_AVISO} days on, a warning with the distance is added, and whether that invalidates the reading is your call, because you know what happened between the two dates.</li>
+          <li><strong>This is not a diagnosis.</strong> The verdicts are phrased conditionally because the pattern is compatible with that reading, it does not prove it. With no control group, no training dose and one aggregated value per session, there is no cause to attribute.</li>
           ${FUENTES_COMPARACION.map((f) => html`<li key=${f.doi} class="muted">${f.texto} <a href=${`https://doi.org/${f.doi}`} target="_blank" rel="noreferrer noopener">doi:${f.doi}</a></li>`)}
         </ul>
       <//>
       <${Desplegable} titulo="The jump phases and what each one decides">
-        <p class="muted">La <strong>fase excéntrica</strong> va de la descarga al pico de fuerza de despegue, pasando por el frenado y la
-          deceleración; ese pico, que debe coincidir con velocidad cero, abre la <strong>fase concéntrica</strong> (P1 y P2). La curva del dibujo es
-          un <strong>esquema</strong>, no la de este salto: el dashboard guarda los valores agregados de cada sesión, no la curva fuerza-tiempo.</p>
+        <p class="muted">The <strong>eccentric phase</strong> runs from the unweighting to the peak take-off force, by way of the braking and the
+          deceleration; that peak, which should coincide with zero velocity, opens the <strong>concentric phase</strong> (P1 and P2). The curve in the
+          drawing is a <strong>schematic</strong>, not this jump’s: the dashboard stores each session’s aggregated values, not the force-time curve.</p>
         <ul class="deficit-criterios">${FASES_SALTO.map((f) => html`<li key=${f.clave}><strong>${f.titulo}:</strong> ${f.descripcion}</li>`)}
           <li class="muted">${FUENTE_FASES}</li></ul>
       <//>
       <${Desplegable} titulo="Criteria and limits of this block">
         <ul class="deficit-criterios">
-          <li><strong>Las bandas miden la MAGNITUD de la asimetría, no al jugador.</strong> NORMAL es poca asimetría y HIGH es mucha, así que verde → amarillo → rojo va de mejor a peor. «HIGH» no significa «alto» en el sentido de bueno.</li>
-          <li><strong>Banda NORMAL:</strong> de 0 a la media + 0,5 SD de la plantilla, inclusive. El valor que cae exactamente en el límite se queda en la banda mejor.</li>
-          <li><strong>Banda MOD HIGH:</strong> por encima de la media + 0,5 SD y hasta la media + 1 SD, inclusive.</li>
-          <li><strong>Banda HIGH:</strong> por encima de la media + 1 SD.</li>
-          <li><strong>Se marca al jugador</strong> si tiene al menos una asimetría HIGH, o si dos fases con asimetría apreciable (MOD HIGH o más) apuntan a piernas distintas. Dos asimetrías pequeñas de signo opuesto no marcan: son ruido.</li>
-          <li><strong>Desviación típica con n − 1</strong> (la de la función STDEV de Excel). Con n − 1 la SD es algo mayor, la banda queda algo más alta y se marca a menos gente.</li>
-          <li><strong>Muestra mínima:</strong> la misma que los percentiles (${minN} jugadores, configurable en Configuración). Por debajo no se trazan bandas en lugar de inventar un límite.</li>
-          <li><strong>Magnitud, no lado:</strong> la banda clasifica cuánta asimetría hay. El lado (L o R) se escribe al lado del número, con el color de su pierna.</li>
+          <li><strong>The bands measure the MAGNITUDE of the asymmetry, not the player.</strong> NORMAL is little asymmetry and HIGH is a lot, so green → yellow → red runs from better to worse. «HIGH» does not mean «high» in the sense of good.</li>
+          <li><strong>NORMAL band:</strong> from 0 to the team mean + 0,5 SD, inclusive. A value landing exactly on the boundary stays in the better band.</li>
+          <li><strong>MOD HIGH band:</strong> above the mean + 0,5 SD and up to the mean + 1 SD, inclusive.</li>
+          <li><strong>HIGH band:</strong> above the mean + 1 SD.</li>
+          <li><strong>A player is flagged</strong> if they have at least one HIGH asymmetry, or if two phases with an appreciable asymmetry (MOD HIGH or more) point to different legs. Two small asymmetries of opposite sign do not flag: they are noise.</li>
+          <li><strong>Standard deviation with n − 1</strong> (the one in Excel’s STDEV function). With n − 1 the SD is slightly larger, the band sits slightly higher and fewer people are flagged.</li>
+          <li><strong>Minimum sample:</strong> the same as the percentiles (${minN} players, configurable in Settings). Below that, no bands are drawn rather than inventing a boundary.</li>
+          <li><strong>Magnitude, not side:</strong> the band classifies how much asymmetry there is. The side (L or R) is written beside the number, in its leg’s colour.</li>
           <li>${NOTA_BANDA_COHEN}</li>
-          <li>Este bloque <strong>no sustituye</strong> al percentil de asimetría del dashboard, que sigue en «Interlimb Asymmetry Over Time» y en «Benchmark-Contextualized Positioning». Son dos lecturas distintas de la misma asimetría.</li>
+          <li>This block <strong>does not replace</strong> the dashboard’s asymmetry percentile, which is still in «Interlimb Asymmetry Over Time» and in «Benchmark-Contextualized Positioning». They are two different readings of the same asymmetry.</li>
         </ul>
       <//>
     </section>`;

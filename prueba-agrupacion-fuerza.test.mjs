@@ -2,7 +2,8 @@
 // «Heavy Dynamic Strength» dejan de ser dos apartados y se ven juntos, ordenados Ankle · Knee · Hip · Groin.
 import 'fake-indexeddb/auto';
 import { createDb, initDb } from './db.js';
-import { seedInitialCatalog, grupoFuerza, ordenFuerza, GRUPOS_FUERZA, ORDEN_GRUPOS_FUERZA } from './catalogo-inicial.js';
+import { grupoFuerza, ordenFuerza, GRUPOS_FUERZA, ORDEN_GRUPOS_FUERZA } from './catalogo-definicion.js';
+import { seedInitialCatalog } from './catalogo-inicial.js';
 import { listCatalog } from './catalogo.js';
 import { agrupaPorSub } from './pages-asimetrias.js';
 

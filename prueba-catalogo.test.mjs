@@ -6,6 +6,7 @@ import * as D from './db.js';
 import * as B from './backup.js';
 import * as C from './catalogo.js';
 import * as I from './catalogo-inicial.js';
+import * as ID from './catalogo-definicion.js';  // 24/12/2026: la definición del catálogo salió del sembrador
 
 let failed = 0;
 const check = (name, cond, extra = '') => { console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`); if (!cond) failed++; };
@@ -37,9 +38,9 @@ check('datos que faltan o inválidos devuelven null, nunca 0', C.asymmetryPct(nu
   check('esquema 11 con 23 tablas', db.verno === 11 && db.tables.length === 23);
   check('antes de sembrar no hay catálogo', (await db.tests.count()) === 0 && (await db.manifestations.count()) === 0);
   const r = await I.seedInitialCatalog(db);
-  check("siembra: 42 tests y 193 variables (189 + las 4 del 10/12/2026 en el Squat Jump)", r.sembrado && r.tests === 42 && r.variables === 193, JSON.stringify(r));
+  check("siembra: 42 tests y 194 variables (193 + el índice de aterrizaje del SL CMJ, 24/12/2026)", r.sembrado && r.tests === 42 && r.variables === 194, JSON.stringify(r));
   const again = await I.seedInitialCatalog(db);
-  check('siembra idempotente', again.sembrado === false && (await db.tests.count()) === 42 && (await db.variables.count()) === 193);
+  check('siembra idempotente', again.sembrado === false && (await db.tests.count()) === 42 && (await db.variables.count()) === 194);
   const cat = await C.listCatalog(db);
   check('tres bloques; Perímetros con su único test de 5 variables por lado en cm (sin dirección); NME: Jurdan Test (4 variables), Toe-Touch Test (1, en cm), Hip (7), el dorsiflexión de tobillo (1, en cm) y el Passive Ely\'s (1, en cm, este sí con dirección)', cat.blocks.map((b) => b.key).join() === 'fuerza,perimetros,nme' && cat.tests.filter((t) => t.blockKey !== 'fuerza').map((t) => t.blockKey + ':' + t.name).join() === "perimetros:Perímetros,nme:Jurdan Test,nme:Toe-Touch Test,nme:Hip,nme:Weight Bearing Ankle Dorsiflexion,nme:Passive Ely's Test"
     && cat.variables.filter((v) => v.testId === cat.tests.find((t) => t.blockKey === 'perimetros').id).length === 5 && cat.variables.filter((v) => v.testId === cat.tests.find((t) => t.blockKey === 'perimetros').id).every((v) => v.unit === 'cm' && v.sides === 'LR' && v.direction === null)
@@ -55,9 +56,10 @@ check('datos que faltan o inválidos devuelven null, nunca 0', C.asymmetryPct(nu
   const varsOf = (testName) => cat.variables.filter((v) => v.testId === byName(testName)[0].id);
   // 3/12/2026: el CMJ pasa a 21 variables y una de ellas, «CON IMPULSE 100ms PER LIMB», va POR PIERNA aunque el test sea de valor único (la
   // exportación nueva del usuario trae en la misma fila el valor bilateral y los de cada pierna). Las demás siguen siendo de valor único.
-  check('CMJ: 21 variables con unidad del PDF, dirección según las reglas confirmadas (D50 y 9/11) salvo asimetrías (%), sin fórmula', varsOf('CMJ').length === 21 && varsOf('CMJ').every((v) => v.unit !== null && v.direction === (v.unit === '%' ? null : I.LOWER_IS_BETTER.test(v.name) ? 'lower' : 'higher') && v.formula === null && v.sides === (/ PER LIMB$/.test(v.name) ? 'LR' : 'single')) && varsOf('CMJ').filter((v) => v.name.endsWith('ASYM')).every((v) => v.unit === '%') && varsOf('CMJ').find((v) => v.name === 'ECC PEAK VELOCITY').unit === 'm/s' && varsOf('CMJ').find((v) => v.name === 'ECC DECEL RFD').unit === 'N/s/kg');
+  check('CMJ: 21 variables con unidad del PDF, dirección según las reglas confirmadas (D50 y 9/11) salvo asimetrías (%), sin fórmula', varsOf('CMJ').length === 21 && varsOf('CMJ').every((v) => v.unit !== null && v.direction === (v.unit === '%' ? null : ID.LOWER_IS_BETTER.test(v.name) ? 'lower' : 'higher') && v.formula === null && v.sides === (/ PER LIMB$/.test(v.name) ? 'LR' : 'single')) && varsOf('CMJ').filter((v) => v.name.endsWith('ASYM')).every((v) => v.unit === '%') && varsOf('CMJ').find((v) => v.name === 'ECC PEAK VELOCITY').unit === 'm/s' && varsOf('CMJ').find((v) => v.name === 'ECC DECEL RFD').unit === 'N/s/kg');
   check('CMJ: el orden es el de la exportación del usuario (3/12/2026), con el impulso por pierna y su asimetría juntos', varsOf('CMJ').map((v) => v.name).join('|') === ['ECC DECEL PHASE DURATION', 'CONCENTRIC DURATION', 'CONTRACTION TIME', 'DEPTH', 'RSI MOD', 'COM STIFFNESS', 'ECC DECEL RFD', 'ECC DECEL RFD ASYM', 'CON IMPULSE 100ms', 'CON IMPULSE 100ms PER LIMB', 'CON IMPULSE 100ms ASYM', 'CON PEAK POWER/BM', 'CON IMPULSE', 'CON IMPULSE ASYM', 'JH (imp-mom)', 'FORCE AT 0 VELOCITY', 'ECC DECELERATION IMPULSE', 'ECC DECEL IMPULSE ASYM', 'ECC PEAK POWER/BM', 'PEAK LANDING FORCE ASYM', 'ECC PEAK VELOCITY'].join('|'), varsOf('CMJ').map((v) => v.name).join('|'));
-  check('SL CMJ: 18 variables por lado, sin asimetrías', varsOf('SL CMJ').length === 18 && varsOf('SL CMJ').every((v) => v.sides === 'LR' && v.unit && !v.name.includes('ASYM')));
+  // 24/12/2026: 19 desde que entra «LANDING FORCE PER CM JUMPED», la única calculada del test (fuerza de aterrizaje ÷ altura saltada, artículo de Aspetar).
+  check('SL CMJ: 19 variables por lado, sin asimetrías', varsOf('SL CMJ').length === 19 && varsOf('SL CMJ').every((v) => v.sides === 'LR' && v.unit && !v.name.includes('ASYM')));
   // 10/12/2026: el Squat Jump pasa de 4 a 8 variables con la exportación nueva del usuario. El Jump Height va PRIMERO porque es la que se muestra
   // por defecto, y «Countermovement Depth» no está a propósito: vale 0,0 en todas las filas del fichero (un salto desde sentadilla no lo tiene).
   check('Squat Jump: 8 variables, con el Jump Height la primera', varsOf('Squat Jump').map((v) => `${v.name}:${v.unit}`).join('|') === 'JH (imp-mom):cm|RSI MOD:m/s|CON PEAK POWER/BM:W/kg|CON IMPULSE:N s|CON IMPULSE PER LIMB:N s|CON IMPULSE 100ms:N s|CON IMPULSE 100ms PER LIMB:N s|CON RFD 100ms:N/s', varsOf('Squat Jump').map((v) => v.name).join('|'));
@@ -66,7 +68,7 @@ check('datos que faltan o inválidos devuelven null, nunca 0', C.asymmetryPct(nu
   // Los nombres tienen que ser los MISMOS que en el CMJ: si se separan, los percentiles y COMPOSITE dejan de encontrarlas.
   const nomCmj = new Set(varsOf('CMJ').map((v) => v.name));
   check('Squat Jump: las variables compartidas se llaman igual que en el CMJ', ['CON PEAK POWER/BM', 'CON IMPULSE', 'CON IMPULSE 100ms', 'CON IMPULSE 100ms PER LIMB', 'JH (imp-mom)', 'RSI MOD'].every((n) => nomCmj.has(n) && varsOf('Squat Jump').some((v) => v.name === n)));
-  check('SL CMJ: el orden es el de la exportación del usuario (3/12/2026) y entran CON IMPULSE y ECC DECELERATION IMPULSE', varsOf('SL CMJ').map((v) => v.name).join('|') === ['ECC DECEL PHASE DURATION', 'CONCENTRIC DURATION', 'CONTRACTION TIME', 'DEPTH', 'RSI MOD', 'COM STIFFNESS', 'ECC DECEL RFD', 'CON IMPULSE 100ms', 'CON PEAK POWER/BM', 'CON IMPULSE', 'CONCENTRIC PEAK FORCE / BM', 'JH (imp-mom)', 'FORCE AT 0 VELOCITY', 'ECC DECELERATION IMPULSE', 'ECC PEAK POWER/BM', 'ECC PEAK VELOCITY', 'PEAK LANDING FORCE / BM', 'TAKEOFF PEAK FORCE / BM'].join('|'), varsOf('SL CMJ').map((v) => v.name).join('|'));
+  check('SL CMJ: el orden es el de la exportación del usuario (3/12/2026) y entran CON IMPULSE y ECC DECELERATION IMPULSE', varsOf('SL CMJ').map((v) => v.name).join('|') === ['ECC DECEL PHASE DURATION', 'CONCENTRIC DURATION', 'CONTRACTION TIME', 'DEPTH', 'RSI MOD', 'COM STIFFNESS', 'ECC DECEL RFD', 'CON IMPULSE 100ms', 'CON PEAK POWER/BM', 'CON IMPULSE', 'CONCENTRIC PEAK FORCE / BM', 'JH (imp-mom)', 'FORCE AT 0 VELOCITY', 'ECC DECELERATION IMPULSE', 'ECC PEAK POWER/BM', 'ECC PEAK VELOCITY', 'PEAK LANDING FORCE / BM', 'TAKEOFF PEAK FORCE / BM', 'LANDING FORCE PER CM JUMPED'].join('|'), varsOf('SL CMJ').map((v) => v.name).join('|'));
   check('Hop 11 y Drop Jump 12 variables; contacto en ms (Hop) y en s (Drop Jump); RSI sin unidad', varsOf('Double-Leg Hop Test').length === 11 && varsOf('DL Drop Jump 30 cm').length === 12 && varsOf('DL Drop Jump 45 cm').length === 12 && varsOf('Double-Leg Hop Test').find((v) => v.name === 'MEAN CONTACT TIME').unit === 'ms' && varsOf('DL Drop Jump 30 cm').find((v) => v.name === 'CONTACT TIME').unit === 's' && varsOf('Double-Leg Hop Test')[0].unit === null && varsOf('DL Drop Jump 45 cm')[0].unit === null);
   const hip = varsOf('Run-Specific Hip Iso-Push');
   const manName = (v) => cat.manifestations.find((m) => m.id === v.manifestationId)?.name;
@@ -82,13 +84,13 @@ check('datos que faltan o inválidos devuelven null, nunca 0', C.asymmetryPct(nu
   check('asimetría con la operación del usuario y unidad %', hip[2].formula.op === 'ASIMETRIA' && hip[2].unit === '%' && hip[2].formula.operands[0] === hip[0].id);
   check('RFD at 100 ms (N/s) y Force at 100 ms (N) sin fórmula; Hop/Drop Jump/Iso-Hold según el PDF', hip[3].unit === 'N/s' && hip[3].formula === null && hip[4].unit === 'N' && hip[4].formula === null && ['Knee', 'Ankle'].every((z) => varsOf(`Run-Specific ${z} Iso-Push`).length === 5) && varsOf('Hip Iso-Hold 20 s').length === 4);
   check('«DROP LANDING» se queda sin dirección a propósito: el fichero de VALD no deja claro qué mide', cat.variables.filter((v) => v.name === 'DROP LANDING').every((v) => (v.direction ?? null) === null) && cat.variables.some((v) => v.name === 'DROP LANDING'));
-  check('la dirección por defecto es «más alto es mejor», «más bajo» en el tiempo de contacto, y las asimetrías (%) quedan sin dirección (D50)', cat.variables.filter((v) => v.source === 'inicial' && v.unit !== 'cm' && v.unit !== '°' && v.name !== 'TOE-TOUCH TEST' && v.name !== 'DROP LANDING' && !escalaDe(v) && v.formula?.op !== 'ISO_PIMA' && !/^ISO_|RM_EST|LOAD_BW/.test(v.formula?.op ?? '')).every((v) => v.direction === (v.unit === '%' ? null : I.LOWER_IS_BETTER.test(v.name) ? 'lower' : 'higher')) && cat.variables.some((v) => v.unit === '%') && cat.variables.some((v) => /^(mean )?contact time$/i.test(v.name) && v.direction === 'lower'));
+  check('la dirección por defecto es «más alto es mejor», «más bajo» en el tiempo de contacto, y las asimetrías (%) quedan sin dirección (D50)', cat.variables.filter((v) => v.source === 'inicial' && v.unit !== 'cm' && v.unit !== '°' && v.name !== 'TOE-TOUCH TEST' && v.name !== 'DROP LANDING' && !escalaDe(v) && v.formula?.op !== 'ISO_PIMA' && !/^ISO_|RM_EST|LOAD_BW/.test(v.formula?.op ?? '')).every((v) => v.direction === (v.unit === '%' ? null : ID.LOWER_IS_BETTER.test(v.name) ? 'lower' : 'higher')) && cat.variables.some((v) => v.unit === '%') && cat.variables.some((v) => /^(mean )?contact time$/i.test(v.name) && v.direction === 'lower'));
   check('Nordic: Max Force (N, I/D), Max Force Asymmetry (%, valor único), Torque (Nm, I/D) y Max Force relativo (BW, I/D)', JSON.stringify(varsOf('Nordic Hamstring Exercise').map((v) => [v.name, v.unit, v.sides])) === JSON.stringify([['Max Force', 'N', 'LR'], ['Max Force Asymmetry', '%', 'single'], ['Torque', 'Nm', 'LR'], ['Relative Max Force (BW)', 'BW', 'LR']]));
 check('RM: «Carga máxima (kg)»; Iso-Hold: «External Load (kg)» + MVIC, %PIMA y %BW en los cuatro (14/11/2026); 12RM: 1RM estimado', varsOf('Hamstring Bridge 30 cm 8RM').map((v) => `${v.name}|${v.sides}`).join(' · ') === 'Carga máxima (kg)|LR · %BW|LR'
   && varsOf('Single-Leg Seated Calf Raise 6RM').map((v) => `${v.name}|${v.sides}`).join(' · ') === 'Carga máxima (kg)|LR · 1RM estimado (kg)|LR · %BW|LR'
   && JSON.stringify(varsOf('Single-Leg Seated Calf Raise 6RM').find((v) => v.formula?.op === 'RM_EST').formula.params) === JSON.stringify({ factor: 1.2, massFactor: 0.05 }) && JSON.stringify(varsOf('Hip Iso-Hold 20 s').map((v) => v.name)) === JSON.stringify(['External Load (kg)', 'MVIC iso-push (kg)', '%PIMA', '%BW']) && varsOf('Knee Iso-Hold 20 s').at(-1).name === '%BW' && varsOf('Ankle Iso-Hold 20 s').at(-1).name === '%BW' && varsOf('Seated Calf Raise Iso-Hold 20 s').at(-1).name === '%BW' && varsOf('Seated Calf Raise Iso-Hold 20 s').at(-1).formula.op === 'ISO_LOAD_BW' && varsOf('Single-Leg Standing Calf Raise 12RM').map((v) => `${v.name}|${v.sides}`).join(' · ') === 'Carga máxima (kg)|LR · 1RM estimado (kg)|LR · %BW|LR' && JSON.stringify(varsOf('Single-Leg Standing Calf Raise 12RM').find((v) => v.formula?.op === 'RM_EST').formula.params) === JSON.stringify({ factor: 1.4, massFactor: 1 }));
   { const nv = varsOf('Nordic Hamstring Exercise'); const rel = nv.find((v) => v.name === 'Relative Max Force (BW)'); check('Nordic relativo: REL_BW sobre Max Force, más alto es mejor', rel.kind === 'derived' && rel.formula.op === 'REL_BW' && rel.formula.operands[0] === nv.find((v) => v.name === 'Max Force').id && rel.direction === 'higher'); }
-  check('historial de fórmulas: una versión por variable calculada', (await db.formulaHistory.count()) === 40 && cat.variables.filter((v) => v.formula).every((v) => v.formulaVersion === 1));
+  check('historial de fórmulas: una versión por variable calculada', (await db.formulaHistory.count()) === 41 && cat.variables.filter((v) => v.formula).every((v) => v.formulaVersion === 1));
   check('registro de acciones: una sola entrada de carga inicial', (await db.auditLog.where('action').equals('catalogo-inicial-cargado').count()) === 1);
 }
 
@@ -137,7 +139,7 @@ check('RM: «Carga máxima (kg)»; Iso-Hold: «External Load (kg)» + MVIC, %PIM
   const cargaUpost = after.variables.find((x) => x.id === cargaU.id);
   check('migración de los RM: la carga del unilateral pasa a ser por pierna (sin datos que migrar)', cargaUpost.sides === 'LR' && r.rmPorPierna >= 1, `${cargaUpost.sides} / ${r.rmPorPierna}`);
   check('migración de los RM: los dos tests recuperan su %BW calculado', [lpD, lpU].every((t) => { const v = after.variables.find((x) => x.testId === t.id && x.name === '%BW'); return v && v.formula.op === 'LOAD_BW' && v.unit === '%'; }) && after.variables.find((x) => x.testId === lpU.id && x.name === '%BW').sides === 'LR');
-  check('migración: 42 tests y 189 variables otra vez', after.tests.length === 42 && after.variables.length === 193, `${after.tests.length}/${after.variables.length}`);
+  check('migración: 42 tests y 194 variables otra vez', after.tests.length === 42 && after.variables.length === 194, `${after.tests.length}/${after.variables.length}`);
   check('migración: Iso-Hold en Max Isometric, Ankle Iso-Hold visible y sin duplicado', ['Hip Iso-Hold 20 s', 'Knee Iso-Hold 20 s', 'Ankle Iso-Hold 20 s', 'Seated Calf Raise Iso-Hold 20 s'].every((n) => after.tests.find((t) => t.name === n)?.manifestationId === man) && after.tests.find((t) => t.name === 'Ankle Iso-Hold 20 s').archived === false && !after.tests.some((t) => t.name.startsWith('Run-Specific Ankle Iso-Hold')));
   const cmjVars = after.variables.filter((x) => x.testId === cmj.id);
   check('migración: unidades rellenadas, variable nueva y tipo de valor', cmjVars.length === 21 && cmjVars.every((x) => x.unit && x.sides === (/ PER LIMB$/.test(x.name) ? 'LR' : 'single')));
@@ -151,7 +153,7 @@ check('migración: alinea la unidad escrita a mano con la definitiva y lo deja e
   const again = await I.seedInitialCatalog(db);
   const seatV = after.variables.filter((x) => x.testId === (after.tests.find((t) => t.name === 'Seated Calf Raise Iso-Push')).id);
   check('migración: Seated Calf Raise recibe 5 variables, SW al 5 % y fórmulas versionadas', seatV.length === 5 && seatV[1].formula.params.factor === 0.05 && seatV[2].formula.operands[0] === seatV[0].id && (await db.formulaHistory.where('variableId').equals(seatV[1].id).count()) === 1);
-  check('migración: no se repite', again.sembrado === false && again.migrado === false && (await db.variables.count()) === 193);
+  check('migración: no se repite', again.sembrado === false && again.migrado === false && (await db.variables.count()) === 194);
   check('migración: queda en el registro de acciones', (await db.auditLog.toArray()).filter((a) => a.action === 'catalogo-inicial-actualizado').length === 1);
 }
 
@@ -249,7 +251,7 @@ check('migración: alinea la unidad escrita a mano con la definitiva y lo deja e
   const v2 = await B.validateBackup(db, old);
   check('copia del esquema 2: válida con aviso de tablas nuevas vacías', v2.ok === true && v2.warnings.length === 7, JSON.stringify(v2.errors));
   const r2 = await B.restoreBackup(db, old);
-  check('copia del esquema 2: tras restaurar se añade el catálogo inicial una sola vez', r2.verificado && r2.catalogoInicialAnadido === true && (await db.tests.count()) === 42 && (await db.variables.count()) === 193);
+  check('copia del esquema 2: tras restaurar se añade el catálogo inicial una sola vez', r2.verificado && r2.catalogoInicialAnadido === true && (await db.tests.count()) === 42 && (await db.variables.count()) === 194);
   const r3 = await I.seedInitialCatalog(db);
   check('y no se vuelve a sembrar', r3.sembrado === false && (await db.tests.count()) === 42);
 }
@@ -270,6 +272,28 @@ check('migración: alinea la unidad escrita a mano con la definitiva y lo deja e
   check('dos ceros siguen sin dar asimetría', a(0, 0) === null, String(a(0, 0)));
 }
 
+
+// ---------- El nombre de un bloque, renombrado también en la base (24/12/2026) ----------
+// El 10/11 Dani pidió llamar «Datos antropométricos» a lo que era «Perímetros». El cambio se hizo solo en la barra de pestañas del perfil,
+// que llevaba el nombre a mano, y la fila de la base siguió diciendo «Perímetros» mes y medio: el editor de catálogo y la pestaña del perfil
+// enseñaban nombres distintos del mismo bloque. Ahora la pestaña lee el catálogo, así que el renombrado tiene que llegar a la fila.
+{
+  const db = D.createDb(`bloques-${Date.now()}`); await D.initDb(db); await I.seedInitialCatalog(db);
+  const nuevo = await db.blocks.get('perimetros');
+  check('un catálogo recién sembrado ya dice «Datos antropométricos»', nuevo?.name === 'Datos antropométricos', String(nuevo?.name));
+  // La base REAL de Dani: sembrada en una versión anterior y con el nombre viejo. Hay que retrasar también la versión del sembrado, porque
+  // es lo que decide si se migra; sin eso la prueba no comprobaba nada, que es como estaba escrita al principio.
+  const atras = async (nombre) => { await db.blocks.update('perimetros', { name: nombre }); const m = await db.meta.get('catalogSeeded'); await db.meta.put({ key: 'catalogSeeded', value: { ...m.value, version: I.CATALOG_SEED_VERSION - 1 } }); };
+  await atras('Perímetros');
+  await I.seedInitialCatalog(db);
+  check('una base existente se renombra al abrir la versión nueva', (await db.blocks.get('perimetros'))?.name === 'Datos antropométricos', String((await db.blocks.get('perimetros'))?.name));
+  // Y lo que Dani haya escrito él manda: no se le pisa.
+  await atras('Antropometría');
+  await I.seedInitialCatalog(db);
+  check('si lo renombró él, su nombre no se toca', (await db.blocks.get('perimetros'))?.name === 'Antropometría', String((await db.blocks.get('perimetros'))?.name));
+  check('el renombrado queda en la auditoría', (await db.auditLog.toArray()).some((x) => x.action === 'catalogo-bloques-renombrados'));
+  db.close();
+}
 
 console.log(failed ? `\n${failed} prueba(s) fallan` : '\nTodas las pruebas del catálogo pasan');
 // Exclusiones del bloque Déficits (12/11/2026): por defecto Torque y Force/RFD at 100 ms; se puede forzar a mano por variable.

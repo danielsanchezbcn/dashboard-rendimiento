@@ -191,15 +191,26 @@ const cerca = (a, b, tol = 1e-9) => Number.isFinite(a) && Math.abs(a - b) <= tol
 {
   // Esta es la pieza que se rompe sin avisar si alguien renombra una variable del catálogo, así que se comprueba contra el catálogo DE VERDAD y no
   // contra una lista escrita a mano: si el SL CMJ deja de tener una de las cinco medidas, esta prueba falla y dice cuál.
-  const { VARIABLES_BY_TEST } = await import('./catalogo-inicial.js');
+  const { VARIABLES_BY_TEST } = await import('./catalogo-definicion.js');
   const { ASIMETRIAS_CMJ } = await import('./cohen.js');
   check('hay una pareja declarada para cada una de las cinco asimetrías del CMJ', ASIMETRIAS_CMJ.every((a) => C.parejaSlDe(a.clave) !== null) && C.PAREJAS_SL.length === ASIMETRIAS_CMJ.length,
     ASIMETRIAS_CMJ.filter((a) => !C.parejaSlDe(a.clave)).map((a) => a.clave).join(',') || 'todas');
   // Las variables del SL CMJ TAL COMO LAS SIEMBRA el catálogo de fábrica, no una copia: si alguien las renombra allí, estas comprobaciones fallan.
   const vars = (VARIABLES_BY_TEST['SL CMJ'] ?? []).map((v, i) => ({ id: i + 1, name: v.name, archived: false }));
   check('el catálogo de fábrica sigue teniendo las variables del SL CMJ', vars.length >= 15, `${vars.length} variables`);
+  // 24/12/2026: el índice de aterrizaje NO está en la lista estática de la semilla, porque su fórmula necesita los ids de las dos variables de origen
+  // y se crea después de insertarlas (`ensureIndiceAterrizaje`). Así que aquí se añade a mano, como estará en la base del usuario.
+  const conIndice = [...vars, { id: 999, name: 'LANDING FORCE PER CM JUMPED', archived: false }];
+  // Y una base que todavía no haya recibido la semilla 30 no se queda con la fila vacía: cae en la fuerza cruda, que es lo que tiene.
+  {
+    const v = C.variableSlDe('fuerza-aterrizaje', vars);
+    check('sin el índice todavía sembrado, el aterrizaje cae en la fuerza cruda', v?.name === 'PEAK LANDING FORCE / BM', JSON.stringify(v?.name ?? null));
+    const vi = C.variableSlDe('fuerza-aterrizaje', [{ id: 1, name: 'PEAK LANDING FORCE / BM', archived: false }, { id: 2, name: 'LANDING FORCE PER CM JUMPED', archived: false }]);
+    check('con las dos presentes, gana el índice: sustituye, no convive', vi?.name === 'LANDING FORCE PER CM JUMPED', JSON.stringify(vi?.name ?? null));
+  }
+
   for (const p of C.PAREJAS_SL) {
-    const v = C.variableSlDe(p.clave, vars);
+    const v = C.variableSlDe(p.clave, conIndice);
     check(`«${p.clave}» encuentra su medida en el SL CMJ: ${p.nombre}`, v?.name === p.nombre, JSON.stringify(v?.name ?? null));
   }
   // Y lo más importante: que ninguna regla pesque DOS variables distintas. «CON IMPULSE» no puede comerse «CON IMPULSE 100ms».

@@ -4,6 +4,7 @@
 import { html, useState } from './libs.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, Msg, useLoad, useRunner } from './componentes.js';
+import { useDatosImportacion, SelectorJugador, elegirJugador, ResultadoImportacion } from './importacion-ui.js';
 import * as CA from './copias-auto.js';
 import { APP_VERSION } from './db.js';
 import { readFileGrid } from './excel.js';
@@ -13,16 +14,15 @@ import { playerLabel } from './jugadores.js';
 import { parseTwoWaySheet, guessTwoWayTests, loadTests, proposeLinks, commitTwoWay } from './cargas-excel.js';
 import { LOAD_VARIABLE_NAMES } from './isohold.js';
 import { dn } from './nombres.js';
-import { nf as nfBase } from './util.js';
 
 // 23/12/2026: este archivo tenía su propia copia de `nf`. Había SEIS, con tres decimales por defecto distintos (0, 1 y 2), así que leer
 // `nf(x)` no decía cuántos decimales salían. El nombre y los decimales de esta pantalla se conservan; la implementación es la compartida.
-const nf = (n) => nfBase(n, 2);
+import { nf2 as nf } from './util.js';
 const cargaDe = (cat, t) => cat.variables.find((v) => v.testId === t.id && !v.archived && v.kind !== 'derived' && LOAD_VARIABLE_NAMES.includes(v.name));
 
 export function ImportarCargasDos() {
-  const { db, version, bump } = useApp();
-  const { data } = useLoad(async () => ({ cat: await listCatalog(db), players: (await db.players.toArray()).sort((a, b) => playerLabel(a).localeCompare(playerLabel(b), 'es')) }), [db, version]);
+  const { db, bump } = useApp();
+  const { data } = useDatosImportacion();
   const { msg, setMsg, busy, run } = useRunner();
   const [hojas, setHojas] = useState(null);
   const [fecha, setFecha] = useState(todayIso());
@@ -52,7 +52,7 @@ export function ImportarCargasDos() {
   })(); };
 
   const setHoja = (name, patch) => setHojas(hojas.map((h) => (h.name === name ? { ...h, ...patch } : h)));
-  const playerFor = (h, r) => { const k = `${h.name}|${r.name}`; return k in elegido ? (elegido[k] === '' ? null : Number(elegido[k])) : h.links[r.name]?.autoId ?? null; };
+  const playerFor = (h, r) => elegirJugador(elegido, h.links, `${h.name}|${r.name}`, r.name);
   const activas = (hojas ?? []).filter((h) => h.on && h.parsed.ok);
   const cuenta = (h, r) => (playerFor(h, r) ? (r.doble != null && h.dobleId ? 1 : 0) + ((r.izq != null || r.der != null) && h.uniId ? 1 : 0) : 0);
   const total = activas.reduce((n, h) => n + h.parsed.rows.reduce((m, r) => m + cuenta(h, r), 0), 0);
@@ -91,14 +91,14 @@ export function ImportarCargasDos() {
           <label>Test por pierna <select value=${h.uniId} onChange=${(e) => setHoja(h.name, { uniId: e.target.value })}><option value="">— no importar —</option>${testsUni.map((t) => html`<option key=${t.id} value=${t.id}>${dn(t.name)}</option>`)}</select></label></div>
         ${h.on ? html`<div class="table-wrap"><table class="cargas-dos"><caption>Bilateral: columna ${h.parsed.dobleCol >= 0 ? h.parsed.dobleCol + 1 : '—'} · izquierda: ${h.parsed.izqCol >= 0 ? h.parsed.izqCol + 1 : '—'} · derecha: ${h.parsed.derCol >= 0 ? h.parsed.derCol + 1 : '—'} · nombres: columna ${h.parsed.nameCol + 1} · ${h.parsed.rows.length} filas con nombre</caption>
           <thead><tr><th>Nombre en el Excel</th><th>Jugador</th><th class="num">Bilateral (kg)</th><th class="num">Izquierda (kg)</th><th class="num">Derecha (kg)</th><th>Estado</th></tr></thead>
-          <tbody>${h.parsed.rows.map((r) => { const pid = playerFor(h, r); const L = h.links[r.name]; const ids = new Set((L?.candidates ?? []).map((c) => c.id)); const n = cuenta(h, r);
+          <tbody>${h.parsed.rows.map((r) => { const pid = playerFor(h, r); const L = h.links[r.name]; const n = cuenta(h, r);
             return html`<tr key=${r.rowNumber} class=${n ? '' : 'excluded'}><th scope="row">${r.name}</th>
-              <td>${r.empty ? html`<span class="muted">—</span>` : html`<select aria-label=${`Jugador para ${r.name}`} value=${pid ?? ''} onChange=${(e) => setElegido({ ...elegido, [`${h.name}|${r.name}`]: e.target.value })}><option value="">— omitir —</option>${(L?.candidates ?? []).map((c) => html`<option key=${'c' + c.id} value=${c.id}>${playerLabel(data.players.find((p) => p.id === c.id))}${c.level === 'alta' ? '' : ' (parecido)'}</option>`)}${data.players.filter((p) => !ids.has(p.id)).map((p) => html`<option key=${p.id} value=${p.id}>${playerLabel(p)}</option>`)}</select>`}</td>
+              <td>${r.empty ? html`<span class="muted">—</span>` : html`<${SelectorJugador} nombre=${r.name} valor=${pid} candidatos=${L?.candidates ?? []} jugadores=${data.players} onChange=${(v) => setElegido({ ...elegido, [`${h.name}|${r.name}`]: v })} />`}</td>
               <td class="num">${nf(r.doble)}</td><td class="num">${nf(r.izq)}</td><td class="num">${nf(r.der)}</td>
               <td>${r.error ? html`<span class="status fail">${r.error}</span>` : r.empty ? html`<span class="muted">sin cargas: se omite</span>` : !pid ? html`<span class="muted" title=${(L?.reasons ?? []).join(' ')}>sin jugador vinculado: se omite</span>` : n ? `${n} sesión(es)` : html`<span class="muted">sin test asignado: se omite</span>`}</td></tr>`; })}</tbody></table></div>` : null}`}
       </section>`)}
       <p>${total} sesión(es) lista(s) para importar${isIsoDay(fecha) ? ` con fecha ${fmtDay(fecha)}` : ''}. Las filas sin jugador vinculado o sin cargas se omiten; si ya existe una sesión de ese jugador y test en esa fecha, no se duplica. Si eliges un jugador a mano, su nombre del Excel se guarda como alias (fuente Excel).</p>
       <button type="button" disabled=${busy || !listo} onClick=${importar}>Importar ${total} sesión(es)</button>` : null}
-    ${res ? html`<p class="status ok" role="status">Creadas: ${res.creadasDoble} bilaterales y ${res.creadasUni} por pierna · ya existían: ${res.duplicadas} · omitidas: ${res.omitidas}${res.alias ? ` · alias guardados: ${res.alias}` : ''}.</p>${res.incidencias.map((x, i) => html`<p class="status warn" key=${i}>${x}</p>`)}` : null}
+    <${ResultadoImportacion} res=${res} resumen=${res ? html`Creadas: ${res.creadasDoble} bilaterales y ${res.creadasUni} por pierna · ya existían: ${res.duplicadas} · omitidas: ${res.omitidas}${res.alias ? ` · alias guardados: ${res.alias}` : ''}.` : null} />
   <//>`;
 }
