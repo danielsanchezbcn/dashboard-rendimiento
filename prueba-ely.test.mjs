@@ -3,7 +3,8 @@
 // pierna quede fuera del percentil, de la asimetría y de Déficits, sin desaparecer de la pantalla.
 import 'fake-indexeddb/auto';
 import { createDb, initDb } from './db.js';
-import { seedInitialCatalog, GRUPOS_NME, ELY_TEST, ELY_VARIABLE } from './catalogo-inicial.js';
+import { GRUPOS_NME, ELY_TEST, ELY_VARIABLE } from './catalogo-definicion.js';
+import { seedInitialCatalog } from './catalogo-inicial.js';
 import { listCatalog } from './catalogo.js';
 import { addManualSession } from './alta-manual.js';
 import { leerHoja, commitHip, testHip, PERFIL_ELY, resumenFila } from './hip-excel.js';

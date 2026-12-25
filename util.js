@@ -32,6 +32,19 @@ export const aNumero = (raw) => {
 export const nfFijo = (n, d = 2) => (n === null || n === undefined || !Number.isFinite(Number(n)) ? '—' : Number(n).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d }));
 
 export const nf = (n, d = 1) => (n === null || n === undefined || !Number.isFinite(Number(n)) ? '—' : Number(n).toLocaleString('es-ES', { maximumFractionDigits: d }));
+
+// LOS DECIMALES POR DEFECTO DE CADA PANTALLA, con nombre (24/12/2026).
+//
+// El 23/12 se unificó la IMPLEMENTACIÓN de `nf` —había diecisiete copias— pero el trabajo se quedó a medias: cada pantalla siguió
+// declarando su propio `const nf = (n, d = X) => nfBase(n, d)`, y llegó a haber VEINTISÉIS, con tres valores por defecto distintos (0, 1 y
+// 2). O sea que seguía pasando exactamente lo que aquel arreglo quería evitar: leer `nf(x)` en una pantalla no decía cuántos decimales
+// salían por pantalla, había que ir a buscar su declaración. Un motor único con los valores por defecto repartidos no es una unificación.
+//
+// Ahora el valor por defecto tiene nombre y vive aquí. Una pantalla declara CUÁL usa (`import { nf2 as nf }`) en vez de volver a derivarlo,
+// y el segundo argumento se sigue pudiendo pasar donde hace falta otro número de decimales en una llamada suelta.
+export const nf0 = (n, d = 0) => nf(n, d);
+export const nf2 = (n, d = 2) => nf(n, d);
+export const nfFijo2 = (n, d = 2) => nfFijo(n, d);
 export const fmtMB = (b) => (b / 1048576).toFixed(1).replace('.', ',') + ' MB';
 export const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString('es-ES') : '—');
 export const daysSince = (iso) => Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);

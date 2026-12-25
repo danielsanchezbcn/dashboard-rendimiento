@@ -6,7 +6,7 @@ import 'fake-indexeddb/auto';
 import { createDb, initDb } from './db.js';
 import { seedInitialCatalog } from './catalogo-inicial.js';
 import { listCatalog } from './catalogo.js';
-import { columnasNormativas } from './pages-normativo.js';
+import { columnasNormativas } from './normativo.js'; // 24/12/2026: lógica pura, movida fuera de la pantalla
 import { parejaNormativa, claveVar, variablesUnificadas, filasUnificadas, PAREJA } from './pages-normativo-unificado.js';
 
 let failed = 0;
@@ -55,7 +55,9 @@ const soloU = filasVar.filter((f) => !f.vBil && f.vUni);
 check('las 15 variables que comparten los dos tests se emparejan en una sola fila', conAmbas.length === 15, String(conAmbas.length));
 check('las variables emparejadas se llaman exactamente igual en los dos tests', conAmbas.every((f) => claveVar(f.vBil.name) === claveVar(f.vUni.name)));
 check('cada variable aparece en UNA sola fila (ninguna duplicada)', new Set(filasVar.map((f) => f.clave)).size === filasVar.length, String(filasVar.length));
-check('las tres variables que solo tiene el SL CMJ ocupan su fila, con el CMJ vacío', soloU.length === 3, soloU.map((f) => f.vUni.name).join(', '));
+// 24/12/2026: son CUATRO desde que el SL CMJ tiene el índice de aterrizaje ajustado por altura, que el CMJ no puede tener porque su exportación no
+// trae fuerza ni altura por pierna.
+check('las variables que solo tiene el SL CMJ ocupan su fila, con el CMJ vacío', soloU.length === 4, soloU.map((f) => f.vUni.name).join(', '));
 check('las variables de asimetría de VALD (solo CMJ) NO entran si no están seleccionadas', soloB.every((f) => !/asym/i.test(f.vBil.name)), soloB.map((f) => f.vBil.name).join(', '));
 check('«CON IMPULSE 100ms PER LIMB» (solo CMJ, por piernas) sí entra', soloB.some((f) => /per limb/i.test(f.vBil.name)));
 check('las filas del CMJ van primero y las del SL CMJ solo al final', filasVar.findIndex((f) => !f.vBil) > filasVar.findLastIndex((f) => f.vBil));

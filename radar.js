@@ -6,6 +6,7 @@
 import { playerValue, buildReference, evaluate, quantile } from './percentiles.js';
 import { mismoTest } from './nombres.js';
 import { findPremier } from './premier.js';
+import { REFERENCIAS } from './convenio.js';
 
 // Perfil aportado por el usuario (8/11/2026): seis variables del CMJ. «EDRFD/BM» = ECC DECEL RFD (N/s/kg), que coincide con «Eccentric Deceleration RFD / BM (N/s/kg)» de la Premier.
 export const RADAR_PROFILES = [{
@@ -56,20 +57,23 @@ export function profileFromSetting(cfg) {
 }
 
 // Referencias que se pueden mostrar en el radar (9/11/2026). Todas se dibujan como valor ÷ P50 de La Liga (todas las posiciones).
+//
+// 24/12/2026: los RÓTULOS ya no se escriben aquí. El 23/12 se unificó el estilo del radar con `convenio.js` pero no sus nombres, y la misma
+// referencia acabó llamándose de tres formas: «Latest» en el convenio, «Player latest measurement» en esta tabla y «latest measurement» en
+// `pages-radar.js`. Dani lo pidió explícito: «la leyenda será común para todos los documentos». Aquí queda solo lo que es del radar —en qué
+// fila de filtros va cada una y cuál necesita el nombre de la posición—; el nombre lo pone el convenio.
 export const RADAR_REFS = [
-  { key: 'p50', label: 'P50 La Liga', group: 'liga' },
-  { key: 'p75', label: 'P75 La Liga', group: 'liga' },
-  // 26/11/2026: el rótulo lleva el nombre de la posición entre paréntesis —«P50 La Liga (External Midfielder)»—, igual que en el resto del
-  // dashboard. `refLabel` lo compone; aquí va solo la parte fija.
-  { key: 'p50pos', label: 'P50 La Liga', group: 'liga', needsPosition: true },
-  { key: 'p75pos', label: 'P75 La Liga', group: 'liga', needsPosition: true },
-  { key: 'premier50', label: 'P50 Premier League', group: 'premier' },
-  { key: 'premier75', label: 'P75 Premier League', group: 'premier' },
-  { key: 'first', label: 'Player first measurement', group: 'jugador' },
-  { key: 'pa', label: 'Personal Average', group: 'jugador' },
-  { key: 'pb', label: 'Personal Best', group: 'jugador' },
-  { key: 'last', label: 'Player latest measurement', group: 'jugador' },
-];
+  { key: 'p50', group: 'liga' },
+  { key: 'p75', group: 'liga' },
+  { key: 'p50pos', group: 'liga', needsPosition: true },
+  { key: 'p75pos', group: 'liga', needsPosition: true },
+  { key: 'premier50', group: 'premier' },
+  { key: 'premier75', group: 'premier' },
+  { key: 'first', group: 'jugador' },
+  { key: 'pa', group: 'jugador' },
+  { key: 'pb', group: 'jugador' },
+  { key: 'last', group: 'jugador' },
+].map((r) => ({ ...r, label: REFERENCIAS[r.key].rotulo }));
 export const RADAR_REFS_DEFAULT = ['p50', 'premier50', 'pa'];
 export const radarRefsFromSetting = (v) => (Array.isArray(v) ? v.filter((k) => RADAR_REFS.some((r) => r.key === k)) : RADAR_REFS_DEFAULT);
 

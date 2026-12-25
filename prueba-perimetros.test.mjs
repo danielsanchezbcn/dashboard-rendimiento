@@ -3,6 +3,7 @@ import { webcrypto } from 'node:crypto';
 if (!globalThis.crypto?.subtle) globalThis.crypto = webcrypto;
 import * as D from './db.js';
 import * as I from './catalogo-inicial.js';
+import * as ID from './catalogo-definicion.js';  // 24/12/2026: la definición del catálogo salió del sembrador
 let failed = 0; const check = (n, c, x = '') => { console.log(`${c ? 'OK  ' : 'FAIL'} ${n} ${x}`); if (!c) failed++; };
 
 // Un catálogo ya sembrado con la versión 5 (como el del usuario) recibe los perímetros sin tocar nada de lo editado.
@@ -17,7 +18,7 @@ const r = await I.seedInitialCatalog(db);
 const t2 = (await db.tests.toArray()).find((x) => x.name === 'Perímetros');
 const vars = await db.variables.where('testId').equals(t2.id).toArray();
 check('migración v5→v6 añade el test Perímetros con 5 variables', r.migrado && t2.blockKey === 'perimetros' && vars.length === 5, JSON.stringify(r));
-check('nombres tal como los escribió el usuario, cm, por lado, sin dirección', I.PERIMETERS.every((n) => vars.some((v) => v.name === n && v.unit === 'cm' && v.sides === 'LR' && v.direction === null && v.kind === 'raw')));
+check('nombres tal como los escribió el usuario, cm, por lado, sin dirección', ID.PERIMETERS.every((n) => vars.some((v) => v.name === n && v.unit === 'cm' && v.sides === 'LR' && v.direction === null && v.kind === 'raw')));
 check('lo editado por el usuario no se toca', (await db.tests.get(cmj.id)).notes === 'nota del usuario');
 const again = await I.seedInitialCatalog(db);
 check('no se repite', again.migrado === false && (await db.variables.where('testId').equals(t2.id).count()) === 5);

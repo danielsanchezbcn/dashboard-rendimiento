@@ -8,7 +8,7 @@ if (!globalThis.crypto?.subtle) globalThis.crypto = webcrypto;
 import * as D from './db.js';
 import * as C from './catalogo.js';
 import * as I from './catalogo-inicial.js';
-import { testsDelComposite } from './pages-composite.js';
+import { testsDelComposite } from './composite.js'; // 24/12/2026: lógica pura, movida fuera de la pantalla
 import { testsNecesarios } from './composite.js';
 
 let failed = 0;

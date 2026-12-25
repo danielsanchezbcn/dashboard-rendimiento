@@ -6,7 +6,7 @@ import { seedInitialCatalog } from './catalogo-inicial.js';
 import { listCatalog } from './catalogo.js';
 import { expandRelative } from './relativos.js';
 import { withReferenceWeights } from './relaciones.js';
-import { columnasNormativas } from './pages-normativo.js';
+import { columnasNormativas } from './normativo.js'; // 24/12/2026: lógica pura, movida fuera de la pantalla
 import { columnasDeTest, referenciaColumna, tablaPlantilla, rankingVariable, matrizCorrelaciones, escalonCorrelacion, ordenSimilitud, ordenarMatriz } from './teamwide.js';
 import { valorDeJugador } from './asociaciones.js';
 

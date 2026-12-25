@@ -24,8 +24,11 @@ const VARS = [EPV, RFD, IMP, JH, CON, ASIM];
   check('el RFD de deceleración y el impulso excéntrico sí son de la fase excéntrica', EX.esVariableExcentrica(RFD) && EX.esVariableExcentrica(IMP));
   check('la altura y el impulso concéntrico no lo son', !EX.esVariableExcentrica(JH) && !EX.esVariableExcentrica(CON));
   check('una asimetría no entra: se calcula con las dos piernas y se trata aparte', !EX.esVariableExcentrica(ASIM));
-  check('el SL CMJ tiene puerta y el CMJ bilateral no (ForceDecks ya no exporta su velocidad excéntrica)',
-    !!EX.puertaDe({ name: 'SL CMJ' }) && !EX.puertaDe({ name: 'CMJ' }));
+  // 24/12/2026: el CMJ bilateral SÍ tiene puerta. La prueba anterior daba por buena una afirmación mía que era falsa —que ForceDecks ya no exportaba
+  // su velocidad excéntrica—: la exportación del usuario la trae en las 481 sesiones. Cada objetivo es el que propone el artículo para su prueba.
+  check('las dos pruebas tienen puerta, cada una con el objetivo que propone el artículo',
+    EX.puertaDe({ name: 'SL CMJ' })?.sugeridoVel === 0.6 && EX.puertaDe({ name: 'CMJ' })?.sugeridoVel === 1.2);
+  check('y un test cualquiera no tiene puerta', !EX.puertaDe({ name: 'Squat Jump' }));
 }
 
 const ses = (id, epv, extra = {}) => ({ id, testId: 1, values: { [EPV.id]: epv, [RFD.id]: { L: 100, R: 110 }, [JH.id]: { L: 20, R: 22 }, ...extra } });

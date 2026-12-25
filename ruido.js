@@ -138,13 +138,25 @@ export function calidad(te, swc) {
 
 // Devuelve un Map con clave `testId.variableId.lado` y, en cada una, todo lo que se sabe de su ruido.
 // `ultimoPorJugador` sirve para la dispersión entre jugadores (el SWC): una observación por jugador, la más reciente.
-export function ruidoPorColumna(sessions, { ventana = VENTANA_DIAS, minParejas = MIN_PAREJAS } = {}) {
+// `admiteColumna(variableId, antes, despues)` es el mismo filtro de `ruidoDerivado` pero por columna: permite que UNAS variables se construyan con
+// menos parejas que otras. Lo usan las excéntricas (24/12/2026), cuyo suelo de ruido estaba inflado por la técnica del salto: ver confusores.js.
+// Sin él, nada cambia.
+export function ruidoPorColumna(sessions, { ventana = VENTANA_DIAS, minParejas = MIN_PAREJAS, admiteColumna = null } = {}) {
   const parejas = parejasCercanas(sessions, { ventana });
   const acc = new Map();
+  const filtrados = new Set();
   for (const { antes, despues } of parejas) {
     const A = antes.values ?? {}, B = despues.values ?? {};
     for (const vid of Object.keys(A)) {
       if (!B[vid]) continue;
+      if (admiteColumna) {
+        // Tres respuestas: null = esta columna no tiene filtro (y entonces no se marca como filtrada), true = la pareja entra, false = fuera.
+        const r = admiteColumna(Number(vid), antes, despues);
+        if (r !== null && r !== undefined) {
+          filtrados.add(`${despues.testId}.${vid}`);
+          if (!r) continue;
+        }
+      }
       for (const lado of Object.keys(A[vid])) {
         const a = A[vid][lado], b = B[vid][lado];
         if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
@@ -181,7 +193,7 @@ export function ruidoPorColumna(sessions, { ventana = VENTANA_DIAS, minParejas =
       clave: k, testId: Number(testId), variableId: Number(variableId), lado,
       n: e.n, te: e.te, cv: e.cv, media: e.media,
       margen: margen(e.te), mdc95: mdc95(e.te), swc, nEntre: entre.length,
-      calidad: calidad(e.te, swc), ventana,
+      calidad: calidad(e.te, swc), ventana, filtrado: filtrados.has(`${testId}.${variableId}`),
     });
   }
   return out;
@@ -199,9 +211,14 @@ export const claveRuido = (testId, variableId, lado = 'S') => `${testId}.${varia
 //
 // `valorDe(sesion)` lo pone quien llama: así este módulo no necesita saber cómo se define una asimetría, que es cosa del catálogo, y no aparece
 // una segunda definición de «asimetría» —el fallo que ya costó caro dos veces este mes.
-export function ruidoDerivado(sessions, { valorDe, ventana = VENTANA_DIAS, testId = null, minParejas = MIN_PAREJAS } = {}) {
+// 24/12/2026 — `admitePareja` es un filtro opcional sobre las parejas. Nace para las variables excéntricas, cuyo suelo de ruido estaba inflado por
+// la técnica: en el CMJ del usuario, la EDRFD exigía 97,9 N/s/kg para llamar real a un cambio (la mediana de su plantilla es 124), y al construirlo
+// solo con parejas en las que el jugador bajó igual de hondo el umbral bajó a 55,3. Casi la mitad de ese «ruido» no era la medida, era el salto.
+// Quien no pase un filtro deja el suelo de ruido exactamente como estaba: el parámetro es opcional y por defecto no filtra nada.
+export function ruidoDerivado(sessions, { valorDe, ventana = VENTANA_DIAS, testId = null, minParejas = MIN_PAREJAS, admitePareja = null } = {}) {
   const pares = [];
   for (const { antes, despues } of parejasCercanas(sessions, { ventana, testId })) {
+    if (admitePareja && !admitePareja(antes, despues)) continue;
     const a = valorDe(antes), b = valorDe(despues);
     if (Number.isFinite(a) && Number.isFinite(b)) pares.push([a, b]);
   }
@@ -220,5 +237,5 @@ export function ruidoDerivado(sessions, { valorDe, ventana = VENTANA_DIAS, testI
   }
   const entre = [...ult.values()].map((o) => o.valor);
   const swc = swcDe(entre);
-  return { n: e.n, te: e.te, cv: e.cv, media: e.media, margen: margen(e.te), mdc95: mdc95(e.te), swc, nEntre: entre.length, calidad: calidad(e.te, swc), ventana };
+  return { n: e.n, te: e.te, cv: e.cv, media: e.media, margen: margen(e.te), mdc95: mdc95(e.te), swc, nEntre: entre.length, calidad: calidad(e.te, swc), ventana, filtrado: !!admitePareja };
 }

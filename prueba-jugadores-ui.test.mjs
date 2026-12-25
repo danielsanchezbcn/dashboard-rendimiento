@@ -40,22 +40,22 @@ await tick(700);
 
 // ---- Configuración: posiciones (orden configurable), ventana y datos sintéticos
 await go('configuracion');
-let pc = card('Posiciones');
-check('posiciones: vacío, sin precarga', /Todavía no hay posiciones/.test(pc.textContent));
-for (const n of ['Alfa', 'Beta']) { await setVal(field(pc, 'Nueva posición'), n); await click(btn(pc, 'Añadir posición')); pc = card('Posiciones'); }
+let pc = card('Positions');
+check('posiciones: vacío, sin precarga', /No positions yet/.test(pc.textContent));
+for (const n of ['Alfa', 'Beta']) { await setVal(field(pc, 'New position'), n); await click(btn(pc, 'Add position')); pc = card('Positions'); }
 check('posiciones: se añaden al final', cellsOf(pc).map((r) => r[0]).join() === 'Alfa,Beta');
-await click(btn(pc, 'Subir Beta')); pc = card('Posiciones');
+await click(btn(pc, 'Move Beta up')); pc = card('Positions');
 check('posiciones: el orden se puede cambiar', cellsOf(pc).map((r) => r[0]).join() === 'Beta,Alfa');
-await click(btn(pc, 'Bajar Beta')); pc = card('Posiciones');
+await click(btn(pc, 'Move Beta down')); pc = card('Positions');
 check('posiciones: y volver a cambiar', cellsOf(pc).map((r) => r[0]).join() === 'Alfa,Beta');
 check('ventana antropométrica: ya no existe como ajuste (regla de masa más cercana, 8/11)', !$$('h2').some((h) => /Ventana antropométrica/.test(h.textContent)));
-let sc = card('Datos sintéticos');
-check('sintéticos: ninguno al empezar y botón de eliminar desactivado', /No hay datos sintéticos cargados/.test(sc.textContent) && btn(sc, 'Eliminar todos los datos sintéticos').disabled);
-await click(btn(sc, 'Cargar datos sintéticos'), 700);
-sc = card('Datos sintéticos');
-check('sintéticos: cargados y contados', /12 jugadores, 12 alias, 2 posiciones, 18 registros de posición y 36 mediciones/.test(sc.textContent) || /Hay \d+ registros sintéticos/.test(sc.textContent), sc.textContent.match(/Hay \d+ registros[^.]*\./)?.[0]);
-check('sintéticos: no se pueden cargar dos veces', btn(sc, 'Cargar datos sintéticos').disabled);
-check('posiciones: las sintéticas van al final, marcadas, sin reordenar las del usuario', cellsOf(card('Posiciones')).map((r) => r[0]).join() === 'Alfa,Beta,Posición sintética 1,Posición sintética 2' && $$('.badge.sint', card('Posiciones')).length === 2);
+let sc = card('Synthetic demo data');
+check('sintéticos: ninguno al empezar y botón de eliminar desactivado', /No synthetic data loaded/.test(sc.textContent) && btn(sc, 'Delete all synthetic data').disabled);
+await click(btn(sc, 'Load synthetic data'), 700);
+sc = card('Synthetic demo data');
+check('sintéticos: cargados y contados', /12 players, 12 aliases, 2 positions, 18 position records and 36 measurements/.test(sc.textContent) || /There are \d+ synthetic records/.test(sc.textContent), sc.textContent.match(/Hay \d+ registros[^.]*\./)?.[0]);
+check('sintéticos: no se pueden cargar dos veces', btn(sc, 'Load synthetic data').disabled);
+check('posiciones: las sintéticas van al final, marcadas, sin reordenar las del usuario', cellsOf(card('Positions')).map((r) => r[0]).join() === 'Alfa,Beta,Posición sintética 1,Posición sintética 2' && $$('.badge.sint', card('Positions')).length === 2);
 
 // ---- Jugadores
 await go('jugadores');
@@ -174,15 +174,15 @@ const before = JSON.parse(await captured.text());
 check('la copia incluye jugadores, alias, posiciones, historial y antropometría', ['players', 'playerAliases', 'positions', 'playerPositions', 'anthropometry'].every((t) => Array.isArray(before.tables[t])) && before.counts.players === 14 && before.counts.positions === 4 && !('local' in before.tables), JSON.stringify(before.counts));
 await go('configuracion');
 confirmAnswer = false;
-await click(btn(card('Datos sintéticos'), 'Eliminar todos los datos sintéticos'), 400);
-check('eliminar sintéticos: se puede cancelar sin borrar nada', /Eliminación cancelada/.test(text()) && /TODOS los datos sintéticos/.test(confirms.at(-1)));
+await click(btn(card('Synthetic demo data'), 'Delete all synthetic data'), 400);
+check('eliminar sintéticos: se puede cancelar sin borrar nada', /Deletion cancelled/.test(text()) && /ALL synthetic data/.test(confirms.at(-1)));
 confirmAnswer = true;
-await click(btn(card('Datos sintéticos'), 'Eliminar todos los datos sintéticos'), 800);
-check('eliminar sintéticos: eliminados y botón desactivado', /registros sintéticos eliminados/.test(text()) && btn(card('Datos sintéticos'), 'Cargar datos sintéticos').disabled === false);
+await click(btn(card('Synthetic demo data'), 'Delete all synthetic data'), 800);
+check('eliminar sintéticos: eliminados y botón desactivado', /synthetic records deleted/.test(text()) && btn(card('Synthetic demo data'), 'Load synthetic data').disabled === false);
 await go('jugadores');
 check('solo quedan los reales de la temporada actual (Real Uno pasó a previous y no se lista)', cellsOf(card('Lista')).length === 1 && cellsOf(card('Lista'))[0][1] === 'Real Dos' && !/SINTÉTICO/.test(card('Lista').textContent));
 await go('configuracion');
-check('las posiciones reales siguen en su orden y sin sintéticas', cellsOf(card('Posiciones')).map((r) => r[0]).join() === 'Alfa,Beta');
+check('las posiciones reales siguen en su orden y sin sintéticas', cellsOf(card('Positions')).map((r) => r[0]).join() === 'Alfa,Beta');
 // restaurar la copia anterior (con sintéticos)
 await go('copias');
 const rc = card('Restaurar copia');

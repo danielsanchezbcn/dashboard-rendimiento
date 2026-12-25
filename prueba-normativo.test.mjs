@@ -9,7 +9,7 @@ import { createPosition, setMainPosition } from './posiciones.js';
 import { expandRelative } from './relativos.js';
 import { withReferenceWeights } from './relaciones.js';
 import { variacionBase } from './evolucion.js';
-import { columnasNormativas } from './pages-normativo.js';
+import { columnasNormativas } from './normativo.js'; // 24/12/2026: lógica pura, movida fuera de la pantalla
 
 let failed = 0;
 const check = (n, ok, d = '') => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${n} ${ok ? '' : d}`); if (!ok) failed++; };

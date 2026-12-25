@@ -47,7 +47,7 @@ const setFile = async (name, content) => {
 };
 const q = (t) => $$('select').find((s) => s.getAttribute('aria-label') === 'Qué hacer con ' + t);
 await go('configuracion');
-await click(btn(card('Datos sintéticos'), 'Cargar datos sintéticos'), 700);
+await click(btn(card('Synthetic demo data'), 'Load synthetic data'), 700);
 await go('importar');
 await click($$('input[type=radio]').find((r) => /VALD/.test(r.parentElement.textContent)));
 await setFile('vald.csv', csv);

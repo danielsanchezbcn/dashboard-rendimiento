@@ -5,6 +5,9 @@
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { APP_VERSION } from './db.js';
+// 24/12/2026: la regla de qué se publica se IMPORTA del generador, no se copia. Estaba escrita aquí y allí, y al añadir un archivo nuevo
+// solo se cambió una de las dos copias: esta prueba falló por la discrepancia, no por el archivo. Una regla, un sitio.
+import { noSePublica } from './generar-manifiesto.mjs';
 
 let failed = 0;
 const check = (n, ok, d = '') => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${n} ${ok ? '' : d}`); if (!ok) failed++; };
@@ -15,8 +18,6 @@ const grandes = (man.grandes ?? []).map((g) => g.a);
 const cubiertos = new Set([...archivos, ...grandes]);
 
 // Archivos que NO se publican: se generan al construir `libs.js` o solo existen para desarrollar.
-const noSePublica = (f) => ['libs-fuente.js', 'fflate-sync.js', 'package.json', 'package-lock.json', 'manifiesto.json', 'generar-manifiesto.mjs'].includes(f)
-  || /^prueba-|\.(md|cjs)$/.test(f) || /^(dump-stores|probe-)/.test(f);
 
 // 1) El manifiesto está al día: cada archivo existe y su huella y su tamaño son los de ahora.
 const desfase = [];

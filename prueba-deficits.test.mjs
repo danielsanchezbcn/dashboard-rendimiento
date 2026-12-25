@@ -8,7 +8,7 @@ import { listCatalog } from './catalogo.js';
 import { createPosition, setMainPosition } from './posiciones.js';
 import { expandRelative } from './relativos.js';
 import { withReferenceWeights } from './relaciones.js';
-import { columnasNormativas } from './pages-normativo.js';
+import { columnasNormativas } from './normativo.js'; // 24/12/2026: lógica pura, movida fuera de la pantalla
 import { deficitsDeTest } from './pages-deficits.js';
 
 let failed = 0;

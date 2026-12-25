@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { createDb, initDb } from './db.js';
-import { classText, compareWithSquad, fitLoadVelocity, parseFvGrid, cleanPoints, addFvProfile, updateFvProfile, deleteFvProfile, referenceFrom, FV_REFERENCE_DEFAULT } from './fuerzavelocidad.js';
+import { classText, compareWithLaLiga, fitLoadVelocity, parseFvGrid, cleanPoints, addFvProfile, updateFvProfile, deleteFvProfile, referenceFrom, FV_REFERENCE_DEFAULT } from './fuerzavelocidad.js';
 let fail = 0; const check = (n, ok, d = '') => { console.log((ok ? 'OK   ' : 'FAIL ') + n + (ok ? '' : ' ' + d)); if (!ok) fail = 1; };
 const close = (a, b, e = 1e-9) => Math.abs(a - b) < e;
 const rejects = async (fn) => { try { await fn(); return null; } catch (e) { return e.message; } };
@@ -49,14 +49,14 @@ sq[14] = { id: 14, jerseyName: 'S', synthetic: 1 }; profs.push({ id: 20, playerI
 sq[15] = { id: 15, jerseyName: 'O' }; profs.push({ id: 21, playerId: 15, date: '2026-10-01', exercise: 'Press', fdmVelocity: 0.33, points: ansu });
 profs.push({ id: 22, playerId: 1, date: '2026-01-01', exercise: 'Sentadilla', fdmVelocity: 0.33, points: ansu }); // más antiguo del jugador 1: no cuenta
 const cur = profs.find((x) => x.playerId === 13);
-const cmp = compareWithSquad({ profiles: profs, players: sq, anthropometry: an, playerId: 13, current: { ...cur, exercise: 'SENTADILLA ' }, minN: 10 });
+const cmp = compareWithLaLiga({ profiles: profs, players: sq, anthropometry: an, playerId: 13, current: { ...cur, exercise: 'SENTADILLA ' }, minN: 10 });
 check('comparación: N = 12 (sin él, sin sintético, sin otro ejercicio, un perfil por jugador)', cmp.every((r) => r.ev.n === 12), cmp.map((r) => r.ev.n).join());
 // 30/11/2026, pedido del usuario: percentil SOLO para 1RM estimado, Fo÷masa, Vo y potencia óptima. La pendiente sale de aquí.
 check('las métricas con percentil son exactamente las cuatro pedidas', cmp.map((r) => r.key).join() === 'rm1,rel,vo,pmax', cmp.map((r) => r.key).join());
 check('las cuatro llevan color y dirección «más alto es mejor»', cmp.every((r) => r.direction === 'higher' && r.ev.band !== null), JSON.stringify(cmp.map((r) => [r.key, r.direction, r.ev?.band])));
 check('la pendiente ya no se compara con la plantilla', !cmp.some((r) => r.key === 'slope'));
-const few = compareWithSquad({ profiles: profs.slice(0, 5), players: sq, anthropometry: an, playerId: 5, current: profs[4], minN: 10 });
+const few = compareWithLaLiga({ profiles: profs.slice(0, 5), players: sq, anthropometry: an, playerId: 5, current: profs[4], minN: 10 });
 check('muestra insuficiente: sin percentil y con el motivo', few[0].ev.percentileStat === null && /Insufficient/.test(few[0].ev.reason));
-const noMass = compareWithSquad({ profiles: profs, players: sq, anthropometry: [], playerId: 13, current: cur, minN: 10 });
+const noMass = compareWithLaLiga({ profiles: profs, players: sq, anthropometry: [], playerId: 13, current: cur, minN: 10 });
 check('sin masa de nadie: Fo ÷ masa sin valor; Vo sí', noMass.find((r) => r.key === 'rel').value === null && noMass.find((r) => r.key === 'vo').value !== null);
 process.exit(fail);

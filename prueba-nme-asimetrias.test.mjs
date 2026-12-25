@@ -2,7 +2,8 @@
 // de un solo sitio, que la cadera no mande nada a Déficits (no hay umbral acordado) y que el Toe-Touch no entre nunca.
 import 'fake-indexeddb/auto';
 import { createDb, initDb } from './db.js';
-import { seedInitialCatalog, grupoNme, ordenNme, GRUPOS_NME, ORDEN_GRUPOS_NME } from './catalogo-inicial.js';
+import { grupoNme, ordenNme, GRUPOS_NME, ORDEN_GRUPOS_NME } from './catalogo-definicion.js';
+import { seedInitialCatalog } from './catalogo-inicial.js';
 import { listCatalog } from './catalogo.js';
 import { addManualSession } from './alta-manual.js';
 import { asimetriasNme, deficitsAsimetriaNme, TESTS_ASIMETRIA, textoDiferencia, textoMayor, textoValorLado, esTestConAsimetriaNme } from './nme-asimetrias.js';

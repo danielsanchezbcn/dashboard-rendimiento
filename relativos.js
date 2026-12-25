@@ -6,17 +6,21 @@
 import { G, massNearest, legNearest } from './relaciones.js';
 import { isIsoDerived, isoHoldValues, rmEstimate } from './isohold.js';
 import { todayIso } from './fechas.js';
-import { SW_FACTOR_DEFAULT } from './catalogo.js';
+import { SW_FACTOR_DEFAULT, landingIndex } from './catalogo.js';
 
 // LOAD_BW (23/11/2026, petición del usuario para el Leg Press 45° 8RM): el origen es una CARGA EN KILOS, no una fuerza en newtons, así que no se divide
 // por g. Carga ÷ masa corporal × 100, con la masa medida más cercana a la FECHA DE LA SESIÓN (o el peso de referencia), que es el criterio general del
 // dashboard. No se confunde con ISO_LOAD_BW, que es el de los iso-hold y usa a propósito la masa más cercana a HOY. Vale para carga única y por pierna.
 export const REL_OPS = ['REL_BW', 'REL_SW', 'REL_LEVER', 'LOAD_BW'];
+// 24/12/2026 — El índice de aterrizaje (`LANDING_IDX`) también se calcula al vuelo y tampoco se guarda, pero NO es una relativa: no divide por la masa
+// corporal sino por la altura que ha saltado esa misma pierna, así que no necesita antropometría y nunca se queda sin dato por falta de masa. Por eso
+// tiene su propio reconocedor en vez de entrar en `REL_OPS`, donde heredaría el aviso de «sesiones sin masa previa» que aquí no significaría nada.
+export const esIndiceAterrizaje = (v) => v?.kind === 'derived' && v?.formula?.op === 'LANDING_IDX' && v.formula.operands?.length === 2;
 export const esCargaRelativa = (v) => v?.formula?.op === 'LOAD_BW';
 export const isRelative = (v) => v?.kind === 'derived' && REL_OPS.includes(v.formula?.op) && v.formula.operands?.length === 1;
-export const isViewable = (v) => !v.archived && (v.kind === 'raw' || isRelative(v) || isIsoDerived(v));
+export const isViewable = (v) => !v.archived && (v.kind === 'raw' || isRelative(v) || isIsoDerived(v) || esIndiceAterrizaje(v));
 // ¿Hay datos para mostrar la variable? Una relativa se ofrece si hay dato de origen, aunque falte la masa (entonces se explica por qué no hay valor).
-export const hasData = (v, sessions) => sessions.some((s) => s.values?.[v.id] || ((isRelative(v) || isIsoDerived(v)) && s.values?.[v.formula.operands[0]]));
+export const hasData = (v, sessions) => sessions.some((s) => s.values?.[v.id] || ((isRelative(v) || isIsoDerived(v) || esIndiceAterrizaje(v)) && s.values?.[v.formula.operands[0]]));
 // En los tests isométricos (los únicos con variables relativas BW/SW) la medida relativa va ANTES que su valor absoluto y es la que se muestra por defecto.
 export function orderVars(vars) {
   const rel = vars.filter(isRelative);
@@ -57,7 +61,8 @@ export function expandRelative(variables, testId, sessions, anthropometry, ctx =
   const test = ctx?.tests?.find((t) => t.id === testId);
   const iso = test ? isoHoldValues({ variables, test, sessions, ctx, anthropometry, today }) : null;
   const rm = variables.filter((v) => v.testId === testId && isIsoDerived(v) && v.formula.op === 'RM_EST');
-  if (!rels.length && !iso && !rm.length) return { sessions, omitted: {} };
+  const idx = variables.filter((v) => v.testId === testId && esIndiceAterrizaje(v));
+  if (!rels.length && !iso && !rm.length && !idx.length) return { sessions, omitted: {} };
   const byPlayer = new Map();
   for (const a of anthropometry) (byPlayer.get(a.playerId) ?? byPlayer.set(a.playerId, []).get(a.playerId)).push(a);
   const omitted = { ...(iso?.omitted ?? {}), ...Object.fromEntries(rels.map((r) => [r.id, 0])), ...Object.fromEntries(rm.map((r) => [r.id, 0])) };
@@ -71,6 +76,21 @@ export function expandRelative(variables, testId, sessions, anthropometry, ctx =
       if (e === null) { omitted[r.id]++; continue; }
       values ??= { ...s.values };
       values[r.id] = e;
+    }
+    // El índice de aterrizaje, lado a lado: fuerza del lado ÷ altura del MISMO lado. Cruzar los lados daría un número sin significado, así que si a un
+    // lado le falta cualquiera de los dos datos, ese lado se queda sin índice y el otro se calcula igual.
+    for (const r of idx) {
+      const fuerza = s.values?.[r.formula.operands[0]];
+      const altura = s.values?.[r.formula.operands[1]];
+      if (!fuerza || !altura) continue;
+      const v = {};
+      for (const k of ['L', 'R', 'S']) {
+        const x = landingIndex(fuerza[k], altura[k]);
+        if (x !== null) v[k] = x;
+      }
+      if (!Object.keys(v).length) continue;
+      values ??= { ...s.values };
+      values[r.id] = v;
     }
     for (const r of rels) {
       const src = s.values?.[r.formula.operands[0]];

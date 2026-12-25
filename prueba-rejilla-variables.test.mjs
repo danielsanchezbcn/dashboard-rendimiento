@@ -2,7 +2,8 @@
 // el gráfico grande y cada miniatura salen de la MISMA función, `calculoVariable`, así que no pueden contar cosas distintas de la misma variable.
 // Antes el cálculo vivía suelto dentro del componente; con la rejilla habría que ejecutarlo N veces, y escribirlo dos veces es el error que este
 // proyecto ya ha pagado otras veces. Estas comprobaciones fijan: misma entrada → mismo resultado, los filtros mandan en todas, y los lados.
-import { calculoVariable, conCrucesCero } from './pages-evolucion.js';
+import { calculoVariable } from './pages-evolucion.js';
+import { conCrucesCero } from './grafico-config.js'; // 24/12/2026: la capa de dibujo salió de pages-evolucion al repartirlo
 
 let failed = 0;
 const check = (name, cond, extra = '') => { console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`); if (!cond) failed++; };

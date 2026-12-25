@@ -99,7 +99,8 @@ if (bloque) {
 // guarda los colores DENTRO de la configuración con la que se creó, así que un cambio de CSS no le llega. Si alguien quita esa
 // dependencia del efecto, el gráfico se queda con el texto blanco sobre fondo blanco y desaparece sin dar ningún error.
 {
-  for (const f of ['pages-evolucion.js', 'pages-fv.js']) {
+  // 24/12/2026: el componente de lienzo salió de 'pages-evolucion.js' a 'grafico-config.js' al repartir aquel fichero. El guardia sigue al código.
+  for (const f of ['grafico-config.js', 'pages-fv.js']) {
     const src = readFileSync(new URL('./' + f, import.meta.url), 'utf8');
     check(`${f}: el gráfico de lienzo se reconstruye cuando cambia el modo de color`, /modoGraficos\(\)\s*\]/.test(src));
   }

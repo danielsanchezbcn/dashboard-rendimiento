@@ -57,7 +57,7 @@ const csv = [
 ].join('\n');
 
 await go('configuracion');
-await click(btn(card('Datos sintéticos'), 'Cargar datos sintéticos'), 700);
+await click(btn(card('Synthetic demo data'), 'Load synthetic data'), 700);
 await go('importar');
 check('paso 1: sin importaciones previas', /Todavía no se ha importado ningún fichero/.test(text()));
 await setFile('demo.csv', csv);

@@ -4,7 +4,8 @@
 // rango de TODA la base, y que «menor flexibilidad en la X» señale la pierna correcta en cada variable (el psoas va al revés que los demás).
 import 'fake-indexeddb/auto';
 import { createDb, initDb } from './db.js';
-import { seedInitialCatalog, PERIMETERS } from './catalogo-inicial.js';
+import { PERIMETERS } from './catalogo-definicion.js';
+import { seedInitialCatalog } from './catalogo-inicial.js';
 import { listCatalog } from './catalogo.js';
 import { claveIso, esIsoConPerimetros, variableRelativa, perimetrosDe, testPareja, ratioIso, entradasRatio, evaluaRatio, bandaDeRatio, tramoDeRatio, esHallazgoRatio, ladoDelTramo, TRAMOS_RATIO, textoTramosRatio, ratioIsoTodos, ordenarRatio, ORDENES_RATIO, PERIMETROS_ISO, KNEE_ISO, ANKLE_ISO } from './iso-perimetros.js';
 import { ejeLongitudinal, rangoGlobal } from './percentiles.js';
@@ -140,7 +141,7 @@ check('el criterio es simétrico: alejarse lo mismo del centro por arriba o por 
 check('no hay huecos entre tramos: cualquier ratio tiene color', [0.5, 1.05, 1.15, 1.25, 1.299, 1.35, 1.4999, 1.505, 1.55, 1.65, 1.705, 3].every((v) => bandaDeRatio(v) !== null));
 check('los tramos se encadenan sin solaparse', TRAMOS_RATIO.every((t, i) => i === 0 || t.desde === TRAMOS_RATIO[i - 1].hasta));
 check('sin ratio no hay color inventado', bandaDeRatio(null) === null && bandaDeRatio(NaN) === null && tramoDeRatio(undefined) === null);
-check('el criterio se puede escribir en una línea, con los dos lados de cada color', /green: 1\.30 to 1\.50/.test(textoTramosRatio()) && /red: below 1\.10 or above 1\.70/.test(textoTramosRatio()));
+check('el criterio se puede escribir en una línea, con los dos lados de cada color', /green: 1,30 to 1,50/.test(textoTramosRatio()) && /red: below 1,10 or above 1,70/.test(textoTramosRatio()));
 // Lo que decide si una pierna entra en Déficits y hacia qué lado está desequilibrada.
 check('entran en Déficits los naranjas y los rojos, de los dos lados, y no los amarillos ni los verdes',
   esHallazgoRatio(1.0) && esHallazgoRatio(1.15) && esHallazgoRatio(1.65) && esHallazgoRatio(1.9) && !esHallazgoRatio(1.25) && !esHallazgoRatio(1.4) && !esHallazgoRatio(1.55));
