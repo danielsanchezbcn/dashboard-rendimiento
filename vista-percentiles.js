@@ -8,7 +8,7 @@ import { useApp } from './context.js';
 import { useLoad, agruparFiltros, SelectorVariable } from './componentes.js';
 import { fmtDay } from './fechas.js';
 import { asimetriaDeSesion, AJUSTE_CONFIANZA, CONFIANZA_DEFECTO } from './asimetria-contexto.js';
-import { estiloRef, rotuloRef } from './convenio.js';
+import { estiloRef, rotuloRef, BASES as BASES_CONVENIO, rotuloBase } from './convenio.js';
 import { getSetting } from './db.js';
 import { expandRelative } from './relativos.js';
 import { pairContext } from './isohold.js';
@@ -26,16 +26,17 @@ import { isRelative, relFactor } from './relativos.js';
 import { Copiable } from './copiar.js';
 import { ICONO_LALIGA, ICONO_PREMIER, ICONO_NATERA } from './iconos.js';
 import { dn } from './nombres.js';
-import { nf as nfBase } from './util.js';
+
+import { confusoresDe, margenesConfusores, filtroParejas } from './confusores.js';
 
 // 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
 // (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
 // decimales de esta pantalla se conservan; la implementación es una sola.
-const nf = (n, d = 1) => nfBase(n, d);
-const nfv = (n) => nf(n, 2);
+import { nf, nf2 as nfv } from './util.js';
+
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const SIDE = { L: 'Left', R: 'Right', S: 'Value' };
-const BASIS = { pa: 'Personal Average', last: 'Latest' };
+const BASIS = { pa: rotuloBase('pa'), last: rotuloBase('last') };
 
 // LA insignia de percentil del dashboard: el número que enseña es SIEMPRE `percentilePerf`, el percentil ya corregido por la dirección de la
 // variable. 20/12/2026 (decisión del usuario): «Relaciones» y «DSI / EUR» dibujaban su propia insignia, con el mismo aspecto pero con el percentil
@@ -129,7 +130,16 @@ export function useRefData(test) {
     // recorre todas las sesiones de la plantilla y con 21 variables en la rejilla se repetiría veintiuna veces. El margen sale de las parejas de
     // sesiones próximas en el tiempo de TODOS los jugadores (no solo del que se mira): con una mediana de 3 sesiones por jugador, un margen propio
     // casi nunca llegaría al mínimo de parejas. La clave del mapa es `testId.variableId.lado`.
-    const ruido = ruidoPorColumna(sessions, {});
+    // 24/12/2026: las variables EXCÉNTRICAS construyen su suelo de ruido solo con parejas en las que el jugador se movió igual. En el CMJ del
+    // usuario, la EDRFD exigía un cambio de 97,9 N/s/kg para llamarlo real, con una mediana de plantilla de 124: el gráfico no podía detectar nada.
+    // Filtrando las parejas en las que la profundidad o la velocidad de bajada cambiaron de verdad, el umbral baja a 55,3. Ver confusores.js.
+    const confusores = confusoresDe(test.id, variables);
+    const margenesConf = margenesConfusores(sessions, confusores, { testId: test.id });
+    const porId = new Map(variables.map((v) => [v.id, v]));
+    const admiteColumna = confusores.length
+      ? (vid, antes, despues) => { const f = filtroParejas(porId.get(vid), confusores, margenesConf); return f ? f(antes, despues) : null; }
+      : null;
+    const ruido = ruidoPorColumna(sessions, { admiteColumna });
     // El ruido de una ASIMETRÍA no es el de un lado: hay que medirlo sobre la propia asimetría, sesión a sesión. Mapa aparte, con la misma clave
     // más el sufijo `.ASIM`, calculado solo para las variables que tienen las dos piernas.
     const ruidoAsim = new Map();
@@ -139,7 +149,7 @@ export function useRefData(test) {
       const r = ruidoDerivado(sessions, { testId: test.id, valorDe: (s) => asimetriaDeSesion(v, s) });
       if (r) ruidoAsim.set(`${test.id}.${v.id}.ASIM`, r);
     }
-    return { sessions, players, records, positions, ruido, ruidoAsim, umbralesExc, confianza: Number(confRaw) === 90 ? 90 : CONFIANZA_DEFECTO, minN: Number.isInteger(minN) && minN >= 1 ? minN : MIN_N_DEFAULT };
+    return { sessions, players, records, positions, ruido, ruidoAsim, confusores, margenesConf, umbralesExc, confianza: Number(confRaw) === 90 ? 90 : CONFIANZA_DEFECTO, minN: Number.isInteger(minN) && minN >= 1 ? minN : MIN_N_DEFAULT };
   }, [db, test?.id ?? null, version]);
   return data;
 }
@@ -175,7 +185,7 @@ export function refContext({ refData, test, variable, sides, filters, playerId, 
   return { entries: ent, plRef, lines, info, evalValor, minN, histories, playersById };
 }
 
-const BASES = [['last', 'Latest'], ['pb', 'Personal Best'], ['pa', 'Personal Average']];
+const BASES = BASES_CONVENIO;
 
 // Escala «Benchmark-Contextualized Positioning» de la variable seleccionada. (El cuadro de percentiles es ahora «Normative Benchmarking», en pages-normativo.js.)
 // Con dos lados, la referencia de La Liga es UNA sola (los valores de ambos lados de todos los jugadores juntos), así que hay un único P50.
@@ -222,7 +232,7 @@ export function PercentilesPanel({ player, test, variable, mine, q, setQ, filter
   const baseOff = (b) => baseRows(b).length === 0;
   const refOff = (k) => REFS.find((r) => r[0] === k)[2] == null;
   const toggleSm = (k, on) => setQ({ sm: (on ? [...chosenSm, k] : chosenSm.filter((x) => x !== k)).join(',') || 'none' });
-  const filas = [BASES[2], BASES[1], BASES[0]].filter(([b]) => chosenSm.includes(b) && !baseOff(b)).map(([b, n]) => { const rows = baseRows(b); return { base: b, etiqueta: b === 'pa' ? 'Personal Average' : b === 'pb' ? 'Personal Best' : etiquetaActual, base: b, rows, asym: sides.length === 2 && rows.length === 2 ? asymmetryPct(rows[0].value, rows[1].value) : null }; });
+  const filas = [BASES[2], BASES[1], BASES[0]].filter(([b]) => chosenSm.includes(b) && !baseOff(b)).map(([b, n]) => { const rows = baseRows(b); return { base: b, etiqueta: b === 'pa' || b === 'pb' ? rotuloBase(b) : etiquetaActual, base: b, rows, asym: sides.length === 2 && rows.length === 2 ? asymmetryPct(rows[0].value, rows[1].value) : null }; });
   const refsSel = REFS.filter(([k]) => chosenSm.includes(k) && !refOff(k)).map(([k, n, v, color, icon, txt, premier]) => ({ key: k, v, icon, color, txt, premier, dash: false, label: `${n}: ${nfv(v)} ${unit ?? ''}` }));
   const insuf = filas.some((f) => f.rows.some((r) => r.ev.n && !r.ev.sufficient));
   // Filtros en cuatro filas (13/11/2026): medidas del jugador, La Liga, Premier League y Natera. El orden y el reparto los decide `agruparFiltros`, compartido con el radar y el gráfico longitudinal.
