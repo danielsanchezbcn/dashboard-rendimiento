@@ -178,7 +178,7 @@ export function refContext({ refData, test, variable, sides, filters, playerId, 
   const info = (value, basis = 'last') => {
     if (!Number.isFinite(value)) return [];
     const ev = evalValor(value, basis, null);
-    const ll = !ev.sufficient ? `insufficient sample (N = ${ev.n}, min ${ev.minN})` : ev.percentilePerf != null ? `${nf(ev.percentilePerf, 0)}` : `P${nf(ev.percentileStat, 0)} (statistical, no colour)`;
+    const ll = !ev.sufficient ? `too few players (N = ${ev.n}, min ${ev.minN})` : ev.percentilePerf != null ? `${nf(ev.percentilePerf, 0)}` : `P${nf(ev.percentileStat, 0)} (statistical, no colour)`;
     const pl = plRef ? placeAgainstPremier(plRef, value) : null;
     return [`La Liga percentile: ${ll}`, `Premier League: ${plRef ? (pl?.placed ? pl.text + (plRef.estimated ? ' (estimated)' : '') : 'not placed') : 'no reference'}`];
   };
@@ -238,12 +238,12 @@ export function PercentilesPanel({ player, test, variable, mine, q, setQ, filter
   // Filtros en cuatro filas (13/11/2026): medidas del jugador, La Liga, Premier League y Natera. El orden y el reparto los decide `agruparFiltros`, compartido con el radar y el gráfico longitudinal.
   const filtros = [
     ...BASES.map(([b, n]) => ({ key: b, label: b === 'last' ? etiquetaActual : n, off: baseOff(b), why: baseOff(b) ? 'No valid sessions in the period.' : '' })),
-    ...REFS.map(([k, n]) => ({ key: k, label: n, off: refOff(k), why: refOff(k) ? (k.startsWith('premier') ? 'This variable is not in the Premier League tables.' : k.endsWith('pos') && posJugador == null ? 'The player has no main position.' : `Insufficient sample (minimum ${minN} players).`) : '' })),
+    ...REFS.map(([k, n]) => ({ key: k, label: n, off: refOff(k), why: refOff(k) ? (k.startsWith('premier') ? 'This variable is not in the Premier League tables.' : k.endsWith('pos') && posJugador == null ? 'The player has no main position.' : `Too few players (minimum ${minN}).`) : '' })),
   ];
   const escala = html`<section class="refs"><fieldset class="modes filas"><legend class="sec-titulo">Benchmark-Contextualized Positioning</legend>
       ${vars.length > 1 ? html`<${SelectorVariable} vars=${vars} value=${variable.id} onChange=${(v) => setQ({ v })} ancla="escala" />` : null}
       ${agruparFiltros(filtros).map((fila, i) => html`<div class="ref-fila" key=${'f' + i}>${fila.map((o) => html`<label class="check" key=${o.key} title=${o.why}><input type="checkbox" disabled=${o.off} checked=${!o.off && chosenSm.includes(o.key)} onChange=${(e) => toggleSm(o.key, e.target.checked)} /> ${o.label}</label>`)}</div>`)}</fieldset>
     ${filas.length ? html`<${EscalaG4} filas=${filas} refs=${refsSel} unit=${unit} />` : html`<p class="muted">Check at least one player marker (Latest, Personal Best or Personal Average) to see the scale.</p>`}
-    ${insuf ? html`<p class="status warn">Insufficient sample to classify: no median is drawn and no colour is applied (N below ${minN}).</p>` : null}</section>`;
+    ${insuf ? html`<p class="status warn">Too few players to classify: no median is drawn and no colour is applied (N below ${minN}).</p>` : null}</section>`;
   return escala;
 }

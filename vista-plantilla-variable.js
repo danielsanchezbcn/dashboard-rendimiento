@@ -101,7 +101,10 @@ function EscalaG4({ groups, sides, unit, originId, hrefFor, cambioDe = null, con
     <p class="muted">No external references (percentiles and «La Liga» arrive in phase 5c). Each marker opens that player on this test.</p></section>`;
 }
 
-const TEXTO_CAMBIO = { mejora: 'Better (real change)', empeora: 'Worse (real change)', ruido: '≈ within noise', 'sin-direccion': 'Changes (real change)' };
+// 27/12/2026: las cuatro entradas siguen ahora el MISMO patrón. Antes tres decían «(real change)» y la cuarta se salía con «≈ within noise»,
+// que además era la única que usaba jerga. El paréntesis desaparece de la negativa porque ahí no hay dirección que calificar: no es «peor de
+// forma no fiable», es que no se ha podido confirmar que haya cambiado nada.
+const TEXTO_CAMBIO = { mejora: 'Better (reliable change)', empeora: 'Worse (reliable change)', ruido: 'No reliable change', 'sin-direccion': 'Changes (reliable change)' };
 
 // El pie del gráfico. Dice lo que significan el círculo hueco y los colores, y cuántos jugadores hay en cada caso: sin ese recuento, un gráfico
 // mayoritariamente gris parece roto, cuando lo que dice es que la mayoría de los cambios no superan lo que el test es capaz de detectar.
@@ -120,7 +123,7 @@ function LeyendaCambio({ rows, sides, cambioDe }) {
   const trozos = [
     n.mejora ? `${q('mejora')} better` : null,
     n.empeora ? `${q('empeora')} worse` : null,
-    n.ruido ? `${q('ruido')} ≈ within noise` : null,
+    n.ruido ? `${q('ruido')} with no reliable change` : null,
     n['sin-direccion'] ? `${q('sin-direccion')} change (the variable does not say whether higher is better)` : null,
     n.sinAnterior ? `${q('sinAnterior')} with no previous session` : null,
   ].filter(Boolean);
@@ -128,7 +131,7 @@ function LeyendaCambio({ rows, sides, cambioDe }) {
     <span class="esc-k"><svg viewBox="0 0 34 12" width="34" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" class="esc-previo" stroke="var(--text)" /><circle cx="28" cy="6" r="5" fill="var(--surface)" stroke="var(--text)" stroke-width="1.5" /></svg> previous session → latest</span>
     <span class="esc-k"><svg viewBox="0 0 22 12" width="22" height="12" aria-hidden="true"><line x1="2" x2="20" y1="6" y2="6" class="esc-cambio esc-mejora" /></svg> better</span>
     <span class="esc-k"><svg viewBox="0 0 22 12" width="22" height="12" aria-hidden="true"><line x1="2" x2="20" y1="6" y2="6" class="esc-cambio esc-empeora" /></svg> worse</span>
-    <span class="esc-k"><svg viewBox="0 0 22 12" width="22" height="12" aria-hidden="true"><line x1="2" x2="20" y1="6" y2="6" class="esc-cambio esc-ruido" /></svg> ≈ within noise</span>
+    <span class="esc-k"><svg viewBox="0 0 22 12" width="22" height="12" aria-hidden="true"><line x1="2" x2="20" y1="6" y2="6" class="esc-cambio esc-ruido" /></svg> no reliable change</span>
     <span class="esc-k"><svg viewBox="0 0 22 12" width="22" height="12" aria-hidden="true"><line x1="2" x2="20" y1="6" y2="6" class="esc-cambio esc-mejora esc-sin-margen" /></svg> dashed: no known margin</span>
     ${trozos.length ? html`<span class="esc-cuenta">${trozos.join(' · ')}.</span>` : null}
     ${n.sinMargen ? html`<span class="esc-cuenta">Of the changes drawn, ${n.sinMargen} are of variables with no reliability data (${MIN_PAREJAS} pairs of close sessions are needed): they are shown, but there was nothing to check them against.</span>` : null}
