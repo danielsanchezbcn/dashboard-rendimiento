@@ -23,11 +23,15 @@ export const GradoCohen = ({ ev, conSd = true, conGrupo = false, fiab = null }) 
   if (!d) return html`<span class="muted" title=${ev.razon ?? 'No asymmetry measured'}>${ev.magnitud === null ? '—' : conGrupo ? 'no La Liga grade' : 'no grade'}</span>`;
   // 23/12/2026: este rótulo «+1,4 SD» estaba escrito a mano aquí y además existía en cohen.js como `textoSd`. Dos veces el mismo texto.
   const sd = textoSd(ev.sd);
-  const titulo = `${d.titulo}: ${d.rango}. In La Liga (N = ${ev.n}) the mean of this asymmetry is ${nf(ev.bandas.media, 1)} and the thresholds are ${nf(ev.bandas.limite05, 1)} and ${nf(ev.bandas.limite1, 1)}.`;
+  const prov = ev.bandas?.provisional ? ` ${ev.bandas.razonProvisional}` : '';
+  const titulo = `${d.titulo}: ${d.rango}. In La Liga (N = ${ev.n}) the mean of this asymmetry is ${nf(ev.bandas.media, 1)} and the thresholds are ${nf(ev.bandas.limite05, 1)} and ${nf(ev.bandas.limite1, 1)}.${prov}`;
   // 23/12/2026, observación del usuario: el grado se pintaba con `.band`, las MISMAS clases que los percentiles, así que las dos cosas se
   // leían como la misma escala cuando no lo son —el percentil compara al jugador con la liga, el grado compara su asimetría con la de su
   // plantilla—. Ahora es fondo negro y letra de color: misma forma, lectura distinta, imposible confundirlas de un vistazo.
-  const sinConfirmar = fiab === 'dentro' || fiab === 'sin-datos';
+  // 27/12/2026: una banda PROVISIONAL —montada sobre menos jugadores de los que pide el ajuste— se dibuja igual que una asimetría sin confirmar.
+  // Las dos cosas significan «no te apoyes en esto todavía», aunque por motivos distintos: una porque una repetición podría borrar la asimetría,
+  // la otra porque el listón que la juzga descansa sobre poca gente. El `title` dice cuál de las dos es, que es donde la diferencia importa.
+  const sinConfirmar = fiab === 'dentro' || fiab === 'sin-datos' || !!ev.bandas?.provisional;
   const clase = `grado-band g-${d.banda}${sinConfirmar ? ' grado-sin-confirmar' : ''}`;
   return html`<span class="grado-cohen" title=${titulo}><span class=${clase}>${conGrupo ? `${d.titulo} in La Liga` : d.titulo}</span>${conSd && sd ? html`<small>${sd}</small>` : null}</span>`;
 };

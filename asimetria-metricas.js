@@ -44,7 +44,8 @@ function PildoraGrado({ ev, x, y, ancla = 'start', conGrupo = false, fiab = null
   const texto = conGrupo ? `${d.titulo} in La Liga` : d.titulo;
   const w = texto.length * 7.1 + 18, h = 17;
   const x0 = ancla === 'end' ? x - w : x;
-  const sinConfirmar = fiab === 'dentro' || fiab === 'sin-datos';
+  // 27/12/2026: el trazo discontinuo marca también la banda PROVISIONAL, montada sobre menos jugadores de los que pide el ajuste.
+  const sinConfirmar = fiab === 'dentro' || fiab === 'sin-datos' || !!ev.bandas?.provisional;
   return html`<g class=${`grado-svg gs-${d.banda}`}>
     <rect x=${x0} y=${y - h + 4} width=${w} height=${h} rx=${h / 2} stroke-dasharray=${sinConfirmar ? '4 3' : null} />
     <text x=${x0 + w / 2} y=${y - 3} text-anchor="middle">${texto}</text>

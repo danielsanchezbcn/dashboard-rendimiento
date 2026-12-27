@@ -6,20 +6,71 @@
 // `catalogo-inicial.js` solo para leer una constante —`PERIMETERS`, `ELY_TEST`, `GRUPOS_NME`— y con ella se traían de dependencia las
 // seiscientas líneas que REESCRIBEN la base de datos del usuario. Un módulo que necesita un nombre de test no debe depender de eso.
 // Aquí no hay una sola línea que escriba: son datos y funciones puras.
-import { ISO_PAIRS } from './isohold.js';
 import { mismoTest } from './nombres.js';
 import { HIP_TEST, ESCALA_ROM, ESCALA_IMPINGEMENT } from './hip.js';
 import { TOBILLO_TEST } from './tobillo.js';
 
 export const BLOCKS = [
-  { key: 'fuerza', name: 'Manifestaciones de la fuerza' },
+  { key: 'fuerza', name: 'Strength manifestations' },
   // 24/12/2026: se llamaba «Perímetros». El 10/11/2026 Dani pidió renombrar esa pestaña del perfil a «Datos antropométricos» («antes
   // Perímetros»), pero el cambio se hizo SOLO en la barra de pestañas, que llevaba el nombre escrito a mano, y nunca llegó a la fila de la
   // base de datos: el editor de catálogo siguió diciendo «Perímetros». Dos nombres para el mismo bloque durante mes y medio. Ahora la barra
   // lee el nombre del catálogo, así que el nombre bueno tiene que estar AQUÍ, que es de donde sale.
-  { key: 'perimetros', name: 'Datos antropométricos' },
+  { key: 'perimetros', name: 'Anthropometric data' },
   { key: 'nme', name: 'NME' },
 ];
+
+// ---------- Nombres del catálogo que se tradujeron, y cómo se buscan (27/12/2026) ----------
+//
+// El usuario, viendo «Perímetros» en la propuesta de intervención: «aquí dice perímetros en castellano». No era una cadena del código: era el nombre
+// de un registro de SU base de datos, así que no bastaba con cambiarlo aquí. Y renombrar el dato a secas habría roto SIETE sitios, porque estos
+// nombres no son solo etiquetas: se usan como CLAVE DE BÚSQUEDA (la importación del Excel de antropometría busca su test por nombre, el muñeco de
+// ángulos enlaza sus medidas por nombre, el alta manual de carga busca su variable por nombre…). Sin la copia de seguridad que él mandó no se habría
+// visto hasta que le fallara la importación.
+//
+// De ahí esta tabla: VIEJO → NUEVO, en un solo sitio, y un comparador que la usa. La migración renombra los datos leyendo de aquí y las búsquedas
+// aceptan los dos nombres leyendo de aquí, así que no hay forma de traducir un nombre y olvidarse de un buscador. Aceptar el viejo no es cortesía:
+// una base que no se haya migrado todavía, o una copia antigua restaurada, siguen trayendo el nombre de antes.
+export const RENOMBRES_CATALOGO = {
+  blocks: {
+    'Manifestaciones de la fuerza': 'Strength manifestations',
+    'Datos antropométricos': 'Anthropometric data',
+  },
+  tests: { 'Perímetros': 'Perimeters' },
+  variables: {
+    'Carga máxima (kg)': 'Max load (kg)',
+    '1RM estimado (kg)': 'Estimated 1RM (kg)',
+    // 27/12/2026, erratas que el usuario mandó corregir al verlas: «THIGHT» por «THIGH», con una T de más, en dos perímetros. Entran por la misma
+    // puerta que las traducciones porque el problema es idéntico: su Excel de antropometría trae las cabeceras con la errata, y la importación casa
+    // la columna POR NOMBRE. Aceptando el nombre viejo, sus ficheros de siempre siguen importando sin que él tenga que tocarlos.
+    'THIGHT PERIMETER (1 CM UNDER FOLD GLUTE)': 'THIGH PERIMETER (1 CM UNDER FOLD GLUTE)',
+    'MIDDLE THIGHT PERIMETER': 'MIDDLE THIGH PERIMETER',
+    'JURDAN PSOAS (THIGH ANGLE = FÉMUR vs HORIZONTAL)': 'JURDAN PSOAS (THIGH ANGLE = FEMUR vs HORIZONTAL)',
+    'JURDAN RECTUS FEMORIS (FÉMUR vs TIBIA)': 'JURDAN RECTUS FEMORIS (FEMUR vs TIBIA)',
+  },
+};
+const TODOS_LOS_RENOMBRES = { ...RENOMBRES_CATALOGO.blocks, ...RENOMBRES_CATALOGO.tests, ...RENOMBRES_CATALOGO.variables };
+const normNombre = (s) => String(s ?? '').trim().toLowerCase();
+// Todos los nombres por los que responde una cosa: el actual y los que tuvo antes.
+export const nombresDe = (nuevo) => [nuevo, ...Object.entries(TODOS_LOS_RENOMBRES).filter(([, n]) => normNombre(n) === normNombre(nuevo)).map(([v]) => v)];
+// El comparador que deben usar TODAS las búsquedas por nombre de catálogo. Ignora mayúsculas y espacios de los extremos, como ya hacían.
+export const esNombre = (valor, nuevo) => nombresDe(nuevo).some((n) => normNombre(n) === normNombre(valor));
+
+export const MAX_LOAD_NAME = 'Max load (kg)';
+export const ISO_PAIRS = {
+  'Hip Iso-Hold 20 s': 'Run-Specific Hip Iso-Push',
+  'Knee Iso-Hold 20 s': 'Run-Specific Knee Iso-Push',
+  'Ankle Iso-Hold 20 s': 'Run-Specific Ankle Iso-Push',
+  'Seated Calf Raise Iso-Hold 20 s': 'Seated Calf Raise Iso-Push',
+};
+
+export const RM_EST_NAME = 'Estimated 1RM (kg)';
+
+// Los nombres por los que se reconoce la variable de carga que el usuario escribe a mano (no viene de VALD). Vivía en `isohold.js` hasta el
+// 27/12/2026, pero es una lista de nombres y aquí es donde viven los nombres; allí obligaba a un ciclo de importación. Lleva los nuevos y los
+// viejos, como ya hacía con «Carga externa (kg)»: una base sin migrar o una copia antigua restaurada traen el de antes.
+export const LOAD_VARIABLE_NAMES = ['External Load (kg)', 'Carga externa (kg)', ...nombresDe(MAX_LOAD_NAME)];
+export const PERIMETERS_TEST = 'Perimeters';
 
 // Renombrado de bloques ya sembrados. El sembrado de arriba solo INSERTA los que faltan, así que una base existente se quedaría con el nombre
 // viejo para siempre. Se renombra únicamente si la fila conserva EXACTAMENTE el nombre que puso la aplicación: si Dani la renombró a mano,
@@ -138,12 +189,12 @@ const NORDIC_VARIABLES = [
 ];
 export const RM_TESTS = ['Hamstring Bridge 30 cm 8RM', 'Single-Leg Knee Flexion 8RM', 'Double-Leg Leg Press 45° 8RM', 'Single-Leg Leg Press 45° 8RM', 'RFESS 45° 8RM', 'Single-Leg Standing Calf Raise 12RM', 'Single-Leg Seated Calf Raise 6RM'];
 export const LOAD_NOTE = 'Carga que introduces tú, no viene de VALD (D5).';
-const MAX_LOAD = [{ name: 'Carga máxima (kg)', unit: 'kg', sides: 'single', manifestation: HDS, notes: LOAD_NOTE + ' Carga máxima movilizada hasta el momento; sin Personal Average (decidido el 8/11/2026).' }];
+const MAX_LOAD = [{ name: MAX_LOAD_NAME, unit: 'kg', sides: 'single', manifestation: HDS, notes: LOAD_NOTE + ' Carga máxima movilizada hasta el momento; sin Personal Average (decidido el 8/11/2026).' }];
 // 23/11/2026 (petición del usuario): el Leg Press 45° 8RM se mide bilateral y por pierna, en sus dos tests de siempre. En el unilateral la carga va POR
 // PIERNA, para que la asimetría salga sola; los dos tests reciben además un «%BW» calculado (ver ensureLegPress).
 export const LEG_PRESS_BILATERAL = 'Double-Leg Leg Press 45° 8RM';
 export const LEG_PRESS_UNILATERAL = 'Single-Leg Leg Press 45° 8RM';
-const MAX_LOAD_LR = [{ name: 'Carga máxima (kg)', unit: 'kg', sides: 'LR', manifestation: HDS, notes: LOAD_NOTE + ' Carga máxima movilizada por pierna hasta el momento; sin Personal Average.' }];
+const MAX_LOAD_LR = [{ name: MAX_LOAD_NAME, unit: 'kg', sides: 'LR', manifestation: HDS, notes: LOAD_NOTE + ' Carga máxima movilizada por pierna hasta el momento; sin Personal Average.' }];
 const HOLD_LOAD = [{ name: 'External Load (kg)', unit: 'kg', sides: 'single', manifestation: MAXISO, notes: LOAD_NOTE + ' Carga externa añadida con la que se han trabajado 3 series de 20 s; sin Personal Average.' }];
 // Tests cuyo ORDEN de variables se ha revisado y hay que renumerar en las bases que ya existen (3/12/2026).
 export const ORDEN_REVISADO = ['CMJ', 'SL CMJ'];
@@ -202,16 +253,16 @@ export const CATALOG_TABLES = ['blocks', 'manifestations', 'zones', 'tests', 'pr
 
 export const LOWER_IS_BETTER = /^((mean )?contact time|ecc decel phase duration|concentric duration|contraction time|ecc peak velocity)$/i;
 
-export const PERIMETERS_TEST = 'Perímetros';
+
 export const PERIMETERS = [
-  'THIGHT PERIMETER (1 CM UNDER FOLD GLUTE)', 'MIDDLE THIGHT PERIMETER', '10 CM ABOVE PATELLA PERIMETER', '5 CM ABOVE PATELLA PERIMETER', 'MAXIMUM CALF PERIMETER',
+  'THIGH PERIMETER (1 CM UNDER FOLD GLUTE)', 'MIDDLE THIGH PERIMETER', '10 CM ABOVE PATELLA PERIMETER', '5 CM ABOVE PATELLA PERIMETER', 'MAXIMUM CALF PERIMETER',
 ];
 
 export const JURDAN_TEST = 'Jurdan Test';
 export const JURDAN_VARIABLES = [
   { name: 'JURDAN HAMS (SHIN ANGLE = TIBIA vs HORIZONTAL)', unit: '°', sides: 'LR', notes: '' },
-  { name: 'JURDAN PSOAS (THIGH ANGLE = FÉMUR vs HORIZONTAL)', unit: '°', sides: 'LR', notes: '' },
-  { name: 'JURDAN RECTUS FEMORIS (FÉMUR vs TIBIA)', unit: '°', sides: 'LR', notes: '' },
+  { name: 'JURDAN PSOAS (THIGH ANGLE = FEMUR vs HORIZONTAL)', unit: '°', sides: 'LR', notes: '' },
+  { name: 'JURDAN RECTUS FEMORIS (FEMUR vs TIBIA)', unit: '°', sides: 'LR', notes: '' },
   { name: 'JURDAN RESULTS', unit: '°', sides: 'LR', notes: 'Izquierda = Hams izquierdo − Psoas derecho («LEFT SHIN vs RIGHT THIGH»); Derecha = Hams derecho − Psoas izquierdo («RIGHT SHIN vs LEFT THIGH»). Se importa el valor calculado en el Excel.' },
 ];
 

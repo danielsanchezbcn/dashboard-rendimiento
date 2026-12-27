@@ -66,14 +66,50 @@ export function mediaSd(valores) {
 // 23/12/2026: antes ponía `minN = 10` por defecto, justo debajo de este comentario que dice que el mínimo es el configurable. El comentario y el
 // código decían cosas distintas, y un segundo 10 escrito aquí es exactamente el umbral que el usuario no puede cambiar. Ahora es obligatorio: si
 // no llega, no se inventa, se dice.
+// ---------- Bandas con muestra pequeña: se gradúa, pero se dice (27/12/2026) ----------
+//
+// EL PROBLEMA. Tres tests del usuario tienen datos y no se podían graduar nunca por no llegar al mínimo: SL Drop Jump 30 cm (6 jugadores),
+// SL Hop Test (7) y Seated Isometric 90°/90° Knee Extension (5). Sus asimetrías no aparecían en Déficits por grandes que fueran. Las otras vías
+// estaban cerradas: el margen de repetición necesita 10 parejas de sesiones y hay 1 y 0; el informe de la Premier publica el SLDJ pero SIN filas
+// de asimetría; prestar la banda de un test parecido va contra la regla de no asumir equivalencias; y contar sesiones en vez de jugadores es
+// directamente incorrecto, porque las sesiones repetidas del mismo jugador no son independientes y estrecharían la SD falsamente.
+//
+// QUÉ SE MIDIÓ ANTES DE DECIDIR. Sobre `CON IMPULSE ASYM` del CMJ (83 jugadores), 4.000 submuestras de cada tamaño, mirando dónde cae el corte
+// HIGH, que con la plantilla entera está en 9,45 %:
+//
+//   n = 10 (el mínimo de siempre) → mediana 9,19 %, recorrido del 95 %: 5,2 – 13,9 %
+//   n =  7                        → mediana 8,93 %, recorrido del 95 %: 4,5 – 15,0 %
+//   n =  6                        → mediana 8,84 %, recorrido del 95 %: 4,2 – 15,6 %
+//   n =  5                        → mediana 8,85 %, recorrido del 95 %: 4,0 – 16,1 %
+//
+// Dos conclusiones. La primera: **el mínimo de 10 no es una frontera, es una convención** —con 10 jugadores el corte ya se mueve entre 5,2 y
+// 13,9 %— y la curva baja suave, sin codo. La segunda, que no es ruido sino SESGO: la mediana del corte BAJA al reducir la muestra, porque la SD
+// sale corta, así que el listón HIGH queda más bajo y se marca de más. Con muestra pequeña el criterio es algo permisivo, no conservador.
+//
+// POR QUÉ LA REGLA SE INVIERTE AQUÍ Y NO SE AÑADE UN AJUSTE QUE HAYA QUE IR PASANDO. El mínimo se lee en diecisiete sitios distintos del
+// dashboard. Un segundo ajuste enhebrado por cada uno habría acabado, antes o después, con una pantalla pasando el viejo y otra el nuevo: la misma
+// asimetría con dos grados según dónde se mire, que es exactamente la clase de discrepancia que este proyecto lleva semanas quitando. Cambiando la
+// regla DENTRO de esta función, todas las pantallas la heredan a la vez y ninguna puede quedarse descolgada.
+//
+// `minN` deja de significar «por debajo de esto no hay banda» y pasa a significar «por debajo de esto la banda es PROVISIONAL». El suelo duro es
+// `MIN_BANDA_ABSOLUTO`: por debajo no se gradúa, y no es un número elegido a ojo —con menos de cinco valores la SD deja de describir nada, y el
+// recorrido del corte ya ocupa más de la mitad de la escala—.
+export const MIN_BANDA_ABSOLUTO = 5;
+
 export function bandasDe({ valores, minN }) {
   const { n, media, sd } = mediaSd((valores ?? []).map((x) => (Number.isFinite(x) ? Math.abs(x) : x)));
-  const base = { n, minN, media, sd, limite05: null, limite1: null, suficiente: false, razon: null };
+  const base = { n, minN, media, sd, limite05: null, limite1: null, suficiente: false, provisional: false, razon: null, razonProvisional: null };
   if (!Number.isInteger(minN) || minN < 1) return { ...base, razon: 'The minimum sample was not supplied, so no bands can be set.' };
-  if (n < minN) return { ...base, razon: `Insufficient sample to set the bands (N = ${n}, minimum ${minN}).` };
+  // El suelo es ABSOLUTO y no cede aunque el usuario baje el ajuste: con `Math.min` una plantilla con el mínimo puesto en 4 habría graduado sobre
+  // 4 jugadores Y además lo habría dado por confirmado, porque `provisional` se mide contra el ajuste. El suelo protege de eso.
+  if (n < MIN_BANDA_ABSOLUTO) return { ...base, razon: `Too few players to set the bands (N = ${n}, minimum ${MIN_BANDA_ABSOLUTO}).` };
   if (!Number.isFinite(sd)) return { ...base, razon: 'More than one player is required to compute the standard deviation.' };
   if (sd === 0) return { ...base, razon: 'All La Liga asymmetries are identical: the standard deviation is 0, so no bands can be set.' };
-  return { ...base, limite05: media + 0.5 * sd, limite1: media + sd, suficiente: true };
+  const provisional = n < minN;
+  return { ...base, limite05: media + 0.5 * sd, limite1: media + sd, suficiente: true, provisional,
+    razonProvisional: provisional
+      ? `Bands set on ${n} players, fewer than the usual ${minN}. With a sample this small the cut-off moves a lot between samples, and it tends to sit low, so the grade errs on the side of flagging.`
+      : null };
 }
 
 // Banda de una magnitud concreta. Devuelve null si no hay bandas (muestra insuficiente) o si no hay valor: una banda inventada es peor que un hueco.
@@ -243,12 +279,12 @@ export function orientacionCualidades({ reactiva = null, propulsiva = null, sepa
   const alta = (x) => x >= UMBRAL_MEDIA;
   const cifras = `${reactiva.nombre}: ${Math.round(r)}. ${propulsiva.nombre}: ${Math.round(p)}.`;
   if (alta(r) && alta(p)) {
-    return { ...base, dif, clave: 'ambas-altas', titulo: 'Both qualities at or above the La Liga median', resumen: 'No clear priority',
-      texto: `Neither falls below the La Liga median, so the profile does not point to a priority on its own. ${cifras}` };
+    return { ...base, dif, clave: 'ambas-altas', titulo: 'Both qualities at or above the P50 La Liga', resumen: 'No clear priority',
+      texto: `Neither falls below the P50 La Liga, so the profile does not point to a priority on its own. ${cifras}` };
   }
   if (!alta(r) && !alta(p)) {
     return { ...base, dif, clave: 'ambas-bajas', titulo: 'Both qualities below the median', resumen: 'Both below',
-      texto: `Both fall below the La Liga median. The gap between them only shows which one lags less, not which to prioritise: this reading gives no direction. ${cifras}` };
+      texto: `Both fall below the P50 La Liga. The gap between them only shows which one lags less, not which to prioritise: this reading gives no direction. ${cifras}` };
   }
   if (Math.abs(dif) < separacion) {
     return { ...base, dif, clave: 'equilibrado', titulo: 'Balanced profile', resumen: 'Balanced',

@@ -10,14 +10,16 @@
 
 import { audit } from './db.js';
 import { SW_FACTOR_DEFAULT, testUsage, PERFILES_POR_DEFECTO, pbCriterionOf, sinAsimetriaPorDefecto } from './catalogo.js';
-import { ISO_PAIRS, RM_EST_TESTS, pairFactor } from './isohold.js';
+import { RM_EST_TESTS, pairFactor } from './isohold.js';
+import { ISO_PAIRS } from './catalogo-definicion.js';
 
 import { mismoTest } from './nombres.js';
 import { HIP_TEST, ESCALA_ROM, ESCALA_IMPINGEMENT, ESCALA_TOBILLO } from './hip.js';
 import { TOBILLO_TEST, TOBILLO_VARIABLE } from './tobillo.js';
-import { ANKLE_TESTS, BLOCKS, CATALOG_TABLES, ELY_TEST, ELY_VARIABLE, GROIN_TESTS, HDS, HIP_VARIABLES, ISO_EXPLOSIVE, ISO_HOLD_TESTS, ISO_PUSH, JURDAN_TEST, JURDAN_VARIABLES, KNEE_ISO_TESTS, LOAD_NOTE, LOWER_IS_BETTER, MANIFESTATIONS, MAXISO, NOMBRE_INDICE_ATERRIZAJE, OLD_RFD_NOTE, ORDEN_REVISADO, PERIMETERS, PERIMETERS_TEST, RM_BILATERALES, RM_TESTS, SIN_DIRECCION, SQUAT_JUMP_NUEVAS, TESTS, TESTS_POSTERIORES, TOE_TOUCH_TEST, VARIABLES_BY_TEST, VARIABLES_RETIRADAS, ZONES, v } from './catalogo-definicion.js';
+import { ANKLE_TESTS, BLOCKS, CATALOG_TABLES, ELY_TEST, ELY_VARIABLE, GROIN_TESTS, HDS, HIP_VARIABLES, ISO_EXPLOSIVE, ISO_HOLD_TESTS, ISO_PUSH, JURDAN_TEST, JURDAN_VARIABLES, KNEE_ISO_TESTS, LOAD_NOTE, LOWER_IS_BETTER, MANIFESTATIONS, MAXISO, NOMBRE_INDICE_ATERRIZAJE, OLD_RFD_NOTE, ORDEN_REVISADO, PERIMETERS, PERIMETERS_TEST, RM_BILATERALES, RM_TESTS, SIN_DIRECCION, SQUAT_JUMP_NUEVAS, TESTS, TESTS_POSTERIORES, TOE_TOUCH_TEST, VARIABLES_BY_TEST, VARIABLES_RETIRADAS, ZONES, v, RENOMBRES_CATALOGO, nombresDe, esNombre, MAX_LOAD_NAME, RM_EST_NAME } from './catalogo-definicion.js';
 
-export const CATALOG_SEED_VERSION = 31; // 31 (24/12/2026): el bloque 'perimetros' pasa a llamarse «Datos antropométricos» también en la base de datos, que seguía diciendo «Perímetros» desde el 10/11. // 30 (24/12/2026): índice de aterrizaje del SL CMJ (artículo de Aspetar) y retirada de la asimetría cruda que sustituye. // 29 (15/12/2026): «Carga externa (kg)» de los Iso-Hold pasa a «External Load (kg)». 28 (14/12/2026): las relativas y «Peak Force asimetría (%)» pasaron al inglés. // 26 (12/12/2026): se asegura «CON IMPULSE 100ms» del Squat Jump, que el COMPOSITE pasa a puntuar al 25 %.
+export const CATALOG_SEED_VERSION = 32; // 32 (27/12/2026): los nombres del catálogo que quedaban en castellano pasan a inglés («Perímetros» → «Perimeters»,
+// «Carga máxima (kg)» → «Max load (kg)», «1RM estimado (kg)» → «Estimated 1RM (kg)», los dos bloques y el FÉMUR de los JURDAN), y se corrige la errata «THIGHT» → «THIGH». // 31 (24/12/2026): el bloque 'perimetros' pasa a llamarse «Datos antropométricos» también en la base de datos, que seguía diciendo «Perímetros» desde el 10/11. // 30 (24/12/2026): índice de aterrizaje del SL CMJ (artículo de Aspetar) y retirada de la asimetría cruda que sustituye. // 29 (15/12/2026): «Carga externa (kg)» de los Iso-Hold pasa a «External Load (kg)». 28 (14/12/2026): las relativas y «Peak Force asimetría (%)» pasaron al inglés. // 26 (12/12/2026): se asegura «CON IMPULSE 100ms» del Squat Jump, que el COMPOSITE pasa a puntuar al 25 %.
 // 25 (10/12/2026): // 25 (10/12/2026): el Squat Jump gana la potencia de pico relativa, el impulso concéntrico y los dos impulsos por pierna
 
 const NOMBRES_VIEJOS = { perimetros: ['Perímetros'] };
@@ -25,7 +27,10 @@ async function ensureNombresDeBloque(db, counts = {}) {
   let n = 0;
   for (const b of BLOCKS) {
     const fila = await db.blocks.get(b.key);
-    if (fila && fila.name !== b.name && (NOMBRES_VIEJOS[b.key] ?? []).includes(fila.name)) {
+    // Los nombres viejos son los de la cadena anterior (NOMBRES_VIEJOS) MÁS los de la tabla central: el bloque «perimetros» ha tenido tres nombres
+    // («Perímetros» → «Datos antropométricos» → «Anthropometric data») y hay que reconocerlos todos, o una base que se quedó en el primero no migra.
+    const viejos = [...(NOMBRES_VIEJOS[b.key] ?? []), ...nombresDe(b.name).slice(1)];
+    if (fila && fila.name !== b.name && viejos.some((v) => String(v).trim().toLowerCase() === String(fila.name).trim().toLowerCase())) {
       await db.blocks.update(b.key, { name: b.name }); n++;
     }
   }
@@ -142,7 +147,7 @@ async function defaultDirections(db, ts) {
 // Confirmado por el usuario: se miden por lado (izquierdo y derecho), en cm y con una medición por sesión. Sin dirección («más alto es mejor» no está definido): percentil estadístico sin color.
 async function ensurePerimeters(db, ts, counts) {
   const lc = (x) => String(x ?? '').trim().toLowerCase();
-  let t = (await db.tests.toArray()).find((x) => lc(x.name) === lc(PERIMETERS_TEST) && x.blockKey === 'perimetros');
+  let t = (await db.tests.toArray()).find((x) => esNombre(x.name, PERIMETERS_TEST) && x.blockKey === 'perimetros');
   if (!t) {
     const torder = (await db.tests.orderBy('order').last())?.order ?? 0;
     const id = await db.tests.add({ name: PERIMETERS_TEST, blockKey: 'perimetros', manifestationId: null, zoneId: null, notes: 'Perímetros por lado (cm), una medición por sesión.', archived: false, order: torder + 1, createdAt: ts, updatedAt: ts, source: 'inicial' });
@@ -340,8 +345,10 @@ async function ensureDerived(db, ts, counts) {
   let order = (await db.variables.orderBy('order').last())?.order ?? 0;
   const make = async (test, loadName, name, op, manifestation, params = {}, notes = '') => {
     const vars = await db.variables.where('testId').equals(test.id).toArray();
-    const load = vars.find((x) => lc(x.name) === lc(loadName));
-    if (!load || vars.some((x) => lc(x.name) === lc(name))) return;
+    const load = vars.find((x) => esNombre(x.name, loadName));
+    // `esNombre` y no `lc`: si la variable ya existe con su NOMBRE VIEJO, esto tiene que encontrarla y NO crear una segunda. Con una comparación
+    // exacta, traducir el nombre habría duplicado la variable en toda base ya sembrada.
+    if (!load || vars.some((x) => esNombre(x.name, name))) return;
     const formula = { op, operands: [load.id], params, text: '' };
     const unit = op === 'RM_EST' || op === 'ISO_MVIC' ? 'kg' : '%';
     const id = await db.variables.add({ testId: test.id, name, unit, sides: 'single', direction: 'higher', manifestationId: manId(manifestation), kind: 'derived', formula, formulaVersion: 1, notes, archived: false, order: ++order, createdAt: ts, updatedAt: ts, source: 'inicial' });
@@ -360,7 +367,7 @@ async function ensureDerived(db, ts, counts) {
     await make(hold, 'External Load (kg)', '%BW', 'ISO_LOAD_BW', MAXISO, {}, 'Carga externa ÷ masa corporal; masa medida más cercana a hoy.');
   }
   // Cada test con 1RM estimado trae sus propios parámetros (25/11/2026): de pie participa toda la masa corporal y sentado solo el 5 %.
-  for (const e of RM_EST_TESTS) { const t = tByName(e.test); if (t) await make(t, 'Carga máxima (kg)', '1RM estimado (kg)', 'RM_EST', HDS, { factor: e.factor, massFactor: e.massFactor }, e.nota); }
+  for (const e of RM_EST_TESTS) { const t = tByName(e.test); if (t) await make(t, MAX_LOAD_NAME, RM_EST_NAME, 'RM_EST', HDS, { factor: e.factor, massFactor: e.massFactor }, e.nota); }
 }
 
 
@@ -420,7 +427,7 @@ async function ensureRM(db, ts, counts) {
     if (!t) continue;
     const porPierna = !RM_BILATERALES.some((n) => mismoTest(n, nombre));
     let vars = await db.variables.where('testId').equals(t.id).toArray();
-    const carga = vars.find((x) => lc(x.name) === lc('Carga máxima (kg)'));
+    const carga = vars.find((x) => esNombre(x.name, MAX_LOAD_NAME));
     if (!carga) continue;
     if (porPierna && carga.sides !== 'LR') {
       const sesiones = await db.sessions.where('testId').equals(t.id).toArray();
@@ -519,7 +526,29 @@ const RENOMBRES_CASTELLANO = [
   ['max force relativo (bw)', 'Relative Max Force (BW)'],
   ['peak force asimetría (%)', 'Peak Force Asymmetry (%)'],
   ['carga externa (kg)', 'External Load (kg)'], // 15/12/2026: los cuatro Iso-Hold de 20 s. «Carga máxima (kg)» de los RM se queda, por decisión del usuario // 14/12/2026: misma clase que las relativas, nombre del catálogo en castellano
+  // 27/12/2026 — los que faltaban, leídos de `RENOMBRES_CATALOGO` para que no existan DOS listas de renombrados que mantener en paralelo: la
+  // misma tabla que usan las búsquedas para aceptar el nombre viejo es la que dice qué renombrar. Incluye las erratas «THIGHT» → «THIGH», que el
+  // usuario mandó corregir el mismo día, y «Carga máxima (kg)», que el 14/12 había decidido dejar en castellano y hoy pide traducir.
+  ...Object.entries(RENOMBRES_CATALOGO.variables).map(([viejo, nuevo]) => [viejo.trim().toLowerCase(), nuevo]),
 ];
+// Los NOMBRES DE TEST no se renombraban nunca: hasta hoy no había ninguno en castellano. «Perímetros» lo era, y se ve en la propuesta de
+// intervención, que escribe el nombre del test tal cual. Misma prudencia que en los bloques: solo se toca si el nombre guardado coincide
+// exactamente con el viejo conocido, de modo que un test que el usuario haya renombrado a mano se queda como él lo dejó.
+async function renombraTests(db, ts, res) {
+  const lc = (x) => String(x ?? '').trim().toLowerCase();
+  let n = 0;
+  for (const t of await db.tests.toArray()) {
+    const par = Object.entries(RENOMBRES_CATALOGO.tests).find(([viejo]) => lc(t.name) === lc(viejo));
+    if (!par) continue;
+    // Si ya hay otro test con el nombre destino, no se crea un choque de nombres: se deja y que lo resuelva él en el Catálogo.
+    const otros = await db.tests.toArray();
+    if (otros.some((x) => x.id !== t.id && lc(x.name) === lc(par[1]))) continue;
+    await db.tests.update(t.id, { name: par[1], updatedAt: ts });
+    n++;
+  }
+  res.testsRenombrados = n;
+}
+
 async function renombraCastellano(db, ts, res) {
   const lc = (x) => String(x ?? '').trim().toLowerCase();
   let n = 0;
@@ -555,6 +584,7 @@ async function migrateCatalog(db, prev) {
     // variables que faltan, así que si el renombrado fuera después verían el nombre viejo, crearían una segunda variable con el nombre nuevo y
     // acabaríamos con las dos (14/12/2026).
     await renombraCastellano(db, ts, res);
+    await renombraTests(db, ts, res);
     // 0 bis) El nombre del bloque «perimetros», que el 10/11 se cambió solo en la barra de pestañas y nunca en la fila de la base.
     await ensureNombresDeBloque(db, res);
 

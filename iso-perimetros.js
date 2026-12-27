@@ -12,6 +12,7 @@
 // Lo que NO hace esto: no inventa una dirección «mejor/peor» para los perímetros. El catálogo los tiene SIN dirección a propósito (un muslo más
 // grueso no es mejor ni peor), así que su color dice la POSICIÓN en La Liga, no la calidad, exactamente como en el resto del dashboard (D14).
 import { mismoTest } from './nombres.js';
+import { esNombre } from './catalogo-definicion.js';
 import { buildReference, evaluate, MIN_N_DEFAULT } from './percentiles.js';
 import { nf, nfFijo } from './util.js';
 
@@ -19,9 +20,10 @@ export const KNEE_ISO = 'Run-Specific Knee Iso-Push';
 export const ANKLE_ISO = 'Run-Specific Ankle Iso-Push';
 
 // Perímetros de cada iso-push, en el orden en que los pidió el usuario. Los nombres son los del catálogo (`PERIMETERS` en catalogo-inicial.js),
-// tal como los escribió él en su Excel, con su errata incluida («THIGHT»): aquí no se corrigen, se buscan igual que se guardaron.
+// 27/12/2026: la errata «THIGHT» se corrigió en el catálogo a petición suya, así que aquí van los nombres BUENOS; la búsqueda de abajo usa
+// `esNombre`, que acepta también el nombre con la errata, de modo que una base sin migrar sigue encontrando sus perímetros.
 export const PERIMETROS_ISO = {
-  knee: ['MIDDLE THIGHT PERIMETER', '10 CM ABOVE PATELLA PERIMETER', '5 CM ABOVE PATELLA PERIMETER'],
+  knee: ['MIDDLE THIGH PERIMETER', '10 CM ABOVE PATELLA PERIMETER', '5 CM ABOVE PATELLA PERIMETER'],
   ankle: ['MAXIMUM CALF PERIMETER'],
 };
 
@@ -42,7 +44,7 @@ export function perimetrosDe(catalog, clave) {
   const nombres = PERIMETROS_ISO[clave] ?? [];
   if (!test) return { test: null, variables: [], faltan: nombres };
   const vars = (catalog.variables ?? []).filter((v) => v.testId === test.id && !v.archived);
-  const encontradas = nombres.map((n) => ({ n, v: vars.find((x) => lc(x.name) === lc(n)) ?? null }));
+  const encontradas = nombres.map((n) => ({ n, v: vars.find((x) => esNombre(x.name, n)) ?? null }));
   return { test, variables: encontradas.filter((x) => x.v).map((x) => x.v), faltan: encontradas.filter((x) => !x.v).map((x) => x.n) };
 }
 
@@ -182,7 +184,7 @@ export function orientacionRatio({ ratio, pctKnee, pctAnkle }) {
   const hayK = Number.isFinite(pctKnee), hayA = Number.isFinite(pctAnkle);
   if (!hayK || !hayA) {
     return { clave: 'sin-dato', titulo: null, resumen: `Missing percentile for ${!hayK && !hayA ? 'both iso-push tests' : !hayK ? 'knee' : 'ankle'}`,
-      texto: `No orientation: missing percentile for ${!hayK && !hayA ? 'both iso-push tests' : !hayK ? 'knee iso-push' : 'ankle iso-push'} (insufficient sample or no measurement for this leg).` };
+      texto: `No orientation: missing percentile for ${!hayK && !hayA ? 'both iso-push tests' : !hayK ? 'knee iso-push' : 'ankle iso-push'} (too few players or no measurement for this leg).` };
   }
   const bajoK = pctKnee < PCT_NIVEL_MIN, bajoA = pctAnkle < PCT_NIVEL_MIN;
   const pcts = `knee P${Math.round(pctKnee)} · ankle P${Math.round(pctAnkle)}`;
@@ -259,7 +261,7 @@ export function conclusionPerimetro({ fuerza, perimetro }) {
   const tam = (m) => {
     if (!Number.isFinite(m?.asim)) return null;
     const g = GRADO_TEXTO[m?.asimBanda] ?? null;
-    return `${n1(Math.abs(m.asim))} %${g ? ` (${g})` : ' (no grade: insufficient sample)'}`;
+    return `${n1(Math.abs(m.asim))} %${g ? ` (${g})` : ' (no grade: too few players)'}`;
   };
   const tf = tam(fuerza), tp = tam(perimetro);
   if (lf === undefined || lp === undefined) {

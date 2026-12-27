@@ -21,10 +21,12 @@ import { Angulos, EnlaceAngulos } from './pages-angulos.js';
 export const NAV = [
   { id: 'inicio', label: 'Inicio' },
   { id: 'jugadores', label: 'Players' },
-  { id: 'fuerza', label: 'Manifestaciones de la fuerza' },
+  // 27/12/2026: estos dos rótulos del menú se traducen porque la valla «el menú y el catálogo llaman igual a cada bloque» lo exige: el nombre del
+  // bloque acaba de pasar a inglés en el catálogo, y dos nombres para el mismo bloque es el fallo que este proyecto lleva semanas quitando.
+  { id: 'fuerza', label: 'Strength manifestations' },
   { id: 'relaciones', label: 'Team-Wide Analysis' },
   { id: 'isorack', label: 'Configuración ISO-rack' },
-  { id: 'perimetros', label: 'Datos antropométricos' },
+  { id: 'perimetros', label: 'Anthropometric data' },
   { id: 'nme', label: 'NME' },
   { id: 'catalogo', label: 'Catálogo de tests' },
   // 26/12/2026 — esta entrada SÍ se traduce aunque el resto del menú siga siendo deuda declarada. No es por empezar la traducción por aquí:
@@ -43,7 +45,7 @@ export const NAV_GRUPOS = [
   { id: 'jugadores', label: 'Players', miembros: ['jugadores'] },
   { id: 'relaciones', label: 'Team-Wide Analysis', miembros: ['relaciones'] },
   { id: 'isorack', label: 'Configuración ISO-rack', miembros: ['isorack'] },
-  { id: 'fuerza', label: 'Catálogo de tests', miembros: ['fuerza', 'nme', 'perimetros', 'catalogo', 'fiabilidad'], pestanas: [['fuerza', 'Manifestaciones de la fuerza'], ['nme', 'NME'], ['perimetros', 'Datos antropométricos'], ['catalogo', 'Catálogo y edición'], ['fiabilidad', 'Reliability']] },
+  { id: 'fuerza', label: 'Catálogo de tests', miembros: ['fuerza', 'nme', 'perimetros', 'catalogo', 'fiabilidad'], pestanas: [['fuerza', 'Strength manifestations'], ['nme', 'NME'], ['perimetros', 'Anthropometric data'], ['catalogo', 'Catálogo y edición'], ['fiabilidad', 'Reliability']] },
   { id: 'importar', label: 'Importar', miembros: ['importar'] },
 ];
 const Pestanas = ({ items, actual }) => html`<div class="tabs tabs-nav" role="navigation" aria-label="Secciones">${items.map(([id, label]) => html`<a key=${id} href=${'#' + id} class=${'tab' + (id === actual ? ' on' : '')} aria-current=${id === actual ? 'page' : null}>${label}</a>`)}</div>`;
@@ -81,7 +83,7 @@ function Contenido({ route }) {
       return route.param ? html`<${PerfilJugador} id=${route.param} query=${route.query} />` : html`<${Jugadores} />`;
     case 'fuerza':
       if (route.view === 'test') return html`<${VistaTest} id=${route.param} query=${route.query} />`;
-      return html`<${BloqueCatalogo} blockKey="fuerza" titulo="Manifestaciones de la fuerza" vacio="Aún no hay tests configurados." />`;
+      return html`<${BloqueCatalogo} blockKey="fuerza" titulo="Strength manifestations" vacio="Aún no hay tests configurados." />`;
     case 'fiabilidad':
       return html`<${Fiabilidad} query=${route.query} setQ=${null} />`;
     case 'relaciones':
@@ -89,7 +91,7 @@ function Contenido({ route }) {
     case 'isorack':
       return html`<${ConfiguracionIsoRack} />`;
     case 'perimetros':
-      return html`<${BloqueCatalogo} blockKey="perimetros" titulo="Datos antropométricos" vacio="No hay medidas de perímetro definidas." />`;
+      return html`<${BloqueCatalogo} blockKey="perimetros" titulo="Anthropometric data" vacio="No hay medidas de perímetro definidas." />`;
     case 'nme':
       if (route.view === 'angulos') return html`<${Angulos} />`;
       return html`<${EnlaceAngulos} /><${BloqueCatalogo} blockKey="nme" titulo="NME" vacio="Bloque sin definir." />`;

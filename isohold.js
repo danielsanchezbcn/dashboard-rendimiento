@@ -7,13 +7,10 @@ import { SW_FACTOR_DEFAULT } from './catalogo.js';
 import { repsOf } from './evolucion.js';
 import { audit } from './db.js';
 import { isIsoDay } from './fechas.js';
+import { ISO_PAIRS, LOAD_VARIABLE_NAMES } from './catalogo-definicion.js';
 
-export const ISO_PAIRS = {
-  'Hip Iso-Hold 20 s': 'Run-Specific Hip Iso-Push',
-  'Knee Iso-Hold 20 s': 'Run-Specific Knee Iso-Push',
-  'Ankle Iso-Hold 20 s': 'Run-Specific Ankle Iso-Push',
-  'Seated Calf Raise Iso-Hold 20 s': 'Seated Calf Raise Iso-Push',
-};
+// `ISO_PAIRS` se mudó a `catalogo-definicion.js` el 27/12/2026: es una tabla de NOMBRES, y tenerla aquí obligaba al fichero de definiciones a
+// importar del de cálculo, que es la dependencia al revés y el ciclo que impedía traer aquí `LOAD_VARIABLE_NAMES`.
 // Búsqueda de la pareja por nombre, tolerante a cómo esté escrito el test en el catálogo de cada base: no distingue mayúsculas, espacios sobrantes ni
 // el prefijo «Run-Specific», que algunos Iso-Hold llevan delante («Run-Specific Hip Iso-Hold 20 s» es el mismo test que «Hip Iso-Hold 20 s»; la migración
 // trata así el duplicado del Ankle). Estos nombres NO entran en ISO_PAIRS: esa lista también define qué tests crea el catálogo inicial, y un nombre sin
@@ -123,7 +120,8 @@ export async function pairContext(db, tests, test) {
 // Sin repeticiones ni protocolo; origen «manual». Rechaza duplicados exactos de jugador, test, fecha y hora.
 // 15/12/2026: «Carga externa (kg)» pasó a «External Load (kg)». Se mantiene el nombre antiguo en la lista porque este módulo busca la variable
 // POR NOMBRE: mientras una base no haya pasado la migración del catálogo, el alta manual de carga tiene que seguir encontrándola.
-export const LOAD_VARIABLE_NAMES = ['External Load (kg)', 'Carga externa (kg)', 'Carga máxima (kg)'];
+// `LOAD_VARIABLE_NAMES` se mudó a `catalogo-definicion.js` el 27/12/2026: es una lista de NOMBRES, y tenerla aquí obligaba a que el fichero de
+// cálculo importase el de definiciones, que ya importa de éste. Un ciclo por un dato que no era suyo.
 // Tests cuya medida es una CARGA EXTERNA que introduce el usuario: los iso-hold y todos los RM. Se reconocen por su estructura —tienen una variable de
 // carga medida—, no por una lista de nombres, así que cualquier test de carga que se añada en el futuro entra solo. En «Déficits» de estos tests solo se
 // lista el %BW (petición del usuario, 25/11/2026): los kilos no se pueden comparar entre jugadores de distinto tamaño, y el MVIC iso-push, el %PIMA y el

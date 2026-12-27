@@ -9,7 +9,7 @@
 //   · La LATERALIDAD y la TEMPORADA no se importan: la primera es el pie dominante, que el dashboard no guarda todavía, y la segunda es redundante
 //     con la fecha. Se dice en pantalla para que no parezca que se han perdido.
 //   · Donde no hay dato, no se guarda nada: una celda vacía NUNCA es un 0.
-import { PERIMETERS, PERIMETERS_TEST } from './catalogo-definicion.js';
+import { PERIMETERS, PERIMETERS_TEST, esNombre, nombresDe } from './catalogo-definicion.js';
 import { aNumero } from './util.js';
 import { addManualSession } from './alta-manual.js';
 import { addAlias } from './jugadores.js';
@@ -57,7 +57,8 @@ export function columnasAntropometria(grid) {
     const side = /\bright\b|\bderech/.test(t) ? 'R' : /\bleft\b|\bizquierd/.test(t) ? 'L' : null;
     if (!side) continue;
     const limpio = t.replace(/\b(right|left|derecha|izquierda)\b/g, '').trim();
-    const nombre = PERIMETERS.find((p) => norm(p) === limpio) ?? null;
+    // Contra TODOS los nombres que ha tenido ese perímetro, no solo el actual: las cabeceras de sus Excel traen los de antes (con «THIGHT»).
+    const nombre = PERIMETERS.find((p) => nombresDe(p).some((a) => norm(a) === limpio)) ?? null;
     if (!nombre) continue;
     cols.push({ col: c, nombre, side, etiqueta: `${nombre} · ${side === 'L' ? 'izquierda' : 'derecha'}` });
   }
@@ -121,11 +122,11 @@ export function agruparPorJugador(filas) {
 }
 
 export const testPerimetros = (catalog) => {
-  const test = catalog.tests.find((t) => !t.archived && norm(t.name) === norm(PERIMETERS_TEST) && (t.blockKey ?? '') === 'perimetros') ?? null;
+  const test = catalog.tests.find((t) => !t.archived && esNombre(t.name, PERIMETERS_TEST) && (t.blockKey ?? '') === 'perimetros') ?? null;
   if (!test) return null;
   const porNombre = {};
   for (const n of PERIMETERS) {
-    const v = catalog.variables.find((x) => x.testId === test.id && !x.archived && norm(x.name) === norm(n));
+    const v = catalog.variables.find((x) => x.testId === test.id && !x.archived && nombresDe(n).some((a) => norm(x.name) === norm(a)));
     if (v) porNombre[n] = v;
   }
   return { test, porNombre };

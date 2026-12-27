@@ -14,7 +14,7 @@ import { asimetriaCm } from './tobillo.js';
 
 export const ELY_VAR = "PASSIVE ELY'S TEST";
 export const JURDAN_HAMS = 'JURDAN HAMS (SHIN ANGLE = TIBIA vs HORIZONTAL)';
-export const JURDAN_RECTO = 'JURDAN RECTUS FEMORIS (FÉMUR vs TIBIA)';
+export const JURDAN_RECTO = 'JURDAN RECTUS FEMORIS (FEMUR vs TIBIA)';
 
 // ¿Esta variable admite un texto por pierna en lugar del resultado?
 export const admiteTexto = (variable) => variable?.textoPorLado === true || /passive\s*ely/i.test(String(variable?.name ?? ''));

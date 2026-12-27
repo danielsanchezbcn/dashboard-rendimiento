@@ -3,6 +3,7 @@
 // del catálogo y (3) añadir aquí una entrada en ANGULOS_DESTINOS con qué salida de la herramienta va a qué variable y lado. Ver ANGULOS.md.
 // Las fotos nunca se guardan: solo los ángulos (grados, redondeados a 1 decimal, como se muestran).
 import { audit } from './db.js';
+import { esNombre } from './catalogo-definicion.js';
 import { isIsoDay } from './fechas.js';
 
 const lc = (x) => String(x ?? '').trim().toLowerCase();
@@ -15,8 +16,8 @@ export const ANGULOS_DESTINOS = {
     test: 'Jurdan Test',
     salidas: {
       'shin-left': ['JURDAN HAMS (SHIN ANGLE = TIBIA vs HORIZONTAL)', 'L'], 'shin-right': ['JURDAN HAMS (SHIN ANGLE = TIBIA vs HORIZONTAL)', 'R'],
-      'thigh-left': ['JURDAN PSOAS (THIGH ANGLE = FÉMUR vs HORIZONTAL)', 'L'], 'thigh-right': ['JURDAN PSOAS (THIGH ANGLE = FÉMUR vs HORIZONTAL)', 'R'],
-      'rf-left': ['JURDAN RECTUS FEMORIS (FÉMUR vs TIBIA)', 'L'], 'rf-right': ['JURDAN RECTUS FEMORIS (FÉMUR vs TIBIA)', 'R'],
+      'thigh-left': ['JURDAN PSOAS (THIGH ANGLE = FEMUR vs HORIZONTAL)', 'L'], 'thigh-right': ['JURDAN PSOAS (THIGH ANGLE = FEMUR vs HORIZONTAL)', 'R'],
+      'rf-left': ['JURDAN RECTUS FEMORIS (FEMUR vs TIBIA)', 'L'], 'rf-right': ['JURDAN RECTUS FEMORIS (FEMUR vs TIBIA)', 'R'],
     },
     // JURDAN RESULTS: izquierda = Hams izq − Psoas der («LEFT SHIN vs RIGHT THIGH»); derecha = Hams der − Psoas izq («RIGHT SHIN vs LEFT THIGH»)
     derivadas: [
@@ -36,7 +37,8 @@ export function mapearAngulos(testKey, results, catalog) {
   const test = catalog.tests.find((t) => lc(t.name) === lc(dest.test) && !t.archived);
   if (!test) return { error: `No existe el test «${dest.test}» en el catálogo.` };
   const vars = catalog.variables.filter((v) => v.testId === test.id && !v.archived);
-  const byName = (n) => vars.find((v) => lc(v.name) === lc(n));
+  // Acepta el nombre viejo: el muñeco enlaza sus medidas POR NOMBRE, así que una base sin migrar perdería el enlace sin avisar.
+  const byName = (n) => vars.find((v) => esNombre(v.name, n));
   const values = {}; const faltan = [];
   const put = (name, side, x) => { const v = byName(name); if (!v) throw new Error(`Falta la variable «${name}» en el test «${test.name}».`); (values[v.id] ??= {})[side] = x; };
   const val = (k) => (Number.isFinite(results?.[k]) ? r1(results[k]) : null);

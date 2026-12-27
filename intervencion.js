@@ -9,16 +9,28 @@
 // otra vez el mismo error del proyecto: un concepto escrito dos veces acaba siendo dos conceptos distintos.
 import { audit } from './db.js';
 import { nf } from './util.js';
-import { esManifestacionBase } from './catalogo.js';
+import { esManifestacionBase, MANIFESTACIONES_SALTO } from './catalogo.js';
 // Desde sus casas y no desde `asimetria-contexto.js`: ese camino cierra un ciclo (jugadores.js → intervencion.js → asimetria-contexto.js →
 // percentiles.js → posiciones.js → … → jugadores.js) y el proyecto no tiene ni un ciclo, lo cual conviene seguir pudiendo decir.
-import { ROTULO_FIABILIDAD } from './ruido.js';
+import { rotuloFiabilidad, SUJETO_FIABILIDAD } from './ruido.js';
 import { rotuloBanda } from './cohen.js';
 
 export const CLAVE_MOVIMIENTO = 'movement';
 export const TITULO_MOVIMIENTO = 'Movement Profile';
 export const TITULO_BLOQUE = 'Specific Intervention Proposal';
 export const ETIQUETA_BASE = '**Base quality — priority when setting objectives.**';
+// 27/12/2026, decisión del usuario: «las asimetrías reales en salto son siempre una prioridad de base, igual que iso y heavy strength». No se marca
+// la manifestación entera como base —un percentil bajo de altura de salto no es una cualidad de base—, solo SUS ASIMETRÍAS, que es lo que él dijo.
+// Eligió además el criterio más sensible: entra cualquier MOD HIGH o HIGH, sin exigir que supere el margen de repetición. La fila sigue diciendo en
+// cada línea si es «reliable asymmetry» o no, así que la información no se pierde: se decide verla toda y filtrar con el ojo.
+export const ETIQUETA_BASE_SALTO = '**Jump asymmetry — base priority, like Max ISO and Heavy Strength.**';
+// Un patrón no es un hallazgo más: es la razón por la que varios hallazgos juntos pesan más que por separado. Va como cabecera de cada fila que
+// participa en él, igual que la etiqueta de base, para que al leer esa fila se sepa por qué importa sin tener que reconstruirlo de memoria.
+export const etiquetaPatron = (p) => `**Systematic — ${p.titulo}.** ${p.texto}`;
+// Los veredictos del cruce bilateral/unilateral entran en la fila de la manifestación del CMJ, que es donde el lector ya está mirando el salto.
+// Son el hallazgo más específico del dashboard —dos pruebas distintas poniéndose de acuerdo sobre qué pierna—, así que van ANTES que las líneas
+// sueltas de esa fila, no detrás.
+export const etiquetaVeredicto = (h) => `**${h.def?.titulo ?? h.clave}** · ${h.variable?.name ?? ''}: ${h.lectura}`;
 
 // Colores MEDIDOS sobre sus propias imágenes (píxel dominante de cada etiqueta), no elegidos a ojo:
 //   Movement Profile #ffffff · Maximal Isometric #f06366 · Heavy Dynamic #7fbf98 · Fast Dynamic #bda4c9 · Reactive #93c9e6.
@@ -89,11 +101,13 @@ const claveDeTest = (test) => {
 // 26/12/2026 — CADA HALLAZGO DICE SI UNA REPETICIÓN LO BORRARÍA. Antes una línea decía «11,2 % (HIGH)» tanto si el número estaba establecido como si
 // una repetición del test lo dejaba en cero, y en el informe las dos se leían igual. Con eso se podía proponer una intervención sobre un hallazgo que
 // no existe. El estado llega calculado desde `calcularDeficits` (mismo sitio, misma definición) y se escribe con las MISMAS palabras que el cuadro de
-// asimetrías, que salen de `ROTULO_FIABILIDAD`: un concepto, unas palabras, en las dos pantallas.
+// asimetrías, que salen de `rotuloFiabilidad`: un concepto, unas palabras, en las dos pantallas.
 // Los hallazgos de cadera, tobillo y NME NO llevan esta coletilla, y no es un olvido: van por criterio clínico (grados, centímetros, un signo
 // positivo), no por comparación con un margen de repetición, así que no hay margen que mencionar. Escribirles «no reliability data» daría a entender
 // que falta un dato que a esos hallazgos ni les corresponde.
-const coletillaFiab = (fiab) => (ROTULO_FIABILIDAD[fiab] ? ` · ${ROTULO_FIABILIDAD[fiab]}` : '');
+// El sujeto se pasa por parámetro: una fila de valor NO es una asimetría, es la distancia al P50 La Liga, y llamarla «asymmetry» para reutilizar
+// una etiqueta sería decir mal las cosas por comodidad.
+const coletillaFiab = (fiab, sujeto) => { const t = rotuloFiabilidad(fiab, sujeto); return t ? ` · ${t}` : ''; };
 
 // El orden dentro de cada fila (mejora 3). Tres claves, ninguna inventada:
 //   1. CONFIRMACIÓN. Primero lo que supera el margen de repetición; después lo que no se sabe (ese test no tiene datos de fiabilidad), que es más
@@ -116,7 +130,7 @@ const comparaHallazgos = (a, b) => { const x = clavesDeOrden(a), y = clavesDeOrd
 
 export function lineasDeficit({ filas = [], hipDef = null, tobDef = null, asimNme = [], hipTest = null, tobTest = null } = {}) {
   const out = [];
-  const add = (test, texto) => { const clave = claveDeTest(test); if (clave) out.push({ clave, texto }); };
+  const add = (test, texto, tipo = null) => { const clave = claveDeTest(test); if (clave) out.push({ clave, texto, tipo, testId: test?.id ?? null }); };
   for (const f of [...filas].sort(comparaHallazgos)) {
     const v = nombreLimpio(f.variable?.name);
     if (f.tipo === 'asimetria') {
@@ -124,12 +138,12 @@ export function lineasDeficit({ filas = [], hipDef = null, tobDef = null, asimNm
       // inglés imprimía «(ALTA)» y «(MOD-ALTA)», en español. El rótulo sale ahora de `rotuloBanda`, que es la misma fuente que la insignia y el
       // cuadro de métricas, así que además viene con su grupo: «(HIGH in La Liga)».
       const g = f.ev?.banda ? rotuloBanda(f.ev.banda) : null;
-      add(f.test, `${nombreLimpio(f.test?.name)} · ${v} asymmetry: ${cifra(f.value, f.unit || '%')}${g ? ` (${g})` : ''}${coletillaFiab(f.fiabilidad)}`);
+      add(f.test, `${nombreLimpio(f.test?.name)} · ${v} asymmetry: ${cifra(f.value, f.unit || '%')}${g ? ` (${g})` : ''}${coletillaFiab(f.fiabilidad, SUJETO_FIABILIDAD.asimetria)}`, 'asimetria');
     } else {
       // 15/12/2026 (pedido del usuario): el valor con su unidad en lugar del percentil, y el valor del P50 como objetivo. El percentil dice dónde
       // está respecto a la liga, pero para escribir una intervención hace falta saber cuánto le falta, y eso es la distancia entre los dos números.
       const objetivo = Number.isFinite(f.p50) ? ` · target (P50): ${cifra(f.p50, f.unit)}` : '';
-      add(f.test, `${nombreLimpio(f.test?.name)} · ${conLado(v, f.side)}: ${cifra(f.value, f.unit)}${objetivo}${coletillaFiab(f.fiabilidad)}`);
+      add(f.test, `${nombreLimpio(f.test?.name)} · ${conLado(v, f.side)}: ${cifra(f.value, f.unit)}${objetivo}${coletillaFiab(f.fiabilidad, SUJETO_FIABILIDAD.valor)}`);
     }
   }
   for (const [def, test] of [[hipDef, hipTest], [tobDef, tobTest]]) {
@@ -144,20 +158,38 @@ const textoDif = (f) => (Number.isFinite(f?.diferencia) ? cifra(f.diferencia, f.
 
 // Texto propuesto para cada fila, a partir de esas líneas. Solo devuelve filas con algo que decir: una fila sin déficits no se rellena con «nada que
 // destacar», porque en el informe eso ocupa sitio y no dice nada.
-export function textosAutomaticos(deficits, catalog) {
+export function textosAutomaticos(deficits, catalog, patrones = [], saltos = null) {
   const porClave = new Map();
+  const conAsimetria = new Set();   // filas que llevan al menos una asimetría
+  const testsDeClave = new Map();   // qué tests aportan a cada fila, para repartir los patrones
   for (const l of lineasDeficit(deficits)) {
     if (!porClave.has(l.clave)) porClave.set(l.clave, []);
     const lista = porClave.get(l.clave);
     if (!lista.includes(l.texto)) lista.push(l.texto); // el mismo hallazgo por dos caminos se escribe una vez
+    if (l.tipo === 'asimetria') conAsimetria.add(l.clave);
+    if (l.testId != null) { if (!testsDeClave.has(l.clave)) testsDeClave.set(l.clave, new Set()); testsDeClave.get(l.clave).add(l.testId); }
   }
+  // Un patrón encabeza las filas de los tests que lo forman, y solo esas: ponerlo en todas sería ruido, y ponerlo en ninguna lo dejaría invisible.
+  // La fila donde van los veredictos: la de la manifestación del CMJ, resuelta con la MISMA función que reparte los demás hallazgos.
+  const claveSalto = saltos?.testCmj ? claveDeTest(saltos.testCmj) : null;
+  const patronesDeClave = (clave) => {
+    const ids = testsDeClave.get(clave); if (!ids) return [];
+    return (patrones ?? []).filter((p) => (p.hallazgos ?? []).some((h) => ids.has(h.test?.id))).map(etiquetaPatron);
+  };
   const out = {};
   for (const fila of filasIntervencion(catalog)) {
     const lineas = porClave.get(fila.clave);
     // La marca de cualidad de base va UNA vez, al principio de la fila, y no pegada a cada línea: es una propiedad de la cualidad, no del hallazgo,
     // y repetirla en cada renglón sería decir lo mismo cuatro veces. Decisión del usuario (26/12/2026): que lo diga, para que al leer el informe se
     // vea por qué esa fila va delante sin tener que saberse el criterio de memoria. En negrita con asteriscos, como el resto de sus informes.
-    if (lineas?.length) out[fila.clave] = (fila.base ? [ETIQUETA_BASE, ...lineas] : lineas).join('\n');
+    if (!lineas?.length) continue;
+    const cabeceras = [];
+    if (fila.base) cabeceras.push(ETIQUETA_BASE);
+    // La marca de salto NO sustituye a la de base: una fila podría llevar las dos si alguna vez se marcara como base una manifestación de salto.
+    if (MANIFESTACIONES_SALTO.includes(fila.nombre) && conAsimetria.has(fila.clave)) cabeceras.push(ETIQUETA_BASE_SALTO);
+    cabeceras.push(...patronesDeClave(fila.clave));
+    if (claveSalto && fila.clave === claveSalto) cabeceras.push(...(saltos?.hallazgos ?? []).map(etiquetaVeredicto));
+    out[fila.clave] = [...cabeceras, ...lineas].join('\n');
   }
   return out;
 }

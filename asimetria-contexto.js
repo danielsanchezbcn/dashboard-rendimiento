@@ -150,8 +150,9 @@ export function nivelDe(pct, { ruido = null, cohen = null, confianza = CONFIANZA
   // había franja como si no. No saber si una asimetría es real no es lo mismo que saber que no lo es.
   const fiabilidad = !Number.isFinite(margen) ? 'sin-datos' : mag <= margen ? 'dentro' : 'fuera';
   const rotuloFiab = ROTULO_FIABILIDAD[fiabilidad];
-  const razonFiab = fiabilidad === 'dentro' ? `Within ±${nf(margen, 1)}, what a repeat of this test could change on its own: a repeat could erase it.`
-    : fiabilidad === 'fuera' ? `Bigger than ±${nf(margen, 1)}, what a repeat of this test could change on its own.`
+  // La explicación termina con el MISMO veredicto que lleva la etiqueta, para que el usuario que abre el `title` reconozca las palabras que ya veía.
+  const razonFiab = fiabilidad === 'dentro' ? `Within ±${nf(margen, 1)}, what a repeat of this test could change on its own: no reliable asymmetry.`
+    : fiabilidad === 'fuera' ? `Bigger than ±${nf(margen, 1)}, what a repeat of this test could change on its own: a reliable asymmetry.`
       : 'This test has no reliability data: too few pairs of sessions from the same player a few days apart.';
 
   // EJE 1 — BANDA DE COHEN. Se calcula aunque la asimetría caiga dentro de la franja: es lo que antes se perdía.

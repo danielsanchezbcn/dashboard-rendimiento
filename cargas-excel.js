@@ -1,7 +1,8 @@
 // cargas-excel.js — importación de CARGAS (Iso-Hold y 12RM) desde un Excel con una columna de jugadores y una columna de carga (kg).
 // Pensado para los libros del usuario (hojas HIP / ANKLE / KNEE con «ADDED EXTERNAL LOAD» / «EXTERNAL LOAD ADDED»). El Excel no trae fecha: se elige una para toda la importación.
 // Cada carga se guarda con addManualLoad (una sesión manual, sin repeticiones); las variables calculadas se obtienen solas. No se leen fórmulas: solo los valores de la columna de carga.
-import { addManualLoad, LOAD_VARIABLE_NAMES } from './isohold.js';
+import { addManualLoad } from './isohold.js';
+import { LOAD_VARIABLE_NAMES } from './catalogo-definicion.js';
 import { findCandidates, addAlias } from './jugadores.js';
 import { audit } from './db.js';
 import { mismoTest } from './nombres.js';

@@ -31,7 +31,7 @@ export const OPERATIONS = {
   ISO_PIMA: { label: '%PIMA', unit: '%', operands: 1, system: true, definition: 'carga externa ÷ MVIC iso-push (kg) × 100; la etiqueta se conserva como la escribe el usuario', params: {} },
   ISO_LOAD_BW: { label: '%BW', unit: '%', operands: 1, system: true, definition: 'carga externa ÷ masa corporal (kg) × 100; masa medida más cercana a hoy', params: {} },
   ISO_LOAD_SW: { label: '%SW', unit: '%', operands: 1, system: true, definition: 'carga externa ÷ (factor × masa corporal (kg)) × 100; masa medida más cercana a hoy', params: { factor: SW_FACTOR_DEFAULT } },
-  RM_EST: { label: '1RM estimado (kg)', unit: 'kg', operands: 1, system: true, definition: '(carga movilizada + massFactor × masa corporal) × factor. massFactor es la parte de la masa corporal que participa: 1 de pie y 0,05 sentado, donde el tronco descansa en el asiento. Factores fijados por el usuario; el 1,4 de los 12RM coincide con Epley a 12 repeticiones (inferencia no verificada con fuente)', params: { factor: 1.4, massFactor: 1 } },
+  RM_EST: { label: 'Estimated 1RM (kg)', unit: 'kg', operands: 1, system: true, definition: '(carga movilizada + massFactor × masa corporal) × factor. massFactor es la parte de la masa corporal que participa: 1 de pie y 0,05 sentado, donde el tronco descansa en el asiento. Factores fijados por el usuario; el 1,4 de los 12RM coincide con Epley a 12 repeticiones (inferencia no verificada con fuente)', params: { factor: 1.4, massFactor: 1 } },
   REL_LEVER: { label: 'Relativo a palanca y masa (N·m/kg)', unit: 'N·m/kg', operands: 1, definition: 'fuerza (N) × longitud de pierna / palanca (m) ÷ masa corporal (kg); fórmula del Excel del usuario (9/11/2026)', params: {} },
   // No lleva «system: true»: es una relación carga/peso corriente, así que se puede usar en cualquier test cuya variable de origen sea una carga en kilos.
   LOAD_BW: { label: 'Carga relativa al peso (%BW)', unit: '%', operands: 1, definition: 'carga movilizada (kg) ÷ masa corporal (kg) × 100; masa medida más cercana a la fecha de la sesión, o peso de referencia (23/11/2026). A diferencia de %BW del Iso-Hold, no usa la masa más cercana a hoy', params: {} },
@@ -203,6 +203,13 @@ export const variableExcluidaDeAsimetrias = (v) => (typeof v?.excluirAsimetrias 
 // falta migración ninguna (no se toca un solo registro de su base de datos), el criterio se puede cambiar por manifestación el día que quiera, y
 // una manifestación renombrada no pierde la marca si se le puso a mano.
 export const manifestacionBasePorDefecto = (name) => /^(?:max|maximal) isometric strength$|^heavy (?:dynamic )?strength$/i.test(String(name ?? '').replace(/\s+/g, ' ').trim());
+// Qué manifestaciones son de SALTO (27/12/2026). Vive aquí, junto a `esManifestacionBase`, porque es exactamente su análoga: una propiedad de la
+// manifestación que varias pantallas necesitan. Estuvo un rato en `patrones.js` y desde allí cerraba un ciclo de importación —`intervencion.js` →
+// `patrones.js` → `dominancia.js` → `ely.js` → … → `jugadores.js` → `intervencion.js`—, que es la tercera vez este mes que un nombre colocado en el
+// módulo equivocado cierra un ciclo. Los tests de salto no tienen zona en el catálogo, así que la manifestación es lo único que los agrupa.
+export const MANIFESTACIONES_SALTO = ['Fast Dynamic Strength', 'Reactive Strength'];
+export const esManifestacionSalto = (nombre) => MANIFESTACIONES_SALTO.includes(String(nombre ?? '').trim());
+
 export const esManifestacionBase = (m) => (typeof m?.esBase === 'boolean' ? m.esBase : manifestacionBasePorDefecto(m?.name ?? ''));
 
 export async function listCatalog(db) {

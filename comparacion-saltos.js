@@ -30,7 +30,9 @@
 // LO QUE ESTE CUADRO NO ES. No es un diagnóstico. Los veredictos se escriben en condicional («posible…») a propósito: el patrón es compatible con esa
 // lectura, no la demuestra. Y no hay grupo control, ni dosis de entrenamiento, ni intento a intento, así que tampoco hay causa.
 
-import { bandaDe } from './cohen.js';
+import { bandaDe, bandasDe, esAsimetriaCmjDeCohen, perfilAsimetriasCmj } from './cohen.js';
+import { entradasAsimetria, buildReference, asimetriaCalculada, entradasAsimetriaCalculada, MIN_N_DEFAULT } from './percentiles.js';
+import { mismoTest } from './nombres.js';
 // La asimetría NO se vuelve a implementar aquí: se usa la del dashboard. Al escribir este módulo se le puso a una copia el mismo nombre que ya
 // tenía `asimetriaLR` en catalogo.js, con `max(|L|,|R|)` en lugar de `max(L, R)`: dos definiciones distintas del mismo concepto bajo el mismo
 // nombre, que es exactamente el fallo que costó caro en el bloque Déficits. Una sola definición en todo el dashboard (4/12/2026).
@@ -82,7 +84,9 @@ export const VEREDICTOS = [
   { clave: 'dominancia', titulo: 'Dominance, no deficit', banda: 'amarillo', orden: 2 },
   { clave: 'compensacion', titulo: 'Possible compensation', banda: 'amarillo', orden: 3 },
   { clave: 'solo-unilateral', titulo: 'SL CMJ only', banda: 'amarillo', orden: 4 },
-  { clave: 'discrepante', titulo: 'Discrepante', banda: 'naranja', orden: 5 },
+  // 27/12/2026: decía «Discrepante», en castellano, dentro de una interfaz en inglés. La guardia de idioma NO lo cazaba y se comprobó por qué:
+  // es una palabra sola, sin acento ni partículas españolas, y el detector no puede distinguirla de un término inglés. Punto ciego honesto.
+  { clave: 'discrepante', titulo: 'Conflicting direction', banda: 'naranja', orden: 5 },
   { clave: 'capacidad', titulo: 'Possible capacity deficit', banda: 'rojo', orden: 6 },
   { clave: 'consistente', titulo: 'Consistent asymmetry', banda: 'rojo', orden: 7 },
 ];
@@ -248,3 +252,96 @@ export const FUENTES_COMPARACION = [
   { texto: 'Bishop C y cols. (2019). Using unilateral strength, power and reactive strength tests to detect the magnitude and direction of asymmetry: a test-retest design. Sports (Basel) 7(3):58.', doi: '10.3390/sports7030058' },
   { texto: 'Orishimo KF y cols. (2025). Countermovement jump inefficiency is mostly independent of quadriceps weakness in athletes returning to sport after ACL reconstruction. J Strength Cond Res 39(5):562-569.', doi: '10.1519/JSC.0000000000005066' },
 ];
+
+
+// ---------- Las filas de la comparación, en UN solo sitio (27/12/2026) ----------
+//
+// Este cuerpo vivía dentro del panel del CMJ. Lo usan ahora DOS pantallas —ese panel y la pestaña Déficits— y copiarlo habría creado dos
+// definiciones del mismo veredicto, que es exactamente lo que este proyecto ya ha pagado otras veces con el criterio de «déficit» y con el nombre
+// de la referencia. Ni una cuenta cambia respecto a lo que había: es el mismo código, con sus entradas por parámetro en lugar de por cierre.
+//
+// `perfil` es el de `perfilAsimetriasCmj` (el lado bilateral, ya con sus bandas); el resto describe el SL CMJ del jugador.
+export function filasComparacion({ perfil, variablesSl = [], sesionesSl = [], sesionPar = null, playersById = {}, minN } = {}) {
+  // La asimetría de altura del salto unilateral: hace falta para explicar la fila del aterrizaje, que desde el 24/12/2026 va por centímetro saltado.
+  const vAltura = variablesSl.find((v) => !v.archived && /^jh\s*\(imp-mom\)$/i.test(String(v.name ?? '').trim())) ?? null;
+  const asimAltura = vAltura && sesionPar ? asymmetryPct(sesionPar.values?.[vAltura.id]?.L, sesionPar.values?.[vAltura.id]?.R) : null;
+  return (perfil?.filas ?? []).map((x) => {
+    const vSl = variableSlDe(x.def.clave, variablesSl);
+    const L = vSl && sesionPar ? sesionPar.values?.[vSl.id]?.L : null;
+    const R = vSl && sesionPar ? sesionPar.values?.[vSl.id]?.R : null;
+    const pctSl = asymmetryPct(L, R);
+    // Bandas del SL CMJ: la MISMA regla de Cohen, pero con la plantilla del SL CMJ. Una asimetría del 10 % no significa lo mismo en las dos pruebas.
+    const nota = fraseAterrizaje({ clave: x.def.clave, variableSl: vSl, asimAltura });
+    const refAsim = vSl ? entradasAsimetria({ sessions: sesionesSl, variable: vSl, players: playersById, basis: 'pa' }) : [];
+    const bandasSl = bandasDe({ valores: refAsim.map((e) => e.value), minN });
+    // Referencia POR PIERNA para situar la pierna baja: el Personal Average de cada jugador en cada pierna.
+    const porPierna = vSl
+      ? ['L', 'R'].flatMap((lado) => buildReference({ sessions: sesionesSl, variable: vSl, side: lado, players: playersById, basis: 'pa' }).map((e) => e.value))
+      : [];
+    return {
+      clave: x.def.clave, def: x.def, variable: x.variable, variableSl: vSl, direccion: vSl?.direction ?? null, nota,
+      cmj: { pct: x.pct, banda: x.banda, lado: x.lado, bandas: x.bandas },
+      sl: { L, R, pct: pctSl, banda: bandaSl(pctSl, bandasSl), lado: !Number.isFinite(pctSl) || Math.abs(pctSl) < 0.05 ? '' : pctSl > 0 ? 'R' : 'L', bandas: bandasSl, n: refAsim.length },
+      valoresPlantillaSl: porPierna,
+    };
+  });
+}
+
+// Los veredictos que NO son verdes, que son los que el usuario quiere ver en Déficits y en la propuesta de intervención (decisión del 27/12/2026:
+// los tres amarillos y los dos rojos). `sin-sl` y `ninguna` se quedan fuera: el primero no es un hallazgo sino la ausencia de la prueba, y el
+// segundo dice justamente que no hay nada que mirar. El naranja «Conflicting direction» tampoco entra, por decisión suya.
+export const VEREDICTOS_HALLAZGO = ['dominancia', 'compensacion', 'solo-unilateral', 'capacidad', 'consistente'];
+export const esHallazgoVeredicto = (clave) => VEREDICTOS_HALLAZGO.includes(clave);
+
+
+// Las entradas del perfil de asimetrías del CMJ: una por variable de Cohen, con el valor del jugador y los de la plantilla para las bandas.
+export function entradasCohenCmj({ test, catalog, sessions, refData }) {
+  const playersById = Object.fromEntries((refData?.players ?? []).map((p) => [p.id, p]));
+  const vars = catalog.variables
+    .filter((v) => v.testId === test.id && !v.archived && esAsimetriaCmjDeCohen(v))
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id - b.id);
+  return vars.map((v) => {
+    const mio = asimetriaCalculada(sessions, v, 'last');
+    const ref = refData ? entradasAsimetriaCalculada({ sessions: refData.sessions, variable: v, players: playersById, basis: 'pa' }) : [];
+    return { variable: v, pct: mio?.value ?? null, fecha: mio?.date ?? null, valores: ref.map((e) => e.magnitud), nRef: ref.length };
+  });
+}
+
+
+/**
+ * Los veredictos del cuadro CMJ vs SL CMJ de un jugador, de extremo a extremo (27/12/2026).
+ *
+ * Existe para que la pestaña Déficits y la propuesta de intervención puedan usarlos sin repetir el montaje que hace el panel del CMJ. Recibe lo que
+ * `cargarDatosDeficits` YA tiene cargado —el catálogo y los `refs`, que son pares [test, refData] con las sesiones ya expandidas—, así que no abre
+ * la base de datos ni vuelve a leer nada: solo calcula.
+ *
+ * Devuelve `null` cuando no hay CMJ o no hay asimetrías de Cohen que mirar. Sin SL CMJ devuelve el resto igualmente: el veredicto de cada medida
+ * será «No SL CMJ», que es información y no un error.
+ */
+export function veredictosDeSaltos({ catalog, refs = [], playerId, minN = null } = {}) {
+  const buscar = (nombre) => refs.find(([t]) => mismoTest(t?.name, nombre)) ?? null;
+  const parCmj = buscar('CMJ');
+  if (!parCmj || !catalog) return null;
+  const [testCmj, refCmj] = parCmj;
+  const n = Number.isFinite(minN) ? minN : (refCmj?.minN ?? MIN_N_DEFAULT);
+  const mias = (refCmj.sessions ?? []).filter((s) => s.playerId === playerId);
+  const entradas = entradasCohenCmj({ test: testCmj, catalog, sessions: mias, refData: refCmj });
+  if (!entradas.length) return null;
+  const perfil = perfilAsimetriasCmj({ entradas, minN: n });
+  if (!perfil.filas.length) return null;
+
+  const parSl = buscar('SL CMJ');
+  const sesionesSl = parSl ? (parSl[1].sessions ?? []) : [];
+  const variablesSl = parSl ? (catalog.variables ?? []).filter((v) => v.testId === parSl[0].id && !v.archived) : [];
+  // Los sintéticos quedan fuera de la referencia, como en el resto del dashboard.
+  const playersById = Object.fromEntries((refCmj.players ?? []).filter((p) => !p.synthetic).map((p) => [p.id, p]));
+  const fechaCmj = [...new Set(perfil.filas.map((x) => x.fecha).filter(Boolean))].sort().pop() ?? null;
+  const par = emparejarConCmj({ fechaCmj, sesionesSl: sesionesSl.filter((s) => s.playerId === playerId) });
+  const filas = filasComparacion({ perfil, variablesSl, sesionesSl, sesionPar: par.sesion, playersById, minN: n });
+  const comparacion = compararSaltos({ filas });
+  // Solo lo que el usuario quiere ver fuera del cuadro: los tres amarillos y los dos rojos, con su medida y su pierna.
+  const hallazgos = (comparacion?.filas ?? [])
+    .filter((f) => esHallazgoVeredicto(f.clave))
+    .map((f) => ({ clave: f.clave, def: defVeredicto(f.clave), variable: f.variable, variableSl: f.variableSl, lectura: f.lectura, fila: f }));
+  return { testCmj, perfil, par, filas, comparacion, hallazgos };
+}
