@@ -80,7 +80,7 @@ function EscalaG4({ groups, sides, unit, originId, hrefFor, cambioDe = null, con
         const col = s === 'L' ? 'var(--side-l)' : s === 'R' ? 'var(--side-r)' : 'var(--text)';
         const prev = cambioDe ? r.prev?.[s] ?? null : null;
         const c = prev?.value == null ? null : cambioDe(r, s);
-        return html`<g key=${s}><title>${r.playerName} · ${sideName[s]} ${nf2(r.cells[s].value)} ${unit ?? ''}${r.cells[s].date ? ` (${fmtDay(r.cells[s].date)})` : ''}${c ? ` · ${TEXTO_CAMBIO[c.estado]}: ${c.delta > 0 ? '+' : ''}${nf2(c.delta)} ${unit ?? ''} desde ${nf2(prev.value)} (${fmtDay(prev.date)})${c.verificado ? '' : ' · no measurement margin for this variable'}` : cambioDe ? ' · no previous session' : ''}</title>
+        return html`<g key=${s}><title>${r.playerName} · ${sideName[s]} ${nf2(r.cells[s].value)} ${unit ?? ''}${r.cells[s].date ? ` (${fmtDay(r.cells[s].date)})` : ''}${c ? ` · ${TEXTO_CAMBIO[c.estado]}: ${c.delta > 0 ? '+' : ''}${nf2(c.delta)} ${unit ?? ''} desde ${nf2(prev.value)} (${fmtDay(prev.date)})${c.verificado ? '' : ' · no reliability data for this variable'}` : cambioDe ? ' · no previous session' : ''}</title>
         ${c ? html`<line x1=${x(prev.value)} x2=${x(r.cells[s].value)} y1=${y} y2=${y} class=${`esc-cambio esc-${c.estado}${c.verificado ? '' : ' esc-sin-margen'}`} />
           <circle cx=${x(prev.value)} cy=${y} r="6" class="esc-previo" stroke=${col} />` : null}
         <circle cx=${x(r.cells[s].value)} cy=${y} r="8" fill=${s === 'L' ? 'var(--side-l)' : s === 'R' ? 'var(--side-r)' : 'var(--surface)'} stroke=${s === 'S' ? 'var(--text)' : 'none'} stroke-width="1.5" />
@@ -95,8 +95,10 @@ function EscalaG4({ groups, sides, unit, originId, hrefFor, cambioDe = null, con
       ${out}
       <text x=${left} y=${H - 6} text-anchor="start">${nf2(min)} ${unit ?? ''}</text><text x=${W - right} y=${H - 6} text-anchor="end">${nf2(max)} ${unit ?? ''}</text>
     </svg>
-    <p class="muted">No external references (percentiles and «La Liga» arrive in phase 5c). Each marker opens that player on this test.</p>
-    ${cambioDe ? html`<${LeyendaCambio} rows=${rows} sides=${sides} cambioDe=${cambioDe} />` : null}</section>`;
+    ${/* 26/12/2026 — mismo orden que en Evolución, por la misma petición: leyenda pegada al gráfico, texto después. Aquí el párrafo que se colaba
+         en medio era el aviso de que no hay referencias externas todavía, que no ayuda a leer el dibujo; la leyenda sí. */ ''}
+    ${cambioDe ? html`<${LeyendaCambio} rows=${rows} sides=${sides} cambioDe=${cambioDe} />` : null}
+    <p class="muted">No external references (percentiles and «La Liga» arrive in phase 5c). Each marker opens that player on this test.</p></section>`;
 }
 
 const TEXTO_CAMBIO = { mejora: 'Better (real change)', empeora: 'Worse (real change)', ruido: '≈ within noise', 'sin-direccion': 'Changes (real change)' };
@@ -129,7 +131,7 @@ function LeyendaCambio({ rows, sides, cambioDe }) {
     <span class="esc-k"><svg viewBox="0 0 22 12" width="22" height="12" aria-hidden="true"><line x1="2" x2="20" y1="6" y2="6" class="esc-cambio esc-ruido" /></svg> ≈ within noise</span>
     <span class="esc-k"><svg viewBox="0 0 22 12" width="22" height="12" aria-hidden="true"><line x1="2" x2="20" y1="6" y2="6" class="esc-cambio esc-mejora esc-sin-margen" /></svg> dashed: no known margin</span>
     ${trozos.length ? html`<span class="esc-cuenta">${trozos.join(' · ')}.</span>` : null}
-    ${n.sinMargen ? html`<span class="esc-cuenta">Of the changes drawn, ${n.sinMargen} are of variables with no estimate of the measurement error (${MIN_PAREJAS} pairs of close sessions are needed): they are shown, but there was nothing to check them against.</span>` : null}
+    ${n.sinMargen ? html`<span class="esc-cuenta">Of the changes drawn, ${n.sinMargen} are of variables with no reliability data (${MIN_PAREJAS} pairs of close sessions are needed): they are shown, but there was nothing to check them against.</span>` : null}
   </p>`;
 }
 
