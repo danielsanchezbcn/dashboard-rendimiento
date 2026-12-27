@@ -16,7 +16,8 @@ import { cambioEnSd } from './cohen.js';
 import { placeAgainstPremier } from './premier.js';
 import { puertaPara } from './excentrica.js';
 import { findNatera, classifyNatera } from './natera.js';
-import { isIsoDerived, LOAD_VARIABLE_NAMES } from './isohold.js';
+import { isIsoDerived } from './isohold.js';
+import { LOAD_VARIABLE_NAMES } from './catalogo-definicion.js';
 
 // Valor, percentiles, Premier, Natera y asimetría de cada variable de un test para un jugador. ÚNICA fuente: la usan el cuadro Normative Benchmarking y el
 // bloque de Déficits, para que un mismo dato no pueda salir distinto en dos sitios (el error «68 frente a 60/68» de 9m nació justo de tener dos cálculos).

@@ -6,6 +6,7 @@
 //   · en el Passive Ely's, el «Jurdan rectus femoris (fémur vs tibia)».
 // Si el Jurdan es de otro día, se dice la fecha en vez de dar a entender que se midieron a la vez.
 import { html, useState } from './libs.js';
+import { esNombre } from './catalogo-definicion.js';
 import { Card, Desplegable, useLoad } from './componentes.js';
 import { useApp } from './context.js';
 import { getSetting } from './db.js';
@@ -81,7 +82,7 @@ const ladoDe = (sesion, variable, sd) => {
 
 // Fila de un test del Jurdan, buscando la valoración más cercana a la fecha que se está mirando.
 function filaJurdan({ catalog, todas, nombreVar, fecha }) {
-  const v = catalog.variables.find((x) => !x.archived && x.name === nombreVar);
+  const v = catalog.variables.find((x) => !x.archived && esNombre(x.name, nombreVar));
   if (!v) return null;
   const s = sesionMasCercana(todas, v.testId, fecha);
   if (!s) return null;

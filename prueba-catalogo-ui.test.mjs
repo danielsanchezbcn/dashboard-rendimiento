@@ -43,10 +43,10 @@ const varRow = (name) => $$('section.card tbody tr').find((r) => r.querySelector
 // ---- Navegación y bloques
 check('navegación: aparece «Catálogo de tests»', $$('nav a').some((a) => a.textContent.trim() === 'Catálogo de tests'));
 await go('fuerza');
-check('Manifestaciones de la fuerza: grupos del catálogo inicial', ['Max Isometric Strength', 'Heavy Dynamic Strength', 'Fast Dynamic Strength', 'Reactive Strength', 'Explosive Strength'].filter((m) => card(m)).length === 4 && !card('Explosive Strength'));
+check('Strength manifestations: grupos del catálogo inicial', ['Max Isometric Strength', 'Heavy Dynamic Strength', 'Fast Dynamic Strength', 'Reactive Strength', 'Explosive Strength'].filter((m) => card(m)).length === 4 && !card('Explosive Strength'));
 check('fuerza: aparece Run-Specific Hip Iso-Push con su zona y 5 variables', /Run-Specific Hip Iso-Push\s*·\s*Hip\s*·\s*5 variables/i.test(card('Max Isometric Strength').textContent.replace(/\s+/g, ' ')), card('Max Isometric Strength')?.textContent.slice(0, 160));
 await go('perimetros');
-check('Perímetros: el test de 5 variables que indicó el usuario', /Perímetros\s*·\s*5 variables/i.test(text().replace(/\s+/g, ' ')) && !/No hay medidas de perímetro definidas/i.test(text()));
+check('Perimeters: el test de 5 variables que indicó el usuario', /Perimeters\s*·\s*5 variables/i.test(text().replace(/\s+/g, ' ')) && !/No hay medidas de perímetro definidas/i.test(text()));
 await go('nme');
 check('NME: solo el Jurdan Test precargado y con la etiqueta tal cual', /Jurdan Test/i.test(text()) && document.querySelector('h2.page-title').textContent === 'NME');
 
@@ -58,7 +58,7 @@ check('42 tests del catálogo inicial (36 de fuerza + Perímetros + los cinco de
 await setVal(field(tc, 'Buscar'), 'iso-hold');
 check('búsqueda por nombre', rowTexts(card('Tests')).length === 4, String(rowTexts(card('Tests')).length));
 await setVal(field(card('Tests'), 'Buscar'), '');
-check('manifestaciones: 5 y zonas: 4', rowTexts(card('Manifestaciones de la fuerza')).length === 5 && rowTexts(card('Zonas anatómicas')).length === 4);
+check('manifestaciones: 5 y zonas: 4', rowTexts(card('Strength manifestations')).length === 5 && rowTexts(card('Zonas anatómicas')).length === 4);
 check('el catálogo inicial: 36 tests de fuerza + Perímetros + los cinco de NME', $$('#tests tbody tr').length === 42);
 
 // ---- Alta de un test y duplicado

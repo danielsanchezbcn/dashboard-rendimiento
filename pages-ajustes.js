@@ -4,6 +4,7 @@ import { Card, Msg, Sintetico, useLoad, useRunner } from './componentes.js';
 import { AJUSTE_VEL } from './excentrica.js';
 import { AJUSTE_CONFIANZA, CONFIANZAS, CONFIANZA_DEFECTO } from './asimetria-contexto.js';
 import { AJUSTE_CORTES, CORTES_DEFAULT, cortesDe } from './carta.js';
+import { MIN_BANDA_ABSOLUTO } from './cohen.js';
 import { getSetting, setSetting, clearSetting } from './db.js';
 import { listPositions, createPosition, renamePosition, setPositionActive, movePosition, deletePosition, positionUsage } from './posiciones.js';
 import { loadSyntheticDemo, deleteSynthetic, countSynthetic, totalOf } from './sinteticos.js';
@@ -83,7 +84,13 @@ export function PercentilCard() {
   };
   return html`
     <${Card} titulo="Minimum sample for percentiles">
-      <p>Minimum number of players in the «La Liga» reference for a percentile to be shown as a ranking and coloured. With fewer players it shows «insufficient sample» with the N, without colour. Currently: <strong>${cur}</strong> (10 by your decision). A small N gives unstable percentiles.</p>
+      ${/* 27/12/2026: este número hace ahora DOS cosas y la tarjeta tiene que decirlo, o el usuario creerá que sigue decidiendo solo lo de
+           los percentiles. Para la banda de asimetría dejó de ser un corte y pasó a ser la raya entre «confirmada» y «provisional». */ ''}
+      <p>Minimum number of players in the «La Liga» reference for a percentile to be shown as a ranking and coloured. With fewer players it
+        shows «too few players» with the N, without colour.</p>
+      <p>It also sets where an <strong>asymmetry grade stops being provisional</strong>. Grades are drawn from         ${MIN_BANDA_ABSOLUTO} players up — below that the standard deviation describes nothing and no grade is given at all — but between
+        ${MIN_BANDA_ABSOLUTO} and this number they are marked with a dashed outline, because a cut-off set on few players moves a lot and
+        tends to sit low, so it flags more than it should. Raising this number marks more grades as provisional; it does not hide them.</p>
       <form class="fields" onSubmit=${save}>
         <label>Players <input type="number" min="1" max="1000" value=${shown} onInput=${(e) => setInput(e.target.value)} /></label>
         <div class="actions"><button type="submit">Save</button></div>

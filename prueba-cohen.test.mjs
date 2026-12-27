@@ -4,7 +4,7 @@
 //   · que sin muestra suficiente NO salga banda, en lugar de una banda inventada;
 //   · que el marcado sea el de Cohen (≥1 HIGH o fases que apuntan a piernas distintas) y que diga por qué;
 //   · que la orientación del perfil solo se pronuncie con percentiles orientados a rendimiento, y nunca con los de una variable sin dirección.
-import { mediaSd, bandasDe, bandaDe, BANDAS_COHEN, defBanda, ASIMETRIAS_CMJ, FASES_SALTO, defAsimetriaCmj, esAsimetriaCmjDeCohen, ordenarPorFase,
+import { mediaSd, bandasDe, bandaDe, MIN_BANDA_ABSOLUTO, BANDAS_COHEN, defBanda, ASIMETRIAS_CMJ, FASES_SALTO, defAsimetriaCmj, esAsimetriaCmjDeCohen, ordenarPorFase,
   perfilAsimetriasCmj, discrepancias, orientacionCualidades, corroboracionDropJump, UMBRAL_MEDIA, SEPARACION_MINIMA,
   RECOMENDACION_COHEN, NOTA_BANDA_COHEN, QUINTILES, quintilDe, discordanciaQuintiles, SEPARACION_QUINTILES, TEXTO_DISCORDANCIA, cambioEnSd, textoSd, resumenSinMarca } from './cohen.js';
 import { BANDA_HEX } from './colores.js';
@@ -48,13 +48,27 @@ const limite05Mano = 10 + 0.5 * Math.sqrt(diez.reduce((a, x) => a + (x - 10) ** 
 check('el límite de 0,5 SD coincide con el calculado a mano', casi(b10.limite05, limite05Mano), `${b10.limite05} vs ${limite05Mano}`);
 check('el límite exacto calculado a mano también cae en NORMAL', bandaDe(limite05Mano, b10) === 'normal');
 
-// ---- Muestra insuficiente: no hay banda y se dice por qué. Nunca una banda inventada.
+// ---- Muestra pequeña: SE GRADÚA, PERO SE DICE (27/12/2026) ----
+// ESTAS COMPROBACIONES SE INVIRTIERON A PROPÓSITO. Antes decían que con N = 9 y mínimo 10 no había banda, y por eso tres tests del usuario con
+// datos reales —SL Drop Jump (6 jugadores), SL Hop Test (7) y Knee Extension 90/90 (5)— no podían graduarse NUNCA y sus asimetrías no llegaban a
+// Déficits por grandes que fueran. Se midió antes de cambiarlo: sobre 83 jugadores del CMJ, el corte HIGH con 10 jugadores ya se mueve entre 5,2 y
+// 13,9 %, así que el 10 era una convención y no una frontera. Ahora `minN` marca dónde la banda pasa a ser PROVISIONAL, y el suelo duro es 5.
 const b9 = bandasDe({ valores: diez.slice(0, 9), minN: 10 });
-check('con N = 9 y mínimo 10 no hay bandas', b9.suficiente === false && b9.limite05 === null && b9.limite1 === null);
-check('y se explica el motivo con los dos números', /N = 9/.test(b9.razon) && /minimum 10/.test(b9.razon), b9.razon);
-check('sin bandas, ninguna magnitud recibe banda', bandaDe(50, b9) === null && bandaDe(0, b9) === null);
-check('el N mínimo es el configurable, no uno fijo: con mínimo 5, nueve valores bastan', bandasDe({ valores: diez.slice(0, 9), minN: 5 }).suficiente === true);
-check('un solo jugador: no hay SD y se dice', bandasDe({ valores: [5], minN: 1 }).suficiente === false && /standard deviation/.test(bandasDe({ valores: [5], minN: 1 }).razon));
+check('con N = 9 y mínimo 10 SÍ hay banda, pero provisional', b9.suficiente === true && b9.provisional === true && b9.limite1 !== null);
+check('y la provisional dice sobre cuántos jugadores está montada y hacia dónde se equivoca',
+  /9 players/.test(b9.razonProvisional) && /usual 10/.test(b9.razonProvisional) && /flagging/.test(b9.razonProvisional), b9.razonProvisional);
+check('llegando al mínimo deja de ser provisional', bandasDe({ valores: diez, minN: 10 }).provisional === false);
+const b4 = bandasDe({ valores: diez.slice(0, 4), minN: 10 });
+check('por debajo del suelo absoluto (5) NO se gradúa: con cuatro valores la SD no describe nada', b4.suficiente === false && b4.limite05 === null);
+check('y se explica con los dos números', /N = 4/.test(b4.razon) && new RegExp(`minimum ${MIN_BANDA_ABSOLUTO}`).test(b4.razon), b4.razon);
+check('sin bandas, ninguna magnitud recibe banda', bandaDe(50, b4) === null && bandaDe(0, b4) === null);
+// El suelo NO cede aunque el usuario baje el ajuste. Si cediera, una banda sobre 4 jugadores saldría además como CONFIRMADA, porque «provisional»
+// se mide contra el ajuste: el usuario habría pedido menos rigor y habría recibido menos rigor Y menos aviso.
+check('el suelo es absoluto: con el mínimo puesto en 4, cuatro valores siguen sin graduar', bandasDe({ valores: diez.slice(0, 4), minN: 4 }).suficiente === false);
+check('el ajuste sí manda por encima del suelo: con mínimo 5, nueve valores bastan y no son provisionales',
+  bandasDe({ valores: diez.slice(0, 9), minN: 5 }).suficiente === true && bandasDe({ valores: diez.slice(0, 9), minN: 5 }).provisional === false);
+check('los tres tests del usuario que motivaron el cambio quedan graduables',
+  [5, 6, 7].every((n) => bandasDe({ valores: diez.slice(0, n), minN: 10 }).suficiente === true));
 const bIgual = bandasDe({ valores: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3], minN: 10 });
 check('plantilla sin ninguna variabilidad: no se trazan bandas', bIgual.suficiente === false && /identical/.test(bIgual.razon), bIgual.razon);
 check('sin valores no hay bandas', bandasDe({ valores: [], minN: 10 }).suficiente === false);
@@ -178,14 +192,19 @@ check('asimetría calculada: con First manda la primera medición', asimetriaCal
 check('asimetría calculada: se cuentan las sesiones usadas', asimetriaCalculada(cambiaLado, vAs, 'pa').n === 2);
 check('asimetría calculada: sin sesiones no hay valor', asimetriaCalculada([], vAs, 'pa') === null);
 check('asimetría calculada: una sesión excluida no cuenta', asimetriaCalculada([{ ...ses('2026-10-01', 30), status: 'excluded' }, ses('2026-09-01', 4)], vAs, 'pa').magnitud === 4);
-const plantillaAs = [1, 2, 3].flatMap((p) => [{ ...ses('2026-09-01', p * 2), playerId: p }, { ...ses('2026-10-01', -p * 4), playerId: p }]);
-const entradas3 = entradasAsimetriaCalculada({ sessions: plantillaAs, variable: vAs, players: { 1: { id: 1 }, 2: { id: 2 }, 3: { id: 3 } }, basis: 'pa' });
-check('entradas de plantilla: un valor por jugador', entradas3.length === 3, JSON.stringify(entradas3));
-check('entradas de plantilla: la magnitud es la media de las magnitudes de cada jugador', entradas3.map((e) => e.magnitud).join() === '3,6,9', entradas3.map((e) => e.magnitud).join());
+// 27/12/2026: este ejemplo tenía 3 jugadores y dejó de servir al poner el suelo absoluto de la banda en 5. Se AGRANDA el ejemplo en lugar de
+// bajar el suelo para que la prueba pase: el suelo está puesto porque con menos de cinco valores la SD no describe nada, y aflojarlo para
+// acomodar una prueba sería ajustar la realidad al test.
+const PLS = [1, 2, 3, 4, 5];
+const plantillaAs = PLS.flatMap((p) => [{ ...ses('2026-09-01', p * 2), playerId: p }, { ...ses('2026-10-01', -p * 4), playerId: p }]);
+const jugAs = Object.fromEntries(PLS.map((p) => [p, { id: p }]));
+const entradas3 = entradasAsimetriaCalculada({ sessions: plantillaAs, variable: vAs, players: jugAs, basis: 'pa' });
+check('entradas de plantilla: un valor por jugador', entradas3.length === 5, JSON.stringify(entradas3));
+check('entradas de plantilla: la magnitud es la media de las magnitudes de cada jugador', entradas3.map((e) => e.magnitud).join() === '3,6,9,12,15', entradas3.map((e) => e.magnitud).join());
 check('entradas de plantilla: los sintéticos quedan fuera salvo que se pidan', entradasAsimetriaCalculada({ sessions: plantillaAs, variable: vAs, players: { 1: { id: 1, synthetic: true }, 2: { id: 2 }, 3: { id: 3 } }, basis: 'pa' }).length === 2);
 // Y que la cadena entera encaje: esas magnitudes son las que alimentan las bandas.
-const bandasAs = bandasDe({ valores: entradas3.map((e) => e.magnitud), minN: 3 });
-check('entradas de plantilla: las magnitudes alimentan las bandas', bandasAs.suficiente && casi(bandasAs.media, 6), JSON.stringify(bandasAs));
+const bandasAs = bandasDe({ valores: entradas3.map((e) => e.magnitud), minN: 5 });
+check('entradas de plantilla: las magnitudes alimentan las bandas', bandasAs.suficiente && casi(bandasAs.media, 9), JSON.stringify(bandasAs));
 
 // ---- Los hex de las bandas en JS y en el CSS no se pueden separar. Los dibujos que se copian al portapapeles se rasterizan fuera del documento, así
 // que llevan el hex escrito; si alguien cambiara --b1 en style.css y no BANDA_HEX, la tabla y el dibujo dirían colores distintos para la misma banda.

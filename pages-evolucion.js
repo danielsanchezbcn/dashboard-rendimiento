@@ -6,7 +6,7 @@ import { html, useState, useMemo } from './libs.js';
 import { useApp } from './context.js';
 import { Card, Desplegable, useLoad, agruparFiltros, SelectorVariable } from './componentes.js';
 import { fmtDay } from './fechas.js';
-import { LOAD_VARIABLE_NAMES } from './isohold.js';
+import { LOAD_VARIABLE_NAMES } from './catalogo-definicion.js';
 import { admiteAltaManual } from './alta-manual.js';
 import { escalaDe, ESCALA_TOBILLO } from './hip.js';
 import { GRUPOS_NME } from './catalogo-definicion.js';
@@ -330,7 +330,7 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
       ${varOpts.length > 1 ? html`<${SelectorVariable} vars=${varOpts} value=${variable.id} onChange=${(v) => setQ({ v })} ancla="longitudinal" />` : null}
       ${/* En la exploración de cadera no se ofrecen referencias de La Liga ni de la Premier: un percentil sobre un grado clínico no significa nada.
            Se conserva el gráfico, que sí sirve para ver cómo evoluciona el grado entre valoraciones (28/11/2026). */ ''}
-      ${esCadera ? null : agruparFiltros(opts, (o) => o[0]).map((fila, i) => html`<div class="ref-fila" key=${'f' + i}>${fila.map(([k, label, , , , v]) => { const off = v == null; return html`<label class="check" key=${k} title=${off ? (k.startsWith('pa') ? 'No valid sessions in the period.' : k.endsWith('pos') && positionId == null ? 'The player has no main position.' : k.startsWith('premier') ? 'This variable is not in the Premier League tables.' : `Insufficient sample (minimum ${ctx?.minN ?? MIN_JUGADORES} players).`) : ''}><input type="checkbox" disabled=${off} checked=${!off && chosen.includes(k)} onChange=${(e) => setQ({ rl: (e.target.checked ? [...chosen, k] : chosen.filter((x) => x !== k)).join(',') || 'none' })} /> ${label}</label>`; })}</div>`)}
+      ${esCadera ? null : agruparFiltros(opts, (o) => o[0]).map((fila, i) => html`<div class="ref-fila" key=${'f' + i}>${fila.map(([k, label, , , , v]) => { const off = v == null; return html`<label class="check" key=${k} title=${off ? (k.startsWith('pa') ? 'No valid sessions in the period.' : k.endsWith('pos') && positionId == null ? 'The player has no main position.' : k.startsWith('premier') ? 'This variable is not in the Premier League tables.' : `Too few players (minimum ${ctx?.minN ?? MIN_JUGADORES}).`) : ''}><input type="checkbox" disabled=${off} checked=${!off && chosen.includes(k)} onChange=${(e) => setQ({ rl: (e.target.checked ? [...chosen, k] : chosen.filter((x) => x !== k)).join(',') || 'none' })} /> ${label}</label>`; })}</div>`)}
       ${/* 14/12/2026 (pedido del usuario): el conmutador de la rejilla va DETRÁS de las filas de referencias, pegado al gráfico que gobierna. Si va
            delante, pasa a ser el primer `label.check` del bloque y la letra reducida de las filas deja de medirse donde toca. */ ''}
       ${varOpts.length > 1 ? html`<div class="fila-rejilla"><label class="check" title="One small chart per variable, all with the references chosen here"><input type="checkbox" checked=${rejilla} onChange=${(e) => setQ({ rejilla: e.target.checked ? '1' : '0' })} /> All variables at once</label></div>` : null}</fieldset>

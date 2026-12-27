@@ -6,6 +6,7 @@ import { useApp } from './context.js';
 import { Card, Desplegable, Msg, useLoad, useRunner } from './componentes.js';
 import { usosDeTest, renombradoSeguro } from './usos.js';
 import * as C from './catalogo.js';
+import { BLOCKS } from './catalogo-definicion.js';
 import { EnlaceAngulos } from './pages-angulos.js';
 import { dn, up } from './nombres.js';
 import { fmtStamp } from './fechas.js';
@@ -112,7 +113,10 @@ export function Catalogo() {
     <h2 class="page-title">Catálogo de tests</h2>
     <details class="notas"><summary>Cómo funciona el catálogo</summary><p class="muted">Aquí se añaden, editan y archivan los tests, sus protocolos y sus variables sin tocar el código. Un test o una variable con datos no se borra: se archiva. Lo que no hayas definido (unidades, dirección de interpretación, fórmulas) aparece como «No definido»: no se supone nada.</p></details>
     <${TestsCard} data=${data} />
-    <${NameList} titulo="Manifestaciones de la fuerza" etiqueta="Manifestación" intro="La manifestación es atributo de cada variable; el test conserva la de su listado. Se pueden añadir, renombrar y archivar."
+    ${/* 27/12/2026 — el título sale del catálogo, no escrito a mano. Estaba fijado aquí en castellano y era el TERCER sitio con el nombre de este
+     bloque: al traducirlo en el catálogo, esta tarjeta habría seguido diciendo «Manifestaciones de la fuerza» mientras el resto del dashboard
+     decía otra cosa. Mismo fallo que las tres «Fiabilidad» del 26 y los tres «Settings» del 24: un nombre escrito dos veces se separa solo. */ ''}
+    <${NameList} titulo=${BLOCKS.find((b) => b.key === 'fuerza')?.name} etiqueta="Manifestación" intro="La manifestación es atributo de cada variable; el test conserva la de su listado. Se pueden añadir, renombrar y archivar."
       items=${fuerza} usosDe=${(m) => data.tests.filter((t) => t.manifestationId === m.id).length}
       onCreate=${(name) => C.createManifestation(db, { name })} onRename=${(id, n) => C.renameManifestation(db, id, n)} onArchive=${(id, a) => C.setManifestationArchived(db, id, a)} />
     <${NameList} titulo="Zonas anatómicas" etiqueta="Zona" intro="Los tests de Fast Dynamic Strength y Reactive Strength son globales y no tienen zona."

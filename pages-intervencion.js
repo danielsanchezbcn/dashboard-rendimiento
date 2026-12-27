@@ -10,6 +10,8 @@ import { useLoad, Card, useRunner, Msg } from './componentes.js';
 import { listCatalog } from './catalogo.js';
 import { BotonesImagen } from './copiar.js';
 import { playerLabel } from './jugadores.js';
+import { patronesDe, resolutoresDe } from './patrones.js';
+import { veredictosDeSaltos } from './comparacion-saltos.js';
 import { filasIntervencion, trocearNegritas, partesEtiqueta, leerIntervencion, guardarIntervencion, textosAutomaticos, aplicaAutomatico, TITULO_BLOQUE } from './intervencion.js';
 import { cargarDatosDeficits, calcularDeficits } from './pages-deficits.js';
 
@@ -56,7 +58,11 @@ export function PropuestaIntervencion({ player }) {
     try {
       const datos = await cargarDatosDeficits(db, player);
       const def = calcularDeficits(datos, { player });
-      const propuesta = textosAutomaticos({ ...def, hipTest: datos.hip?.test ?? null, tobTest: datos.tob?.test ?? null }, datos.catalog);
+      // Los patrones se calculan con los MISMOS hallazgos que pinta la pestaña Déficits (27/12/2026): si un patrón sale en una pantalla, sale en
+      // la otra, porque los dos leen `def.filas`. Dos cálculos distintos acabarían siendo dos definiciones de «sistemático».
+      const patrones = patronesDe({ filas: def.filas, ...resolutoresDe(datos.catalog) });
+      const saltos = veredictosDeSaltos({ catalog: datos.catalog, refs: datos.refs, playerId: player.id, minN: datos.minN });
+      const propuesta = textosAutomaticos({ ...def, hipTest: datos.hip?.test ?? null, tobTest: datos.tob?.test ?? null }, datos.catalog, patrones, saltos);
       const { textos: nuevos, tocadas } = aplicaAutomatico(borrador ?? {}, propuesta);
       setBorrador(nuevos);
       const conDeficit = Object.keys(propuesta).length;

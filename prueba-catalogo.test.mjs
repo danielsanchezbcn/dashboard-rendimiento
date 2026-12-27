@@ -42,7 +42,7 @@ check('datos que faltan o inválidos devuelven null, nunca 0', C.asymmetryPct(nu
   const again = await I.seedInitialCatalog(db);
   check('siembra idempotente', again.sembrado === false && (await db.tests.count()) === 42 && (await db.variables.count()) === 194);
   const cat = await C.listCatalog(db);
-  check('tres bloques; Perímetros con su único test de 5 variables por lado en cm (sin dirección); NME: Jurdan Test (4 variables), Toe-Touch Test (1, en cm), Hip (7), el dorsiflexión de tobillo (1, en cm) y el Passive Ely\'s (1, en cm, este sí con dirección)', cat.blocks.map((b) => b.key).join() === 'fuerza,perimetros,nme' && cat.tests.filter((t) => t.blockKey !== 'fuerza').map((t) => t.blockKey + ':' + t.name).join() === "perimetros:Perímetros,nme:Jurdan Test,nme:Toe-Touch Test,nme:Hip,nme:Weight Bearing Ankle Dorsiflexion,nme:Passive Ely's Test"
+  check('tres bloques; Perimeters con su único test de 5 variables por lado en cm (sin dirección); NME: Jurdan Test (4 variables), Toe-Touch Test (1, en cm), Hip (7), el dorsiflexión de tobillo (1, en cm) y el Passive Ely\'s (1, en cm, este sí con dirección)', cat.blocks.map((b) => b.key).join() === 'fuerza,perimetros,nme' && cat.tests.filter((t) => t.blockKey !== 'fuerza').map((t) => t.blockKey + ':' + t.name).join() === "perimetros:Perimeters,nme:Jurdan Test,nme:Toe-Touch Test,nme:Hip,nme:Weight Bearing Ankle Dorsiflexion,nme:Passive Ely's Test"
     && cat.variables.filter((v) => v.testId === cat.tests.find((t) => t.blockKey === 'perimetros').id).length === 5 && cat.variables.filter((v) => v.testId === cat.tests.find((t) => t.blockKey === 'perimetros').id).every((v) => v.unit === 'cm' && v.sides === 'LR' && v.direction === null)
     && cat.variables.filter((v) => v.testId === cat.tests.find((t) => t.name === 'Jurdan Test').id).length === 4 && cat.variables.filter((v) => v.testId === cat.tests.find((t) => t.name === 'Toe-Touch Test').id).map((v) => v.unit + v.sides).join() === 'cmsingle' && cat.variables.filter((v) => cat.tests.find((t) => t.id === v.testId).blockKey === 'nme' && !/passive ely/i.test(v.name)).every((v) => v.direction === null)
     && cat.variables.filter((v) => /passive ely/i.test(v.name)).every((v) => v.direction === 'lower')); // el Ely's SÍ lleva dirección: más centímetros es peor (28/11/2026)
@@ -86,9 +86,9 @@ check('datos que faltan o inválidos devuelven null, nunca 0', C.asymmetryPct(nu
   check('«DROP LANDING» se queda sin dirección a propósito: el fichero de VALD no deja claro qué mide', cat.variables.filter((v) => v.name === 'DROP LANDING').every((v) => (v.direction ?? null) === null) && cat.variables.some((v) => v.name === 'DROP LANDING'));
   check('la dirección por defecto es «más alto es mejor», «más bajo» en el tiempo de contacto, y las asimetrías (%) quedan sin dirección (D50)', cat.variables.filter((v) => v.source === 'inicial' && v.unit !== 'cm' && v.unit !== '°' && v.name !== 'TOE-TOUCH TEST' && v.name !== 'DROP LANDING' && !escalaDe(v) && v.formula?.op !== 'ISO_PIMA' && !/^ISO_|RM_EST|LOAD_BW/.test(v.formula?.op ?? '')).every((v) => v.direction === (v.unit === '%' ? null : ID.LOWER_IS_BETTER.test(v.name) ? 'lower' : 'higher')) && cat.variables.some((v) => v.unit === '%') && cat.variables.some((v) => /^(mean )?contact time$/i.test(v.name) && v.direction === 'lower'));
   check('Nordic: Max Force (N, I/D), Max Force Asymmetry (%, valor único), Torque (Nm, I/D) y Max Force relativo (BW, I/D)', JSON.stringify(varsOf('Nordic Hamstring Exercise').map((v) => [v.name, v.unit, v.sides])) === JSON.stringify([['Max Force', 'N', 'LR'], ['Max Force Asymmetry', '%', 'single'], ['Torque', 'Nm', 'LR'], ['Relative Max Force (BW)', 'BW', 'LR']]));
-check('RM: «Carga máxima (kg)»; Iso-Hold: «External Load (kg)» + MVIC, %PIMA y %BW en los cuatro (14/11/2026); 12RM: 1RM estimado', varsOf('Hamstring Bridge 30 cm 8RM').map((v) => `${v.name}|${v.sides}`).join(' · ') === 'Carga máxima (kg)|LR · %BW|LR'
-  && varsOf('Single-Leg Seated Calf Raise 6RM').map((v) => `${v.name}|${v.sides}`).join(' · ') === 'Carga máxima (kg)|LR · 1RM estimado (kg)|LR · %BW|LR'
-  && JSON.stringify(varsOf('Single-Leg Seated Calf Raise 6RM').find((v) => v.formula?.op === 'RM_EST').formula.params) === JSON.stringify({ factor: 1.2, massFactor: 0.05 }) && JSON.stringify(varsOf('Hip Iso-Hold 20 s').map((v) => v.name)) === JSON.stringify(['External Load (kg)', 'MVIC iso-push (kg)', '%PIMA', '%BW']) && varsOf('Knee Iso-Hold 20 s').at(-1).name === '%BW' && varsOf('Ankle Iso-Hold 20 s').at(-1).name === '%BW' && varsOf('Seated Calf Raise Iso-Hold 20 s').at(-1).name === '%BW' && varsOf('Seated Calf Raise Iso-Hold 20 s').at(-1).formula.op === 'ISO_LOAD_BW' && varsOf('Single-Leg Standing Calf Raise 12RM').map((v) => `${v.name}|${v.sides}`).join(' · ') === 'Carga máxima (kg)|LR · 1RM estimado (kg)|LR · %BW|LR' && JSON.stringify(varsOf('Single-Leg Standing Calf Raise 12RM').find((v) => v.formula?.op === 'RM_EST').formula.params) === JSON.stringify({ factor: 1.4, massFactor: 1 }));
+check('RM: «Max load (kg)»; Iso-Hold: «External Load (kg)» + MVIC, %PIMA y %BW en los cuatro (14/11/2026); 12RM: 1RM estimado', varsOf('Hamstring Bridge 30 cm 8RM').map((v) => `${v.name}|${v.sides}`).join(' · ') === 'Max load (kg)|LR · %BW|LR'
+  && varsOf('Single-Leg Seated Calf Raise 6RM').map((v) => `${v.name}|${v.sides}`).join(' · ') === 'Max load (kg)|LR · Estimated 1RM (kg)|LR · %BW|LR'
+  && JSON.stringify(varsOf('Single-Leg Seated Calf Raise 6RM').find((v) => v.formula?.op === 'RM_EST').formula.params) === JSON.stringify({ factor: 1.2, massFactor: 0.05 }) && JSON.stringify(varsOf('Hip Iso-Hold 20 s').map((v) => v.name)) === JSON.stringify(['External Load (kg)', 'MVIC iso-push (kg)', '%PIMA', '%BW']) && varsOf('Knee Iso-Hold 20 s').at(-1).name === '%BW' && varsOf('Ankle Iso-Hold 20 s').at(-1).name === '%BW' && varsOf('Seated Calf Raise Iso-Hold 20 s').at(-1).name === '%BW' && varsOf('Seated Calf Raise Iso-Hold 20 s').at(-1).formula.op === 'ISO_LOAD_BW' && varsOf('Single-Leg Standing Calf Raise 12RM').map((v) => `${v.name}|${v.sides}`).join(' · ') === 'Max load (kg)|LR · Estimated 1RM (kg)|LR · %BW|LR' && JSON.stringify(varsOf('Single-Leg Standing Calf Raise 12RM').find((v) => v.formula?.op === 'RM_EST').formula.params) === JSON.stringify({ factor: 1.4, massFactor: 1 }));
   { const nv = varsOf('Nordic Hamstring Exercise'); const rel = nv.find((v) => v.name === 'Relative Max Force (BW)'); check('Nordic relativo: REL_BW sobre Max Force, más alto es mejor', rel.kind === 'derived' && rel.formula.op === 'REL_BW' && rel.formula.operands[0] === nv.find((v) => v.name === 'Max Force').id && rel.direction === 'higher'); }
   check('historial de fórmulas: una versión por variable calculada', (await db.formulaHistory.count()) === 41 && cat.variables.filter((v) => v.formula).every((v) => v.formulaVersion === 1));
   check('registro de acciones: una sola entrada de carga inicial', (await db.auditLog.where('action').equals('catalogo-inicial-cargado').count()) === 1);
@@ -128,7 +128,7 @@ check('RM: «Carga máxima (kg)»; Iso-Hold: «External Load (kg)» + MVIC, %PIM
   await db.variables.update(contact.id, { unit: 'ms' });
   // 23/11/2026: se simula una base anterior al Leg Press con dos medidas (como la del usuario): la carga del unilateral era de valor único y no había %BW.
   const lpD = await named('Double-Leg Leg Press 45° 8RM'), lpU = await named('Single-Leg Leg Press 45° 8RM');
-  const cargaU = (await db.variables.where('testId').equals(lpU.id).toArray()).find((x) => x.name === 'Carga máxima (kg)');
+  const cargaU = (await db.variables.where('testId').equals(lpU.id).toArray()).find((x) => x.name === 'Max load (kg)');
   await db.variables.update(cargaU.id, { sides: 'single' });
   for (const t of [lpD, lpU]) for (const x of (await db.variables.where('testId').equals(t.id).toArray()).filter((y) => y.name === '%BW')) { await db.variables.delete(x.id); await db.formulaHistory.where('variableId').equals(x.id).delete(); }
   const meta = await db.meta.get('catalogSeeded');
@@ -280,13 +280,18 @@ check('migración: alinea la unidad escrita a mano con la definitiva y lo deja e
 {
   const db = D.createDb(`bloques-${Date.now()}`); await D.initDb(db); await I.seedInitialCatalog(db);
   const nuevo = await db.blocks.get('perimetros');
-  check('un catálogo recién sembrado ya dice «Datos antropométricos»', nuevo?.name === 'Datos antropométricos', String(nuevo?.name));
+  check('un catálogo recién sembrado ya dice «Anthropometric data»', nuevo?.name === 'Anthropometric data', String(nuevo?.name));
   // La base REAL de Dani: sembrada en una versión anterior y con el nombre viejo. Hay que retrasar también la versión del sembrado, porque
   // es lo que decide si se migra; sin eso la prueba no comprobaba nada, que es como estaba escrita al principio.
   const atras = async (nombre) => { await db.blocks.update('perimetros', { name: nombre }); const m = await db.meta.get('catalogSeeded'); await db.meta.put({ key: 'catalogSeeded', value: { ...m.value, version: I.CATALOG_SEED_VERSION - 1 } }); };
+  // 27/12/2026: este bloque ha tenido TRES nombres («Perímetros» → «Datos antropométricos» → «Anthropometric data»). Se comprueban los dos viejos,
+  // porque una base que se quedó en el primero tiene que llegar igual hasta el último y no quedarse a medio camino.
   await atras('Perímetros');
   await I.seedInitialCatalog(db);
-  check('una base existente se renombra al abrir la versión nueva', (await db.blocks.get('perimetros'))?.name === 'Datos antropométricos', String((await db.blocks.get('perimetros'))?.name));
+  check('una base existente se renombra al abrir la versión nueva', (await db.blocks.get('perimetros'))?.name === 'Anthropometric data', String((await db.blocks.get('perimetros'))?.name));
+  await atras('Datos antropométricos');
+  await I.seedInitialCatalog(db);
+  check('…y también desde el segundo nombre viejo', (await db.blocks.get('perimetros'))?.name === 'Anthropometric data', String((await db.blocks.get('perimetros'))?.name));
   // Y lo que Dani haya escrito él manda: no se le pisa.
   await atras('Antropometría');
   await I.seedInitialCatalog(db);

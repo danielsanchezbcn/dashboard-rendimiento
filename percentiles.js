@@ -222,7 +222,7 @@ export function evaluate(entries, { playerId, value, direction, minN = MIN_N_DEF
   const n = ref.length;
   const out = { n, minN, sufficient: n >= minN, value, min: n ? Math.min(...ref) : null, max: n ? Math.max(...ref) : null, p50: median(ref), percentileStat: null, percentilePerf: null, band: null, reason: null };
   if (!n) { out.reason = 'There are no other players with comparable data.'; return out; }
-  if (!out.sufficient) { out.reason = `Insufficient sample (N = ${n}, minimum ${minN}).`; return out; }
+  if (!out.sufficient) { out.reason = `Too few players (N = ${n}, minimum ${minN}).`; return out; }
   out.percentileStat = midRankPercentile(ref, value);
   if (direction === 'higher') out.percentilePerf = out.percentileStat;
   else if (direction === 'lower') out.percentilePerf = 100 - out.percentileStat;

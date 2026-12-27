@@ -61,8 +61,8 @@ const par = guessTwoWayTests('KNEE', lp1.join(' '), tests);
 check('dos medidas: propone la pareja de Leg Press a partir del título', par.doble?.name === 'Double-Leg Leg Press 45° 8RM' && par.uni?.name === 'Single-Leg Leg Press 45° 8RM', JSON.stringify({ d: par.doble?.name, u: par.uni?.name }));
 check('dos medidas: sin pistas de leg press no propone nada', guessTwoWayTests('Hoja1', 'nada', tests).doble === null);
 
-const vDoble = cat.variables.find((x) => x.testId === par.doble.id && x.name === 'Carga máxima (kg)');
-const vUni = cat.variables.find((x) => x.testId === par.uni.id && x.name === 'Carga máxima (kg)');
+const vDoble = cat.variables.find((x) => x.testId === par.doble.id && x.name === 'Max load (kg)');
+const vUni = cat.variables.find((x) => x.testId === par.uni.id && x.name === 'Max load (kg)');
 check('catálogo: la carga del bilateral es de valor único y la del unilateral va por pierna', vDoble.sides === 'single' && vUni.sides === 'LR', `${vDoble.sides}/${vUni.sides}`);
 const bwDoble = cat.variables.find((x) => x.testId === par.doble.id && x.name === '%BW');
 const bwUni = cat.variables.find((x) => x.testId === par.uni.id && x.name === '%BW');
@@ -113,7 +113,7 @@ check('alta manual bilateral: sigue guardando un valor único como siempre', JSO
 {
   const db2 = createDb('t-lp-' + Math.random()); await initDb(db2); await seedInitialCatalog(db2);
   const t2 = (await db2.tests.toArray()).find((x) => x.name === 'Single-Leg Leg Press 45° 8RM');
-  const c2 = (await db2.variables.where('testId').equals(t2.id).toArray()).find((x) => x.name === 'Carga máxima (kg)');
+  const c2 = (await db2.variables.where('testId').equals(t2.id).toArray()).find((x) => x.name === 'Max load (kg)');
   const bw2 = (await db2.variables.where('testId').equals(t2.id).toArray()).find((x) => x.name === '%BW');
   await db2.variables.update(c2.id, { sides: 'single' });
   await db2.variables.delete(bw2.id); await db2.formulaHistory.where('variableId').equals(bw2.id).delete();
@@ -137,7 +137,7 @@ check('alta manual bilateral: sigue guardando un valor único como siempre', JSO
   check('los siete tests de RM están en el catálogo', todosRM.length === 7, String(todosRM.length));
   const estructura = todosRM.map((t) => {
     const vs = vars.filter((v) => v.testId === t.id && !v.archived);
-    const carga = vs.find((v) => v.name === 'Carga máxima (kg)');
+    const carga = vs.find((v) => v.name === 'Max load (kg)');
     const bw = vs.find((v) => v.name === '%BW');
     return { nombre: t.name, carga: carga?.sides, bw: bw?.sides, pareja: parejaDeCarga(vars, bw)?.id === carga?.id && parejaDeCarga(vars, carga)?.id === bw?.id };
   });
@@ -155,7 +155,7 @@ check('alta manual bilateral: sigue guardando un valor único como siempre', JSO
   const tCalf = (await db.tests.toArray()).find((x) => x.name === 'Single-Leg Standing Calf Raise 12RM');
   const tSeat = (await db.tests.toArray()).find((x) => x.name === 'Single-Leg Seated Calf Raise 6RM');
   const tLeg = (await db.tests.toArray()).find((x) => x.name === 'Single-Leg Leg Press 45° 8RM');
-  const vDe = async (t) => (await db.variables.where('testId').equals(t.id).toArray()).find((x) => x.name === 'Carga máxima (kg)');
+  const vDe = async (t) => (await db.variables.where('testId').equals(t.id).toArray()).find((x) => x.name === 'Max load (kg)');
   const vCalf = await vDe(tCalf), vSeat2 = await vDe(tSeat), vLeg = await vDe(tLeg);
   const pz = await createPlayer(db, { jerseyName: 'ESPEJO' });
   const soloIzq = await addManualLoad(db, { playerId: pz, testId: tCalf.id, date: '2026-11-21', loadL: 30 });

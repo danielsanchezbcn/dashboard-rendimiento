@@ -3,6 +3,7 @@
 // Variables por lado (L y R): asimetría D25 = (R − L) ÷ máx × 100; en grados (ángulos) = R − L en °, con su propia escala. Variables «ASYM» de VALD (un valor con signo, %): se usan tal cual.
 // Valores de la base elegida (Latest, Personal Average o Personal Best), calculados con las mismas funciones que el resto del perfil. Las variables relativas (BW/SW) no se repiten.
 import { html, useMemo } from './libs.js';
+import { BLOCKS } from './catalogo-definicion.js';
 import { BASES } from './convenio.js';
 import { orderVars, isViewable, hasData, isRelative, expandRelative } from './relativos.js';
 import { isAsymVariable, asymText, esDiferenciaAbsoluta, unidadAsimetria, asimetriaLR, testExcluidoDeAsimetrias, variableExcluidaDeAsimetrias } from './catalogo.js';
@@ -31,7 +32,10 @@ import { NOTA_COMPARACION } from './comparacion-saltos.js';
 
 // Variables de asimetría (VALD) del catálogo de un test en las que este jugador no tiene ningún valor.
 export const asimSinDatos = (test, catalog, tsess) => orderVars(candidatas(test, catalog).filter((v) => isAsymVariable(v) && isViewable(v) && !hasData(v, tsess)));
-export const BLOQUES_ASIM = [['fuerza', 'Strength manifestations'], ['perimetros', 'Anthropometrics'], ['nme', 'NME']];
+// 27/12/2026 — los rótulos salen del catálogo, no escritos aquí. Estaban a mano y uno de ellos era un TERCER nombre del mismo bloque
+// («Anthropometrics» aquí, «Datos antropométricos» en la base, «Anthropometric data» en la semilla). Tomándolos de `BLOCKS` no pueden separarse,
+// y el orden de los bloques pasa a ser el del catálogo, que es donde el usuario lo decide.
+export const BLOQUES_ASIM = BLOCKS.map((b) => [b.key, b.name]);
 // 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
 // (0, 1 y 2) y tres comprobaciones distintas de «esto no es un número»: unas escribían «NaN» en pantalla y otras «—». El nombre y los
 // decimales de esta pantalla se conservan; la implementación es una sola.

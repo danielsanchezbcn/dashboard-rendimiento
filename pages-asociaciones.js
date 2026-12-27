@@ -30,7 +30,7 @@ import { defBanda, BANDAS_COHEN, NOTA_BANDA_COHEN, TEXTO_DISCORDANCIA } from './
 // decimales de esta pantalla se conservan; la implementación es una sola.
 import { nf2 as nf } from './util.js';
 const BANDAS = BANDS.map((b) => b.key); // las claves de color salen de percentiles.js: una sola definición
-const ci = (c) => (c ? `[${nf(c[0])} ; ${nf(c[1])}]` : 'not computable (perfect correlation or too few data)');
+const ci = (c) => (c ? `[${nf(c[0])} ; ${nf(c[1])}]` : 'not computable (perfect correlation or too few players)');
 
 function niceTicks(min, max, n = 5) {
   const span = max - min || Math.abs(max) || 1, pad = span * 0.06;

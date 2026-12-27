@@ -56,7 +56,7 @@ const db = createDb('antro-' + Math.random());
 await initDb(db); await seedInitialCatalog(db);
 const cat = await listCatalog(db);
 const perim = testPerimetros(cat);
-check('el test «Perímetros» está con sus cinco variables', !!perim && Object.keys(perim.porNombre).length === 5);
+check('el test «Perimeters» está con sus cinco variables', !!perim && Object.keys(perim.porNombre).length === 5);
 const now = new Date().toISOString();
 const pid = await db.players.add({ jerseyName: 'ABDUL MUMIN', active: true, createdAt: now });
 // Datos anteriores del jugador: una medición vieja y una altura vieja.

@@ -71,6 +71,28 @@ export const PREMIER_REFERENCES = [
   R(DJ, 'CONCENTRIC IMPULSE ASYMMETRY', 'Concentric Impulse Asymmetry (%)', 1, [-14, -5, 1, 7, 16], true),
   R(DJ, 'DROP LANDING RFD ASYMMETRY', 'Landing RFD Asymmetry (%)', 1, [-27, -9, 6, 20, 40], true), // equivalencia confirmada por el usuario (7/11)
   R(DJ, 'PEAK DROP LANDING FORCE ASYMMETRY', 'Peak Landing Force Asymmetry (%)', 1, [-19, -6, 4, 13, 27], true), // ídem
+  // SL Drop Jump 30 cm (27/12/2026). Fuente: informe 2025/26 de la Premier League, página 15, sección «Reactive Jump Tests», sistema ForceDecks,
+  // test «SLDJ», columna «In Season» (NO pretemporada, igual que el resto del fichero). Leída del PDF ampliado, no de las 6 imágenes de noviembre.
+  // Comprobación de la fuente antes de transcribir: las filas del DJ y del Hop Test de esa MISMA tabla se compararon una a una con lo que ya había
+  // en este fichero desde el 7/11 y coinciden en los 5 cortes de las 13 métricas. Es decir, el PDF y las imágenes del usuario son el mismo informe.
+  //
+  // Igual que en el DJ, la tabla no indica la altura de caída; aquí no hay ambigüedad porque el catálogo tiene un solo SL Drop Jump (30 cm).
+  //
+  // SOLO 3 de las 7 variables del catálogo reciben referencia, por la regla de siempre (mismo nombre de métrica, sin equivalencias supuestas).
+  // Las otras 4 NO figuran en la tabla con ese nombre y se quedan sin percentil de la Premier:
+  //   · ECCENTRIC IMPULSE  y  CONCENTRIC IMPULSE → la tabla publica «Eccentric/Concentric Mean Force (N)», que es fuerza media, no impulso. No es lo mismo.
+  //   · ACTIVE STIFFNESS → no está en la tabla.
+  //   · DROP LANDING → no está en la tabla (y además esa variable tiene un problema propio, anotado abajo).
+  // A la inversa, la tabla publica para el SLDJ otras métricas (Force at Zero Velocity / BM, Peak Power / BM, Countermovement Depth, las dos
+  // duraciones, Peak Drive-Off Force) que este test NO tiene en el catálogo: no se crean variables para encajar una tabla.
+  //
+  // Unidades comprobadas contra los datos guardados del usuario, no supuestas: CONTACT TIME está en segundos (mediana 0,262 s frente a 0,26 s de la
+  // tabla), así que factor 1, NO el factor 1000 del «MEAN CONTACT TIME» del Hop Test, que sí está en ms. JUMP HEIGHT en cm. RSI sin unidad.
+  // El RSI del catálogo (mediana 1,44) corresponde al «RSI (Flight Time)» de la tabla (mediana 1,58) y no al «RSI (Jump Height [FT/CT])»
+  // (mediana 0,81): el orden de magnitud lo confirma, y es el mismo enlace que ya hacía el DJ desde el 7/11.
+  R(['SL Drop Jump 30 cm'], 'RSI (FLIGHT TIME / CONTACT TIME)', 'RSI (Flight Time)', 1, [1.16, 1.41, 1.58, 1.76, 2.02]),
+  R(['SL Drop Jump 30 cm'], 'JUMP HEIGHT (Flight Time - cm)', 'Jump Height (Flight Time) cm', 1, [15.0, 18.5, 21.8, 24.6, 29.7]),
+  R(['SL Drop Jump 30 cm'], 'CONTACT TIME', 'Contact Time (s)', 1, [0.34, 0.29, 0.26, 0.24, 0.21]),
   // Nordic Hamstring Exercise (NordBord; confirmado por el usuario el 7/11). Las variables del catálogo (D5, 8/11) tienen exactamente estos nombres.
   // La asimetría se guarda CON SIGNO (todas las asimetrías llevan signo); la tabla Premier es un valor absoluto, así que se compara con |valor|.
   R(['Nordic Hamstring Exercise'], 'Max Force', 'Nordic Max Force (N)', 1, [328, 417, 464, 517, 593]),
@@ -115,7 +137,11 @@ export function zoneOf(cuts, value) {
 // Los umbrales de la Premier (5/25/50/75/95) NO coinciden con los de La Liga (10/35/50/65/90). Es posición en la población de la tabla, no un umbral clínico.
 export const ZONE_BANDS = ['rojo', 'naranja', 'amarillo-suave', 'amarillo', 'verde-suave', 'verde'];
 // Referencias que el usuario confirmó por lado (7/11): Iso-Push (Hip, Knee, Ankle) y SL CMJ.
-export const isPerSide = (ref) => !!ref && ref.tests.every((t) => /Iso-Push$/.test(t) || t === 'SL CMJ');
+// 27/12/2026 — se añade «SL Drop Jump 30 cm». No es una suposición por llamarse «SL»: se comprobó en la copia de la base del usuario que ese test
+// guarda las celdas como {L, R}, exactamente igual que el SL CMJ. Un test que mide cada pierna por separado solo puede compararse por pierna.
+// Se enumera el test por su nombre en lugar de ampliar la regla a todo lo que empiece por «SL», para no dar referencia por lado a un test futuro
+// que nadie haya comprobado.
+export const isPerSide = (ref) => !!ref && ref.tests.every((t) => /Iso-Push$/.test(t) || t === 'SL CMJ' || t === 'SL Drop Jump 30 cm');
 export const ZONE_TEXT = ['≤P5', 'P5-P25', 'P25-P50', 'P50-P75', 'P75-P95', '≥P95'];
 
 export function placeAgainstPremier(ref, value) {

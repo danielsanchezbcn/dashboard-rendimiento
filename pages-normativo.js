@@ -7,7 +7,8 @@ import { html, useState, useEffect, useRef } from './libs.js';
 import { BASES, rotuloBase } from './convenio.js';
 import { ordenIsoHold } from './normativo.js';
 import { orderVars, isViewable, hasData, isRelative } from './relativos.js';
-import { isIsoDerived, LOAD_VARIABLE_NAMES } from './isohold.js';
+import { isIsoDerived } from './isohold.js';
+import { LOAD_VARIABLE_NAMES } from './catalogo-definicion.js';
 import { isAsymVariable, asymText, asymSideLetter, esDiferenciaAbsoluta, unidadAsimetria, usaPanelColumnas } from './catalogo.js';
 import { MarcaCambio } from './ruido-ui.js';
 import { ruidoPorColumna, cambioReal } from './ruido.js';
@@ -55,7 +56,7 @@ export const presupuestoAncho = (anchoVentana) => Math.max(6, Math.min(14, Math.
 
 function celdaPercentil(ev, forma = null) {
   if (!ev) return html`<span class="muted">—</span>`;
-  if (!ev.sufficient || ev.percentileStat === null) return html`<span class="muted" title=${`Insufficient sample: ${ev.n ?? 0} player(s), minimum ${ev.minN}.`}>${'n<' + ev.minN}</span>`;
+  if (!ev.sufficient || ev.percentileStat === null) return html`<span class="muted" title=${`Too few players: ${ev.n ?? 0}, minimum ${ev.minN}.`}>${'n<' + ev.minN}</span>`;
   return ev.band !== null ? html`<${Banda} ev=${ev} forma=${forma} />` : html`<span class=${'muted' + (forma ? ' ' + forma : '')} title="Statistical percentile, without performance colour.">P${nf(ev.percentileStat, 0)}</span>`;
 }
 
@@ -147,7 +148,7 @@ export function NormativeBenchmarking({ player, test, catalog, sessions, refData
         <li><strong>Latest:</strong> the value of the player's last valid session. Compared with the Personal Average of the other players (not with their latest sessions), so that today's result is placed against what is usual in La Liga.</li>
       </ul>
       <p class="muted"><strong>Change in brackets.</strong> With «Latest»: against the previous valid session. With «Personal Average» or «Personal Best»: the latest session against that value. It is (new − reference) ÷ |reference| × 100, computed per leg; it is not shown when there is no previous session or the reference is 0.</p>
-      <p class="muted"><strong>Percentiles.</strong> Exact percentile by mid-rank. La Liga reference (${posName}): one value per player and basis, excluded sessions left out, <strong>no synthetic data and without this player</strong>; minimum ${minN} players (change it in Settings). With two legs, the reference pools the left and right values of every player (a single P50) and <strong>each leg is ranked separately</strong> against it. The performance percentile takes the direction of the variable into account (lower is better → it is inverted); without a direction, the colour shows the position within La Liga. Six colour bands, as in the guide. «n&lt;${minN}» = insufficient sample. Hover over a value to see its dates.</p>
+      <p class="muted"><strong>Percentiles.</strong> Exact percentile by mid-rank. La Liga reference (${posName}): one value per player and basis, excluded sessions left out, <strong>no synthetic data and without this player</strong>; minimum ${minN} players (change it in Settings). With two legs, the reference pools the left and right values of every player (a single P50) and <strong>each leg is ranked separately</strong> against it. The performance percentile takes the direction of the variable into account (lower is better → it is inverted); without a direction, the colour shows the position within La Liga. Six colour bands, as in the guide. «n&lt;${minN}» = too few players. Hover over a value to see its dates.</p>
       <p class="muted"><strong>Asymmetry.</strong> |R − L| ÷ max × 100 with the letter of the higher side (for variables in degrees, R − L in degrees). Its percentile is computed against the asymmetries of the other players on the same basis (more asymmetry = worse) and is indicative only.</p>
       ${selCol ? html`<p class="muted"><strong>${dn(selCol.v.name)}</strong> (selected variable):</p>` : null}
       ${natSel ? html`<p class="muted">Natera (${natSel.unit}): Normal from ${nf(natSel.normal, 2)} · Good from ${nf(natSel.good, 2)} · Excellent from ${nf(natSel.excellent, 2)}. Source: ${NATERA_SOURCE}. The limits are applied as continuous intervals (the source publishes ranges with rounding gaps). Below «Normal» the source gives no label: it is shown in red, as decided by the user. Whether the thresholds are per leg or per player has not been verified; they are applied to each leg.</p>` : null}

@@ -12,7 +12,7 @@ import { listCatalog } from './catalogo.js';
 import { todayIso, isIsoDay, fmtDay } from './fechas.js';
 import { playerLabel } from './jugadores.js';
 import { parseTwoWaySheet, guessTwoWayTests, loadTests, proposeLinks, commitTwoWay } from './cargas-excel.js';
-import { LOAD_VARIABLE_NAMES } from './isohold.js';
+import { LOAD_VARIABLE_NAMES } from './catalogo-definicion.js';
 import { dn } from './nombres.js';
 
 // 23/12/2026: este archivo tenía su propia copia de `nf`. Había SEIS, con tres decimales por defecto distintos (0, 1 y 2), así que leer

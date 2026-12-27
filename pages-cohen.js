@@ -20,7 +20,7 @@ import { Copiable } from './copiar.js';
 import { dn, mismoTest } from './nombres.js';
 import { defBanda, bandasDe, FASES_SALTO, esAsimetriaCmjDeCohen, perfilAsimetriasCmj, RECOMENDACION_COHEN, resumenSinMarca, NOTA_BANDA_COHEN } from './cohen.js';
 import {
-  bandaSl, compararSaltos, emparejarConCmj, parejaSlDe, resumenComparacion, variableSlDe,
+  bandaSl, compararSaltos, emparejarConCmj, parejaSlDe, resumenComparacion, variableSlDe, filasComparacion, entradasCohenCmj,
   DIAS_AVISO, FUENTES_COMPARACION, NOTA_COMPARACION, UMBRAL_NIVEL_SD,
   fraseAterrizaje,
 } from './comparacion-saltos.js';
@@ -55,17 +55,11 @@ const EtiquetaBanda = ({ clave, bandas }) => {
 // La plantilla va por Personal Average, que es la base con la que el dashboard construye todas sus referencias (regla D28); el valor del jugador es el
 // de su última medición, que es lo que se mira en la consulta. Es la misma combinación que ya usa el resto de las pantallas («Latest frente al
 // Personal Average de los demás»), con una diferencia que se avisa en pantalla: aquí el jugador SÍ entra en la media de la plantilla.
-export function entradasCohenCmj({ test, catalog, sessions, refData }) {
-  const playersById = Object.fromEntries((refData?.players ?? []).map((p) => [p.id, p]));
-  const vars = catalog.variables
-    .filter((v) => v.testId === test.id && !v.archived && esAsimetriaCmjDeCohen(v))
-    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id - b.id);
-  return vars.map((v) => {
-    const mio = asimetriaCalculada(sessions, v, 'last');
-    const ref = refData ? entradasAsimetriaCalculada({ sessions: refData.sessions, variable: v, players: playersById, basis: 'pa' }) : [];
-    return { variable: v, pct: mio?.value ?? null, fecha: mio?.date ?? null, valores: ref.map((e) => e.magnitud), nRef: ref.length };
-  });
-}
+// `entradasCohenCmj` vivía aquí y se movió a `comparacion-saltos.js` el 27/12/2026: la necesita también la pestaña Déficits, y un módulo de
+// PÁGINA no es sitio para una función de cálculo que usan tres pantallas. No subió a `cohen.js`, que sería su casa natural, porque allí
+// cerraría un ciclo: `percentiles.js` ya importa `cohen.js`, y esta función necesita `percentiles.js`. Se reexporta para no obligar a
+// `pages-asimetrias.js` a cambiar de puerta por un movimiento interno.
+export { entradasCohenCmj };
 
 // ---------- «Compensation or capacity?»: la misma asimetría en el CMJ y en el SL CMJ ----------
 
@@ -98,32 +92,9 @@ export function TablaCompensacionCapacidad({ player, perfil, minN }) {
   const fechaCmj = [...new Set(perfil.filas.map((x) => x.fecha).filter(Boolean))].sort().pop() ?? null;
   const par = emparejarConCmj({ fechaCmj, sesionesSl: mias });
 
-  // La asimetría de altura del salto unilateral: hace falta para explicar la fila del aterrizaje, que desde el 24/12/2026 va por centímetro saltado.
-  const vAltura = (data.variables ?? []).find((v) => !v.archived && /^jh\s*\(imp-mom\)$/i.test(String(v.name ?? '').trim())) ?? null;
-  const asimAltura = vAltura && par.sesion ? asymmetryPct(par.sesion.values?.[vAltura.id]?.L, par.sesion.values?.[vAltura.id]?.R) : null;
-
-  const filas = perfil.filas.map((x) => {
-    const vSl = variableSlDe(x.def.clave, data.variables);
-    const L = vSl && par.sesion ? par.sesion.values?.[vSl.id]?.L : null;
-    const R = vSl && par.sesion ? par.sesion.values?.[vSl.id]?.R : null;
-    const pctSl = asymmetryPct(L, R);
-    // Bandas del SL CMJ: la MISMA regla de Cohen, pero con la plantilla del SL CMJ. Una asimetría del 10 % no significa lo mismo en las dos pruebas
-    // —en los datos del usuario la media del SL CMJ es mayor que la del CMJ en 4 de las 5 medidas—, así que cada prueba se juzga con la suya.
-    const nota = fraseAterrizaje({ clave: x.def.clave, variableSl: vSl, asimAltura });
-    const refAsim = vSl ? entradasAsimetria({ sessions: data.sesiones, variable: vSl, players: playersById, basis: 'pa' }) : [];
-    const bandasSl = bandasDe({ valores: refAsim.map((e) => e.value), minN });
-    // Referencia POR PIERNA para situar la pierna baja: el Personal Average de cada jugador en cada pierna. Cada jugador aporta sus dos piernas,
-    // porque lo que se pregunta es dónde cae UNA pierna entre las piernas de esta plantilla.
-    const porPierna = vSl
-      ? ['L', 'R'].flatMap((lado) => buildReference({ sessions: data.sesiones, variable: vSl, side: lado, players: playersById, basis: 'pa' }).map((e) => e.value))
-      : [];
-    return {
-      clave: x.def.clave, def: x.def, variable: x.variable, variableSl: vSl, direccion: vSl?.direction ?? null, nota,
-      cmj: { pct: x.pct, banda: x.banda, lado: x.lado, bandas: x.bandas },
-      sl: { L, R, pct: pctSl, banda: bandaSl(pctSl, bandasSl), lado: !Number.isFinite(pctSl) || Math.abs(pctSl) < 0.05 ? '' : pctSl > 0 ? 'R' : 'L', bandas: bandasSl, n: refAsim.length },
-      valoresPlantillaSl: porPierna,
-    };
-  });
+  // 27/12/2026: este cuerpo se movió a `filasComparacion`, en `comparacion-saltos.js`, porque la pestaña Déficits necesita los mismos
+  // veredictos. Se llama desde las dos en lugar de copiarlo: un veredicto no puede depender de en qué pantalla se mire.
+  const filas = filasComparacion({ perfil, variablesSl: data.variables, sesionesSl: data.sesiones, sesionPar: par.sesion, playersById, minN });
   const r = compararSaltos({ filas });
 
   const Nivel = ({ n }) => {

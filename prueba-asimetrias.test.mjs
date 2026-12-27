@@ -29,7 +29,7 @@ const ivals = Object.fromEntries(iv.map((v) => [v.id, { L: 100, R: 110 }]));
 const nombres = filasAsimetria(ip, cat, S(ip, ivals), 'pa').map((f) => f.v.name);
 check('Iso-Push: se quitan «Force at 100 ms» y «RFD at 100 ms» y queda Peak Force', iv.some((v) => /100 ms/.test(v.name)) && !nombres.some((n) => /100 ms/.test(n)) && nombres.some((n) => /Peak Force/.test(n)), JSON.stringify(nombres));
 check('VARIABLE_EXCLUIDA: Torque y 100 ms sí; CON IMPULSE 100ms ASYM y Peak Force no', VARIABLE_EXCLUIDA('Torque') && VARIABLE_EXCLUIDA('RFD at 100 ms') && VARIABLE_EXCLUIDA('Force at 100 ms') && !VARIABLE_EXCLUIDA('CON IMPULSE 100ms ASYM') && !VARIABLE_EXCLUIDA('Peak Force'));
-check('nombres: variables y tests en minúscula, bloques en mayúscula', dn('RSI MOD') === 'rsi mod' && dn('Double-Leg Hop Test') === 'double-leg hop test' && up('Max Isometric Strength') === 'MAX ISOMETRIC STRENGTH' && up('Datos antropométricos') === 'DATOS ANTROPOMÉTRICOS');
+check('nombres: variables y tests en minúscula, bloques en mayúscula', dn('RSI MOD') === 'rsi mod' && dn('Double-Leg Hop Test') === 'double-leg hop test' && up('Max Isometric Strength') === 'MAX ISOMETRIC STRENGTH' && up('Anthropometric data') === 'ANTHROPOMETRIC DATA');
 // ---- Columna de comparación (14/11/2026): el % de la última sesión frente a la base mostrada, por lado.
 {
   const kp = T('Run-Specific Knee Iso-Push');
@@ -59,7 +59,7 @@ check('nombres: variables y tests en minúscula, bloques en mayúscula', dn('RSI
 // ---- Tests de RM con carga por pierna (24/11/2026) y sesiones excluidas (25/11/2026) ----
 {
   const lp = T('Single-Leg Leg Press 45° 8RM');
-  const carga = cat.variables.find((v) => v.testId === lp.id && v.name === 'Carga máxima (kg)');
+  const carga = cat.variables.find((v) => v.testId === lp.id && v.name === 'Max load (kg)');
   const bw = cat.variables.find((v) => v.testId === lp.id && v.name === '%BW');
   const ses = [{ id: 10, playerId: 1, testId: lp.id, date: '2026-11-10', time: '', values: { [carga.id]: { L: 40, R: 50 }, [bw.id]: { L: 50, R: 62.5 } }, reps: { L: 1, R: 1, total: 1 }, status: 'valid' }];
   const filas = filasAsimetria(lp, cat, ses, 'last');

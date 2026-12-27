@@ -107,7 +107,7 @@ export function filasUnificadas({ variables, colsBil, colsUni, posBil = null, po
 // (6/12/2026, pedido del usuario). Si la muestra no llega al mínimo, se escribe «n<10» en vez de dejarlo en blanco.
 function textoPercentil(ev) {
   if (!ev) return null;
-  if (!ev.sufficient || ev.percentileStat === null) return { txt: 'n<' + ev.minN, banda: null, tip: `Insufficient sample: ${ev.n ?? 0} player(s), minimum ${ev.minN}.` };
+  if (!ev.sufficient || ev.percentileStat === null) return { txt: 'n<' + ev.minN, banda: null, tip: `Too few players: ${ev.n ?? 0}, minimum ${ev.minN}.` };
   const p = ev.band !== null ? ev.percentilePerf : ev.percentileStat;
   return { txt: 'P' + nf(p, 0), banda: ev.band === null ? null : BANDS[ev.band]?.key ?? null, tip: ev.band === null ? 'Statistical percentile, no performance colour.' : null };
 }

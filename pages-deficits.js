@@ -21,7 +21,9 @@ import { columnasNormativas, ordenIsoHold } from './normativo.js';
 
 import { Banda } from './vista-percentiles.js';
 import { BLOQUES_ASIM, agrupaPorSub } from './pages-asimetrias.js';
-import { MIN_N_DEFAULT, quantile } from './percentiles.js';
+import { MIN_N_DEFAULT, quantile, bandFor, BANDS } from './percentiles.js';
+import { cargarDatosComposite, perfilComposite } from './composite-perfil.js';
+import { UMBRALES_DEFAULT } from './composite.js';
 // 26/12/2026 — cada hallazgo pasa a decir si una repetición del test lo borraría. El suelo de ruido NO se calcula aquí: `refData` ya trae los dos
 // mapas que `useRefData` computa una vez por test (`ruido` por columna y `ruidoAsim` de la asimetría), y el margen sale de la misma función que usa
 // el gráfico de asimetrías. Dos definiciones de «se distingue del ruido» en la misma aplicación es justo lo que este proyecto lleva semanas quitando.
@@ -30,6 +32,8 @@ import { claveRuido } from './ruido.js';
 import { buildHash } from './rutas.js';
 import { fmtDay } from './fechas.js';
 import { dn, mismoTest } from './nombres.js';
+import { patronesDe, resolutoresDe } from './patrones.js';
+import { veredictosDeSaltos } from './comparacion-saltos.js';
 import { deficitsHip, ultimaValoracion, valoracionPrevia, UMBRAL_ROM, GRADOS_ROM, bandaDeGrado } from './hip.js';
 import { testHip, PERFIL_TOBILLO } from './hip-excel.js';
 import { deficitsTobillo, textoTramos, redondea as redondeaCm, UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
@@ -133,9 +137,72 @@ const Circulo = ({ ev = null, banda = null, titulo = null, texto = null }) => (e
 // Cada FILA lleva la clase de su criterio (fila-crit-percentil, -hip, -tobillo, -asim, -ratio). Antes la llevaba la tabla, pero desde el 30/11/2026
 // (segunda vuelta, pedido del usuario: «en Ely's test aparecen 2 cuadros, cuando debería aparecer todo seguido») un test enseña TODOS sus hallazgos
 // en una sola tabla, vengan del criterio que vengan. El criterio de cada fila se lee en su círculo y en el desplegable del final.
+// ---- El COMPOSITE, primer bloque de Déficits (27/12/2026, pedido del usuario) ----
+//
+// Solo las cualidades POR DEBAJO DEL UMBRAL, con su puntuación: es lo que decidió al elegir entre las tres opciones. Las seis completas siguen en
+// su propia pestaña; esta pestaña lista hallazgos, no inventarios, y repetir aquí las seis llenaría de verde la cabecera de una pantalla que se
+// abre para ver lo que va mal.
+//
+// El umbral es el MISMO que el de la tabla de abajo —el que el usuario mueve en la barra—, y la base también. No se inventa un segundo criterio de
+// «déficit» para la misma pantalla.
+//
+// La puntuación NO se recalcula aquí: sale de `perfilComposite`, la misma función que puntúa la pestaña del COMPOSITE desde que se extrajo. Si
+// alguna vez el número de esta tabla no coincidiera con el de la ficha, sería un fallo; antes de la extracción ni siquiera habría sido posible
+// compararlos, porque la única forma de obtener la puntuación era pintar la otra pantalla.
+function PanelCompositeDeficits({ qs, umbral, base }) {
+  if (!qs?.length) return null;
+  const bajas = qs.filter((q) => q.estado === 'ok' && Number.isFinite(q.score) && q.score <= umbral).sort((a, b) => a.score - b.score);
+  const sinDatos = qs.filter((q) => q.estado !== 'ok');
+  if (!bajas.length && !sinDatos.length) return null;
+  return html`<section class="deficits-composite">
+    <h4 class="sec-titulo">COMPOSITE qualities below ${umbral}</h4>
+    ${bajas.length
+      ? html`<ul class="composite-lista">${bajas.map((q) => html`<li key=${q.id} class="composite-cual">
+          <span class=${`band band-${BANDS[bandFor(q.score)].key} nu-ref-liga`} title=${`${BANDS[bandFor(q.score)].name} (P${BANDS[bandFor(q.score)].range})`}>${q.score}</span>
+          <strong>${q.nombre}</strong>
+          <span class="muted composite-n">${q.usadas} of ${q.total} variables</span>
+        </li>`)}</ul>`
+      : html`<p class="muted">No quality scores at or below ${umbral} with this basis.</p>`}
+    ${sinDatos.length ? html`<p class="muted">Without a score: ${sinDatos.map((q) => q.nombre).join(' · ')}. A quality does not score when one of its critical variables is missing.</p>` : null}
+  </section>`;
+}
+
+// Los veredictos del cruce entre el salto bilateral y el unilateral. Van ANTES que los patrones porque son el hallazgo más específico que tiene el
+// dashboard: dos pruebas distintas mirando la misma cualidad y poniéndose de acuerdo (o no) sobre qué pierna. El cuadro completo, con las cinco
+// medidas y sus ocho veredictos posibles, sigue estando en el CMJ; aquí solo salen los que son un hallazgo.
+function PanelVeredictosSalto({ hallazgos }) {
+  if (!hallazgos?.length) return null;
+  return html`<section class="deficits-veredictos">
+    <h4 class="sec-titulo">Bilateral vs single-leg jump</h4>
+    ${/* La muestra de color va DELANTE DEL TÍTULO, no como borde del bloque: un borde izquierdo sangra el párrafo y entonces el texto deja de
+         ocupar el ancho del cuadro, que es un defecto que este proyecto ya tenía vigilado desde el 16/11/2026 y que esta pantalla volvió a
+         introducir. Además así es como el resto del dashboard hace sus leyendas: muestra primero, texto alineado a la izquierda. */ ''}
+    <ul class="veredictos-lista">${hallazgos.map((h) => html`<li key=${h.clave + (h.variable?.id ?? '')} class="veredicto">
+      <p class="veredicto-cab"><span class=${`marca-banda ver-${h.def?.banda ?? 'gris'}`} aria-hidden="true"></span><strong>${h.def?.titulo ?? h.clave}</strong>
+        <span class="veredicto-var">${dn(h.variable?.name) ?? ''}</span></p>
+      <p class="muted">${h.lectura}</p>
+    </li>`)}</ul>
+  </section>`;
+}
+
+// Los patrones, arriba del todo. Un patrón no sustituye a sus hallazgos —siguen cada uno en su test, más abajo—: dice que juntos pesan más.
+function PanelPatrones({ patrones }) {
+  if (!patrones?.length) return null;
+  return html`<section class="deficits-patrones">
+    <h4 class="sec-titulo">Findings that repeat</h4>
+    <p class="muted">A deficit that shows up in more than one test of the same zone, on the same leg, is worth more attention than any of them on its
+      own. Two different tests are enough; two variables of the same test are not, because they are largely the same measurement.</p>
+    <ul class="patrones-lista">${patrones.map((p) => html`<li key=${p.clave} class="patron">
+      <p class="patron-cab"><span class=${`marca-banda pat-${p.tipo}`} aria-hidden="true"></span><strong>${p.titulo}</strong><span class="patron-n">${p.nTests} tests</span></p>
+      <p class="muted">${p.texto}</p>
+      <p class="muted patron-cuales">${[...new Set(p.hallazgos.map((h) => dn(h.test?.name)))].join(' · ')}</p>
+    </li>`)}</ul>
+  </section>`;
+}
+
 function TablaDeficits({ filas, base }) {
   return html`<div class="table-wrap asim-test"><table class="deficits">
-    <thead><tr><th scope="col" title="La Liga percentile in value rows; Cohen asymmetry grade in asymmetry rows.">Percentile / Grade</th><th scope="col">Variable</th><th scope="col">Side</th><th scope="col">Value</th><th scope="col">Asymmetry</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">Date</th></tr></thead>
+    <thead><tr><th scope="col" title="La Liga percentile in value rows; asymmetry grade in asymmetry rows. The grade follows Daniel Cohen's reports (NORMAL / MOD HIGH / HIGH against the La Liga mean and SD), not Cohen's d effect size.">Percentile / Grade</th><th scope="col">Variable</th><th scope="col">Side</th><th scope="col">Value</th><th scope="col">Asymmetry</th><th scope="col" title=${TIP_COMP[base]}>${rotuloComp(base)}</th><th scope="col">Date</th></tr></thead>
     <tbody>${filas.map((f) => html`<tr key=${f.key} class=${`fila-crit-${f.crit ?? 'percentil'}${f.grupoIni ? ' grupo-ini' : ''}`}>
       <td><${Circulo} ev=${f.ev ?? null} banda=${f.banda ?? null} titulo=${f.tituloBanda ?? null} texto=${f.textoBanda ?? null} /></td>
       <td>${f.variable ?? null}</td>
@@ -164,7 +231,9 @@ function filasPercentil(grupos) {
       tituloBanda: asim && f.ev?.suficiente
         ? `${defBanda(f.ev.banda).titulo}: ${defBanda(f.ev.banda).rango}. In La Liga (N = ${f.ev.n}) the mean of this asymmetry is ${nf(f.ev.bandas.media, 1)} and the thresholds are ${nf(f.ev.bandas.limite05, 1)} and ${nf(f.ev.bandas.limite1, 1)}. This asymmetry is ${nf(f.ev.sd, 1)} SD from the mean.`
         : undefined,
-      variable: i === 0 ? dn(f.variable.name) : null,
+      // 27/12/2026, pedido del usuario: el nombre se escribe en TODAS las filas. Antes solo iba en la primera de cada variable y las demás se
+      // leían por contexto; en una tabla con la fila de valor y la de asimetría seguidas, la segunda salía huérfana y había que mirar arriba.
+      variable: dn(f.variable.name),
       crit: 'percentil',
       lado: asim ? 'Asymmetry' : (LADO[f.side] || '—'),
       ladoClase: asim ? '' : claseLado(f.side),
@@ -252,7 +321,7 @@ function filasRatio({ ratio, fecha }) {
     return {
       key: `ratio-${sd}`, crit: 'ratio', banda: t?.banda ?? null,
       tituloBanda: `Ratio ${nf(x.value)} · ${t ? t.texto : ''} (${t?.banda ?? ''}) · user criterion, not a published normative value`,
-      grupoIni: i === 0, variable: i === 0 ? 'knee ÷ ankle' : null,
+      grupoIni: i === 0, variable: 'knee ÷ ankle',
       lado: LADO[sd], ladoClase: claseLado(sd), valorClase: claseLado(sd),
       valor: html`${nf(x.value)}<small class="muted"> · knee ${nf(x.knee)} ÷ ankle ${nf(x.ankle)} BW</small>`,
       tituloValor: `Relative (BW) measure of each test, with its Personal Average. Balance zone: ${nf(RATIO_VERDE.min)}–${nf(RATIO_VERDE.max)}.`,
@@ -320,11 +389,21 @@ export function Deficits({ player }) {
   const { data, error } = useLoad(async () => {
     return cargarDatosDeficits(db, player);
   }, [db, player.id, version]);
+  // El COMPOSITE se carga APARTE y no dentro de `cargarDatosDeficits`: ese cargador lo comparte el botón de automatizar del informe, que hoy no
+  // necesita las cualidades, y meterlo allí le costaría una lectura entera de la base a cada pulsación sin que nadie la use.
+  const { data: dcomp } = useLoad(async () => cargarDatosComposite(db, player), [db, player.id, version]);
   if (error) return html`<p class="status fail">${error}</p>`;
   if (!data) return html`<p>Computing deficits…</p>`;
   const { catalog, refs, minN, hip, hipSesion, hipPrevia, tob, tobSesion, tobPrevia, asimNme } = data;
   const nAsimNme = (asimNme ?? []).reduce((n, b) => n + b.filas.length, 0);
   const { filas, sinMuestra, hipDef, tobDef, umbral: u } = calcularDeficits(data, { player, base, umbral });
+  const patrones = patronesDe({ filas, ...resolutoresDe(catalog) });
+  // Las seis cualidades con la MISMA base que el resto de la pestaña. Los umbrales y pesos salen del ajuste del usuario, como en la ficha.
+  const comp = dcomp ? perfilComposite({ data: dcomp, umbrales: { ...UMBRALES_DEFAULT, ...(dcomp.cfg?.umbrales ?? {}) }, pesos: dcomp.cfg?.pesos ?? {}, base }) : null;
+  // Los veredictos del cuadro CMJ vs SL CMJ (27/12/2026). No se recalculan aquí: la función vive en `comparacion-saltos.js` y la usan también el
+  // panel del CMJ y el informe, así que un veredicto no puede cambiar según la pantalla desde la que se mire. Solo se enseñan los cinco que el
+  // usuario quiso ver fuera del cuadro (los tres amarillos y los dos rojos): el verde dice que no hay nada y «No SL CMJ» es una ausencia.
+  const saltos = veredictosDeSaltos({ catalog, refs, playerId: player.id, minN });
   // 26/11/2026 (pedido del usuario): la lista se organiza POR BLOQUES, igual que «Asimetrías» —bloque → subcategoría (manifestación) → test—, en vez de
   // ir del percentil más bajo al más alto. Con muchos déficits, una lista ordenada por percentil mezcla tobillo con cadera y salto con fuerza isométrica,
   // y cuesta leer de qué va el problema; por categorías se ve de un vistazo dónde se concentra. La información de cada fila no cambia: el nombre del test
@@ -426,6 +505,13 @@ export function Deficits({ player }) {
       <fieldset class="modes"><legend>Value used</legend>${BASES.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="def-base" checked=${base === k} onChange=${() => setBase(k)} /> ${n}</label>`)}</fieldset>
       <label>La Liga percentile at or below <input type="number" min="1" max="99" step="1" value=${umbral} onInput=${(e) => setUmbral(e.target.value)} /></label>
     <//>
+    ${/* 27/12/2026 — LO PRIMERO QUE SE LEE: los patrones. Petición del usuario: «que se identifiquen déficits que se repitan de forma sistemática
+         y por tanto pasen a merecer mucha más atención que un déficit en concreto por separado». Va ARRIBA, antes de la lista, porque leer primero
+         sesenta hallazgos sueltos y después descubrir que tres de ellos eran el mismo problema es el orden equivocado. No recalcula nada: lee las
+         mismas `filas` que pinta la tabla. */ ''}
+    <${PanelCompositeDeficits} qs=${comp?.qs ?? []} umbral=${u} base=${base} />
+    <${PanelVeredictosSalto} hallazgos=${saltos?.hallazgos ?? []} />
+    <${PanelPatrones} patrones=${patrones} />
     ${!bloques.length && !nNme
       ? html`<p class="muted">No variable of this player has a La Liga percentile at or below ${u} with this base, and there are no NME findings by clinical criterion or by between-leg difference. Only variables with a better/worse direction and with at least ${minN} players in the reference are considered.</p>`
       : bloques.map((b) => html`<${Plegable} key=${b.key} nivel="bloque" clase="asim-h-bloque" titulo=${b.nombre} extra=${`${b.grupos.reduce((n, g) => n + g.tests.length, 0)} test(s)`}>

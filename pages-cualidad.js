@@ -151,7 +151,7 @@ export function CualidadTodos({ query = {} }) {
   const celdaPct = (f) => {
     const ev = evDe(f);
     if (!ev) return html`<td class="muted">—</td>`;
-    if (!ev.sufficient) return html`<td class="muted" title=${ev.reason ?? ''}>insufficient sample</td>`;
+    if (!ev.sufficient) return html`<td class="muted" title=${ev.reason ?? ''}>too few players</td>`;
     const b = ev.band === null ? null : BANDS[ev.band];
     return html`<td title=${`Percentile ${nf(ev.percentilePerf)} of ${ev.n} players in La Liga`}>${b ? html`<span class=${'band band-' + b.key + ' nu-ref-liga'}>${nf(ev.percentilePerf)}</span>` : html`<span class="muted">—</span>`}</td>`;
   };

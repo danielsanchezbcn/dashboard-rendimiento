@@ -19,8 +19,9 @@ import { MIN_N_DEFAULT } from './percentiles.js';
 import { UMBRALES_DEFAULT } from './composite.js';
 import { testsDelComposite } from './composite.js';
 import { cualidadesPlantilla } from './pages-cualidad.js';
-import { perfilPorPosicion, contraSuPosicion, MIN_JUGADORES_DEFAULT } from './perfil-posicion.js';
-import { TiraPerfil, PiePerfil } from './vista-perfil-posicion.js';
+import { perfilPorPosicion, radarPorPosicion, contraSuPosicion, MIN_JUGADORES_DEFAULT } from './perfil-posicion.js';
+import { AJUSTE_CONFIANZA, CONFIANZA_DEFECTO } from './asimetria-contexto.js';
+import { TiraPerfil, PiePerfil, RadarPosiciones, LeyendaRadar } from './vista-perfil-posicion.js';
 import { playerLabel, temporadaDe } from './jugadores.js';
 import { etiquetador } from './poblacion.js';
 
@@ -40,13 +41,20 @@ export function lecturaDiferencia(dif) {
 
 function Contenido({ playerId, base, setBase, destacado, setDestacado, anonimo = false }) {
   const { db, version } = useApp();
+  // Apagada por defecto a propósito: medida sobre esta plantilla la banda ocupa de media 54 de los 100 puntos de la escala, así que encendida
+  // siempre taparía los cinco radares. Es una lupa para mirar un eje, no la vista de trabajo.
+  const [banda, setBanda] = useState(false);
   const { data, error } = useLoad(async () => {
     const catalog = await listCatalog(db);
-    const [allSessions, players, records, positions, mn, anthropometry, cfg] = await Promise.all([
+    const [allSessions, players, records, positions, mn, anthropometry, cfg, confRaw] = await Promise.all([
       db.sessions.toArray(), db.players.toArray(), db.playerPositions.toArray(), listPositions(db),
       getSetting(db, 'percentileMinN'), db.anthropometry.toArray(), getSetting(db, 'composite'),
+      getSetting(db, AJUSTE_CONFIANZA),
     ]);
     const minN = Number.isInteger(mn) && mn >= 1 ? mn : MIN_N_DEFAULT;
+    // El MISMO nivel que el usuario eligió en Ajustes para el margen de repetición. Se lee igual que en `vista-percentiles.js` para que no haya
+    // dos maneras de interpretar el mismo ajuste guardado.
+    const nivel = (Number(confRaw) === 90 ? 90 : CONFIANZA_DEFECTO) / 100;
     const anth = withReferenceWeights(anthropometry, players);
     const { tests } = testsDelComposite({ catalog, allSessions, players, records, positions, anth, minN });
     const loc = locate(catalog.tests, catalog.variables);
@@ -58,12 +66,12 @@ function Contenido({ playerId, base, setBase, destacado, setDestacado, anonimo =
       umbrales: { ...UMBRALES_DEFAULT, ...((cfg ?? {}).umbrales ?? {}) }, pesos: (cfg ?? {}).pesos ?? {},
       posDe, etq: etiquetador(Object.fromEntries(players.map((p) => [p.id, p])), anonimo),
     });
-    const perfil = perfilPorPosicion({ filas, posiciones: positions.map((p) => ({ id: p.id, nombre: p.name })), minJugadores: MIN_JUGADORES_DEFAULT });
+    const perfil = perfilPorPosicion({ filas, posiciones: positions.map((p) => ({ id: p.id, nombre: p.name })), minJugadores: MIN_JUGADORES_DEFAULT, nivel });
     // El menú de destacar usa la MISMA etiqueta que el dibujo: si los nombres están ocultos, aquí tampoco salen (la correspondencia está en
     // «Quién es quién», en el cuadro de selección de la pantalla).
     const jugadores = filas.map((f) => ({ id: f.playerId, etiqueta: f.alias, temporada: temporadaDe(f.player) }))
       .sort((a, b) => a.etiqueta.localeCompare(b.etiqueta, 'es'));
-    return { perfil, jugadores, n: filas.length };
+    return { perfil, radar: radarPorPosicion(perfil), jugadores, n: filas.length };
   }, [db, version, base, anonimo]);
 
   if (error) return html`<p class="status fail">${error}</p>`;
@@ -80,6 +88,23 @@ function Contenido({ playerId, base, setBase, destacado, setDestacado, anonimo =
       </select></label>`}
     </div>
     <p class="muted">${data.n} players with data. Each quality score and each variable percentile are <strong>exactly</strong> the ones shown on the player's own card with this basis: nothing is recomputed here, only grouped by position.</p>
+    ${/* Clase propia y NO «perfil-cualidad»: esa marca una cualidad del COMPOSITE, y colgarla aquí hacía que la plantilla pareciera tener siete
+         (lo cazó `prueba-navegador` el 27/12/2026, que cuenta las secciones para comprobar que están las seis). */ ''}
+    <section class="perfil-radar-seccion">
+      <h4 class="sec-titulo">Shape of each position</h4>
+      <p class="muted">One radar per position over the six COMPOSITE qualities, all on the same scale and against the same
+        reference: <strong>the dashed polygon is the P50 La Liga</strong>, the solid one is the position.
+        A <strong>filled dot</strong> marks a quality where that position's median sits outside it, with
+        ${Math.round(perfil.nivel * 100)} % confidence — a difference that holds up.
+        A <strong>dashed ring</strong> marks a quality with too few players to have an interval at all
+        (${perfil.minimoIc} are needed): that is «cannot tell», which is not the same as «no difference».</p>
+      <label class="perfil-radar-sw"><input type="checkbox" checked=${banda} onChange=${(e) => setBanda(e.target.checked)} /> Show how far each median could move</label>
+      <${RadarPosiciones} radar=${data.radar} perfil=${perfil} banda=${banda} />
+      <${LeyendaRadar} radar=${data.radar} />
+      ${banda ? html`<p class="muted">Each spoke now runs from one end of the median's ${Math.round(perfil.nivel * 100)} % interval to the other.
+        They are long: with nine players a median can sit almost anywhere on the scale. That width is the honest size of what this chart knows,
+        and it is why the filled dots are so few.</p>` : null}
+    </section>
     ${perfil.cualidades.map((q) => {
       const propio = marcado !== null ? contraSuPosicion(q, marcado) : null;
       const lectura = propio ? lecturaDiferencia(propio.dif) : null;
@@ -113,6 +138,14 @@ function Contenido({ playerId, base, setBase, destacado, setDestacado, anonimo =
           stated: hiding them would be worse, and so would giving them a median.</li>
         <li><strong>Each row counts its own n.</strong> A player may have RSI MOD and no Squat Jump, so a position can reach the minimum on one
           variable and not on the next.</li>
+        <li><strong>A position's median is not the position.</strong> It is the median of the players measured, and another set of players would
+          give another. The radar marks only the qualities where that uncertainty is small enough for the difference to survive it; everything
+          unmarked is a shape you should not read into.</li>
+        <li><strong>The interval comes from order statistics</strong>, not from a standard deviation: these are percentiles, bounded at 0 and 100,
+          so assuming a normal distribution would be wrong. It carries no randomness either, so the band does not change between two drawings.
+          Below ${perfil.minimoIc} players in a row there is no interval at ${Math.round(perfil.nivel * 100)} % — not a wide one, none — and the
+          chart says so instead of drawing something narrower than the truth.</li>
+        <li><strong>«No position» is not drawn as a radar.</strong> It is not a position; its players stay in the strips below.</li>
         <li><strong>It says nothing about causes or about training.</strong> It describes how La Liga is spread today.</li>
       </ul>
     <//>

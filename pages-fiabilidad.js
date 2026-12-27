@@ -95,7 +95,7 @@ export function Fiabilidad({ query = {}, setQ = null }) {
           </select>
         </label>
       </div>
-      <p class="muted">The longer the window, the more pairs there are —and the steadier the measure— but more of the player’s real change leaks in too, and the movement comes out inflated. Seven days is the default.</p>
+      <p class="muted">The longer the window, the more pairs there are —and the steadier the measure— but more of the player’s genuine change leaks in too, and the movement comes out inflated. Seven days is the default.</p>
       ${error ? html`<p class="status fail" role="status">${error}</p>` : null}
       ${!data ? html`<p class="muted">Computing…</p>` : html`
         <p><strong>${parejas}</strong> usable session pairs with this window. ${filas.length} variables are published; the rest do not reach ${RU.MIN_PAREJAS} pairs and are deliberately left blank, because with fewer the measure of the movement is itself noise.</p>
@@ -108,8 +108,12 @@ export function Fiabilidad({ query = {}, setQ = null }) {
           <th scope="col" class="num" title="How much the number moves on its own, in its own units. It is the typical error.">Moves</th>
           <th scope="col" class="num" title="The same movement as a percentage. It is not computed on variables that can be negative, such as the asymmetries.">Moves %</th>
           <th scope="col" class="num" title="How big a change has to be to mean something: a fifth of what the players spread between themselves.">Change that matters</th>
-          <th scope="col" class="num" title="How much a player has to move between two tests before you can say they really moved.">Detectable change</th>
-          <th scope="col" class="num" title="How much a single measurement can be out by. An asymmetry smaller than this cannot be told apart from zero.">Single-measure margin</th>
+          ${/* 27/12/2026: los dos acrónimos se escriben AQUÍ, que es donde se calculan y donde el usuario puede ir a ver el número. Las marcas de
+               las otras pantallas dicen «reliable change» y «reliable asymmetry» sin nombrar umbral, precisamente porque el umbral no es el mismo
+               en las dos: el del cambio arrastra el error de DOS mediciones (×√2) y el de una asimetría el de una sola. Son columnas distintas, y
+               «Change that matters» no es ninguna de las dos: es el SWC, un quinto de lo que se separan los jugadores entre sí. */ ''}
+          <th scope="col" class="num" title="How much a player has to move between two tests before you can say they really moved. This is the threshold behind «reliable change»: the typical error for two measurements, hence the √2.">Detectable change (MDC₉₅)</th>
+          <th scope="col" class="num" title="How much a single measurement can be out by. An asymmetry smaller than this cannot be told apart from zero. This is the threshold behind «reliable asymmetry», and it is smaller than the one above because only one measurement is involved.">Single-measure margin</th>
           <th scope="col" class="num">Pairs</th>
           <th scope="col">What it is good for</th>
         </tr></thead>
@@ -151,7 +155,7 @@ export function Fiabilidad({ query = {}, setQ = null }) {
         that reads as normal today may stop being normal. Put the other way round: a few jumps in which nobody braked are raising the bar
         for everyone else.</p>
       ${puerta.paresTest < RU.MIN_PAREJAS ? html`<p class="muted"><strong>What this table can NOT answer.</strong> The other question
-        —whether the noise floor would narrow— needs pairs of sessions of the same player a few days apart, and this test has ${puerta.paresTest} (the minimum is ${RU.MIN_PAREJAS}). That means something bigger than an empty table: <strong>the reliability of ${dn(puerta.test.name)} is not established</strong>, so the «real change» rule on its variables rests on nothing
+        —whether the noise floor would narrow— needs pairs of sessions of the same player a few days apart, and this test has ${puerta.paresTest} (the minimum is ${RU.MIN_PAREJAS}). That means something bigger than an empty table: <strong>the reliability of ${dn(puerta.test.name)} is not established</strong>, so the «reliable change» rule on its variables rests on nothing
         measured. It is fixed by repeating the test on about ten healthy players three or four days apart, once.</p>` : null}
       <p class="muted">The ${nf(puerta.cfg.sugeridoVel, 2)} m/s threshold is the one the authors <em>suggest</em>, not a validated cut-off:
         their words are «we propose it as a potential target». There is no countermovement depth criterion because the article proposes
