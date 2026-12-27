@@ -112,7 +112,7 @@ function Dispersion({ res, xo, yo, margenX = null, margenY = null }) {
         paint-order="stroke" stroke=${PAL.fondo} stroke-width="3.5" stroke-linejoin="round"
         >${q.cuenta[k]} · ${q.n ? Math.round((q.cuenta[k] / q.n) * 100) : 0} %</text>`)}</g>` : null}
     ${q ? html`<text x=${L} y=${H - 6} class="g-eje" fill=${PAL.texto} fill-opacity="0.7"
-      >Cross: the two medians${Number.isFinite(margenX) || Number.isFinite(margenY) ? '; band: measurement margin' : '; no measurement margin for these variables'}${q.hayDir ? '; grey background: above the median in one and below it in the other' : '; no direction in the catalogue, corners are not marked'}${q.apartados ? `; ${q.apartados} unclassified within the margin` : ''}</text>` : null}
+      >Cross: the two medians${Number.isFinite(margenX) || Number.isFinite(margenY) ? '; band: repeat range' : '; no reliability data for these variables'}${q.hayDir ? '; grey background: above the median in one and below it in the other' : '; no direction in the catalogue, corners are not marked'}${q.apartados ? `; ${q.apartados} unclassified within the margin` : ''}</text>` : null}
     <text x=${(L + W - R) / 2} y=${q ? H - 22 : H - 8} text-anchor="middle" class="axlabel">${xl}</text>
     <text transform=${`translate(14 ${(T + H - B) / 2}) rotate(-90)`} text-anchor="middle" class="axlabel">${yl}</text>
   </svg><//>`;
@@ -546,7 +546,7 @@ export function Relaciones({ query = {} }) {
       <div class="filters"><label>Asymmetry ${html`<select value=${query.as ?? ''} onChange=${(e) => set({ as: e.target.value })}><option value="">— Choose an asymmetry —</option>${optsAsim.map((o) => html`<option key=${o.key} value=${o.key}>${o.label}</option>`)}</select>`}</label></div>
       ${!colAsim ? html`<p class="muted">Choose an asymmetry. These are the ones VALD already brings calculated and those of any variable measured by sides, as long as the asymmetry is expressed as a percentage.</p>` : html`
         <p><strong>Players:</strong> ${resAsim.n}. <strong>HIGH:</strong> ${resAsim.altas}. <strong>MOD HIGH:</strong> ${resAsim.modAltas}.${resAsim.bandas.suficiente
-          ? html` <strong>Team mean:</strong> ${nf(resAsim.bandas.media)} %; 0,5 SD = ${nf(resAsim.bandas.limite05)} %; 1 SD = ${nf(resAsim.bandas.limite1)} %.` : ''}</p>
+          ? html` <strong>La Liga mean:</strong> ${nf(resAsim.bandas.media)} %; 0,5 SD = ${nf(resAsim.bandas.limite05)} %; 1 SD = ${nf(resAsim.bandas.limite1)} %.` : ''}</p>
         ${!resAsim.bandas.suficiente && resAsim.n ? html`<p class="status warn">${resAsim.bandas.razon} With no bands, the bars are drawn with no band colour.</p>` : null}
         <${AsimetriasPlantilla} res=${resAsim} etiqueta=${colAsim.label} />
         ${resAsim.invertida ? html`<p class="status warn">In this variable the higher number is the WORSE side, so the bar points to the leg with the better result, as everywhere else in the dashboard.</p>` : null}

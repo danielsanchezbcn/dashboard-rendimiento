@@ -140,7 +140,7 @@ export function ConfianzaMargenCard() {
     bump();
   };
   return html`
-    <${Card} titulo="How demanding the measurement margin is (asymmetries)">
+    <${Card} titulo="How demanding the repeat range is (asymmetries)">
       <p>An asymmetry only counts as real if it falls outside the margin of the measurement itself. This setting decides how far outside. With <strong>95 %</strong> fewer asymmetries are flagged as real, but almost none of those flagged is a false alarm. With <strong>90 %</strong> more are flagged, and some will be by chance. It affects no data: only where the line is drawn.</p>
       <p class="muted">95 % is the one Exell and colleagues (2012) use when testing each asymmetry against the athlete’s own
         variability, and the one assumed when the literature writes «MDC» with no further detail. 90 % is preferred by part of sport science

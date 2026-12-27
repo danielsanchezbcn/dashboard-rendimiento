@@ -230,7 +230,7 @@ export function NormativoUnificado({ player, catalog, pareja, sesionesBil, sesio
       ${(() => { const r = ruidoDe(`${col.v.testId}.${col.v.id}.ASIM`); if (!r) return null;
         const dentro = dentroDelRuido(col.asim, r.te);
         return html`<span class=${dentro ? 'nu-ruido' : 'nu-margen'}
-          title=${`Measurement margin of this asymmetry: ± ${nf(r.margen, 1)}, from ${r.n} close session pairs across La Liga. Below it, the asymmetry cannot be told apart from zero.`}
+          title=${`Repeat range of this asymmetry: ± ${nf(r.margen, 1)}, from ${r.n} close session pairs across La Liga. Below it, the asymmetry cannot be told apart from zero.`}
           >± ${nf(r.margen, 1)}${dentro ? ' · ≈ noise' : ''}</span>`; })()}
       ${col.evAsim ? html`<${GradoCohen} ev=${col.evAsim} />` : null}
     </span></td>`;

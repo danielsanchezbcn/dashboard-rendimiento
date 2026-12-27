@@ -5,7 +5,7 @@
 //   · que la referencia sea la del usuario cuando se puede y la de la Premier solo cuando no se puede, nunca las dos mezcladas;
 //   · que la intensidad del color salga de la banda de Cohen y no de un umbral propio, para que el gráfico y la tabla no se contradigan;
 //   · que «dentro del ruido» gane a todo lo demás: si la cifra no se distingue del error de medición, no se pinta como si fuera grande.
-import { cortesPlantilla, referenciaDe, nivelDe, claseNivel, asimetriaDeSesion, margenDe, rotuloNivel, CONFIANZA_DEFECTO, MIN_JUGADORES } from './asimetria-contexto.js';
+import { cortesPlantilla, referenciaDe, nivelDe, claseNivel, asimetriaDeSesion, margenDe, rotuloNivel, ROTULO_FIABILIDAD, CONFIANZA_DEFECTO, MIN_JUGADORES } from './asimetria-contexto.js';
 import { defBanda } from './cohen.js';
 import { readFile, readdir } from 'node:fs/promises';
 
@@ -61,9 +61,26 @@ const VAR_ASYM = { id: 8, name: 'ECC DECEL RFD ASYM', testId: 1 };
   check('la clase CSS lleva lado e intensidad', claseNivel(nivelDe(-20, { ruido, cohen: alta })) === 'asim-izq-3');
   // 23/12/2026: el grado también va ESCRITO, y con las palabras de las tablas, no con unas inventadas para el gráfico. Esta prueba es la que
   // impide que vuelvan a separarse: si alguien cambia el texto en `BANDAS_COHEN`, el gráfico lo sigue; si alguien lo escribe aparte, cae.
-  check('el nivel trae el grado escrito', nivelDe(-20, { ruido, cohen: alta }).rotulo === 'HIGH');
+  check('el nivel trae el grado escrito, y con su grupo', nivelDe(-20, { ruido, cohen: alta }).rotulo === 'HIGH in La Liga');
   check('y es literalmente el de las tablas de Cohen', rotuloNivel('alta') === defBanda('alta').titulo && rotuloNivel('mod-alta') === defBanda('mod-alta').titulo && rotuloNivel('normal') === defBanda('normal').titulo);
-  check('el escalón del margen tiene su propio rótulo, porque Cohen no lo tiene', /MARGIN/.test(rotuloNivel('ruido')));
+  // 26/12/2026 — LOS DOS EJES VIAJAN JUNTOS, que es el fallo de fondo que se arregló hoy. Antes, si la asimetría cabía dentro de la franja,
+  // `nivelDe` devolvía «ruido» y SALÍA de la función: la banda de Cohen no llegaba a calcularse. Una asimetría grande que no se distingue del
+  // ruido se presentaba solo como ruido, y el lector no podía enterarse de que además era grande. Son dos preguntas con dos datos distintos
+  // —«¿es rara en La Liga?» la gradúa comparando jugadores, «¿es real en este jugador?» la gradúa repitiéndole el test— y ninguna contesta
+  // por la otra. Estas pruebas son las que impiden que vuelvan a aplastarse en una sola escalera.
+  {
+    const dentro = nivelDe(4, { ruido, cohen: alta });
+    check('dentro de la franja el grado de Cohen NO se pierde', dentro.banda === 'alta' && dentro.rotuloBanda === 'HIGH in La Liga');
+    check('…y el eje de fiabilidad dice que una repetición lo borraría', dentro.fiabilidad === 'dentro' && dentro.rotuloFiab === ROTULO_FIABILIDAD.dentro);
+    check('…y el color sigue siendo el apagado de siempre', dentro.i === 0 && claseNivel(dentro) === 'asim-der-0');
+    const sinDatos = nivelDe(20, { ruido: null, cohen: alta });
+    check('sin datos de fiabilidad se dice, no se calla', sinDatos.fiabilidad === 'sin-datos' && /no reliability data/.test(sinDatos.rotuloFiab));
+    // La casilla que hasta hoy no se marcaba en ninguna parte: una asimetría NORMAL que SÍ supera la franja es real y además típica. Antes
+    // salía sin marca ninguna, que se lee como «aquí no hay nada», cuando lo que hay es un rasgo estable del jugador.
+    const realTipica = nivelDe(20, { ruido, cohen: normal });
+    check('normal pero real: la cuarta casilla existe', realTipica.fiabilidad === 'fuera' && realTipica.rotuloBanda === 'NORMAL in La Liga');
+    check('ningún rótulo visible escribe ya «margin»', !/margin/i.test(JSON.stringify(Object.values(ROTULO_FIABILIDAD))));
+  }
   check('sin valor no hay nivel ni clase', nivelDe(NaN, {}) === null && claseNivel(null) === 'asim-sin');
   // El nivel de confianza es del usuario (Ajustes) y mueve la raya, nada más: bajar al 90 % estrecha el margen y una cifra que al 95 %
   // era indistinguible pasa a contar. Es exactamente lo que el usuario pidió poder elegir, y por eso tiene prueba propia.

@@ -21,7 +21,7 @@ import { BotonesImagen, Copiable, chartToBlob } from './copiar.js';
 import { FUENTE_GRAFICOS } from './fuentes.js';
 import { estiloRef, BASES } from './convenio.js';
 import { PAL } from './colores.js';
-import { CartaJugador, ENCUADRE_DEFAULT } from './carta-vista.js';
+import { CartaJugador, ENCUADRE_DEFAULT, MODOS_FOTO, MODO_FOTO_DEFAULT, TITULO_MODO_FOTO, AYUDA_MODO_FOTO } from './carta-vista.js';
 import { AJUSTE_CORTES, CORTES_DEFAULT, cortesDe } from './carta.js';
 import { fmtVar, rotuloComp, TIP_COMP } from './evolucion.js';
 import { fmtDay } from './fechas.js';
@@ -575,6 +575,8 @@ function CartaSeccion({ player, posicion, cualidades, base, fecha }) {
   const { db, version } = useApp();
   const [foto, setFoto] = useState(null);
   const [enc, setEnc] = useState(ENCUADRE_DEFAULT);
+  // Cada foto trae su modo: una foto nueva empieza por el modo de siempre, porque cambiarlo a mitad desconcierta tanto como heredar el encuadre.
+  const [modoFoto, setModoFoto] = useState(MODO_FOTO_DEFAULT);
   const [aviso, setAviso] = useState(null);
   const refCarta = useRef(null);
   const { data: cortes } = useLoad(async () => cortesDe(await getSetting(db, AJUSTE_CORTES)), [db, version]);
@@ -587,6 +589,7 @@ function CartaSeccion({ player, posicion, cualidades, base, fecha }) {
     try {
       setFoto(await aFotoPequena(f));
       setEnc(ENCUADRE_DEFAULT);   // cada foto viene con su propio encuadre: empezar donde quedó la anterior desconcierta
+      setModoFoto(MODO_FOTO_DEFAULT);
       setAviso(null);
     } catch (err) { setAviso(`The image could not be read: ${err.message}`); }
   };
@@ -600,6 +603,17 @@ function CartaSeccion({ player, posicion, cualidades, base, fecha }) {
       <${BotonesImagen} rotulo="Card" obtener=${() => refCarta.current} nombre=${`card-${player.id}`} titulo=${`${playerLabel(player)} · player card`} />
     </div>
     ${aviso ? html`<p class="status warn" role="status">${aviso}</p>` : null}
+    ${/* 27/12/2026 — EL MANDO QUE FALTABA. El usuario: «no siempre encuentro la imagen PNG para añadir». La causa no era que faltara un modo de
+         foto, sino que esta pantalla llamaba a la carta sin pasar ninguno, así que siempre salía el que sangra, y ése necesita un PNG recortado con
+         fondo transparente. El modo enmarcado llevaba desde el 23/12 escrito en `carta-vista.js` y sin forma de encenderlo. Ahora los tres se
+         eligen aquí, y el círculo —el que él pidió, estilo foto carné— admite cualquier foto normal.
+         Solo aparece con una foto puesta: sin foto no hay nada que encuadrar ni que recortar, y un selector que no cambia nada visible desconcierta. */ ''}
+    ${foto ? html`<div class="carta-foto-modo" role="radiogroup" aria-label="Photo style">
+      ${MODOS_FOTO.map((k) => html`<label key=${k} class="check" title=${AYUDA_MODO_FOTO[k]}>
+        <input type="radio" name="carta-modo-foto" value=${k} checked=${modoFoto === k}
+          onChange=${() => { setModoFoto(k); setEnc(ENCUADRE_DEFAULT); }} />${TITULO_MODO_FOTO[k]}</label>`)}
+    </div>` : null}
+    ${foto ? html`<p class="muted">${AYUDA_MODO_FOTO[modoFoto]}</p>` : null}
     ${/* Encuadre: un recorte trae al jugador donde lo haya dejado quien lo recortó, y sin esto no hay forma de centrarlo en la carta.
          No se guarda, como la foto: vive en esta pantalla. */ ''}
     ${foto ? html`<div class="carta-encuadre">
@@ -610,7 +624,7 @@ function CartaSeccion({ player, posicion, cualidades, base, fecha }) {
       <button type="button" onClick=${() => setEnc(ENCUADRE_DEFAULT)}>Reset framing</button>
     </div>` : null}
     <div ref=${refCarta}><${CartaJugador} cualidades=${cualidades} nombre=${nombreCarta(player)} posicion=${posicion}
-      fecha=${fecha} foto=${foto} encuadre=${enc} cortes=${cortes ?? CORTES_DEFAULT} base=${base} /></div>
+      fecha=${fecha} foto=${foto} modoFoto=${modoFoto} encuadre=${enc} cortes=${cortes ?? CORTES_DEFAULT} base=${base} /></div>
   </section>`;
 }
 

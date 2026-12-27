@@ -330,7 +330,7 @@ export function BloquesCohenCmj({ player, test, catalog, sessions, refData }) {
       <${TablaCompensacionCapacidad} player=${player} perfil=${perfil} minN=${minN} />
       <${Desplegable} titulo="How each reading is decided, and what it does not prove">
         <ul class="deficit-criterios">
-          <li><strong>Appreciable = above the team mean + 0,5 SD</strong> (MOD HIGH or HIGH), in each test against ITS own team distribution. Below that, the asymmetry cannot be told apart from the test’s own measurement error, which in these tests runs from 3,7 % to 13,7 % of CV.</li>
+          <li><strong>Appreciable = above the La Liga mean + 0,5 SD</strong> (MOD HIGH or HIGH), in each test against ITS own La Liga distribution. Below that, the asymmetry cannot be told apart from what a repeat of that test could change, which in these tests runs from 3,7 % to 13,7 % of CV.</li>
           <li><strong>Possible compensation:</strong> appreciable in the CMJ and not in the SL CMJ. The leg does produce when measured on its own, but it is not used the same way in the two-legged jump.</li>
           <li><strong>Possible capacity deficit:</strong> appreciable in the SL CMJ and not in the CMJ, <em>and on top of that</em> the weaker leg is below the team. The bilateral jump masks it because the other leg compensates.</li>
           <li><strong>Dominance, with no deficit:</strong> the same, but the weaker leg is NOT below the team. It is a difference between legs, not a weak leg: a player can have 15 % asymmetry with both legs above the mean.</li>
@@ -352,7 +352,7 @@ export function BloquesCohenCmj({ player, test, catalog, sessions, refData }) {
       <${Desplegable} titulo="Criteria and limits of this block">
         <ul class="deficit-criterios">
           <li><strong>The bands measure the MAGNITUDE of the asymmetry, not the player.</strong> NORMAL is little asymmetry and HIGH is a lot, so green → yellow → red runs from better to worse. «HIGH» does not mean «high» in the sense of good.</li>
-          <li><strong>NORMAL band:</strong> from 0 to the team mean + 0,5 SD, inclusive. A value landing exactly on the boundary stays in the better band.</li>
+          <li><strong>NORMAL band:</strong> from 0 to the La Liga mean + 0,5 SD, inclusive. A value landing exactly on the boundary stays in the better band.</li>
           <li><strong>MOD HIGH band:</strong> above the mean + 0,5 SD and up to the mean + 1 SD, inclusive.</li>
           <li><strong>HIGH band:</strong> above the mean + 1 SD.</li>
           <li><strong>A player is flagged</strong> if they have at least one HIGH asymmetry, or if two phases with an appreciable asymmetry (MOD HIGH or more) point to different legs. Two small asymmetries of opposite sign do not flag: they are noise.</li>

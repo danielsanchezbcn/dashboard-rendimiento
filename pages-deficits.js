@@ -22,6 +22,11 @@ import { columnasNormativas, ordenIsoHold } from './normativo.js';
 import { Banda } from './vista-percentiles.js';
 import { BLOQUES_ASIM, agrupaPorSub } from './pages-asimetrias.js';
 import { MIN_N_DEFAULT, quantile } from './percentiles.js';
+// 26/12/2026 — cada hallazgo pasa a decir si una repetición del test lo borraría. El suelo de ruido NO se calcula aquí: `refData` ya trae los dos
+// mapas que `useRefData` computa una vez por test (`ruido` por columna y `ruidoAsim` de la asimetría), y el margen sale de la misma función que usa
+// el gráfico de asimetrías. Dos definiciones de «se distingue del ruido» en la misma aplicación es justo lo que este proyecto lleva semanas quitando.
+import { margenDe } from './asimetria-contexto.js';
+import { claveRuido } from './ruido.js';
 import { buildHash } from './rutas.js';
 import { fmtDay } from './fechas.js';
 import { dn, mismoTest } from './nombres.js';
@@ -48,6 +53,15 @@ const LADO = { L: 'Left', R: 'Right', S: '' };
 // posición principal del jugador y se la pasaba a `columnasNormativas`, que entonces calculaba el percentil solo entre los de su posición. En los tests
 // que pocos jugadores han hecho, esa muestra no llega al mínimo y la variable desaparecía de la lista **sin decir nada**, aunque su percentil de La Liga
 // fuera 9. Además contradecía lo que dice la propia tarjeta («el mismo percentil que Normative Benchmarking») y la decisión 121. Ya no se pasa posición.
+// Tres estados, los mismos del cuadro de asimetrías y con las mismas palabras: el hallazgo supera lo que una repetición podría cambiar, no lo supera,
+// o no se sabe porque ese test no tiene datos de fiabilidad. Sin magnitud que juzgar (un hallazgo sin P50 de referencia) tampoco se sabe: no se
+// inventa un «confirmado» por no tener con qué compararlo.
+function fiabilidadDe(magnitud, ruido, confianza) {
+  const margen = margenDe(ruido, confianza);
+  if (!Number.isFinite(margen) || !Number.isFinite(magnitud)) return { margen: null, fiabilidad: 'sin-datos' };
+  return { margen, fiabilidad: magnitud > margen ? 'fuera' : 'dentro' };
+}
+
 export function deficitsDeTest({ player, test, catalog, refData, base, umbral }) {
   const mias = refData.sessions.filter((s) => s.playerId === player.id);
   if (!mias.length) return { filas: [], sinMuestra: [] };
@@ -79,7 +93,12 @@ export function deficitsDeTest({ player, test, catalog, refData, base, umbral })
       // jugador dentro (regla D28a), que es como ya lo hace el cambio en SD de esta misma pantalla.
       const refs50 = c.ctx.entries(base, null).filter((e) => e.playerId !== player.id).map((e) => e.value).filter((x) => Number.isFinite(x));
       const p50 = refs50.length ? quantile(refs50, 0.5) : null;
-      out.push({ tipo: 'valor', test, variable: c.v, side: sd, value: l.x.value, date: l.x.date, from: l.x.from ?? l.x.date, unit: c.v.unit ?? '', ev, p50, vari: l.vari ?? null, variSd: l.variSd ?? null, variPuntos: null });
+      // ¿Lo borraría una repetición del test? Para un déficit de percentil la pregunta NO es la de la asimetría: lo que se juzga es la DISTANCIA
+      // al P50, porque si esa distancia cabe dentro de lo que una repetición puede mover, una repetición lo deja en el P50 o por encima. Por eso
+      // el error típico que se usa es el de ESTA columna (`refData.ruido`), no el de la asimetría, que mide otra cosa. Aplicarle aquí el margen
+      // de la asimetría sería repetir el error de concepto del 23/12 (MDC95 donde tocaba el margen de una sola medida).
+      const fi = fiabilidadDe(Number.isFinite(p50) ? Math.abs(l.x.value - p50) : null, refData.ruido?.get(claveRuido(test.id, c.v.id, sd)), refData.confianza);
+      out.push({ tipo: 'valor', test, variable: c.v, side: sd, value: l.x.value, date: l.x.date, from: l.x.from ?? l.x.date, unit: c.v.unit ?? '', ev, p50, vari: l.vari ?? null, variSd: l.variSd ?? null, variPuntos: null, ...fi });
     }
     // 3/12/2026 (decisión del usuario): la asimetría entra en Déficits por el GRADO DE COHEN —HIGH y MOD HIGH—, no por el percentil de asimetría,
     // que desaparece de todo el dashboard. Los tests de NME con criterio propio en diferencia absoluta (grados, centímetros, puntos) quedan fuera de
@@ -88,7 +107,9 @@ export function deficitsDeTest({ player, test, catalog, refData, base, umbral })
       const act = asimDe(c, 'act'), ref = base === 'last' ? asimDe(c, 'prev') : c.asim;
       const variPuntos = Number.isFinite(act) && Number.isFinite(ref) ? Math.abs(act) - Math.abs(ref) : null;
       out.push({ tipo: 'asimetria', test, variable: c.v, side: null, value: Math.abs(c.asim), asimSigno: c.asim, L: c.lado.L?.x?.value ?? null, R: c.lado.R?.x?.value ?? null,
-        date: c.lado.L?.x?.date ?? null, unit: esDiferenciaAbsoluta(c.v) ? unidadAsimetria(c.v) : '%', ev: c.evAsim, vari: null, variPuntos });
+        date: c.lado.L?.x?.date ?? null, unit: esDiferenciaAbsoluta(c.v) ? unidadAsimetria(c.v) : '%', ev: c.evAsim, vari: null, variPuntos,
+        // Aquí sí: lo que se juzga es el TAMAÑO de la asimetría contra el margen de la propia asimetría, igual que en el cuadro de métricas.
+        ...fiabilidadDe(Math.abs(c.asim), refData.ruidoAsim?.get(claveRuido(test.id, c.v.id, 'ASIM')), refData.confianza) });
     }
   }
   return { filas: out, sinMuestra };
@@ -426,7 +447,7 @@ export function Deficits({ player }) {
       <p class="muted"><strong>Criteria applied:</strong></p>
       <ul class="deficit-criterios">
         <li>By <strong>La Liga percentile</strong> equal to or below ${u} (the value in the box above), in every variable with a «better/worse» direction.</li>
-        <li>By <strong>Daniel Cohen’s asymmetry grade</strong>: <strong>HIGH</strong> asymmetries (above the team mean + 1 SD in that same variable) and <strong>MOD HIGH</strong> ones (between mean + 0,5 SD and mean + 1 SD) are included. It replaces the asymmetry percentile, which is no longer computed on any screen: measured on simulated teams, the two rules gave the same verdict in 96 % of players, and Cohen’s band puts the cut-off where it is useful (it flags 28 % of the team in each variable, against 36 % for percentile ≤ 35). The player being assessed is part of that mean, as in Cohen’s reports.</li>
+        <li>By <strong>Daniel Cohen’s asymmetry grade</strong>: <strong>HIGH</strong> asymmetries (above the La Liga mean + 1 SD in that same variable) and <strong>MOD HIGH</strong> ones (between mean + 0,5 SD and mean + 1 SD) are included. It replaces the asymmetry percentile, which is no longer computed on any screen: measured on simulated teams, the two rules gave the same verdict in 96 % of players, and Cohen’s band puts the cut-off where it is useful (it flags 28 % of the team in each variable, against 36 % for percentile ≤ 35). The player being assessed is part of that mean, as in Cohen’s reports.</li>
         ${asimNme?.filter((b) => b.fecha).map((b) => html`<li key=${b.test.id}>By <strong>difference between legs</strong> in ${dn(b.test.name)} · assessment of ${fmtDay(b.fecha)}: ${b.def.umbral} ${b.def.unidad} or more, as an absolute difference and not as a percentage.</li>`)}
         ${hip && hipSesion ? html`<li>By <strong>clinical criterion</strong> · assessment of ${fmtDay(hipDef.fecha)}: positive impingement and a joint range of ${UMBRAL_ROM} or more.${hipDef.filas.length ? '' : ` There were none this time: ${hipDef.explorado} measurement(s) examined, all below the criterion.`}</li>` : null}
         ${tob && tobSesion ? html`<li><strong>Weight-bearing ankle dorsiflexion</strong> · assessment of ${fmtDay(tobDef.fecha)}: below ${UMBRAL_TOBILLO} cm.${tobDef.filas.length ? '' : ` There were none this time: both legs at ${UMBRAL_TOBILLO} cm or more.`}</li>` : null}
@@ -438,7 +459,7 @@ export function Deficits({ player }) {
       <p class="muted">Every test with data for the player is walked through, and every one of its visible variables, with the value of the chosen basis (Latest, Personal Average or Personal Best) and the same La Liga percentile the «Normative Benchmarking» panel of that test shows: it is the same calculation function, not a copy.</p>
       <p class="muted">The «${rotuloComp(base)}» column is the same comparison the «Normative Benchmarking» panel shows: the value of the latest session against the chosen basis and, with «Latest», against the previous valid session. In asymmetry rows the change is in points of that asymmetry’s unit, not as a percentage of variation.</p>
       <p class="muted">The list is organised by <strong>blocks</strong>, just like «Asimetrías»: block → subcategory → test, and within each test the variables follow the catalogue order, with left, right and the asymmetry one after another. That way you see at a glance where the deficits concentrate, instead of mixing ankle with hip in percentile order. Variables are listed by side (each leg separately) and, on top of that, the asymmetries: in those, the Cohen grade says how far that difference between legs falls outside what is normal in your team.</p>
-      <p class="muted"><strong>Every table has the same seven columns</strong> (30/11/2026): percentile, variable, side, value, asymmetry, ${rotuloComp(base)} and date. What changes between criteria is which columns have content, not where each thing sits. In the <strong>percentile</strong> the circle carries its number; in the <strong>asymmetries</strong> it carries the grade written out (MOD HIGH or HIGH) and, in the tooltip, how many standard deviations from the team mean it sits; in findings by <strong>clinical criterion</strong> (hip and weight-bearing ankle dorsiflexion) there is no percentile to put, so the circle carries only the criterion’s colour and the grade or the measurement is read in «Value»; in findings by <strong>difference between legs</strong> there is neither percentile nor colour, and the column is left with a dash. The <strong>asymmetry goes in its own row</strong>, with the word «Asymmetry» in the side column and in the colour of the <strong>better</strong> side: in strength, the stronger one; in mobility, the one with better mobility, which is the one with the lower number.</p>
+      <p class="muted"><strong>Every table has the same seven columns</strong> (30/11/2026): percentile, variable, side, value, asymmetry, ${rotuloComp(base)} and date. What changes between criteria is which columns have content, not where each thing sits. In the <strong>percentile</strong> the circle carries its number; in the <strong>asymmetries</strong> it carries the grade written out (MOD HIGH or HIGH) and, in the tooltip, how many standard deviations from the La Liga mean it sits; in findings by <strong>clinical criterion</strong> (hip and weight-bearing ankle dorsiflexion) there is no percentile to put, so the circle carries only the criterion’s colour and the grade or the measurement is read in «Value»; in findings by <strong>difference between legs</strong> there is neither percentile nor colour, and the column is left with a dash. The <strong>asymmetry goes in its own row</strong>, with the word «Asymmetry» in the side column and in the colour of the <strong>better</strong> side: in strength, the stronger one; in mobility, the one with better mobility, which is the one with the lower number.</p>
       <p class="muted"><strong>NME goes in a single block</strong>, with its two groups (Flexibility and Range of Motion) and <strong>each test only once</strong>. One and the same test can produce a finding by more than one criterion at a time —the Jurdan, for instance, by low percentile and by difference between legs— and since 30/11/2026 they all go <strong>one after another in a single table</strong>, not one table per criterion. What tells each row apart is its circle: with a number when there is a La Liga percentile, colour only when the finding comes by clinical criterion or by the ratio, and with a dash when it comes by difference between legs.</p>
       <p class="muted">What was examined and produced <strong>no</strong> finding is not listed: this is a list of deficits. If a hip or ankle assessment came out clean, it is said above, in the criteria, and it takes no room in the table.</p>
       <p class="muted">In tests whose measurement is an <strong>external load</strong> —the iso-holds and all the RM ones— only the <strong>%BW</strong> is listed: kilos cannot be compared between players of different size, and the MVIC iso-push, the %PIMA and the estimated 1RM are all computed from that same load, so they would be the same deficit counted several times. The test’s asymmetry still appears: it comes from the %BW and is the same as the one from the kilos.</p>

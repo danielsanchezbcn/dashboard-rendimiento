@@ -345,7 +345,6 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
     ${sides.some((sd) => series[sd].valid.length >= 2) ? html`<${CompararPanel} key=${'cmp' + variable.id} variable=${variable} sides=${sides} series=${series} cmp=${cmpV} setCmp=${setCmpV} stats=${stats} />` : null}
     ${!esCadera && asym && asym.length ? html`<section><h4 class="sec-titulo">Interlimb Asymmetry Over Time</h4>
       ${asimCon.length > 1 ? html`<${SelectorVariable} vars=${asimCon.map(({ v }) => ({ id: v.id, label: varLabel(v) + (isAsymVariable(v) ? ' · ya calculada (VALD)' : '') }))} value=${asimVar.id} onChange=${(va) => setQ({ va })} etiqueta="Asimetría de" ancla="asimetria" />` : null}
-      <p class="leyenda" aria-label="Leyenda"><span class="leyenda-chip" style=${`background:${PAL.izq}`}>LEFT</span> <span class="leyenda-chip" style=${`background:${PAL.der}`}>RIGHT</span></p>
       <details class="notas"><summary>How the asymmetry is computed</summary>
       ${isAsymVariable(asimVar)
         ? html`<p class="muted">This variable is an asymmetry already computed in the VALD file («12 R», «5.9 L»): it is stored as a single signed value (right positive) and drawn as it is, without recomputing it. Blue bar to the left if the left side dominates, orange to the right if the right side does.</p>`
@@ -355,8 +354,16 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
       ${/* 24/12/2026 — «Monitoring trends in asymmetry percentage only is a blunt instrument» (Cohen y cols., Aspetar). La asimetría sola no
            distingue una brecha que se abre porque una pierna gana de otra que se abre porque la otra pierde. Sale solo cuando las dos piernas
            se mueven en el mismo sentido y la asimetría se mueve con ellas: en los demás casos el porcentaje ya cuenta bien lo que pasa. */ ''}
-      ${lecturaPiernasAsim ? html`<p class="muted" role="note">${lecturaPiernasAsim}</p>` : null}
+      ${/* 26/12/2026 — ORDEN: la leyenda va pegada al gráfico y el texto DESPUÉS. Petición del usuario: «quiero que debajo del gráfico siempre
+           aparezca su leyenda, y después el texto que pueda pertocar». Antes esta lectura de piernas se colaba entre los dos, de modo que para
+           saber qué era cada color había que saltarse un párrafo. La leyenda es lo que hace legible el dibujo, así que no puede ir detrás de un
+           texto que solo se entiende una vez leída la leyenda. */ ''}
+      ${/* 26/12/2026 — los chips LEFT/RIGHT estaban ENCIMA del gráfico. Decisión del usuario al preguntárselo: «bajarla, la regla es la regla»,
+           para que no haya una excepción que recordar. Van aquí, inmediatamente debajo del dibujo y delante del resto de la leyenda, de modo que
+           debajo del gráfico se lee primero qué es cada color y luego todo lo demás. */ ''}
+      <p class="leyenda" aria-label="Leyenda"><span class="leyenda-chip" style=${`background:${PAL.izq}`}>LEFT</span> <span class="leyenda-chip" style=${`background:${PAL.der}`}>RIGHT</span></p>
       <${LeyendaAsimetria} ctx=${ctxAsim} />
+      ${lecturaPiernasAsim ? html`<p class="muted" role="note">${lecturaPiernasAsim}</p>` : null}
       ${filasMetricas.filas.length ? html`<h4 class="sec-titulo">Asymmetry by metric</h4>
         <${AsimetriaMetricas} filas=${filasMetricas.filas} nota=${html`<${LeyendaAsimetria} filas=${filasMetricas.filas} />`} />
         ${filasMetricas.fuera.length ? html`<p class="muted">Left out of this chart, because their asymmetry is not a percentage and cannot share an axis with one: ${filasMetricas.fuera.map((v) => dn(v.name)).join(', ')}.</p>` : null}` : null}</section>` : null}

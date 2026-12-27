@@ -1,5 +1,5 @@
 {
-"version": "10i-1.33.0",
+"version": "10i-1.38.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -78,20 +78,20 @@
 "sha": "4fda6bedae300b70"
 },
 "app.js": {
-"bytes": 10655,
-"sha": "f64fe129e8536a20"
+"bytes": 11217,
+"sha": "9527eade9f750588"
 },
 "asim-ui.js": {
-"bytes": 2220,
-"sha": "9a7c4776d6bf8745"
+"bytes": 3506,
+"sha": "fc00c2a7b1497805"
 },
 "asimetria-contexto.js": {
-"bytes": 11483,
-"sha": "8450dd0a4dd2c29c"
+"bytes": 15347,
+"sha": "56c55ce91bb61136"
 },
 "asimetria-metricas.js": {
-"bytes": 18938,
-"sha": "2d729a8e90ec993a"
+"bytes": 21313,
+"sha": "816d439757ab1201"
 },
 "asimetrias.js": {
 "bytes": 5076,
@@ -134,16 +134,16 @@
 "sha": "046ee27d8bddc6b6"
 },
 "cambio.js": {
-"bytes": 7297,
-"sha": "40463fd43047f35e"
+"bytes": 7313,
+"sha": "ced023613a11864b"
 },
 "cargas-excel.js": {
 "bytes": 11676,
 "sha": "6dc37c2627f8f05c"
 },
 "carta-vista.js": {
-"bytes": 11328,
-"sha": "c3f17e59a0e60d2f"
+"bytes": 14639,
+"sha": "3ba2b603cec11a91"
 },
 "carta.js": {
 "bytes": 4033,
@@ -158,12 +158,12 @@
 "sha": "610a31fa1b4b5b9b"
 },
 "catalogo.js": {
-"bytes": 31266,
-"sha": "1a88244ca185cac7"
+"bytes": 32736,
+"sha": "0d18d91f5a87bfca"
 },
 "cohen.js": {
-"bytes": 27920,
-"sha": "e7ab116172aca895"
+"bytes": 28819,
+"sha": "2d184dd823b7bf09"
 },
 "colores.js": {
 "bytes": 8086,
@@ -190,8 +190,8 @@
 "sha": "d4efd865f84f3c63"
 },
 "confusores.js": {
-"bytes": 8579,
-"sha": "6847883dd5a1749a"
+"bytes": 8573,
+"sha": "07133d1d33cd2a4b"
 },
 "context.js": {
 "bytes": 154,
@@ -219,7 +219,7 @@
 },
 "db.js": {
 "bytes": 9980,
-"sha": "3ea0709c76f9a1ab"
+"sha": "3565d4fc4a4cfe1f"
 },
 "dominancia.js": {
 "bytes": 4058,
@@ -274,8 +274,8 @@
 "sha": "3fb982fb8f22a2bb"
 },
 "grafico-config.js": {
-"bytes": 20265,
-"sha": "3da23cb50f6883c8"
+"bytes": 20259,
+"sha": "55cc70fbfef1dc83"
 },
 "grupo.js": {
 "bytes": 9262,
@@ -314,8 +314,8 @@
 "sha": "3cbe70cd066c52ba"
 },
 "intervencion.js": {
-"bytes": 11520,
-"sha": "4b6fcf52d1351649"
+"bytes": 16041,
+"sha": "58451f1a602a4b97"
 },
 "io.js": {
 "bytes": 2516,
@@ -386,8 +386,8 @@
 "sha": "aca1229639fc9907"
 },
 "pages-ajustes.js": {
-"bytes": 21531,
-"sha": "884be780185c93db"
+"bytes": 21525,
+"sha": "8471c218ba179864"
 },
 "pages-alta-manual.js": {
 "bytes": 10306,
@@ -406,8 +406,8 @@
 "sha": "1834f7c55c1b77e0"
 },
 "pages-asociaciones.js": {
-"bytes": 70851,
-"sha": "e7e45685c0490611"
+"bytes": 70846,
+"sha": "b1b993f31493bab9"
 },
 "pages-cargas-dos.js": {
 "bytes": 10065,
@@ -422,20 +422,20 @@
 "sha": "8e867d496b1364fe"
 },
 "pages-cohen.js": {
-"bytes": 35688,
-"sha": "811b9fe571e88892"
+"bytes": 35702,
+"sha": "5bb978eb735b3af2"
 },
 "pages-composite.js": {
-"bytes": 57222,
-"sha": "3b6453454f5ba9ef"
+"bytes": 58749,
+"sha": "1633b916f52da167"
 },
 "pages-cualidad.js": {
 "bytes": 15148,
 "sha": "95405e38e0ea5531"
 },
 "pages-deficits.js": {
-"bytes": 45085,
-"sha": "363de984fe7816a1"
+"bytes": 47298,
+"sha": "3c71116cd40bc335"
 },
 "pages-dsieur.js": {
 "bytes": 7074,
@@ -446,8 +446,8 @@
 "sha": "f11562df87f9452f"
 },
 "pages-evolucion.js": {
-"bytes": 52226,
-"sha": "3f6cb0a79748d95b"
+"bytes": 53141,
+"sha": "a12ee8318e71a5cc"
 },
 "pages-fatiga.js": {
 "bytes": 16165,
@@ -490,8 +490,8 @@
 "sha": "0b5a18e1ab53ddc5"
 },
 "pages-normativo-unificado.js": {
-"bytes": 26502,
-"sha": "778b701e1efcdd6c"
+"bytes": 26496,
+"sha": "eb0457c97ccb93e0"
 },
 "pages-normativo.js": {
 "bytes": 22536,
@@ -510,8 +510,8 @@
 "sha": "6087dd2eb05c5edf"
 },
 "pages-relaciones.js": {
-"bytes": 17732,
-"sha": "c8ee0728d56bac5c"
+"bytes": 17746,
+"sha": "4f52006b5f9ca0e5"
 },
 "pages.js": {
 "bytes": 18266,
@@ -554,8 +554,8 @@
 "sha": "c166e2c4102c2827"
 },
 "ruido.js": {
-"bytes": 14873,
-"sha": "77e7d69ac42ad92d"
+"bytes": 16970,
+"sha": "fdbf74c17fa871b2"
 },
 "rutas.js": {
 "bytes": 1155,
@@ -570,8 +570,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 148121,
-"sha": "800c686d6fb92b13"
+"bytes": 148864,
+"sha": "4b3c5eb12ee7fa0b"
 },
 "teamwide.js": {
 "bytes": 23342,
@@ -614,8 +614,8 @@
 "sha": "0a979b064560dab6"
 },
 "vista-plantilla-variable.js": {
-"bytes": 41202,
-"sha": "9ec23dc216df131d"
+"bytes": 41468,
+"sha": "20e10ac8128e080f"
 }
 },
 "grandes": [
