@@ -9,10 +9,16 @@
 // otra vez el mismo error del proyecto: un concepto escrito dos veces acaba siendo dos conceptos distintos.
 import { audit } from './db.js';
 import { nf } from './util.js';
+import { esManifestacionBase } from './catalogo.js';
+// Desde sus casas y no desde `asimetria-contexto.js`: ese camino cierra un ciclo (jugadores.js → intervencion.js → asimetria-contexto.js →
+// percentiles.js → posiciones.js → … → jugadores.js) y el proyecto no tiene ni un ciclo, lo cual conviene seguir pudiendo decir.
+import { ROTULO_FIABILIDAD } from './ruido.js';
+import { rotuloBanda } from './cohen.js';
 
 export const CLAVE_MOVIMIENTO = 'movement';
 export const TITULO_MOVIMIENTO = 'Movement Profile';
 export const TITULO_BLOQUE = 'Specific Intervention Proposal';
+export const ETIQUETA_BASE = '**Base quality — priority when setting objectives.**';
 
 // Colores MEDIDOS sobre sus propias imágenes (píxel dominante de cada etiqueta), no elegidos a ojo:
 //   Movement Profile #ffffff · Maximal Isometric #f06366 · Heavy Dynamic #7fbf98 · Fast Dynamic #bda4c9 · Reactive #93c9e6.
@@ -50,9 +56,12 @@ export function filasIntervencion(catalog) {
   const mans = (catalog?.manifestations ?? [])
     .filter((m) => m.blockKey === 'fuerza' && !m.archived)
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.id - b.id);
+  // `base` (26/12/2026): criterio del usuario, Max ISO y Heavy Dynamic son cualidades de base y sus déficits prioritarios al fijar objetivos. Sale de
+  // `esManifestacionBase`, que vive en el catálogo con los otros dos flags y es editable por manifestación. Movement Profile no es una manifestación
+  // de fuerza, así que no entra en esa clasificación.
   return [
-    { clave: CLAVE_MOVIMIENTO, nombre: TITULO_MOVIMIENTO, color: COLORES.movement },
-    ...mans.map((m) => ({ clave: `m${m.id}`, nombre: m.name, color: colorDe(m.name) })),
+    { clave: CLAVE_MOVIMIENTO, nombre: TITULO_MOVIMIENTO, color: COLORES.movement, base: false },
+    ...mans.map((m) => ({ clave: `m${m.id}`, nombre: m.name, color: colorDe(m.name), base: esManifestacionBase(m) })),
   ];
 }
 
@@ -77,19 +86,50 @@ const claveDeTest = (test) => {
   return test.manifestationId ? `m${test.manifestationId}` : null;
 };
 
+// 26/12/2026 — CADA HALLAZGO DICE SI UNA REPETICIÓN LO BORRARÍA. Antes una línea decía «11,2 % (HIGH)» tanto si el número estaba establecido como si
+// una repetición del test lo dejaba en cero, y en el informe las dos se leían igual. Con eso se podía proponer una intervención sobre un hallazgo que
+// no existe. El estado llega calculado desde `calcularDeficits` (mismo sitio, misma definición) y se escribe con las MISMAS palabras que el cuadro de
+// asimetrías, que salen de `ROTULO_FIABILIDAD`: un concepto, unas palabras, en las dos pantallas.
+// Los hallazgos de cadera, tobillo y NME NO llevan esta coletilla, y no es un olvido: van por criterio clínico (grados, centímetros, un signo
+// positivo), no por comparación con un margen de repetición, así que no hay margen que mencionar. Escribirles «no reliability data» daría a entender
+// que falta un dato que a esos hallazgos ni les corresponde.
+const coletillaFiab = (fiab) => (ROTULO_FIABILIDAD[fiab] ? ` · ${ROTULO_FIABILIDAD[fiab]}` : '');
+
+// El orden dentro de cada fila (mejora 3). Tres claves, ninguna inventada:
+//   1. CONFIRMACIÓN. Primero lo que supera el margen de repetición; después lo que no se sabe (ese test no tiene datos de fiabilidad), que es más
+//      accionable que lo que probablemente sea ruido; al final lo que una repetición borraría.
+//   2. TIPO. Valores antes que asimetrías, que es EXACTAMENTE el orden en que `deficitsDeTest` ya los emite y en el que los lee en la pestaña
+//      Déficits. No es una jerarquía nueva: es no cambiar la que ya hay.
+//   3. GRAVEDAD DENTRO DE SU TIPO. En los valores, el percentil más bajo primero —es la distancia a La Liga, ya calculada—. En las asimetrías, la
+//      banda de Cohen y, a igualdad, las desviaciones típicas desde la media. Las dos escalas son suyas y ya existen; lo que NO se hace es
+//      compararlas ENTRE SÍ, porque un percentil 12 y una asimetría HIGH no viven en la misma escala y cualquier regla que las mezclara me la
+//      estaría inventando yo.
+const RANGO_FIAB = { fuera: 0, 'sin-datos': 1, dentro: 2 };
+const RANGO_BANDA = { alta: 0, 'mod-alta': 1 };
+const clavesDeOrden = (f) => [
+  RANGO_FIAB[f.fiabilidad] ?? 1,
+  f.tipo === 'asimetria' ? 1 : 0,
+  f.tipo === 'asimetria' ? (RANGO_BANDA[f.ev?.banda] ?? 2) : (Number.isFinite(f.ev?.percentilePerf) ? f.ev.percentilePerf : 999),
+  f.tipo === 'asimetria' ? -(Number.isFinite(f.ev?.sd) ? f.ev.sd : 0) : 0,
+];
+const comparaHallazgos = (a, b) => { const x = clavesDeOrden(a), y = clavesDeOrden(b); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+
 export function lineasDeficit({ filas = [], hipDef = null, tobDef = null, asimNme = [], hipTest = null, tobTest = null } = {}) {
   const out = [];
   const add = (test, texto) => { const clave = claveDeTest(test); if (clave) out.push({ clave, texto }); };
-  for (const f of filas) {
+  for (const f of [...filas].sort(comparaHallazgos)) {
     const v = nombreLimpio(f.variable?.name);
     if (f.tipo === 'asimetria') {
-      const g = f.ev?.banda ? String(f.ev.banda).toUpperCase() : null;
-      add(f.test, `${nombreLimpio(f.test?.name)} · ${v} asymmetry: ${cifra(f.value, f.unit || '%')}${g ? ` (${g})` : ''}`);
+      // 26/12/2026 — FALLO PREEXISTENTE. Aquí ponía `String(f.ev.banda).toUpperCase()`, y `ev.banda` es la CLAVE interna, no el título: el informe en
+      // inglés imprimía «(ALTA)» y «(MOD-ALTA)», en español. El rótulo sale ahora de `rotuloBanda`, que es la misma fuente que la insignia y el
+      // cuadro de métricas, así que además viene con su grupo: «(HIGH in La Liga)».
+      const g = f.ev?.banda ? rotuloBanda(f.ev.banda) : null;
+      add(f.test, `${nombreLimpio(f.test?.name)} · ${v} asymmetry: ${cifra(f.value, f.unit || '%')}${g ? ` (${g})` : ''}${coletillaFiab(f.fiabilidad)}`);
     } else {
       // 15/12/2026 (pedido del usuario): el valor con su unidad en lugar del percentil, y el valor del P50 como objetivo. El percentil dice dónde
       // está respecto a la liga, pero para escribir una intervención hace falta saber cuánto le falta, y eso es la distancia entre los dos números.
       const objetivo = Number.isFinite(f.p50) ? ` · target (P50): ${cifra(f.p50, f.unit)}` : '';
-      add(f.test, `${nombreLimpio(f.test?.name)} · ${conLado(v, f.side)}: ${cifra(f.value, f.unit)}${objetivo}`);
+      add(f.test, `${nombreLimpio(f.test?.name)} · ${conLado(v, f.side)}: ${cifra(f.value, f.unit)}${objetivo}${coletillaFiab(f.fiabilidad)}`);
     }
   }
   for (const [def, test] of [[hipDef, hipTest], [tobDef, tobTest]]) {
@@ -114,7 +154,10 @@ export function textosAutomaticos(deficits, catalog) {
   const out = {};
   for (const fila of filasIntervencion(catalog)) {
     const lineas = porClave.get(fila.clave);
-    if (lineas?.length) out[fila.clave] = lineas.join('\n');
+    // La marca de cualidad de base va UNA vez, al principio de la fila, y no pegada a cada línea: es una propiedad de la cualidad, no del hallazgo,
+    // y repetirla en cada renglón sería decir lo mismo cuatro veces. Decisión del usuario (26/12/2026): que lo diga, para que al leer el informe se
+    // vea por qué esa fila va delante sin tener que saberse el criterio de memoria. En negrita con asteriscos, como el resto de sus informes.
+    if (lineas?.length) out[fila.clave] = (fila.base ? [ETIQUETA_BASE, ...lineas] : lineas).join('\n');
   }
   return out;
 }

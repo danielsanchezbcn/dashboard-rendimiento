@@ -84,7 +84,10 @@ const PENDIENTES = {
   'isohold.js': 12,
   'antropometria-excel.js': 11,
   'usos.js': 11,
-  'app.js': 10,
+  // 26/12/2026: de 10 a 9. Se tradujo UNA entrada del menú, «Fiabilidad de los tests» → «Test reliability», porque las insignias de asimetría
+  // pasan a decir «no reliability data for this test» y apuntaban a una pantalla que se llamaba de tres maneras. El resto del menú sigue siendo
+  // deuda declarada a propósito: traducirlo entero crea dos nombres por pantalla hasta que se traduzcan también los títulos.
+  'app.js': 9,
   'cargas-excel.js': 10,
   'hip-excel.js': 10,
   'sinteticos.js': 10,

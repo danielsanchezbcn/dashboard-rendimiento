@@ -105,7 +105,7 @@ export function fraseCambio(variable, cambios) {
     ? 'A deeper countermovement lowers eccentric output on its own'
     : 'A faster descent raises eccentric output on its own';
   const nombres = cambios.map((c) => c.rotulo).join(' and ');
-  return `Between these two measurements the ${nombres} changed (${trozos.join(', ')}), beyond its own measurement margin. ${efecto}, so this change cannot be read as a change in capacity.`;
+  return `Between these two measurements the ${nombres} changed (${trozos.join(', ')}), beyond its own repeat range. ${efecto}, so this change cannot be read as a change in capacity.`;
 }
 
 // En UNA sesión: el salto no llegó a exigir la fase excéntrica. El umbral es el que propone el artículo para ese test (`sugeridoVel` en

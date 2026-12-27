@@ -171,7 +171,7 @@ export function lineConfig(c, { sides, series, unit, yMin, yMax, refLines = [], 
     g.fillStyle = colorLado('L'); g.textBaseline = 'bottom'; g.fillText('Left higher', ar.right - 4, ar.bottom - 3);
     if (Number.isFinite(margenRuido) && margenRuido > 0) {
       g.fillStyle = PAL.muted; g.textAlign = 'left'; g.textBaseline = 'top';
-      g.fillText(`± ${nf(margenRuido, 1)} · measurement margin`, ar.left + 4, ar.top + 3);
+      g.fillText(`± ${nf(margenRuido, 1)} · repeat range`, ar.left + 4, ar.top + 3);
     }
     g.restore();
   } };

@@ -191,6 +191,20 @@ export const sinAsimetriaPorDefecto = variableAuxiliarPorDefecto;
 export const variableExcluidaDeDeficits = (v) => (typeof v?.excluirDeficits === 'boolean' ? v.excluirDeficits : variableAuxiliarPorDefecto(v?.name ?? ''));
 export const variableExcluidaDeAsimetrias = (v) => (typeof v?.excluirAsimetrias === 'boolean' ? v.excluirAsimetrias : sinAsimetriaPorDefecto(v?.name ?? ''));
 
+// ---------- Cualidades de base (26/12/2026, criterio del usuario) ----------
+//
+// Decisión suya, literal: «Max ISO Strength y Heavy Strength se interpreten como cualidades de base y sus déficits prioritarios al establecer
+// objetivos». Se guarda como criterio SUYO y no se viste de hallazgo publicado: Cohen concluye «la fuerza antes que la pliometría» en el informe
+// de Yan Couto, pero ahí es una conclusión CONDICIONADA a ese perfil (reactivo y rígido con la producción de fuerza por detrás), no una regla
+// universal. Generalizarla a todos los jugadores sería inventar profundidad que la fuente no tiene. Lo que sí es cierto y se puede decir es que
+// este dashboard ordena por el criterio de su dueño, y queda escrito aquí para que se sepa de dónde sale.
+//
+// Mismo patrón que los dos flags de arriba —booleano por registro con valor por defecto deducido del nombre— y por el mismo motivo: así NO hace
+// falta migración ninguna (no se toca un solo registro de su base de datos), el criterio se puede cambiar por manifestación el día que quiera, y
+// una manifestación renombrada no pierde la marca si se le puso a mano.
+export const manifestacionBasePorDefecto = (name) => /^(?:max|maximal) isometric strength$|^heavy (?:dynamic )?strength$/i.test(String(name ?? '').replace(/\s+/g, ' ').trim());
+export const esManifestacionBase = (m) => (typeof m?.esBase === 'boolean' ? m.esBase : manifestacionBasePorDefecto(m?.name ?? ''));
+
 export async function listCatalog(db) {
   const [blocks, manifestations, zones, tests, protocols, variables] = await Promise.all([
     db.blocks.orderBy('order').toArray(),

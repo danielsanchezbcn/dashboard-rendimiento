@@ -25,9 +25,12 @@
 // derecha, los reservados de siempre) y la intensidad es el grado que ya existe. Nada más.
 import { asimetriaLR, isAsymVariable, esDiferenciaAbsoluta } from './catalogo.js';
 import { valoresAsimetriaPlantilla } from './percentiles.js';
-import { ruidoDerivado, MIN_PAREJAS, K_IC95, K_IC90 } from './ruido.js';
+import { ruidoDerivado, MIN_PAREJAS, K_IC95, K_IC90, ROTULO_FIABILIDAD } from './ruido.js';
 import { MIN_N_DEFAULT } from './percentiles.js';
-import { defBanda } from './cohen.js';
+import { defBanda, rotuloBanda } from './cohen.js';
+// `nf` y no `toFixed`: la coma decimal de todo el texto visible sale de un solo sitio (regla del proyecto). Hasta el 26/12/2026 la razón del
+// escalón de ruido escribía «±18.4» con punto, y era el único número con unidad del módulo que no seguía la regla.
+import { nf } from './util.js';
 
 // El mismo mínimo de jugadores que el usuario fijó para los percentiles (D52). Por debajo no se dibuja banda: una banda hecha con seis
 // jugadores parece un dato y no lo es.
@@ -42,7 +45,29 @@ export const NIVELES = ['ruido', 'normal', 'mod-alta', 'alta'];
 // parezca información diferente». La intensidad del color YA era la banda de Cohen, pero la leyenda se había inventado sus propias palabras
 // («moderately high», «high»), de modo que el mismo grado se llamaba de dos maneras según dónde lo miraras. Ahora el texto sale de
 // `BANDAS_COHEN`, que es donde vive el de las tablas: un solo sitio, una sola palabra.
-export const rotuloNivel = (nivel) => (nivel === 'ruido' ? 'WITHIN MEASUREMENT MARGIN' : defBanda(nivel)?.titulo ?? '');
+export const rotuloNivel = (nivel) => (nivel === 'ruido' ? ROTULO_FIABILIDAD.dentro : defBanda(nivel)?.titulo ?? '');
+
+// ---------- Los dos ejes, cada uno con sus palabras (26/12/2026) ----------
+//
+// EL FALLO QUE SE ARREGLA AQUÍ. Hasta hoy los dos ejes estaban aplastados en una sola escalera: si la asimetría cabía dentro del margen,
+// `nivelDe` devolvía «ruido» y SALÍA, de modo que la banda de Cohen no llegaba a contarse. Una asimetría HIGH que no se distingue del ruido
+// se presentaba solo como «ruido», y el lector no podía saber que además era grande. Son dos preguntas con dos datos distintos:
+//   · la banda de Cohen responde «¿es rara EN ESTE GRUPO?» y se calcula comparando jugadores entre sí;
+//   · la fiabilidad responde «¿es real EN ESTE JUGADOR?» y se calcula repitiendo el test al mismo jugador.
+// Un jugador puede ser raro y no fiable, o fiable y nada raro. Ahora `nivelDe` devuelve los dos, y el color sigue saliendo de donde salía.
+//
+// EL RÓTULO DE LA BANDA NOMBRA SU GRUPO. Decisión del usuario (26/12/2026): «debe ser Normal, Mod High y High in La Liga». Antes la insignia
+// decía «HIGH» a secas y el grupo que la gradúa solo estaba en el pie de la leyenda, así que había que saberse de memoria contra quién se
+// compara. El término de Cohen se conserva entero —es el de sus informes, y es con lo que el usuario contrasta la pantalla— y el grupo va
+// detrás. Lo que NO dice nunca: «in the Premier League». El Premier no gradúa: `asimetriaCohen` se calcula siempre sobre las sesiones de la
+// base de datos, y el Premier solo aporta las ZONAS DE FONDO donde La Liga no llega al mínimo de jugadores. Atribuirle un grado que sale de
+// la plantilla sería exactamente la clase de frase falsa que este proyecto lleva semanas quitando.
+
+// Las palabras del eje de fiabilidad viven en `ruido.js`, con el concepto que nombran, y el rótulo de la banda en `cohen.js`, con la banda. Aquí
+// solo se reexportan con el nombre por el que ya los pedían las pantallas: tenerlos definidos aquí cerraba un ciclo de importación con
+// `intervencion.js` (que llega por `jugadores.js`) y dejaba el texto de tres pantallas viviendo en la casa de una sola.
+export { ROTULO_FIABILIDAD, ROTULO_FIABILIDAD_CORTO } from './ruido.js';
+export { rotuloBanda } from './cohen.js';
 
 // ---------- Nivel de confianza del margen (elegible en Ajustes, 23/12/2026) ----------
 //
@@ -120,14 +145,34 @@ export function nivelDe(pct, { ruido = null, cohen = null, confianza = CONFIANZA
   const margen = margenDe(ruido, confianza);
   // `margen` (te · 1,96) y NO `mdc95`: ver la corrección del 23/12/2026 en la cabecera. El MDC95 sigue siendo el umbral del cambio entre
   // dos fechas, y se expone aparte para quien quiera leer la evolución, pero no es el que decide si la cifra de hoy se distingue de cero.
-  if (Number.isFinite(margen) && mag <= margen) {
-    return { lado, nivel: 'ruido', i: 0, rotulo: rotuloNivel('ruido'), razon: `Within the measurement margin (±${margen.toFixed(1)}): it cannot be told apart from error.` };
-  }
+  // EJE 2 — FIABILIDAD. Tres estados, no dos: fuera de la franja, dentro, y «no se sabe» porque este test no tiene parejas de sesiones
+  // suficientes. El tercero existía y solo se contaba en el pie de la leyenda, de modo que la insignia afirmaba con el mismo aplomo tanto si
+  // había franja como si no. No saber si una asimetría es real no es lo mismo que saber que no lo es.
+  const fiabilidad = !Number.isFinite(margen) ? 'sin-datos' : mag <= margen ? 'dentro' : 'fuera';
+  const rotuloFiab = ROTULO_FIABILIDAD[fiabilidad];
+  const razonFiab = fiabilidad === 'dentro' ? `Within ±${nf(margen, 1)}, what a repeat of this test could change on its own: a repeat could erase it.`
+    : fiabilidad === 'fuera' ? `Bigger than ±${nf(margen, 1)}, what a repeat of this test could change on its own.`
+      : 'This test has no reliability data: too few pairs of sessions from the same player a few days apart.';
+
+  // EJE 1 — BANDA DE COHEN. Se calcula aunque la asimetría caiga dentro de la franja: es lo que antes se perdía.
   const banda = cohen?.banda ?? null;
-  if (banda === 'alta') return { lado, nivel: 'alta', i: 3, rotulo: rotuloNivel('alta'), razon: 'Above the La Liga mean plus one standard deviation.' };
-  if (banda === 'mod-alta') return { lado, nivel: 'mod-alta', i: 2, rotulo: rotuloNivel('mod-alta'), razon: 'Between half and one standard deviation above the La Liga mean.' };
-  if (banda === 'normal') return { lado, nivel: 'normal', i: 1, rotulo: rotuloNivel('normal'), razon: 'Within what is normal in La Liga.' };
-  return { lado, nivel: 'normal', i: 1, rotulo: rotuloNivel('normal'), razon: cohen?.razon ?? 'No La Liga grade: not enough players.' };
+  const razonBanda = banda === 'alta' ? 'Above the La Liga mean plus one standard deviation.'
+    : banda === 'mod-alta' ? 'Between half and one standard deviation above the La Liga mean.'
+      : banda === 'normal' ? 'Within what is normal in La Liga.'
+        : cohen?.razon ?? 'No La Liga grade: not enough players.';
+
+  // EL COLOR, igual que hasta hoy. La intensidad baja a 0 cuando el valor cae dentro de la franja, que es como se ha venido dibujando desde
+  // el 23/12: la barra apagada ya dice «no te fíes de esta cifra». Lo que cambia no es el color, es que ahora la banda viaja al lado.
+  const nivel = fiabilidad === 'dentro' ? 'ruido' : (banda ?? 'normal');
+  const i = fiabilidad === 'dentro' ? 0 : banda === 'alta' ? 3 : banda === 'mod-alta' ? 2 : 1;
+  return {
+    lado, nivel, i, margen,
+    banda, rotuloBanda: rotuloBanda(banda), razonBanda,
+    fiabilidad, rotuloFiab, razonFiab,
+    // `rotulo` y `razon` se conservan con el nombre de siempre para quien ya los leía, y ahora llevan los dos ejes juntos.
+    rotulo: rotuloBanda(banda) || rotuloFiab,
+    razon: `${razonBanda} ${razonFiab}`,
+  };
 }
 
 // Clase CSS del color, que es la MISMA en los dos gráficos y en las insignias. El lado da el color y el nivel la intensidad.

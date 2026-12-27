@@ -21,7 +21,7 @@ import { html } from './libs.js';
 import { PAL, modoGraficos } from './colores.js';
 import { nf } from './util.js';
 import { PREMIER_SEASON } from './premier.js';
-import { nivelDe, kDe, CONFIANZA_DEFECTO, MIN_JUGADORES } from './asimetria-contexto.js';
+import { nivelDe, kDe, CONFIANZA_DEFECTO, MIN_JUGADORES, ROTULO_FIABILIDAD_CORTO } from './asimetria-contexto.js';
 import { defBanda } from './cohen.js';
 import { GradoCohen } from './asim-ui.js';
 import { estiloRef } from './convenio.js';
@@ -32,14 +32,22 @@ const ESTILO_PREMIER = () => estiloRef('premier50', 2);
 // puede meter HTML dentro, así que hay dos dibujos del mismo objeto; lo que NO se duplica es la decisión —el texto y el color salen de
 // `BANDAS_COHEN`, igual que en las tablas—, que es lo que impide que se separen.
 const COLOR_BANDA = { verde: 'var(--b6)', amarillo: 'var(--b4)', rojo: 'var(--b1)', naranja: 'var(--b2)' };
-function PildoraGrado({ ev, x, y, ancla = 'start' }) {
+// 26/12/2026 — la píldora dice su grupo y si está confirmada. `conGrupo` escribe «HIGH in La Liga»: es ESTA píldora la que el usuario señaló
+// al pedirlo, y aquí sí se escribe en cada fila (no como en las tablas densas) porque la fila mide 52 px y no hay una cabecera de columna de
+// la que deducir el grupo. El borde discontinuo es el mismo lenguaje que `.esc-sin-margen` y que `.grado-sin-confirmar`.
+// `stroke-dasharray` va como ATRIBUTO y no por CSS a propósito: `copiar.js` no arrastra todas las propiedades al exportar el SVG a PNG —por
+// eso el color de cada banda está fijado a mano en la hoja de estilos—, y un borde que se pierde justo en la imagen que se comparte sería un
+// dato menos precisamente donde más gente lo lee.
+function PildoraGrado({ ev, x, y, ancla = 'start', conGrupo = false, fiab = null }) {
   const d = ev ? defBanda(ev.banda) : null;
   if (!d) return null;
-  const w = d.titulo.length * 7.1 + 18, h = 17;
+  const texto = conGrupo ? `${d.titulo} in La Liga` : d.titulo;
+  const w = texto.length * 7.1 + 18, h = 17;
   const x0 = ancla === 'end' ? x - w : x;
+  const sinConfirmar = fiab === 'dentro' || fiab === 'sin-datos';
   return html`<g class=${`grado-svg gs-${d.banda}`}>
-    <rect x=${x0} y=${y - h + 4} width=${w} height=${h} rx=${h / 2} />
-    <text x=${x0 + w / 2} y=${y - 3} text-anchor="middle">${d.titulo}</text>
+    <rect x=${x0} y=${y - h + 4} width=${w} height=${h} rx=${h / 2} stroke-dasharray=${sinConfirmar ? '4 3' : null} />
+    <text x=${x0 + w / 2} y=${y - 3} text-anchor="middle">${texto}</text>
   </g>`;
 }
 import { MIN_PAREJAS } from './ruido.js';
@@ -47,7 +55,10 @@ import { dn } from './nombres.js';
 
 const ALTO_FILA = 52;   // una fila más alta: ahora lleva debajo los números de los extremos de su propia banda
 const X_ETIQUETA = 212;
-const X_ZONA = 158;   // 23/12/2026: ensanchado para que quepa el grado de Cohen escrito al lado del valor
+// 26/12/2026: de 158 a 176. La píldora pasa a escribir su grupo («MOD HIGH in La Liga», 19 caracteres ≈ 153 px) y con 158 se salía 7 px por
+// la derecha. Cuesta 18 px de ancho de banda sobre 450, un 4 % de la escala de cada fila: se prefiere eso a recortar el texto o a encoger la
+// letra, que es lo que haría ilegible la píldora en el PNG que se exporta.
+const X_ZONA = 176;   // 23/12/2026: ensanchado para que quepa el grado de Cohen escrito al lado del valor
 const MARGEN = 16;
 
 // Nota sobre el eje: ya no hay un dominio común. Lo hubo —una función `dominioSimetrico` que tomaba el máximo de todas las filas— y era
@@ -85,7 +96,22 @@ export function LeyendaAsimetria({ ctx = null, filas = null }) {
   const margen = Number.isFinite(ctx?.margen) ? ctx.margen : (filas?.map((f) => f.margen).find((x) => Number.isFinite(x)) ?? null);
   const conf = ctx?.confianza ?? filas?.find((f) => f.confianza)?.confianza ?? CONFIANZA_DEFECTO;
   const mitad = (op) => html`<g><rect x="0" y="0" width=${MUESTRA_W / 2} height=${MUESTRA_H} fill=${PAL.izq} opacity=${op} /><rect x=${MUESTRA_W / 2} y="0" width=${MUESTRA_W / 2} height=${MUESTRA_H} fill=${PAL.der} opacity=${op} /></g>`;
+  // 26/12/2026 — DENTRO de la leyenda, las muestras PRIMERO. El usuario, señalando el cuadro de «Asymmetry by metric»: «la leyenda de los rangos
+  // de High y tal aparece después de un texto». Tenía razón, y es el mismo fallo de orden que el de fuera pero una capa más adentro: la valla que se
+  // puso ese mismo día solo miraba los HERMANOS del bloque de leyenda, así que no veía que DENTRO las muestras fueran las terceras, detrás de la
+  // referencia y de la última medida. Las muestras son lo que hace legible el dibujo; la referencia, la última medida y la nota son texto que solo
+  // se entiende una vez sabes qué es cada color. De ahí el orden: muestras, luego los tres textos en el orden en que ya estaban.
   return html`<div class="asim-leyenda">
+    <div class="asim-ley-fila">
+      <${Muestra} texto="NORMAL · up to the La Liga mean + ½ SD"><rect class="z-verde" x="0" y="0" width=${MUESTRA_W} height=${MUESTRA_H} /><//>
+      <${Muestra} texto="MOD HIGH · up to mean + 1 SD"><rect class="z-amarillo" x="0" y="0" width=${MUESTRA_W} height=${MUESTRA_H} /><//>
+      <${Muestra} texto="HIGH · beyond that"><rect class="z-rojo" x="0" y="0" width=${MUESTRA_W} height=${MUESTRA_H} /><//>
+      <${Muestra} texto=${`Repeat range${Number.isFinite(margen) ? ` ±${nf(margen, 1)}` : ''}`}>
+        ${[1, MUESTRA_W - 1].map((x, j) => html`<line key=${j} x1=${x} x2=${x} y1="0" y2=${MUESTRA_H} stroke=${PAL.muted} stroke-width="1.2" stroke-dasharray="3 2" />`)}
+      <//>
+      <${Muestra} texto="P50 La Liga"><line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} stroke=${estiloRef('p50', 2).color} stroke-width=${estiloRef('p50', 2).w} /><//>
+      <${MuestraRef} clave="premier50" sufijo=${` · ${PREMIER_SEASON}`} />
+    </div>
     <p class="asim-ley-fuente">${fuentes.includes('premier') && !fuentes.includes('plantilla')
     ? html`<strong>Reference: Premier League ${PREMIER_SEASON}</strong> — La Liga does not reach ${minJug} players in this test.`
     : fuentes.includes('premier')
@@ -93,19 +119,9 @@ export function LeyendaAsimetria({ ctx = null, filas = null }) {
       : fuentes.length
         ? html`<strong>Reference: your database${nJug ? ` (${nJug} players)` : ''}</strong>, recalculated every time you import.`
         : html`<strong>No reference zones:</strong> neither La Liga nor the Premier League tables can set them for this metric.`}</p>
-    ${ctx?.actual ? html`<p class="asim-ley-actual"><strong>Latest measurement:</strong> ${nf(Math.abs(ctx.actual.pct), 1)} % ${ctx.actual.pct > 0 ? 'right' : 'left'}${ctx.actual.fecha ? ` (${ctx.actual.fecha})` : ''} <${GradoCohen} ev=${ctx.actual.cohen} />${ctx.actual.nivel?.nivel === 'ruido' ? html` <span class="muted">— within the measurement margin</span>` : null}</p>` : null}
-    <div class="asim-ley-fila">
-      <${Muestra} texto="NORMAL · up to the La Liga mean + ½ SD"><rect class="z-verde" x="0" y="0" width=${MUESTRA_W} height=${MUESTRA_H} /><//>
-      <${Muestra} texto="MOD HIGH · up to mean + 1 SD"><rect class="z-amarillo" x="0" y="0" width=${MUESTRA_W} height=${MUESTRA_H} /><//>
-      <${Muestra} texto="HIGH · beyond that"><rect class="z-rojo" x="0" y="0" width=${MUESTRA_W} height=${MUESTRA_H} /><//>
-      <${Muestra} texto=${`Measurement margin${Number.isFinite(margen) ? ` ±${nf(margen, 1)}` : ''}`}>
-        ${[1, MUESTRA_W - 1].map((x, j) => html`<line key=${j} x1=${x} x2=${x} y1="0" y2=${MUESTRA_H} stroke=${PAL.muted} stroke-width="1.2" stroke-dasharray="3 2" />`)}
-      <//>
-      <${Muestra} texto="P50 La Liga"><line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} stroke=${estiloRef('p50', 2).color} stroke-width=${estiloRef('p50', 2).w} /><//>
-      <${MuestraRef} clave="premier50" sufijo=${` · ${PREMIER_SEASON}`} />
-    </div>
-    ${Number.isFinite(margen) ? html`<p class="asim-ley-nota">A bar or dot that does not reach past the grey strip cannot be told apart from measurement error: repeat the test the same afternoon and it could come out towards the other leg. The strip is ±${nf(kDe(conf), 3)} × the typical error of this metric (${conf} % confidence, set in Settings), measured on ${ruido?.n ?? '—'} pairs of sessions a few days apart. To call a <em>change between two dates</em> real, the gap has to be bigger still: ${nf(ruido?.mdc95 ?? NaN, 1)}.</p>`
-    : html`<p class="asim-ley-nota"><strong>No measurement margin for this test:</strong> it needs ${MIN_PAREJAS} pairs of sessions from the same player a few days apart and this test does not have them, so the chart cannot tell you whether a small asymmetry is real. One reliability session fixes it: repeat the test on about ten healthy players three or four days apart, once.</p>`}
+    ${ctx?.actual ? html`<p class="asim-ley-actual"><strong>Latest measurement:</strong> ${nf(Math.abs(ctx.actual.pct), 1)} % ${ctx.actual.pct > 0 ? 'right' : 'left'}${ctx.actual.fecha ? ` (${ctx.actual.fecha})` : ''} <${GradoCohen} ev=${ctx.actual.cohen} conGrupo=${true} fiab=${ctx.actual.nivel?.fiabilidad ?? null} />${ctx.actual.nivel?.rotuloFiab ? html` <span class="muted">— ${ctx.actual.nivel.rotuloFiab}</span>` : null}</p>` : null}
+    ${Number.isFinite(margen) ? html`<p class="asim-ley-nota">A bar or dot that does not reach past the grey strip is inside what a repeat of this test could change on its own: repeat it the same afternoon and it could come out towards the other leg. The strip is ±${nf(kDe(conf), 3)} × the typical error of this metric (${conf} % confidence, set in Settings), measured on ${ruido?.n ?? '—'} pairs of sessions a few days apart. To call a <em>change between two dates</em> real, the gap has to be bigger still: ${nf(ruido?.mdc95 ?? NaN, 1)}.</p>`
+    : html`<p class="asim-ley-nota"><strong>No reliability data for this test:</strong> it needs ${MIN_PAREJAS} pairs of sessions from the same player a few days apart and this test does not have them, so the chart cannot tell you whether a small asymmetry is real. One reliability session fixes it: repeat the test on about ten healthy players three or four days apart, once.</p>`}
   </div>`;
 }
 
@@ -188,8 +204,8 @@ export function AsimetriaMetricas({ filas, titulo = null, nota = null }) {
         </circle>
         <text class="apl-nombre" x=${X_ETIQUETA - 12} y=${yB + alto / 2 + 4} text-anchor="end" fill=${PAL.texto}>${dn(f.v.name)}${f.fuente === 'premier' ? ' · PL' : ''}</text>
         <text class="apl-valor" x=${x1 + 12} y=${yB + alto / 2} fill=${f.pct > 0 ? PAL.der : PAL.izq}>${nf(Math.abs(f.pct), 1)} ${f.unidad ?? '%'} ${f.pct > 0 ? 'R' : 'L'}</text>
-        <${PildoraGrado} ev=${f.cohen} x=${x1 + 12} y=${yB + alto / 2 + 18} />
-        ${n?.nivel === 'ruido' ? html`<text class="apl-margen" x=${x1 + 12} y=${yB + alto / 2 + 32} fill=${PAL.muted}>within measurement margin</text>` : null}
+        <${PildoraGrado} ev=${f.cohen} x=${x1 + 12} y=${yB + alto / 2 + 18} conGrupo=${true} fiab=${n?.fiabilidad ?? null} />
+        ${n && ROTULO_FIABILIDAD_CORTO[n.fiabilidad] ? html`<text class="apl-margen" x=${x1 + 12} y=${yB + alto / 2 + 32} fill=${PAL.muted}>${ROTULO_FIABILIDAD_CORTO[n.fiabilidad]}</text>` : null}
       </g>`;
   })}
       ${/* Sin eje común: cada fila tiene su escala, así que abajo solo va la dirección. Los números de cada métrica están en los extremos
@@ -200,7 +216,8 @@ export function AsimetriaMetricas({ filas, titulo = null, nota = null }) {
     </svg>
     ${nota ?? html`<p class="muted">Every row has its own normal width: the shaded bands are the distribution of that asymmetry, the inner one
       P25–P75 and the outer one P5–P95, with the median marked. They come from <strong>your own database</strong> wherever it reaches ${minJug} players${premierUsada ? html` and from the <strong>Premier League</strong> tables (${PREMIER_SEASON}) where it does not — those rows are marked` : null}.
-      The grey strip in the middle is the noise floor: inside it the asymmetry cannot be told apart from measurement error. The dashed yellow
+      The grey strip in the middle is the repeat range: inside it, a repeat of the test could erase the asymmetry. A grade written with a
+      dashed outline is not confirmed — either the asymmetry falls inside that range, or the test has no reliability data. The dashed yellow
       line, where it appears, is the Premier League median, kept as an outside anchor. A given percentage does not mean the same thing in
       every metric, so there is no single threshold here.</p>`}
   </div>`;

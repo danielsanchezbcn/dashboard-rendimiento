@@ -36,6 +36,14 @@ export const BANDAS_COHEN = [
 ];
 export const defBanda = (clave) => BANDAS_COHEN.find((b) => b.clave === clave) ?? null;
 
+// El rótulo de la banda CON su grupo (26/12/2026, decisión del usuario: «debe ser Normal, Mod High y High in La Liga»). Vive aquí, pegado a
+// `BANDAS_COHEN`, y no en `asimetria-contexto.js`, donde lo escribí primero: desde allí cerraba un ciclo de importación con `intervencion.js`
+// —que llega por `jugadores.js`— y además este es su sitio natural, porque las palabras de una banda pertenecen a la banda. El término de Cohen se
+// conserva entero; lo que se añade es contra quién se compara.
+// Nunca dice «in the Premier League»: la banda se calcula siempre sobre las sesiones de la base de datos, y el Premier solo aporta zonas de fondo
+// donde La Liga no llega al mínimo de jugadores. Atribuirle un grado que sale de la plantilla sería escribir algo falso.
+export const rotuloBanda = (clave) => { const t = defBanda(clave)?.titulo; return t ? `${t} in La Liga` : ''; };
+
 // Margen para que un valor que cae EXACTAMENTE en el límite no cambie de banda por el error de coma flotante (0,1 + 0,2 ≠ 0,3). Mismo recurso que en
 // las bandas del ratio: se compara con holgura en lugar de confiar en la igualdad de dos decimales.
 const EPS = 1e-9;

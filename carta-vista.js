@@ -36,8 +36,34 @@ const METALES = {
 
 export const ENCUADRE_DEFAULT = { dx: 0, dy: 0, zoom: 1 };
 
+// ---------- Los tres modos de foto (27/12/2026) ----------
+//
+// El usuario: «no siempre encuentro la imagen PNG para añadir», y pide «la opción de que aparezca un círculo y yo insertar ahí una imagen del
+// jugador, estilo foto carné». El problema de fondo no era que faltara un modo: era que la pantalla solo ofrecía UNO. `pages-composite.js` llamaba
+// a la carta sin pasar `recorte`, de modo que siempre salía el modo que sangra, y ése exige un PNG con fondo transparente que no siempre hay. El
+// modo enmarcado llevaba desde el 23/12 implementado aquí y muerto, sin mando que lo encendiera.
+//
+// Los tres comparten la MISMA caja de foto, la que ya existía: x 176–376, y 52–320. El círculo va inscrito en ella (centro 276,186, radio 100), así
+// que no hay una geometría nueva que mantener en paralelo: una caja, tres máscaras. Si algún día se mueve el retrato, se mueve una vez.
+//
+// El tamaño de la foto se resuelve con `preserveAspectRatio="xMidYMid slice"`, que es el equivalente en SVG de «rellena y recorta lo que sobre»
+// (`object-fit: cover` en CSS). No hace falta escalar nada a mano ni pedirle al usuario una foto de medidas concretas: cualquier foto carné llena el
+// círculo y lo que sobra se recorta por fuera de la máscara. Funciona igual en el PNG exportado, porque `copiar.js` serializa este mismo SVG.
+export const MODOS_FOTO = ['recorte', 'circulo', 'marco'];
+export const MODO_FOTO_DEFAULT = 'recorte';
+export const TITULO_MODO_FOTO = {
+  recorte: 'Cut-out PNG',
+  circulo: 'Circle',
+  marco: 'Frame',
+};
+export const AYUDA_MODO_FOTO = {
+  recorte: 'A cut-out player on a transparent background. It stands on the card and bleeds past the right edge.',
+  circulo: 'Any ordinary photo, passport style. It fills a circle and whatever does not fit is cropped.',
+  marco: 'Any ordinary photo, framed in a rounded rectangle. It fills the frame and whatever does not fit is cropped.',
+};
+
 export function CartaJugador({
-  cualidades, nombre, posicion, fecha, foto = null, recorte = true, encuadre = ENCUADRE_DEFAULT,
+  cualidades, nombre, posicion, fecha, foto = null, modoFoto = MODO_FOTO_DEFAULT, encuadre = ENCUADRE_DEFAULT,
   cortes = CORTES_DEFAULT, base = '', svgRef = null,
 }) {
   const g = globalDe(cualidades);
@@ -84,6 +110,8 @@ export function CartaJugador({
         </radialGradient>
         <clipPath id=${`${id}-marco`}><path d=${d} /></clipPath>
         <clipPath id=${`${id}-foto`}><rect x="176" y="52" width="200" height="268" rx="18" /></clipPath>
+        ${/* El círculo, inscrito en esa misma caja: centro en su eje horizontal (276) y radio 100, el semiancho de la caja. */ ''}
+        <clipPath id=${`${id}-foto-circulo`}><circle cx="276" cy="186" r="100" /></clipPath>
       </defs>
 
       <rect width=${W} height=${H} fill=${claro ? '#FFFFFF' : PAL.fondo} />
@@ -95,11 +123,21 @@ export function CartaJugador({
 
         ${/* EL RETRATO, dentro del recorte del marco para que pueda sangrar por el borde derecho. Con un PNG recortado el jugador se planta
              sobre la carta; con una foto normal se enmarca, porque sangrar un rectángulo con fondo queda mal. */ ''}
-        ${foto && recorte
-      ? html`<image href=${foto} x=${170 + e.dx - (fw - 290) / 2} y=${26 + e.dy - (fh - 460)} width=${fw} height=${fh} preserveAspectRatio="xMidYMax meet" />`
-      : foto
-        ? html`<image href=${foto} x=${176 + e.dx} y=${52 + e.dy} width=${200 * e.zoom} height=${268 * e.zoom} clip-path=${`url(#${id}-foto)`} preserveAspectRatio="xMidYMid slice" />`
-        : null}
+        ${/* Sin foto no se dibuja NADA, en ninguno de los tres modos. Decisión del usuario al preguntárselo: «nada hasta que adjunte». Un círculo
+             vacío enseñaría dónde va la foto, pero esta carta es una pieza de marketing que se exporta a PNG, y un hueco gris en el PNG es peor que
+             no saber de antemano dónde caerá el retrato. */ ''}
+        ${!foto ? null
+      : modoFoto === 'recorte'
+        ? html`<image href=${foto} x=${170 + e.dx - (fw - 290) / 2} y=${26 + e.dy - (fh - 460)} width=${fw} height=${fh} preserveAspectRatio="xMidYMax meet" />`
+        : modoFoto === 'circulo'
+          ? html`<g>
+              <image href=${foto} x=${176 + e.dx} y=${86 + e.dy} width=${200 * e.zoom} height=${200 * e.zoom} clip-path=${`url(#${id}-foto-circulo)`} preserveAspectRatio="xMidYMid slice" />
+              ${/* El aro toma el color del nivel de la carta: así el círculo queda «apropiado en cada caso según la carta», que es como lo pidió. Sale
+                   de `METALES`, el mismo sitio del que salen las capas del marco, y no de un color escrito aquí al lado. */ ''}
+              <circle cx="276" cy="186" r="100" fill="none" stroke=${m[1]} stroke-width="3" />
+              <circle cx="276" cy="186" r="97" fill="none" stroke=${m[3]} stroke-width="1" opacity="0.55" />
+            </g>`
+          : html`<image href=${foto} x=${176 + e.dx} y=${52 + e.dy} width=${200 * e.zoom} height=${268 * e.zoom} clip-path=${`url(#${id}-foto)`} preserveAspectRatio="xMidYMid slice" />`}
 
         <path d=${d} fill=${`url(#${id}-vinieta)`} />
       </g>

@@ -90,7 +90,7 @@ export function lecturaPiernas({ antes, despues, direction = null, unidad = '', 
     frase = `The asymmetry narrowed from ${de} % to ${a} %, but both legs fell (${piernas}): the gap closed from below, which is not progress.`;
   }
   const ruido = Number.isFinite(mdc)
-    ? `A change of ${nf(mdc, 1)}${u} is what this measure needs to stand out from measurement error.`
-    : `${nombreTest} has no measurement margin yet (too few repeat sessions close together in time), so none of these movements can be told apart from measurement error.`;
+    ? `A change of ${nf(mdc, 1)}${u} is what this measure needs to stand out from what a repeat could change.`
+    : `${nombreTest} has no reliability data yet (too few repeat sessions close together in time), so none of these movements can be told apart from what a repeat could change.`;
   return `${frase} ${ruido}`;
 }

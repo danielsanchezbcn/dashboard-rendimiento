@@ -27,7 +27,11 @@ export const NAV = [
   { id: 'perimetros', label: 'Datos antropométricos' },
   { id: 'nme', label: 'NME' },
   { id: 'catalogo', label: 'Catálogo de tests' },
-  { id: 'fiabilidad', label: 'Fiabilidad de los tests' },
+  // 26/12/2026 — esta entrada SÍ se traduce aunque el resto del menú siga siendo deuda declarada. No es por empezar la traducción por aquí:
+  // es que la pantalla tenía TRES nombres —menú «Fiabilidad de los tests», pestaña «Fiabilidad», título «Test reliability»— y desde hoy las
+  // insignias de asimetría dicen «no reliability data for this test», que apunta a esta pantalla. Un puntero a un nombre que no está escrito
+  // en ningún sitio es peor que no tener puntero. Mismo fallo y misma cura que los tres nombres de Settings el 24/12.
+  { id: 'fiabilidad', label: 'Test reliability' },
   { id: 'importar', label: 'Importar' },
   { id: 'copias', label: 'Copias de seguridad' },
   { id: 'configuracion', label: 'Configuración' },
@@ -39,7 +43,7 @@ export const NAV_GRUPOS = [
   { id: 'jugadores', label: 'Players', miembros: ['jugadores'] },
   { id: 'relaciones', label: 'Team-Wide Analysis', miembros: ['relaciones'] },
   { id: 'isorack', label: 'Configuración ISO-rack', miembros: ['isorack'] },
-  { id: 'fuerza', label: 'Catálogo de tests', miembros: ['fuerza', 'nme', 'perimetros', 'catalogo', 'fiabilidad'], pestanas: [['fuerza', 'Manifestaciones de la fuerza'], ['nme', 'NME'], ['perimetros', 'Datos antropométricos'], ['catalogo', 'Catálogo y edición'], ['fiabilidad', 'Fiabilidad']] },
+  { id: 'fuerza', label: 'Catálogo de tests', miembros: ['fuerza', 'nme', 'perimetros', 'catalogo', 'fiabilidad'], pestanas: [['fuerza', 'Manifestaciones de la fuerza'], ['nme', 'NME'], ['perimetros', 'Datos antropométricos'], ['catalogo', 'Catálogo y edición'], ['fiabilidad', 'Reliability']] },
   { id: 'importar', label: 'Importar', miembros: ['importar'] },
 ];
 const Pestanas = ({ items, actual }) => html`<div class="tabs tabs-nav" role="navigation" aria-label="Secciones">${items.map(([id, label]) => html`<a key=${id} href=${'#' + id} class=${'tab' + (id === actual ? ' on' : '')} aria-current=${id === actual ? 'page' : null}>${label}</a>`)}</div>`;
