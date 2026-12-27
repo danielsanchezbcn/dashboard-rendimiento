@@ -110,7 +110,7 @@ check('el objetivo sale del artículo, por prueba', puertaDe({ name: 'CMJ' }).su
   check('asimetría al alza con las dos piernas mejor: se dice que la brecha creció por arriba', /both legs improved/.test(alta() ?? '') && /gained more, not because the other lost ground/.test(alta() ?? ''), (alta() ?? '').slice(0, 80));
   check('…y se nombra la pierna que más ganó', /the right leg gained more/.test(alta() ?? ''));
   // Decisión del usuario del 24/12/2026: el ruido se menciona SIEMPRE, y en el SL CMJ hoy no hay margen que mencionar.
-  check('sin margen, la frase dice que este test no lo tiene', /no measurement margin yet/.test(alta({ nombreTest: 'The SL CMJ' }) ?? ''));
+  check('sin margen, la frase dice que este test no lo tiene', /no reliability data yet/.test(alta({ nombreTest: 'The SL CMJ' }) ?? ''));
   check('con margen, la frase dice cuánto hace falta', /A change of 12 N\/s\/kg/.test(alta({ mdc: 12 }) ?? ''));
   // El progreso ideal que describe el artículo.
   const ideal = lecturaPiernas({ antes: P(100, 140, 28.6), despues: P(130, 150, 13.3), direction: 'higher', unidad: 'N/s/kg', mdc: 12 });

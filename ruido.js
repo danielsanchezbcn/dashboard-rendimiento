@@ -41,6 +41,34 @@ export const K_IC95 = 1.96;
 export const K_IC90 = 1.645;
 export const K_SWC = 0.2;
 
+// ---------- Las palabras del margen de repetición (26/12/2026) ----------
+//
+// Viven aquí, con el concepto que nombran, y no en `asimetria-contexto.js`: desde allí cerraban un ciclo de importación con `intervencion.js` y,
+// sobre todo, las usan ya tres pantallas (asimetrías, déficits y la propuesta de intervención). Un texto que usan tres pantallas y vive en la casa
+// de una de ellas acaba copiado en las otras dos, que es como este proyecto se llenó de cuatro copias de la misma idea.
+//
+// Por qué estas palabras y no «measurement margin». El usuario, literal: «‘Measurement margin’ no me dice nada», y antes «la palabra margen no me
+// parece claro lo que quiere decir». Tenía razón: nombraba el ESTADÍSTICO y no la pregunta, y en inglés «error» se lee como «equivocación», que no
+// es lo que pasa. Lo que pasa es que si repites el test, el número se mueve.
+//
+// Por qué la franja NO se llama «reliability range», que sería la palabra única y más limpia: «inside the reliability range» se lee como «dentro de
+// lo fiable», que es lo CONTRARIO de lo que significa. La palabra se invierte sola. Así que la franja se nombra por lo que ocurre («repeat») y
+// «reliability» se reserva para el caso sin datos, donde además nombra la pantalla que lo arregla y no puede invertirse.
+export const ROTULO_FIABILIDAD = {
+  fuera: 'beyond what a repeat could change',
+  dentro: 'a repeat could erase it',
+  'sin-datos': 'no reliability data for this test',
+};
+
+// La misma frase recortada para la fila del cuadro de métricas, donde la letra es de 9 px y solo hay 164 px: «no reliability data for this test» se
+// saldría. Es un RECORTE de la de arriba, nunca otra redacción —quitarle «for this test» no cambia lo que dice, porque la fila ya es un test—, y por
+// eso se escribe aquí al lado. El estado «fuera» no escribe nada: lo dice el borde continuo de la píldora, sin gastar una línea en cada fila.
+export const ROTULO_FIABILIDAD_CORTO = {
+  fuera: '',
+  dentro: ROTULO_FIABILIDAD.dentro,
+  'sin-datos': 'no reliability data',
+};
+
 const media = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 export function desviacion(xs) {
   if (!xs || xs.length < 2) return null;

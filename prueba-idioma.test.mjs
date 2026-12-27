@@ -235,7 +235,14 @@ for (const f of FICHEROS) {
 // sigue llamando «Ajustes», que es interno y no se ve.
 const PROHIBIDAS = [[/\bsquad\b/i, 'squad (el dato se llama La Liga)'],
   [/\b(?:en|in|de) Ajustes\b|«Ajustes»/, 'Ajustes (esa pantalla se llama Settings en el texto visible)'],
-  [/\b(?:en|in|de) Configuración\b|«Configuración»/, 'Configuración (esa pantalla se llama Settings en el texto visible)'], [/\bteam median\b/i, 'team median (es P50 La Liga)'], [/\bgroup median\b/i, 'group median (es P50 La Liga)']];
+  [/\b(?:en|in|de) Configuración\b|«Configuración»/, 'Configuración (esa pantalla se llama Settings en el texto visible)'], [/\bteam median\b/i, 'team median (es P50 La Liga)'], [/\bgroup median\b/i, 'group median (es P50 La Liga)'],
+  // 26/12/2026 — dos nombres más que no deben volver.
+  //   · «measurement margin» / «measurement error»: Dani, literal, «‘Measurement margin’ no me dice nada» y antes «la palabra margen no me
+  //     parece claro lo que quiere decir». La franja se llama «repeat range», un valor dentro «a repeat could erase it» y un test sin datos
+  //     «no reliability data». Vivía en diez ficheros, así que sin valla vuelve sola en el primero que se toque.
+  //   · «team mean»: el grupo se llama La Liga en todo el dashboard y `pages-cohen.js` lo llamaba «team». Un grupo, un nombre.
+  [/\bmeasurement (?:margin|error)\b/i, 'measurement margin/error (la franja se llama repeat range)'],
+  [/\bteam (?:mean|distribution)\b/i, 'team mean (ese grupo se llama La Liga)']];
   const culpables = [];
   for (const f of FICHEROS) {
     const src = quitaComentarios(readFileSync(f, 'utf8'));

@@ -5,7 +5,8 @@
 //   · que el color de cada cualidad sea el medido en sus imágenes, incluido el naranja de Explosive que viene del diagrama de Venn;
 //   · que guardar no deje filas vacías y que la auditoría no guarde el texto.
 import { filasIntervencion, trocearNegritas, partesEtiqueta, colorDe, guardarIntervencion, leerIntervencion, fusionarIntervencion,
-  COLOR_SIN_ASIGNAR, CLAVE_MOVIMIENTO, TITULO_MOVIMIENTO, lineasDeficit, textosAutomaticos, aplicaAutomatico } from './intervencion.js';
+  COLOR_SIN_ASIGNAR, CLAVE_MOVIMIENTO, TITULO_MOVIMIENTO, ETIQUETA_BASE, lineasDeficit, textosAutomaticos, aplicaAutomatico } from './intervencion.js';
+import { esManifestacionBase } from './catalogo.js';
 
 let failed = 0;
 const check = (n, ok, d = '') => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${n} ${ok ? '' : d}`); if (!ok) failed++; };
@@ -136,8 +137,13 @@ check('si la que se conserva no tenía nada, se queda con todo', (await leerInte
   check('los decimales van con coma, como en el resto del dashboard',
     /1,7 SW/.test(lineasDeficit({ filas: [fv(tHip, 'Relative Peak Force (SW)', 'L', 1.7, 'SW', 2.1)] })[0].texto));
 
-  const asim = lineasDeficit({ filas: [{ tipo: 'asimetria', test: tDj, variable: { name: 'RSI' }, value: 13.2, unit: '%', ev: { banda: 'high' } }] });
-  check('una asimetría dice que lo es, con su magnitud y su grado', asim[0].texto === 'Drop Jump · RSI asymmetry: 13,2 % (HIGH)', asim[0].texto);
+  const asim = lineasDeficit({ filas: [{ tipo: 'asimetria', test: tDj, variable: { name: 'RSI' }, value: 13.2, unit: '%', ev: { banda: 'alta' } }] });
+  check('una asimetría dice que lo es, con su grado y su grupo', asim[0].texto === 'Drop Jump · RSI asymmetry: 13,2 % (HIGH in La Liga)', asim[0].texto);
+  // 26/12/2026 — el fixture decía `banda: 'high'`, una clave que `BANDAS_COHEN` NO tiene, así que el `.toUpperCase()` de entonces la devolvía tal
+  // cual y la prueba pasaba. Con los datos reales la clave es 'alta', y el informe en inglés imprimía «(ALTA)». Esta comprobación va contra la
+  // clave de verdad, que es la que usa el dashboard.
+  check('y nunca imprime la clave interna en español',
+    !/\b(ALTA|MOD-ALTA|NORMAL in La Liga\b.*ALTA)\b/.test(asim[0].texto), asim[0].texto);
 
   // Lo que pidió el usuario: NME y perímetros a Movement Profile, no a su manifestación.
   const nme = lineasDeficit({ filas: [fv(tNme, 'Jurdan', 'L', 12, '°', 18)] });
@@ -160,11 +166,49 @@ check('si la que se conserva no tenía nada, se queda con todo', (await leerInte
     fv(tDj, 'RSI', null, 0.4, '', 0.6), fv(tPer, 'Calf', 'L', 34, 'cm', 37)] }, cat);
   check('las filas se llenan por su clave, incluida Movement Profile',
     Object.keys(prop).sort().join(',') === 'm1,m2,movement', Object.keys(prop).join(','));
-  check('con una línea por hallazgo', prop.m1.split('\n').length === 2, JSON.stringify(prop.m1));
+  check('con una línea por hallazgo, más la marca de cualidad de base', prop.m1.split('\n').length === 3, JSON.stringify(prop.m1));
   check('una manifestación sin déficits no aparece',
     !('m2' in textosAutomaticos({ filas: [fv(tHip, 'Peak Force', 'L', 374, 'N', 420)] }, cat)));
   check('el mismo hallazgo por dos caminos se escribe una vez',
-    textosAutomaticos({ filas: [fv(tHip, 'Peak Force', 'L', 374, 'N', 420), fv(tHip, 'Peak Force', 'L', 374, 'N', 420)] }, cat).m1.split('\n').length === 1);
+    textosAutomaticos({ filas: [fv(tHip, 'Peak Force', 'L', 374, 'N', 420), fv(tHip, 'Peak Force', 'L', 374, 'N', 420)] }, cat).m1.split('\n').length === 2);
+
+  // ---------- 26/12/2026: fiabilidad del hallazgo, orden y cualidades de base ----------
+  //
+  // Lo que se protege aquí son las tres cosas que el usuario pidió este día: que cada hallazgo diga si una repetición del test lo borraría, que las
+  // líneas salgan ordenadas por eso y no por el orden en que se calcularon, y que Max ISO y Heavy Dynamic se marquen como cualidades de base.
+  {
+    const conFiab = (test, name, fiabilidad, pct = 19) => ({ ...fv(test, name, 'L', 100, 'N', 130), fiabilidad, ev: { percentilePerf: pct } });
+    const l = lineasDeficit({ filas: [conFiab(tHip, 'A', 'fuera')] });
+    check('un hallazgo confirmado lo dice', /beyond what a repeat could change$/.test(l[0].texto), l[0].texto);
+    check('uno que una repetición borraría, también',
+      /a repeat could erase it$/.test(lineasDeficit({ filas: [conFiab(tHip, 'A', 'dentro')] })[0].texto));
+    check('y un test sin datos de fiabilidad lo dice en vez de callarlo',
+      /no reliability data for this test$/.test(lineasDeficit({ filas: [conFiab(tHip, 'A', 'sin-datos')] })[0].texto));
+    // Un hallazgo clínico (cadera, tobillo, NME) NO lleva coletilla: no se juzga contra un margen de repetición, así que decirle «no reliability
+    // data» haría pensar que falta un dato que a ese hallazgo ni le corresponde.
+    check('un hallazgo clínico no inventa un estado de fiabilidad',
+      !/repeat|reliability/.test(hip[0].texto), hip[0].texto);
+
+    // El orden: confirmado primero, luego lo desconocido, y al final lo que una repetición borraría. Dentro de los valores, el percentil más bajo.
+    const orden = lineasDeficit({ filas: [conFiab(tHip, 'Borrable', 'dentro'), conFiab(tHip, 'Sin datos', 'sin-datos'), conFiab(tHip, 'Confirmado', 'fuera')] });
+    check('las líneas salen ordenadas por confirmación, no por orden de cálculo',
+      orden.map((x) => x.texto.match(/· (\w[\w ]*?) \(L\)/)[1]).join('|') === 'Confirmado|Sin datos|Borrable',
+      orden.map((x) => x.texto).join(' || '));
+    const porPercentil = lineasDeficit({ filas: [conFiab(tHip, 'Menos grave', 'fuera', 30), conFiab(tHip, 'Mas grave', 'fuera', 5)] });
+    check('…y a igualdad de confirmación, el percentil más bajo primero',
+      /Mas grave/.test(porPercentil[0].texto), porPercentil.map((x) => x.texto).join(' || '));
+
+    // Las cualidades de base: Max ISO lo es por defecto, Reactive no.
+    const base = textosAutomaticos({ filas: [conFiab(tHip, 'A', 'fuera'), conFiab(tDj, 'B', 'fuera')] }, cat);
+    check('la fila de una cualidad de base lo dice, y una vez', base.m1.startsWith(ETIQUETA_BASE) && base.m1.split(ETIQUETA_BASE).length === 2, base.m1);
+    check('y una cualidad que no es de base no lleva la marca', !base.m2.includes(ETIQUETA_BASE), base.m2);
+    check('el criterio es editable por manifestación, no está escrito en el código',
+      esManifestacionBase({ name: 'Reactive Strength', esBase: true }) === true
+      && esManifestacionBase({ name: 'Max Isometric Strength', esBase: false }) === false);
+    check('y por defecto son Max ISO y Heavy Dynamic, y solo esas',
+      ['Max Isometric Strength', 'Heavy Dynamic Strength'].every((n) => esManifestacionBase({ name: n }))
+      && !['Fast Dynamic Strength', 'Reactive Strength', 'Explosive Strength'].some((n) => esManifestacionBase({ name: n })));
+  }
 
   // Y la regla que el usuario pidió desde el principio: solo se rellena lo vacío.
   const mio = { m1: 'Lo que yo escribí', movement: '  ' };

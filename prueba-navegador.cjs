@@ -855,7 +855,7 @@ const server = http.createServer((req, res) => {
         parejas: filas.every((tr) => Number(num(tr, 6)) >= 10),
         ventanas: [...document.querySelectorAll('.filters select option')].length };
     });
-    check('Fiabilidad: la pestaña existe en Catálogo de tests', !!fi && fi.cab.some((x) => /fiabilidad/i.test(x)), JSON.stringify(fi?.cab));
+    check('Fiabilidad: la pestaña existe en Catálogo de tests', !!fi && fi.cab.some((x) => /reliability/i.test(x)), JSON.stringify(fi?.cab));
     check('Fiabilidad: publica una fila por variable con su calidad', !!fi && !fi.sinTabla && fi.filas > 0 && fi.cal === fi.filas, JSON.stringify({ filas: fi?.filas, cal: fi?.cal }));
     // La salvaguarda de fondo: NUNCA se publica un suelo de ruido con pocas parejas.
     check('Fiabilidad: ninguna fila se publica con menos de 10 parejas', !!fi && fi.parejas === true, JSON.stringify(fi));
@@ -902,7 +902,7 @@ const server = http.createServer((req, res) => {
   check('Inicio: pestañas Copias de seguridad y Configuración (sin Resumen)', (await texts('.tabs-nav a')).join('|').toLowerCase() === 'copias de seguridad|configuración'); // innerText ya aplica las mayúsculas del CSS
   check('Inicio muestra el resumen dentro de Copias de seguridad', (await texts('h2')).some((x) => /copia de seguridad/i.test(x)) && (await texts('h3')).concat(await texts('h2')).some((x) => /estado de la base/i.test(x))); // los títulos de panel van en versalitas: innerText ya las aplica
   await go('#copias', '.tabs-nav'); check('#copias sigue funcionando y marca la pestaña Copias de seguridad', (await texts('.tabs-nav a.on')).join('').toLowerCase() === 'copias de seguridad');
-  await go('#nme', '.tabs-nav'); check('Catálogo de tests agrupa Manifestaciones, NME, Datos antropométricos, Catálogo y Fiabilidad', (await texts('.tabs-nav a')).join('|').toLowerCase() === 'manifestaciones de la fuerza|nme|datos antropométricos|catálogo y edición|fiabilidad' && (await texts('nav.nav a.active')).join('') === 'Catálogo de tests');
+  await go('#nme', '.tabs-nav'); check('Catálogo de tests agrupa Manifestaciones, NME, Datos antropométricos, Catálogo y Fiabilidad', (await texts('.tabs-nav a')).join('|').toLowerCase() === 'manifestaciones de la fuerza|nme|datos antropométricos|catálogo y edición|reliability' && (await texts('nav.nav a.active')).join('') === 'Catálogo de tests');
 
   // ---- Leg Press 45° 8RM (23/11/2026): importar un libro con medida bilateral y por pierna, y comprobar que el %BW sale solo.
   await go('#importar', '.modes [role="tab"]', 8000);
@@ -1360,6 +1360,77 @@ const server = http.createServer((req, res) => {
         check(`asimetría (a favor de la ${signo}): …y no del color de la otra pierna`, ajenoL < propioL / 5, JSON.stringify({ ...t, v: d.name }));
         check(`asimetría (a favor de la ${signo}): el área hasta el cero va teñida de ese lado`, propioA > 0, JSON.stringify({ ...t, v: d.name }));
         if (CAP) await page.locator('.evo .chart-box').first().screenshot({ path: path.join(CAP, `asimetria-${signo}.png`) });
+      }
+    }
+
+    // ---- La leyenda va pegada a su gráfico (26/12/2026) ---------------------------------------------------------------------------
+    //
+    // Petición del usuario, literal: «quiero que debajo del gráfico siempre aparezca su leyenda, y después el texto que pueda pertocar». Se había
+    // colado un párrafo entre el dibujo y la leyenda en dos sitios (la lectura de piernas en Evolución y el aviso de «no external references» en
+    // Team-Wide), de modo que para saber qué era cada color había que saltarse un texto que, a su vez, solo se entiende cuando ya sabes qué es cada
+    // color. La valla es genérica a propósito: no comprueba esos dos sitios, sino que NINGUNA leyenda tenga un párrafo entre ella y su gráfico. Así
+    // cubre también las que se añadan después, que es donde volvería a pasar.
+    const leyendasPegadas = () => page.evaluate(() => {
+      const esGrafico = (el) => el.matches('svg, canvas') || !!el.querySelector?.('svg, canvas');
+      const esLeyenda = (el) => el.matches('.leyenda, .asim-leyenda, .esc-leyenda');
+      const nombre = (el) => `${el.tagName.toLowerCase()}.${String(el.className || '').split(' ')[0]}`;
+      const esTexto = (el) => /^(P|UL|OL|DETAILS)$/.test(el.tagName);
+      const malas = [];
+      for (const ley of document.querySelectorAll('.leyenda, .asim-leyenda, .esc-leyenda')) {
+        // (a) FUERA: entre la leyenda y su gráfico no puede haber un párrafo.
+        const medio = [];
+        let p = ley.previousElementSibling;
+        while (p && !esGrafico(p)) { if (!esLeyenda(p)) medio.push(nombre(p)); p = p.previousElementSibling; }
+        // Sin gráfico delante no aplica: la leyenda de la matriz de correlaciones vive en la barra de filtros, encima de una tabla.
+        if (p && medio.some((t) => /^(p|ul|ol|details)\./.test(t))) malas.push({ donde: 'fuera', leyenda: String(ley.className), medio });
+        // (b) DENTRO: las muestras (los recuadros de color) no pueden ir detrás de un párrafo del propio bloque. Esto es lo que el usuario
+        //     encontró el 26/12 en «Asymmetry by metric» y que la primera versión de esta valla no veía, porque solo miraba hermanos.
+        const hijos = [...ley.children];
+        const iMuestras = hijos.findIndex((h) => h.querySelector?.('svg') || h.matches?.('svg'));
+        if (iMuestras > 0) {
+          const antes = hijos.slice(0, iMuestras).filter(esTexto).map(nombre);
+          if (antes.length) malas.push({ donde: 'dentro', leyenda: String(ley.className), antes });
+        }
+      }
+      return malas;
+    });
+    // Plantar y quitar un párrafo a mano justo delante de una leyenda que SÍ tiene gráfico delante. Sin esto la valla podría estar mirando a un
+    // selector que no casa con nada y pasar siempre, que es exactamente lo que hizo el guardián de idioma con `.shell > .banner` el 26/12.
+    // La autoprueba planta el párrafo en los DOS sitios, uno por cada cosa que la valla vigila. La primera versión solo plantaba fuera, y por eso no
+    // habría detectado que seguía ciega al caso de dentro: una autoprueba que solo cubre media valla da la misma falsa tranquilidad que no tenerla.
+    const plantaTexto = (donde) => page.evaluate((d) => {
+      if (!d) { document.getElementById('valla-leyenda')?.remove(); return true; }
+      const esGrafico = (el) => el.matches('svg, canvas') || !!el.querySelector?.('svg, canvas');
+      const nuevo = () => { const n = document.createElement('p'); n.id = 'valla-leyenda'; n.textContent = 'texto plantado por la autoprueba'; return n; };
+      for (const ley of document.querySelectorAll('.leyenda, .asim-leyenda, .esc-leyenda')) {
+        if (d === 'dentro') {
+          const hijos = [...ley.children];
+          const i = hijos.findIndex((h) => h.querySelector?.('svg') || h.matches?.('svg'));
+          if (i < 0) continue;
+          ley.insertBefore(nuevo(), hijos[i]);
+          return true;
+        }
+        let p = ley.previousElementSibling;
+        while (p && !esGrafico(p)) p = p.previousElementSibling;
+        if (!p) continue;
+        ley.parentNode.insertBefore(nuevo(), ley);
+        return true;
+      }
+      return false;
+    }, donde);
+    {
+      const malas = await leyendasPegadas();
+      check('ninguna leyenda tiene un texto entre ella y su gráfico, ni delante de sus muestras', malas.length === 0, JSON.stringify(malas));
+      for (const donde of ['fuera', 'dentro']) {
+        if (await plantaTexto(donde)) {
+          const cazadas = await leyendasPegadas();
+          check(`…y la valla caza un texto plantado ${donde} de la leyenda, así que no está ciega por ese lado`,
+            cazadas.some((m) => m.donde === donde), JSON.stringify(cazadas));
+          await plantaTexto(null);
+          check(`…y al quitarlo (${donde}) vuelve a estar limpio`, (await leyendasPegadas()).length === 0);
+        } else {
+          check(`la autoprueba encuentra dónde plantar el texto ${donde} de una leyenda`, false, 'ninguna leyenda de esta pantalla sirve para ese caso');
+        }
       }
     }
 
@@ -2238,6 +2309,67 @@ const server = http.createServer((req, res) => {
   check('Carta: lleva la fecha del dato y la base', /\d{2}\/\d{2}\/\d{4}/.test(carta.sello), carta.sello);
   check('Carta: ya no lleva el tamaño de la base de datos', !/N\s*=/.test(carta.sello), carta.sello);
   check('Carta: advierte de que el número viene sobre todo del CMJ', /CMJ/.test(carta.nota), carta.nota.slice(0, 80));
+
+  // ---- Los tres modos de foto de la carta (27/12/2026) --------------------------------------------------------------------------
+  //
+  // El usuario: «no siempre encuentro la imagen PNG para añadir», y pide un círculo estilo foto carné «buscando solución para que el tamaño de la
+  // foto que yo adjunte se adapte al tamaño del círculo». Esa solución es `preserveAspectRatio="…slice"`, el `object-fit: cover` de SVG, y es
+  // EXACTAMENTE lo que estas comprobaciones protegen: con `meet` en vez de `slice` la foto no se recortaría, se encajaría entera dentro del círculo
+  // dejando franjas vacías, que es el fallo que él pidió evitar y que a simple vista parece «la foto se ve un poco pequeña».
+  {
+    const fotoCarta = await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 900; c.height = 1200;
+      const g = c.getContext('2d'); g.fillStyle = '#404048'; g.fillRect(0, 0, 900, 1200);
+      g.fillStyle = '#c8c8d0'; g.beginPath(); g.arc(450, 420, 180, 0, Math.PI * 2); g.fill();
+      return c.toDataURL('image/png').split(',')[1];
+    });
+    await page.locator('.carta-seccion input[type="file"]').setInputFiles({ name: 'foto-carne.png', mimeType: 'image/png', buffer: Buffer.from(fotoCarta, 'base64') });
+    await page.waitForSelector('.carta-foto-modo', { timeout: 4000 });
+    const modos = await page.evaluate(() => [...document.querySelectorAll('.carta-foto-modo input[type="radio"]')].map((r) => r.value));
+    check('Carta: con foto aparecen los tres modos', modos.join(',') === 'recorte,circulo,marco', JSON.stringify(modos));
+
+    const retrato = () => page.evaluate(() => {
+      const svg = document.querySelector('.carta-seccion svg.carta-svg');
+      const img = svg?.querySelector('image');
+      if (!img) return { hay: false };
+      const cp = (img.getAttribute('clip-path') ?? '').replace(/^url\(#|\)$/g, '');
+      const mascara = cp ? svg.querySelector(`clipPath[id="${cp}"]`) : null;
+      return {
+        hay: true,
+        par: img.getAttribute('preserveAspectRatio') ?? '',
+        forma: mascara ? (mascara.querySelector('circle') ? 'circulo' : mascara.querySelector('rect') ? 'rect' : 'otra') : 'sin-mascara',
+        aro: !!svg.querySelector('circle[stroke-width="3"]'),
+      };
+    });
+    const pon = async (k) => { await page.locator(`.carta-foto-modo input[value="${k}"]`).check(); await page.waitForTimeout(120); };
+
+    await pon('circulo');
+    const circ = await retrato();
+    check('Carta (círculo): la foto se recorta con una máscara redonda', circ.hay && circ.forma === 'circulo', JSON.stringify(circ));
+    check('Carta (círculo): la foto RELLENA el círculo y se recorta, no se encaja dentro dejando franjas',
+      /slice/.test(circ.par), JSON.stringify(circ));
+    check('Carta (círculo): lleva el aro del nivel de la carta', circ.aro === true, JSON.stringify(circ));
+
+    await pon('marco');
+    const marco = await retrato();
+    check('Carta (marco): se recorta con el rectángulo redondeado y también rellena', marco.forma === 'rect' && /slice/.test(marco.par), JSON.stringify(marco));
+
+    await pon('recorte');
+    const rec = await retrato();
+    check('Carta (recorte): el PNG recortado no lleva máscara, para poder sangrar por el borde', rec.forma === 'sin-mascara', JSON.stringify(rec));
+    check('Carta (recorte): y se encaja entero, que es lo que pide un recorte', /meet/.test(rec.par), JSON.stringify(rec));
+
+    // Decisión del usuario: «nada hasta que adjunte». Sin foto no se dibuja ni el círculo vacío, para que el PNG no salga nunca con un hueco gris.
+    await page.locator('.carta-seccion button:has-text("Remove photo")').click();
+    await page.waitForTimeout(150);
+    const sinFoto = await page.evaluate(() => ({
+      img: !!document.querySelector('.carta-seccion svg.carta-svg image'),
+      aro: !!document.querySelector('.carta-seccion svg.carta-svg circle[stroke-width="3"]'),
+      selector: !!document.querySelector('.carta-foto-modo'),
+    }));
+    check('Carta: al quitar la foto no queda ni imagen ni círculo vacío ni selector',
+      !sinFoto.img && !sinFoto.aro && !sinFoto.selector, JSON.stringify(sinFoto));
+  }
 
   // ---- COMPOSITE PROFILE SCORE (13/11/2026, especificación v0.3)
   await go(`#jugador-${P}?b=composite`, 'table.composite', 4000);
@@ -3188,7 +3320,7 @@ const server = http.createServer((req, res) => {
     const dePantalla = (re) => dec((plantilla.resumen.match(re) ?? [])[1] ?? '');
     check('Team-Wide: se cuentan los HIGH y los MOD HIGH y se escriben los límites de la plantilla',
       /HIGH: 1\b/.test(plantilla.resumen) && /MOD HIGH: 0\b/.test(plantilla.resumen)
-      && Math.abs(dePantalla(/Team mean: ([\d.,]+)/) - esp(0).media) < 0.01 && Math.abs(dePantalla(/0,5 SD = ([\d.,]+)/) - esp(0).l05) < 0.01,
+      && Math.abs(dePantalla(/La Liga mean: ([\d.,]+)/) - esp(0).media) < 0.01 && Math.abs(dePantalla(/0,5 SD = ([\d.,]+)/) - esp(0).l05) < 0.01,
       `${plantilla.resumen.slice(0, 220)} || esperado media ${esp(0).media.toFixed(2)} y 0,5 SD ${esp(0).l05.toFixed(2)}`);
     const l1Plantilla = dec((plantilla.resumen.match(/1 SD = ([\d.,]+)/) ?? [])[1] ?? '');
     check('Team-Wide: los límites son los MISMOS que en el bloque del CMJ de la ficha, que es lo que la pantalla promete',

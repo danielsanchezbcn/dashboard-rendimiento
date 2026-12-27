@@ -1534,6 +1534,8 @@ html.graficos-claros .asim-ley-sw { background: #FFFFFF; }
 .carta-pie { font-size: 9.5px; font-weight: 500; letter-spacing: .02em; }
 .carta-foto-fila { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; margin: .5rem 0; }
 .carta-foto-fila input[type="file"] { max-width: 20rem; }
+/* 27/12/2026: los tres modos de foto de la carta (recorte, círculo y marco). Misma fila y mismo espaciado que los demás mandos de la carta. */
+.carta-foto-modo { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; margin: .2rem 0 .4rem; }
 .carta-nota { margin: .4rem 0 0; font-size: .78rem; line-height: 1.45; max-width: 420px; }
 .carta-encuadre { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin: .2rem 0 .6rem; }
 .carta-encuadre input[type="range"] { width: 9rem; }
@@ -1554,6 +1556,10 @@ svg.asim-pl text.apl-grado { font-size: 9.5px; font-weight: 650; letter-spacing:
 .grado-band.g-verde { color: var(--b6); } .grado-band.g-amarillo { color: var(--b4); } .grado-band.g-rojo { color: var(--b1); }
 .grado-band.g-naranja { color: var(--b2); } .grado-band.g-verde-suave { color: var(--b5); } .grado-band.g-amarillo-suave { color: var(--b3); }
 html.graficos-claros .grado-band { background: #FFFFFF; }
+/* 26/12/2026 — el grado está, pero no confirmado por la repetibilidad del test: o la asimetría cabe dentro de lo que una repetición podría
+   cambiar, o ese test no tiene datos de fiabilidad. Mismo trazo discontinuo que `.esc-sin-margen` (línea 173) usa en la escala del jugador
+   para decir exactamente eso desde el 23/12. Un solo lenguaje para «esto no está confirmado», y no dos dibujos para la misma idea. */
+.grado-band.grado-sin-confirmar { border-style: dashed; }
 
 /* La píldora del grado dibujada dentro de un SVG: mismo aspecto que `.grado-band` de las tablas. */
 /* `color` + `currentColor` NO sirve aquí: `copiar.js` no copia la propiedad `color` al exportar un SVG, así que la píldora saldría sin
