@@ -19,7 +19,7 @@ check('solo sesiones del jugador evaluado en su valor (Personal Average de 2 ses
 r = run({ basis: 'last' });
 check('última medida: valor de la sesión más reciente', Math.abs(r.axes[0].mine.value - 38 * (0.8 + 4 * 0.03 + 0.02)) < 1e-9);
 r = run({ minN: 13 });
-check('muestra insuficiente → eje omitido con motivo; sin 3 ejes no se dibuja', r.axes.length === 0 && !r.drawable && /insufficient/.test(r.omitted[0].reason));
+check('muestra insuficiente → eje omitido con motivo; sin 3 ejes no se dibuja', r.axes.length === 0 && !r.drawable && /too few players/.test(r.omitted[0].reason));
 // «Más bajo es mejor» (p. ej. el tiempo de contacto): el eje entra, pero invertido (P50 ÷ valor), para que hacia fuera siga siendo mejor.
 const rInv = buildRadar({ profile, test, variables: variables.map((v, i) => (i === 3 ? { ...v, direction: 'lower' } : v)), sessions, players, histories: {}, playerId: 4, basis: 'pa', minN: 10, multi: true });
 const rNorm = buildRadar({ profile, test, variables, sessions, players, histories: {}, playerId: 4, basis: 'pa', minN: 10, multi: true });

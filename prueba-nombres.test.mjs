@@ -9,7 +9,9 @@ import { locate } from './relaciones.js';
 import { RADAR_PROFILES } from './radar.js';
 import { NATERA } from './natera.js';
 import { PREMIER_REFERENCES } from './premier.js';
-import { ISO_PAIRS, RM_EST_TESTS, LOAD_VARIABLE_NAMES } from './isohold.js';
+import { RM_EST_TESTS } from './isohold.js';
+import { ISO_PAIRS } from './catalogo-definicion.js';
+import { LOAD_VARIABLE_NAMES } from './catalogo-definicion.js';
 import { CUALIDADES, T as CT, V as CV, IMPULSOS_REL } from './composite.js';
 import { mismoTest } from './nombres.js';
 import { updateTest } from './catalogo.js';
@@ -84,7 +86,7 @@ check('pages-relaciones.js: los tests de los cuadros DSI, EUR, ratios y ORZ exis
 
 // ---- 8 ter. La comprobación que el usuario puede lanzar desde Ajustes tiene que dar cero problemas con el catálogo de fábrica.
 check('usos.js: el catálogo recién sembrado no tiene ningún aviso de nombres', comprobarNombres(cat).length === 0, JSON.stringify(comprobarNombres(cat)).slice(0, 300));
-check('usos.js: sabe qué partes usan cada test', usosDeTest('CMJ').length >= 3 && usosDeTest('Double-Leg Hop Test').includes('radar') && usosDeTest('Perímetros').length === 0, JSON.stringify(usosDeTest('CMJ')));
+check('usos.js: sabe qué partes usan cada test', usosDeTest('CMJ').length >= 3 && usosDeTest('Double-Leg Hop Test').includes('radar') && usosDeTest('Perimeters').length === 0, JSON.stringify(usosDeTest('CMJ')));
 check('usos.js: distingue un renombrado inofensivo de uno que rompe', renombradoSeguro('Run-Specific Knee Iso-Push', 'Knee Iso-Push') && renombradoSeguro('Double-Leg Hop Test', 'DL Hop Test') && !renombradoSeguro('CMJ', 'Countermovement Jump'));
 
 // ---- 9. Renombrar quitando «Run-Specific» y pasando «Double-Leg» a «DL» no puede romper nada (plan del usuario, 14/11/2026).

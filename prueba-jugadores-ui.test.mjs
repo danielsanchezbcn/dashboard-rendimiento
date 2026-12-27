@@ -91,7 +91,7 @@ check('jugador sin posición: figura «Sin posición»', cellsOf(card('Lista')).
 const link = $$('tbody a', card('Lista')).find((a) => a.textContent === 'Real Uno');
 const realHash = link.getAttribute('href').slice(1);
 await go(realHash);
-check('perfil: cuatro bloques (Edición, Manifestaciones, Datos antropométricos, NME); Edición y antropometría ocultas hasta abrir su bloque', ['Edición', 'Manifestaciones de la fuerza', 'Datos antropométricos', 'NME'].every((n) => $$('button[role=tab]').some((b) => b.textContent.trim().startsWith(n))) && !card('Datos básicos') && !card('Antropometría con historial'));
+check('perfil: cuatro bloques (Edición, Manifestaciones, Anthropometric data, NME); Edición y antropometría ocultas hasta abrir su bloque', ['Edición', 'Strength manifestations', 'Anthropometric data', 'NME'].every((n) => $$('button[role=tab]').some((b) => b.textContent.trim().startsWith(n))) && !card('Datos básicos') && !card('Antropometría con historial'));
 await tab('Edición');
 check('Edición contiene Datos básicos, Alias por fuente y Posición', ['Datos básicos', 'Alias por fuente', 'Posición'].every((t) => card(t)));
 // alias
@@ -117,9 +117,9 @@ const secForm = $$('form', pp)[1];
 await setVal($$('select', secForm)[0], alfaId, 'change');
 await click($$('button', secForm)[0], 500);
 check('secundaria: aparece aparte y no cambia la principal', stat().includes('Beta') && /Alfa/.test(card('Posición').querySelector('ul')?.textContent ?? ''), card('Posición').textContent.slice(0, 400));
-// antropometría (bloque Datos antropométricos: tres secciones plegadas)
-await tab('Datos antropométricos');
-check('Datos antropométricos: Percentil de peso y altura, Añadir medición y Antropometría con historial', ['Percentil de peso y altura', 'Añadir medición', 'Antropometría con historial'].every((t) => card(t)));
+// antropometría (bloque Anthropometric data: tres secciones plegadas)
+await tab('Anthropometric data');
+check('Anthropometric data: Percentil de peso y altura, Añadir medición y Antropometría con historial', ['Percentil de peso y altura', 'Añadir medición', 'Antropometría con historial'].every((t) => card(t)));
 let an = card('Añadir medición');
 await setVal(field(an, 'Fecha de medición'), '2026-03-01');
 const fs1 = $$('fieldset', an);

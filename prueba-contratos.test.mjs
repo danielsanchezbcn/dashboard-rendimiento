@@ -180,7 +180,8 @@ const REGISTRO = {
     "ordenFuerza",
     "ordenNme",
     "v",
-  ],
+  ,
+    "ISO_PAIRS", "LOAD_VARIABLE_NAMES", "RENOMBRES_CATALOGO", "nombresDe", "esNombre", "MAX_LOAD_NAME", "RM_EST_NAME"],
   "catalogo-inicial.js": [
     "CATALOG_SEED_VERSION",
     "ensurePerfiles",
@@ -562,9 +563,7 @@ const REGISTRO = {
   ],
   "isohold.js": [
     "ISO_OPS",
-    "ISO_PAIRS",
     "LOAD_BW_OPS",
-    "LOAD_VARIABLE_NAMES",
     "RM_EST_FACTOR_DEFAULT",
     "RM_EST_TESTS",
     "RM_MISMA_CARGA",

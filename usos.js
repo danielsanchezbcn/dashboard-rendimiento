@@ -7,7 +7,8 @@ import { TESTS_RELACIONES, DSI_TESTS, EUR_TESTS, ANKLE_TESTS, HIP_TESTS, DJ_TEST
 import { RADAR_PROFILES } from './radar.js';
 import { NATERA } from './natera.js';
 import { PREMIER_REFERENCES } from './premier.js';
-import { ISO_PAIRS, RM_EST_TESTS } from './isohold.js';
+import { RM_EST_TESTS } from './isohold.js';
+import { ISO_PAIRS } from './catalogo-definicion.js';
 import { CUALIDADES, T as CT } from './composite.js';
 
 const lc = (s) => String(s ?? '').trim().toLowerCase();

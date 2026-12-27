@@ -325,8 +325,8 @@ check('las excepciones siguen siendo pocas y justificadas', EXCEPCIONES.length <
 check('el detector reconoce español cuando lo hay', esEspanol('La pierna menos fuerte es la de menor perímetro') && esEspanol('No hay sesiones válidas'));
 // Español sin una sola tilde ni palabra funcional: el caso que se coló el 24/12/2026 en dos textos dados por traducidos.
 check('…y también español sin tildes ni palabras funcionales',
-  esEspanol('Mejora (real change)') && esEspanol('12 legs empeoran') && esEspanol('mejora · empeora'),
-  JSON.stringify(['Mejora (real change)', '12 legs empeoran', 'mejora · empeora'].map((x) => [x, esEspanol(x)])));
+  esEspanol('Mejora (reliable change)') && esEspanol('12 legs empeoran') && esEspanol('mejora · empeora'),
+  JSON.stringify(['Mejora (reliable change)', '12 legs empeoran', 'mejora · empeora'].map((x) => [x, esEspanol(x)])));
 // Y el reverso, que es deliberado: una palabra suelta en minúsculas es una CLAVE interna («mejora», «fuerza»), no un texto de pantalla.
 // Quien vigila que una clave no se asome a la pantalla es la comprobación de CLAVES de más abajo, no este detector.
 check('…pero una palabra suelta en minúsculas sigue siendo una clave, no un texto', !esEspanol('mejora') && !esEspanol('fuerza'));

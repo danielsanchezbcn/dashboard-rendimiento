@@ -124,7 +124,7 @@ check('si la que se conserva no tenía nada, se queda con todo', (await leerInte
     tests: [{ id: 10, name: 'Hip iso-push', blockKey: 'fuerza', manifestationId: 1 }, { id: 11, name: 'Drop Jump', blockKey: 'fuerza', manifestationId: 2 }] };
   const tHip = cat.tests[0], tDj = cat.tests[1];
   const tNme = { id: 20, name: 'Jurdan Test', blockKey: 'nme', manifestationId: 7 };
-  const tPer = { id: 21, name: 'Perímetros', blockKey: 'perimetros', manifestationId: 8 };
+  const tPer = { id: 21, name: 'Perimeters', blockKey: 'perimetros', manifestationId: 8 };
   const fv = (test, name, side, value, unit, p50) => ({ tipo: 'valor', test, variable: { name }, side, value, unit, p50, ev: { percentilePerf: 19 } });
 
   const l1 = lineasDeficit({ filas: [fv(tHip, 'Force at 100 ms', 'R', 200, 'N', 265)] });
@@ -179,9 +179,14 @@ check('si la que se conserva no tenía nada, se queda con todo', (await leerInte
   {
     const conFiab = (test, name, fiabilidad, pct = 19) => ({ ...fv(test, name, 'L', 100, 'N', 130), fiabilidad, ev: { percentilePerf: pct } });
     const l = lineasDeficit({ filas: [conFiab(tHip, 'A', 'fuera')] });
-    check('un hallazgo confirmado lo dice', /beyond what a repeat could change$/.test(l[0].texto), l[0].texto);
-    check('uno que una repetición borraría, también',
-      /a repeat could erase it$/.test(lineasDeficit({ filas: [conFiab(tHip, 'A', 'dentro')] })[0].texto));
+    check('un hallazgo confirmado lo dice', /reliable difference$/.test(l[0].texto), l[0].texto);
+    check('uno que no se puede confirmar, también',
+      /no reliable difference$/.test(lineasDeficit({ filas: [conFiab(tHip, 'A', 'dentro')] })[0].texto));
+    // 27/12/2026: el SUJETO cambia con el tipo de fila. Una fila de valor es la distancia al P50 La Liga, NO una asimetría, y llamarla «asymmetry»
+    // para reutilizar una etiqueta sería decir mal las cosas. Esta comprobación es la que impide que alguien vuelva a juntarlas.
+    const lineaAsim = lineasDeficit({ filas: [{ tipo: 'asimetria', test: tHip, variable: { name: 'A' }, value: 13.2, unit: '%', fiabilidad: 'fuera', ev: { banda: 'alta' } }] })[0].texto;
+    check('una fila de asimetría dice «asymmetry» y una de valor dice «difference», no la misma palabra',
+      /reliable asymmetry$/.test(lineaAsim) && /reliable difference$/.test(l[0].texto), `${lineaAsim} || ${l[0].texto}`);
     check('y un test sin datos de fiabilidad lo dice en vez de callarlo',
       /no reliability data for this test$/.test(lineasDeficit({ filas: [conFiab(tHip, 'A', 'sin-datos')] })[0].texto));
     // Un hallazgo clínico (cadera, tobillo, NME) NO lleva coletilla: no se juzga contra un margen de repetición, así que decirle «no reliability

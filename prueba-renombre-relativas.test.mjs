@@ -9,7 +9,7 @@ import * as D from './db.js';
 import * as I from './catalogo-inicial.js';
 import { findNatera } from './natera.js';
 import { CUALIDADES } from './composite.js';
-import { LOAD_VARIABLE_NAMES } from './isohold.js';
+import { LOAD_VARIABLE_NAMES } from './catalogo-definicion.js';
 
 let failed = 0;
 const check = (name, cond, extra = '') => { console.log(`${cond ? 'OK  ' : 'FAIL'} ${name} ${extra}`); if (!cond) failed++; };
@@ -101,8 +101,14 @@ const buscar = async (db, nombre) => (await db.variables.toArray()).find((v) => 
     todas.filter((v) => v.name === 'External Load (kg)').length === 4,
     String(todas.filter((v) => v.name === 'External Load (kg)').length));
   check('y no queda ninguna «Carga externa (kg)»', !todas.some((v) => v.name === 'Carga externa (kg)'));
-  check('«Carga máxima (kg)» de los RM NO se toca', todas.filter((v) => v.name === 'Carga máxima (kg)').length === 7,
-    String(todas.filter((v) => v.name === 'Carga máxima (kg)').length));
+  // 27/12/2026 — esta comprobación decía lo CONTRARIO: «Carga máxima (kg) de los RM NO se toca», porque el 14/12 el usuario decidió dejar ese
+  // nombre en castellano. Hoy, al ver «Perimeters» en la propuesta de intervención, cambia de criterio: «no recuerdo por qué decidí conservar en
+  // castellano, probablemente me daba miedo que cambiarlo supusiese errores, pero prefiero en inglés, como todo». El miedo estaba justificado —hoy
+  // aparecieron NUEVE sitios que buscan estas variables por nombre—, y por eso el renombrado va acompañado de una tabla de alias: las búsquedas
+  // aceptan el nombre viejo además del nuevo. La decisión vieja queda escrita aquí para que no parezca que se ignoró.
+  check('«Carga máxima (kg)» pasa a «Max load (kg)» en los siete RM', todas.filter((v) => v.name === 'Max load (kg)').length === 7,
+    String(todas.filter((v) => v.name === 'Max load (kg)').length));
+  check('…y no queda ninguna en castellano', !todas.some((v) => v.name === 'Carga máxima (kg)' || v.name === '1RM estimado (kg)'));
 
   const v = todas.find((x) => x.name === 'External Load (kg)');
   await db.variables.update(v.id, { name: 'Carga externa (kg)' });

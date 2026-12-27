@@ -18,6 +18,7 @@ import { REFERENCIAS, BASES, BASE_HISTORICO, BASES_CON_HISTORICO, rotuloRef, est
 import { RADAR_REFS } from './radar.js';
 import { MODES } from './comparativa.js';
 import { BASES_TW } from './asociaciones.js';
+import { rotuloFiabilidad } from './ruido.js';
 
 let failed = 0;
 const check = (n, ok, d = '') => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${n}${ok ? '' : ` ${d}`}`); if (!ok) failed++; };
@@ -72,7 +73,7 @@ const CODIGO = Object.fromEntries(FICHEROS.map((f) => [f, sinComentarios(readFil
 {
   const barra = CODIGO['pages-evolucion.js'];
   check('la barra de pestañas no lleva escritos los nombres de los bloques del catálogo',
-    !/'Manifestaciones de la fuerza'|'Datos antropométricos'|'Perímetros'/.test(barra), 'sigue habiendo un nombre de bloque a mano');
+    !/'Strength manifestations'|'Anthropometric data'|'Perimeters'|'Manifestaciones de la fuerza'|'Datos antropométricos'|'Perimeters'/.test(barra), 'sigue habiendo un nombre de bloque a mano');
   check('…y los lee del catálogo', /bloquesDe\(data\?\.catalog\?\.blocks\)/.test(barra));
   check('las secciones que NO son del catálogo sí tienen su nombre aquí', /BLOQUES_PROPIOS/.test(barra));
   // Si el orden de las pestañas dependiera de la base, un bloque archivado haría desaparecer una vía de navegación del perfil.
@@ -85,6 +86,37 @@ const CODIGO = Object.fromEntries(FICHEROS.map((f) => [f, sinComentarios(readFil
 {
   const culpables = FICHEROS.filter((f) => f !== 'convenio.js' && /squad/i.test(CODIGO[f]));
   check('la palabra «squad» no queda ni en los identificadores', culpables.length === 0, culpables.join(', '));
+}
+
+// ---------- 6. Un concepto, unas palabras (27/12/2026) ----------
+// El usuario preguntó qué quería decir «within noise» y al ir a mirarlo resultó que el dashboard tenía TRES vocabularios para la misma idea, DOS
+// nombres para la referencia y TRES registros para «no hay datos suficientes». Ninguna valla miraba eso, así que la deriva era gratis.
+// Estas comprobaciones miran el CÓDIGO sin comentarios, igual que la de «squad»: un comentario que cuente la historia de una palabra retirada es
+// legítimo —de hecho hay varios—, lo que no puede volver es la palabra a una cadena de texto o a un identificador.
+{
+  const PROHIBIDAS = [
+    // [nombre legible, qué busca, por qué se retiró, dónde se permite]
+    ['within noise', /within noise/i, 'jerga: «noise» no está definido en ninguna pantalla. Se dice «no reliable change» (27/12/2026)', null],
+    ['insufficient sample', /insufficient sample/i, 'no dice muestra DE QUÉ. Se dice «too few players», «too few pairs», «too few sessions» (27/12/2026)', null],
+    ['La Liga median / La Liga P50', /la liga median|median of la liga|la liga p50|p50 of la liga/i, 'la referencia se llama «P50 La Liga» y solo así (27/12/2026)', null],
+    // Se prohíbe la ETIQUETA, no la expresión: «more of the player's genuine change leaks in» es prosa legítima y no debe quedar vetada para
+    // siempre. La etiqueta siempre aparece entrecomillada o como literal de cadena, que es lo que mira esta expresión.
+    ['«real change» como etiqueta', /[«'"`]real change[»'"`]/i, 'sustituido por «reliable change», el término de Jacobson y Truax (27/12/2026)', null],
+    ['unreliable change', /unreliable change/i, 'afirma que hay un cambio y lo desacredita; lo que sabemos es que NO SE SABE si lo hay (27/12/2026)', null],
+  ];
+  for (const [nombre, re, porque, permitido] of PROHIBIDAS) {
+    const culpables = FICHEROS.filter((f) => f !== permitido && re.test(CODIGO[f]));
+    check(`no vuelve «${nombre}»: ${porque}`, culpables.length === 0, culpables.join(', '));
+  }
+}
+
+// La pareja tiene que seguir siendo la misma palabra con y sin «no»: si alguien cambia un lado y se olvida del otro, dejan de leerse como pareja.
+{
+  const SUJETOS = ['change', 'asymmetry', 'difference'];
+  const malos = SUJETOS.filter((s) => rotuloFiabilidad('fuera', s) !== `reliable ${s}` || rotuloFiabilidad('dentro', s) !== `no reliable ${s}`);
+  check('«reliable X» y «no reliable X» son la misma palabra con y sin «no», en los tres sujetos', malos.length === 0, malos.join(', '));
+  check('sin datos NO dice «no reliable X»: decir que no es fiable es afirmar algo que no se sabe',
+    rotuloFiabilidad('sin-datos', 'change') === 'no reliability data for this test', rotuloFiabilidad('sin-datos', 'change'));
 }
 
 console.log(failed ? `\n${failed} FALLOS` : '\nTodo correcto');

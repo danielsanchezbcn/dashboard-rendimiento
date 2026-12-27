@@ -16,7 +16,7 @@ const hip = { name: 'hip internal rotation · supine position', escala: ESCALA_R
 const imp = { name: 'hip impingement', escala: ESCALA_IMPINGEMENT };
 const tob = { name: 'WEIGHT BEARING ANKLE DORSIFLEXION', escala: ESCALA_TOBILLO };
 const ely = { name: "PASSIVE ELY'S TEST", textoPorLado: true };
-const psoas = { name: 'JURDAN PSOAS (THIGH ANGLE = FÉMUR vs HORIZONTAL)' };
+const psoas = { name: 'JURDAN PSOAS (THIGH ANGLE = FEMUR vs HORIZONTAL)' };
 const hams = { name: 'JURDAN HAMS (SHIN ANGLE = TIBIA vs HORIZONTAL)' };
 const fuerza = { name: 'Relative Peak Force (BW)', direction: 'higher' };
 
@@ -32,7 +32,7 @@ check('una variable que no se conoce no se invierte (más vale no tocar que equi
 check('el tiempo de contacto y compañía se invierten: más alto es peor',
   [{ name: 'CONTACT TIME', direction: 'lower' }, { name: 'CONTRACTION TIME', direction: 'lower' }, { name: 'ECC DECEL PHASE DURATION', direction: 'lower' }].every((v) => signoDominancia(v) === -1));
 check('las de «más alto es mejor» y las que no tienen dirección se quedan como estaban',
-  signoDominancia({ name: 'JH (imp-mom)', direction: 'higher' }) === 1 && signoDominancia({ name: 'MIDDLE THIGHT PERIMETER', direction: null }) === 1);
+  signoDominancia({ name: 'JH (imp-mom)', direction: 'higher' }) === 1 && signoDominancia({ name: 'MIDDLE THIGH PERIMETER', direction: null }) === 1);
 check('en una variable de tiempo, domina la pierna con el tiempo más CORTO', ladoDominante({ name: 'CONTACT TIME', direction: 'lower' }, 10) === 'L');
 
 // L 1 · R 3 en la cadera: la izquierda tiene MEJOR movilidad, así que domina la izquierda, aunque su número sea menor.
@@ -90,7 +90,7 @@ check('el aviso de nivel va aparte, corto y con su pierna (y dice cuál, para po
   c1.avisos.length === 1 && c1.avisos[0].lado === 'L' && c1.avisos[0].texto === 'Left: low strength and low perimeter');
 check('el detalle completo sigue disponible para el título emergente', /NORMAL for La Liga/.test(c1.detalle) && c1.detalle.length > c1.resumen.length);
 check('cada asimetría se relativiza con su grado de Cohen, no con un percentil', /NORMAL for La Liga/.test(c1.lineas[0].texto) && /HIGH: above the La Liga mean \+ 1 SD/.test(c1.lineas[0].texto) && !/P\d+ de asimetría/.test(c1.lineas[0].texto), c1.lineas[0].texto);
-check('sin grado (muestra insuficiente) se dice, en lugar de callarlo', /no grade: insufficient sample/.test(conclusionPerimetro({ fuerza: { ...fza, asimBanda: null }, perimetro: per }).lineas[0].texto));
+check('sin grado (muestra insuficiente) se dice, en lugar de callarlo', /no grade: too few players/.test(conclusionPerimetro({ fuerza: { ...fza, asimBanda: null }, perimetro: per }).lineas[0].texto));
 check('con fuerza baja y perímetro bajo en la misma pierna, se dice', c1.lineas.some((l) => l.clave === 'bajo-bajo' && l.lado === 'L'));
 check('no se llama correlación a una concordancia de lado', c1.lineas.every((l) => !/correlacion(an|a)\b/i.test(l.texto)) && /no correlation to compute|Look first/.test(c1.lineas.map((l) => l.texto).join(' ')));
 

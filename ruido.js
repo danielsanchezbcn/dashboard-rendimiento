@@ -54,10 +54,36 @@ export const K_SWC = 0.2;
 // Por qué la franja NO se llama «reliability range», que sería la palabra única y más limpia: «inside the reliability range» se lee como «dentro de
 // lo fiable», que es lo CONTRARIO de lo que significa. La palabra se invierte sola. Así que la franja se nombra por lo que ocurre («repeat») y
 // «reliability» se reserva para el caso sin datos, donde además nombra la pantalla que lo arregla y no puede invertirse.
+// 27/12/2026 — UNA SOLA FORMA DE DECIRLO EN TODO EL DASHBOARD. Antes convivían tres: las marcas decían «real change / ≈ within noise», este eje decía
+// «beyond what a repeat could change / a repeat could erase it», y la pantalla de fiabilidad lo contaba con «moves on its own». Tres vocabularios
+// para una idea, y el usuario preguntó qué significaba «within noise», que era el peor de los tres por usar jerga («ruido») sin definirla.
+//
+// LA PAREJA ES «reliable X» / «no reliable X», por decisión del usuario, y la elección tiene fundamento:
+//   · «reliable change» es término establecido: el Reliable Change Index de Jacobson y Truax (1991) es exactamente esto, un cambio que supera el
+//     error de medida. Sube el registro sin inventar nada.
+//   · se descartó «unreliable change», que fue la primera idea, porque AFIRMA que hay un cambio y luego lo desacredita. Lo que sabemos cuando algo
+//     queda por debajo del umbral no es que el cambio sea malo: es que no sabemos si ha habido cambio. «No reliable X» dice eso y no más.
+//   · se descartó también nombrar el umbral en la etiqueta («below MDC₉₅»), que parecía más preciso y habría sido un error: el umbral del CAMBIO
+//     (mdc95 = te·k·√2, dos mediciones) es un 41 % mayor que el de una medición sola (margen = te·k, el que usan las asimetrías). Una etiqueta
+//     común habría anunciado en asimetrías un umbral que no es el suyo. Nombrar la CONCLUSIÓN y no el umbral permite la misma estructura en los dos
+//     sitios sin mentir en ninguno; el umbral de cada caso sigue en el `title` y en el cálculo, que es donde tiene sentido.
+//
+// El SUJETO cambia según la pantalla y por eso esto es una función y no un texto fijo: en asimetrías es «asymmetry», en un déficit de valor es
+// «difference» —no es ninguna asimetría, es la distancia al P50 La Liga— y en la evolución es «change». Escribir «asymmetry» en una fila que no lo
+// es sería volver a decir mal las cosas por comodidad.
+export const SUJETO_FIABILIDAD = { asimetria: 'asymmetry', valor: 'difference', cambio: 'change' };
+
+export const rotuloFiabilidad = (fiabilidad, sujeto = SUJETO_FIABILIDAD.asimetria) => (
+  fiabilidad === 'fuera' ? `reliable ${sujeto}`
+    : fiabilidad === 'dentro' ? `no reliable ${sujeto}`
+      : fiabilidad === 'sin-datos' ? 'no reliability data for this test'
+        : '');
+
+// La forma de asimetrías, que es la que usan el cuadro y la escala. Sale de la función de arriba: un solo sitio donde cambiar las palabras.
 export const ROTULO_FIABILIDAD = {
-  fuera: 'beyond what a repeat could change',
-  dentro: 'a repeat could erase it',
-  'sin-datos': 'no reliability data for this test',
+  fuera: rotuloFiabilidad('fuera'),
+  dentro: rotuloFiabilidad('dentro'),
+  'sin-datos': rotuloFiabilidad('sin-datos'),
 };
 
 // La misma frase recortada para la fila del cuadro de métricas, donde la letra es de 9 px y solo hay 164 px: «no reliability data for this test» se

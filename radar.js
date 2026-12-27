@@ -91,7 +91,7 @@ export function buildRadar({ profile, test, variables, sessions, players, histor
     if (!mine) { omitted.push({ label: a.label, reason: 'The player has no valid sessions for this variable.' }); continue; }
     const entries = buildReference({ sessions, variable, side: 'S', players, histories, basis: basis === 'last' || basis === 'first' ? 'pa' : basis, positionId: multi ? null : positionId });
     const ev = evaluate(entries, { playerId, value: mine.value, direction: variable.direction, minN });
-    if (!ev.sufficient || !(ev.p50 > 0)) { omitted.push({ label: a.label, reason: `No La Liga P50: insufficient sample (N = ${ev.n}, minimum ${ev.minN}).` }); continue; }
+    if (!ev.sufficient || !(ev.p50 > 0)) { omitted.push({ label: a.label, reason: `No P50 La Liga: too few players (N = ${ev.n}, minimum ${ev.minN}).` }); continue; }
     const pr = findPremier(test, variable);
     const premierP50 = pr && !pr.signed && Number.isFinite(pr.cuts[2]) ? pr.cuts[2] : null;
     const coc = (v) => (v === null || v === undefined || !Number.isFinite(v) ? null : inv ? (v > 0 ? ev.p50 / v : null) : v / ev.p50);

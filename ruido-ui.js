@@ -4,6 +4,7 @@
 
 import { html } from './libs.js';
 import { nf } from './util.js';
+import { rotuloFiabilidad, SUJETO_FIABILIDAD } from './ruido.js';
 
 // La explicación en una frase, sin estadística. Sale en el `title` de cada marca.
 export const explicaRuido = (r) => {
@@ -26,9 +27,15 @@ export function MarcaRuido({ ruido, texto = 'en el margen' }) {
 // 20/12/2026, decisión del usuario: LAS MISMAS DOS PALABRAS en todo el dashboard. Antes el cuadro unificado decía «real change / ≈ within noise»,
 // Asimetrías decía «dentro del margen» y la escala del test lo decía con una línea gris: tres formas de decir lo mismo. Esta marca es ahora la
 // única, y dice algo en los dos casos, porque «el cambio es real» también es información.
+// 27/12/2026: «real change / ≈ within noise» pasa a «reliable change / no reliable change». El porqué de las palabras está en `ruido.js`, donde se
+// escriben. Aquí importa una consecuencia de DIBUJO: las dos etiquetas pasan a diferenciarse en una palabra corta, mientras que antes («REAL CHANGE»
+// frente a «≈ WITHIN NOISE») tenían formas y longitudes distintas. Hasta hoy el color era un extra; con las palabras nuevas sería el único indicador
+// rápido, y este dashboard distingue por FORMA para que aguante una impresión en blanco y negro y los ocho tipos de daltonismo. Por eso la marca
+// negativa lleva además trazo discontinuo, que es lo que ya significa «sin confirmar» en `.grado-sin-confirmar` y en `.esc-sin-margen`.
 export function MarcaCambio({ ruido, real }) {
   if (real === null || real === undefined || !ruido) return null;
-  return html`<small class=${real ? 'marca-ruido real' : 'marca-ruido'} title=${explicaCambio(ruido)}>${real ? 'real change' : '≈ within noise'}</small>`;
+  return html`<small class=${real ? 'marca-ruido real' : 'marca-ruido sin-confirmar'} title=${explicaCambio(ruido)}>${
+    rotuloFiabilidad(real ? 'fuera' : 'dentro', SUJETO_FIABILIDAD.cambio)}</small>`;
 }
 
 // El texto corto que resume la calidad de un test, para la pantalla de fiabilidad.

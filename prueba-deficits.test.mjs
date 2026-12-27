@@ -18,7 +18,7 @@ const db = createDb('deficits-' + Math.random());
 await initDb(db); await seedInitialCatalog(db);
 const cat = await listCatalog(db);
 const test = cat.tests.find((t) => t.name === 'Double-Leg Leg Press 45° 8RM');
-const carga = cat.variables.find((v) => v.testId === test.id && v.name === 'Carga máxima (kg)');
+const carga = cat.variables.find((v) => v.testId === test.id && v.name === 'Max load (kg)');
 const bw = cat.variables.find((v) => v.testId === test.id && v.name === '%BW');
 for (const n of ['Central', 'Lateral', 'Medio', 'Delantero']) await createPosition(db, { name: n });
 const positions = await db.positions.toArray();
@@ -69,7 +69,7 @@ check('un jugador sin sesiones de ese test no genera nada', r3.filas.length === 
 // y el MVIC iso-push, el %PIMA y el 1RM estimado salen de esa misma carga: listarlos sería el mismo déficit con tres nombres distintos.
 const calf = cat.tests.find((t) => t.name === 'Single-Leg Standing Calf Raise 12RM');
 const vCalf = cat.variables.filter((v) => v.testId === calf.id);
-const cargaCalf = vCalf.find((v) => v.name === 'Carga máxima (kg)');
+const cargaCalf = vCalf.find((v) => v.name === 'Max load (kg)');
 for (let i = 0; i < 14; i++) {
   await db.sessions.add({ playerId: ids[i], testId: calf.id, protocolId: null, date: '2026-11-21', time: '', values: { [cargaCalf.id]: { L: i === 0 ? 5 : 40 + i * 2, R: i === 0 ? 5 : 42 + i * 2 } }, reps: {}, status: 'valid', source: 'manual', createdAt: now });
 }

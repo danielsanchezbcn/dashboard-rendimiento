@@ -15,7 +15,7 @@
 // existiendo: es aproximado pero completo, y lleva la cuenta de la deuda por fichero. Uno dice la verdad de lo que se ve; el otro, cuánto queda.
 //
 // CÓMO DISTINGUE EL TEXTO DE INTERFAZ DE LOS DATOS DE DANI. El DOM trae mezclados los dos: «Normative Benchmarking» es interfaz y hay que
-// traducirla, pero «Perímetros», «Manifestaciones de la fuerza» o «carga máxima (kg)» son nombres de SU catálogo, son datos, y renombrarlos es la
+// traducirla, pero «Perimeters», «Manifestaciones de la fuerza» o «carga máxima (kg)» son nombres de SU catálogo, son datos, y renombrarlos es la
 // fase B, que reescribe su base. La lista de nombres a excluir no se escribe a mano: se LEE del catálogo de la propia base de datos, así que
 // cuando él añada un test nuevo con nombre español no saldrá aquí como si fuera una traducción pendiente.
 

@@ -1008,6 +1008,21 @@ svg.perfil-pos .perfil-n { opacity: .7; }
 svg.perfil-pos .perfil-destacado-t { font-weight: 700; fill: var(--text); }
 svg.perfil-pos .corto circle.perfil-pt { opacity: .55; }
 .perfil-pie { margin-top: .4rem; }
+/* Radar por posición (27/12/2026): múltiplos pequeños, un radar por posición sobre las seis cualidades del COMPOSITE. Sin color, como la tira:
+   la posición va en trazo sólido, la plantilla en discontinuo, y las tres marcas del vértice se distinguen por RELLENO (lleno / hueco / pequeño),
+   que es lo que sobrevive a una impresión en blanco y negro y a los ocho tipos de daltonismo. */
+svg.perfil-radar .pr-grid { stroke: var(--line); stroke-width: 1; fill: none; }
+svg.perfil-radar .pr-ref { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg.perfil-radar .pr-pol, svg.perfil-radar .pr-pol-abierto { fill: var(--text); fill-opacity: .07; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; }
+svg.perfil-radar .pr-pol-abierto { fill: none; }
+svg.perfil-radar .pr-bigote { stroke: var(--text); stroke-opacity: .22; stroke-width: 7; stroke-linecap: round; }
+svg.perfil-radar .pr-marca { fill: var(--text); stroke: var(--bg); stroke-width: 1.5; }
+svg.perfil-radar .pr-dudoso { fill: var(--bg); stroke: var(--muted); stroke-width: 1.75; stroke-dasharray: 2.2 1.8; }
+svg.perfil-radar .pr-liso { fill: var(--text); fill-opacity: .45; }
+svg.perfil-radar .pr-num { opacity: .75; }
+.perfil-radar-leyenda { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .3rem; }
+.pr-ley { white-space: nowrap; }
+.perfil-radar-sw { display: inline-flex; align-items: center; gap: .4rem; margin: .2rem 0 .5rem; font-size: .9rem; }
 /* Selección de jugadores de Team-Wide (17/12/2026): la lista a la izquierda y, a su lado, lo que hace falta explicar. */
 .filtros-jugadores { align-items: flex-start; gap: 1rem; }
 /* Selector de jugadores (20/12/2026): casillas con buscador, en lugar del `select multiple` que obligaba a mantener control pulsado. */
@@ -1301,6 +1316,11 @@ tr.fila-en-ruido { opacity: .62; }
 tr.fila-en-ruido .asim-barra svg rect { fill: var(--muted); }
 small.marca-ruido { display: block; font-size: var(--g-eje); font-weight: 600; color: var(--muted); letter-spacing: .02em; text-transform: uppercase; }
 small.marca-ruido.real { color: var(--ok); } /* 20/12/2026: la marca dice también cuándo el cambio SÍ es real, con el mismo color que el resto del dashboard. */
+/* 27/12/2026: con «RELIABLE CHANGE» y «NO RELIABLE CHANGE» las dos marcas se diferencian en una palabra corta, así que el color dejaría de ser un
+   extra para ser el ÚNICO indicador rápido. Subrayado discontinuo en la negativa: el mismo trazo que ya significa «sin confirmar» en
+   `.grado-sin-confirmar` (línea 1577) y en `.esc-sin-margen` (línea 173). Subrayado y no borde, porque la marca es `display: block` y un borde
+   ocuparía todo el ancho de la celda en lugar de ceñirse al texto. */
+small.marca-ruido.sin-confirmar { text-decoration: underline dashed; text-underline-offset: 2px; text-decoration-thickness: 1px; }
 .cal { font-weight: 650; }
 .cal-buena { color: var(--b6); }
 .cal-justa { color: var(--b4); }
@@ -1580,3 +1600,41 @@ svg.asim-pl rect.z-verde { fill: var(--b6); fill-opacity: .26; }
 .asim-ley-sw rect.z-verde { fill: var(--b6); fill-opacity: .26; } .asim-ley-sw rect.z-amarillo { fill: var(--b4); fill-opacity: .30; } .asim-ley-sw rect.z-rojo { fill: var(--b1); fill-opacity: .32; }
 svg.asim-pl rect.z-amarillo { fill: var(--b4); fill-opacity: .30; }
 svg.asim-pl rect.z-rojo { fill: var(--b1); fill-opacity: .32; }
+
+/* Patrones de déficit (27/12/2026): lo primero que se lee en la pestaña. Sin color propio —la paleta ya tiene el azul y el naranja reservados para
+   izquierda y derecha—: se distinguen por el borde izquierdo y por ir los primeros, no por teñirlos de rojo. El cruce rodilla-salto lleva borde
+   continuo y el de zona discontinuo, que es la misma convención de «confirmado / por confirmar» del resto del dashboard. */
+.deficits-patrones { margin: 0 0 1rem; }
+.patrones-lista { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.patrones-lista .patron { padding: 0; }
+.patron-cab, .veredicto-cab { margin: 0 0 .1rem; }
+.patrones-lista .patron p { margin: .15rem 0 0; }
+.patron-n { margin-left: .5rem; font-size: .85em; color: var(--muted); }
+.patron-cuales { font-size: .85em; }
+
+/* Veredictos del cruce bilateral/unilateral en Déficits (27/12/2026). Reutilizan `band-amarillo` y `band-rojo`, que es el color que ya tienen en su
+   cuadro del CMJ: el mismo hallazgo no puede cambiar de color según la pantalla. Solo el borde izquierdo lleva el color; el texto va en el color
+   normal, para no pintar un párrafo entero de rojo. */
+.deficits-veredictos { margin: 0 0 1rem; }
+.veredictos-lista { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.veredictos-lista .veredicto { padding: 0; }
+/* La muestra: un cuadrito delante del título. Los patrones se distinguen por el TRAZO (continuo el cruce rodilla-salto, discontinuo el de zona),
+   no por el color, para que sobreviva a una impresión en blanco y negro; los veredictos llevan el color de su banda, que es el mismo que tienen
+   en su cuadro del CMJ. */
+.marca-banda { display: inline-block; width: 10px; height: 10px; margin-right: .45rem; vertical-align: baseline; border: 1.5px solid var(--muted); background: transparent; }
+.marca-banda.pat-rodilla-salto { border-color: var(--text); background: var(--text); }
+.marca-banda.pat-zona { border-style: dashed; }
+/* Solo el BORDE lleva el color de la banda. No se usan las clases `band-*` directamente porque esas pintan el fondo entero, que en una píldora de
+   tabla está bien y en un párrafo de tres líneas sería un bloque de color ilegible. Los tonos son los mismos: --b1 el rojo, --b4 el amarillo. */
+.marca-banda.ver-rojo { background: var(--b1); border-color: var(--b1); }
+.marca-banda.ver-amarillo { background: var(--b4); border-color: var(--b4); }
+.marca-banda.ver-naranja { background: var(--b2); border-color: var(--b2); }
+.veredictos-lista .veredicto p { margin: .15rem 0 0; }
+.veredicto-var { margin-left: .5rem; font-size: .85em; color: var(--muted); }
+
+/* El COMPOSITE como primer bloque de Déficits (27/12/2026). Lista, no tabla: son como mucho seis filas de dos datos, y una tabla con cabecera
+   para eso ocupa más de lo que aclara. La puntuación reutiliza la misma píldora redonda («contra toda La Liga») que la ficha del COMPOSITE. */
+.deficits-composite { margin: 0 0 1rem; }
+.composite-lista { list-style: none; margin: .4rem 0 0; padding: 0; display: grid; gap: .3rem; }
+.composite-cual { display: flex; align-items: center; gap: .5rem; }
+.composite-n { font-size: .85em; }

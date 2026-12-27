@@ -11,7 +11,7 @@ let failed = 0; const check = (n, c, x = '') => { console.log(`${c ? 'OK  ' : 'F
 
 const db = D.createDb('ausentes-1'); await D.initDb(db); await CI.seedInitialCatalog(db);
 const cat = await listCatalog(db);
-const t = cat.tests.find((x) => x.name === 'Perímetros');
+const t = cat.tests.find((x) => x.name === 'Perimeters');
 const vars = cat.variables.filter((v) => v.testId === t.id);
 const v0 = vars.find((v) => v.name === 'MAXIMUM CALF PERIMETER');
 const a = await createPlayer(db, { jerseyName: 'Uno', fullName: '', synthetic: true });

@@ -61,9 +61,9 @@ const CONCEPTOS = [
     define: /const nf\w* = \(n(?:, d = \d)?\) =>\s*(?:nfBase|nfFijo)?\(?n/ },
   // El menú lateral (`app.js`) se dibuja antes de que la base responda, así que no puede leer el nombre del catálogo. Es co-dueño por
   // necesidad —no por comodidad—, y por eso debajo hay una comprobación de que los dos dicen exactamente lo mismo. Esa comprobación es
-  // la que habría cazado el 10/11 que la pestaña decía «Datos antropométricos» mientras la fila de la base seguía en «Perímetros».
+  // la que habría cazado el 10/11 que la pestaña decía «Datos antropométricos» mientras la fila de la base seguía en «Perimeters».
   { concepto: 'el nombre de los bloques del catálogo', duenos: ['catalogo-definicion.js', 'app.js'],
-    define: /'Manifestaciones de la fuerza'|'Datos antropométricos'/ },
+    define: /'Strength manifestations'|'Anthropometric data'/ },
 ];
 
 for (const { concepto, duenos, define } of CONCEPTOS) {

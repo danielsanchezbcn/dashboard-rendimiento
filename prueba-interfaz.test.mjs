@@ -44,7 +44,7 @@ check('almacenamiento no persistente explicado', /no garantiza conservar los dat
 await go('fuerza');
 check('Fuerza: muestra el catálogo inicial aportado (fase 2), sin inventar variables', /Max Isometric Strength/i.test(text()) && /Run-Specific Hip Iso-Push/i.test(text()) && /Sin sesiones|Aún no hay sesiones/.test(text()));
 await go('perimetros');
-check('Perímetros: un test con las 5 medidas que indicó el usuario (9/11), sin inventar otras', /Perímetros/i.test(text()) && /5 variable/i.test(text()) && !/No hay medidas de perímetro/.test(text()));
+check('Perimeters: un test con las 5 medidas que indicó el usuario (9/11), sin inventar otras', /Perimeters/i.test(text()) && /5 variable/i.test(text()) && !/No hay medidas de perímetro/.test(text()));
 await go('nme');
 check('NME: etiqueta literal, sin expandir; primer sub-apartado = Jurdan Test (9/11)', $('h2.page-title').textContent === 'NME' && /Jurdan Test/.test(text()) && !/neuromuscular|NME \(/i.test(text()));
 await go('jugadores');

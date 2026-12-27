@@ -138,14 +138,14 @@ const server = http.createServer((req, res) => {
     // Passive Ely's: una pierna con texto («LCA») y la otra con medida, más el Jurdan rectus femoris del MISMO día para la fila de correlación.
     if (out.elyVar && out.byTest.ely) {
       await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); tx.objectStore('sessions').add({ playerId: out.players[0], testId: out.byTest.ely, protocolId: null, date: '2026-10-05', time: '', values: { [out.elyVar]: { R: 8.5 } }, textos: { [out.elyVar]: { L: 'LCA' } }, reps: {}, status: 'valid', excludedReason: '', source: 'manual', nota: 'Rodilla operada.', createdAt: now, updatedAt: now }); tx.oncomplete = ok; });
-      const vRF = out.jurdanVars['JURDAN RECTUS FEMORIS (FÉMUR vs TIBIA)'];
+      const vRF = out.jurdanVars['JURDAN RECTUS FEMORIS (FEMUR vs TIBIA)'];
       const vHA = out.jurdanVars['JURDAN HAMS (SHIN ANGLE = TIBIA vs HORIZONTAL)'];
       if (vRF && vHA && out.byTest.jurdan) await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); tx.objectStore('sessions').add({ playerId: out.players[0], testId: out.byTest.jurdan, protocolId: null, date: '2026-10-05', time: '', values: { [vRF]: { L: 128, R: 135 }, [vHA]: { L: 42, R: 45 } }, reps: {}, status: 'valid', excludedReason: '', source: 'manual', createdAt: now, updatedAt: now }); tx.oncomplete = ok; });
     }
     // Para que haya percentil (y por tanto color) en las tablas de correlación hacen falta al menos 10 jugadores con dato en cada variable.
     if (out.byTest.ely && out.byTest.jurdan && out.byTest.toe) {
       const vEly = out.elyVar;
-      const vRF = out.jurdanVars['JURDAN RECTUS FEMORIS (FÉMUR vs TIBIA)'];
+      const vRF = out.jurdanVars['JURDAN RECTUS FEMORIS (FEMUR vs TIBIA)'];
       const vHA = out.jurdanVars['JURDAN HAMS (SHIN ANGLE = TIBIA vs HORIZONTAL)'];
       const vToe2 = vars.find((v) => v.testId === out.byTest.toe);
       for (let i = 1; i < out.players.length; i++) {
@@ -437,7 +437,7 @@ const server = http.createServer((req, res) => {
       const sPer = sessions.find((x) => x.playerId === pid && x.testId === per.id);
       if (!sKnee || !sPer || !pf) return null;
       const debil = sKnee.values[pf.id].L <= sKnee.values[pf.id].R ? 'L' : 'R';
-      const muslo = vars.filter((v) => v.testId === per.id && v.sides === 'LR' && /(thight|patella)/i.test(v.name));
+      const muslo = vars.filter((v) => v.testId === per.id && v.sides === 'LR' && /(thigh|patella)/i.test(v.name));
       for (const v of muslo) { const base = 45 + (v.id % 5); sPer.values[v.id] = { L: debil === 'L' ? base - 1.5 : base, R: debil === 'R' ? base - 1.5 : base }; }
       await new Promise((ok) => { const tx = db.transaction('sessions', 'readwrite'); tx.objectStore('sessions').put(sPer); tx.oncomplete = ok; });
       return debil;
@@ -470,6 +470,55 @@ const server = http.createServer((req, res) => {
     check('Déficits: la concordancia sale de los tres perímetros del muslo, no de uno suelto', r.concordancias.some((x) => /3 of 3 thigh perimeters/.test(x)), JSON.stringify(r.concordancias));
     if (CAP) { const perim = page.locator('details.plg-test').filter({ has: page.locator('.deficit-concordancia') }).first();
       if (await perim.count()) { await perim.scrollIntoViewIfNeeded(); await page.waitForTimeout(250); await perim.screenshot({ path: path.join(CAP, 'deficits-perimetros.png') }); } }
+    // ---------- Banda provisional con muestra pequeña (27/12/2026) ----------
+    // Lo que se protege: que un grado montado sobre pocos jugadores NO se dibuje igual que uno montado sobre la plantilla entera. Si alguien
+    // quitara la marca, el dashboard afirmaría con la misma tinta un HIGH sobre 6 jugadores y uno sobre 83, que es justo lo que este cambio evita.
+    {
+      await go(`#jugador-${P}?b=asimetrias`, 'section.asimetrias table.asim');
+      await page.waitForTimeout(400);
+      const grados = await page.evaluate(() => [...document.querySelectorAll('.grado-band')].map((e) => ({
+        texto: e.textContent.trim(), prov: e.classList.contains('grado-sin-confirmar'),
+        titulo: (e.closest('.grado-cohen') ?? e).getAttribute('title') ?? '' })));
+      const conAviso = grados.filter((g) => /fewer than the usual/.test(g.titulo));
+      check('Asimetrías: todo grado cuyo título avisa de muestra pequeña va marcado como sin confirmar',
+        conAviso.every((g) => g.prov), JSON.stringify(conAviso.filter((g) => !g.prov).slice(0, 2)));
+      check('Asimetrías: y al revés, ningún grado marcado por muestra lo está sin que el título lo explique',
+        grados.filter((g) => g.prov).every((g) => /fewer than the usual|repeat|reliability/.test(g.titulo)),
+        JSON.stringify(grados.filter((g) => g.prov && !/fewer than the usual|repeat|reliability/.test(g.titulo)).slice(0, 2)));
+    }
+
+    // ---------- El COMPOSITE como primer bloque de Déficits (27/12/2026) ----------
+    // EL INVARIANTE QUE IMPORTA: la puntuación que enseña Déficits es, dígito a dígito, la de la ficha del COMPOSITE con la misma base. Antes de
+    // extraer `perfilComposite` esto ni siquiera se podía comprobar, porque la única forma de obtener una puntuación era pintar la otra pantalla.
+    // Si alguien vuelve a calcularla por su cuenta aquí, esta comprobación lo dice.
+    {
+      await go(`#jugador-${P}?b=composite`, 'table.composite', 4000);
+      const ficha = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('table.composite > tbody > tr')]
+        .filter((tr) => tr.querySelector('th button.fila-abre'))
+        .map((tr) => [tr.querySelector('th button.fila-abre').textContent.trim(), (tr.querySelector('td .band') ?? tr.querySelector('td')).textContent.trim()])));
+      await go(`#jugador-${P}?b=deficits`, 'table.deficits', 2500);
+      await page.waitForTimeout(500);
+      const bloque = await page.evaluate(() => {
+        const sec = document.querySelector('.deficits-composite');
+        if (!sec) return null;
+        return { titulo: sec.querySelector('h4')?.textContent.trim() ?? '',
+          cuales: [...sec.querySelectorAll('li.composite-cual')].map((li) => ({ nombre: li.querySelector('strong')?.textContent.trim(), score: li.querySelector('.band')?.textContent.trim() })) };
+      });
+      if (bloque && bloque.cuales.length) {
+        const discrepan = bloque.cuales.filter((c) => ficha[c.nombre] !== undefined && ficha[c.nombre] !== c.score);
+        check('Déficits: la puntuación del bloque COMPOSITE es EXACTAMENTE la de la ficha del COMPOSITE',
+          discrepan.length === 0, JSON.stringify(discrepan));
+        const umbral = Number((bloque.titulo.match(/below (\d+)/) ?? [])[1]);
+        check('Déficits: el bloque COMPOSITE solo lista cualidades en el umbral o por debajo',
+          Number.isFinite(umbral) && bloque.cuales.every((c) => Number(c.score) <= umbral), JSON.stringify({ umbral, cuales: bloque.cuales }));
+        check('Déficits: el bloque COMPOSITE va ANTES que la tabla de hallazgos',
+          await page.evaluate(() => { const s = document.querySelector('.deficits-composite'), t = document.querySelector('table.deficits');
+            return !!s && !!t && (s.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0; }));
+      } else {
+        check('Déficits: el bloque COMPOSITE existe o el jugador no tiene ninguna cualidad bajo el umbral',
+          bloque === null || bloque.cuales.length === 0, JSON.stringify(bloque));
+      }
+    }
     await go(`#jugador-${PBAJO}?b=deficits`, 'table.deficits', 2500);
     await page.locator('input[name="def-base"]').nth(2).check(); await page.waitForTimeout(400);
   }
@@ -477,7 +526,12 @@ const server = http.createServer((req, res) => {
   // 3/12/2026 (decisión del usuario): la asimetría entra por el grado de Cohen, no por el percentil. Solo HIGH y MOD HIGH.
   check('Déficits: las filas de asimetría entran por grado de Cohen, y solo HIGH o MOD HIGH', def.grados.length > 0 && def.grados.every((g) => g === 'HIGH' || g === 'MOD HIGH'), JSON.stringify(def.grados));
   check('Déficits: y ese grado se lee escrito, no solo por el color', def.grados.every((g) => g.length > 2));
-  check('Déficits: la variable se escribe una sola vez por grupo', grupos.length > 0 && !grupos.some((g) => g.repetido), JSON.stringify(grupos.filter((g) => g.repetido).slice(0, 2)));
+  // 27/12/2026 — SE INVIERTE A PETICIÓN DEL USUARIO. Antes el nombre iba solo en la primera fila de cada variable y las demás se leían por
+  // contexto; él lo dijo así: «cuando hablamos de la misma variable 2 veces seguidas, en la segunda se supone y no aparece, quiero que aparezca
+  // siempre». En una tabla con la fila de valor y la de asimetría seguidas, la segunda salía huérfana y había que mirar hacia arriba.
+  check('Déficits: la variable se escribe en TODAS sus filas, no solo en la primera del grupo',
+    grupos.length > 0 && grupos.filter((g) => g.lados.length > 1).every((g) => g.repetido),
+    JSON.stringify(grupos.filter((g) => g.lados.length > 1 && !g.repetido).slice(0, 2)));
   check('Déficits: cada test aparece en una sola tabla', def.titulos.length === new Set(def.titulos).size, JSON.stringify(def.titulos));
   check('Déficits: dentro del grupo, izquierda, derecha y asimetría en ese orden', grupos.every((g) => { const r = g.lados.map((l) => (/asymmetry/i.test(l) ? 2 : /Left/.test(l) ? 0 : /Right/.test(l) ? 1 : 3)); return r.every((x, i) => i === 0 || x >= r[i - 1]); }), JSON.stringify(grupos.filter((g) => g.lados.length > 1).slice(0, 2)));
   check('Déficits: cuando una variable se repite por lado, sus filas van juntas', grupos.some((g) => g.lados.length > 1), JSON.stringify(grupos.slice(0, 3)));
@@ -902,7 +956,7 @@ const server = http.createServer((req, res) => {
   check('Inicio: pestañas Copias de seguridad y Configuración (sin Resumen)', (await texts('.tabs-nav a')).join('|').toLowerCase() === 'copias de seguridad|configuración'); // innerText ya aplica las mayúsculas del CSS
   check('Inicio muestra el resumen dentro de Copias de seguridad', (await texts('h2')).some((x) => /copia de seguridad/i.test(x)) && (await texts('h3')).concat(await texts('h2')).some((x) => /estado de la base/i.test(x))); // los títulos de panel van en versalitas: innerText ya las aplica
   await go('#copias', '.tabs-nav'); check('#copias sigue funcionando y marca la pestaña Copias de seguridad', (await texts('.tabs-nav a.on')).join('').toLowerCase() === 'copias de seguridad');
-  await go('#nme', '.tabs-nav'); check('Catálogo de tests agrupa Manifestaciones, NME, Datos antropométricos, Catálogo y Fiabilidad', (await texts('.tabs-nav a')).join('|').toLowerCase() === 'manifestaciones de la fuerza|nme|datos antropométricos|catálogo y edición|reliability' && (await texts('nav.nav a.active')).join('') === 'Catálogo de tests');
+  await go('#nme', '.tabs-nav'); check('Catálogo de tests agrupa Manifestaciones, NME, Anthropometric data, Catálogo y Fiabilidad', (await texts('.tabs-nav a')).join('|').toLowerCase() === 'strength manifestations|nme|anthropometric data|catálogo y edición|reliability' && (await texts('nav.nav a.active')).join('') === 'Catálogo de tests');
 
   // ---- Leg Press 45° 8RM (23/11/2026): importar un libro con medida bilateral y por pierna, y comprobar que el %BW sale solo.
   await go('#importar', '.modes [role="tab"]', 8000);
@@ -951,7 +1005,7 @@ const server = http.createServer((req, res) => {
     const fila = [...tb.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('th,td')].map((c) => c.textContent.trim())).find((f) => f.join('|').includes('53,33'));
     return { grupos, fila, sub: [...tb.querySelectorAll('thead tr:nth-child(2) th')].map((x) => x.textContent.trim()) };
   });
-  check('Todos los jugadores: la tabla enseña el valor y, al lado, la carga en kilos', comp.grupos.some((x) => /^Value \(%\)/.test(x)) && comp.grupos.some((x) => /carga máxima \(kg\)/i.test(x)), JSON.stringify(comp.grupos));
+  check('Todos los jugadores: la tabla enseña el valor y, al lado, la carga en kilos', comp.grupos.some((x) => /^Value \(%\)/.test(x)) && comp.grupos.some((x) => /max load \(kg\)/i.test(x)), JSON.stringify(comp.grupos));
   check('Todos los jugadores: los kilos sin relativizar aparecen junto al %BW', comp.fila && comp.fila.join('|').includes('53,33') && comp.fila.join('|').includes('40'), JSON.stringify(comp.fila));
   check('Todos los jugadores: cada grupo lleva sus dos lados', comp.sub.filter((x) => x === 'Left').length >= 2 && comp.sub.filter((x) => x === 'Right').length >= 2, JSON.stringify(comp.sub));
   await go(`#jugador-${ids.players[5]}?t=${t.lpd}&b=fuerza`, '.evo', 8000);
@@ -1143,7 +1197,7 @@ const server = http.createServer((req, res) => {
     const k = await leeIso();
     check('Knee Iso-Push: aparece el cuadro «Strength vs. Perimeters»', !!k.filas, JSON.stringify(k.titulos));
     check('Knee Iso-Push: lleva la medida relativa y los tres perímetros del muslo, en ese orden',
-      (k.filas ?? []).map((f) => f[0].split(' · ')[0]).join('|').toLowerCase() === 'relative peak force (bw)|middle thight perimeter|10 cm above patella perimeter|5 cm above patella perimeter', JSON.stringify((k.filas ?? []).map((f) => f[0])));
+      (k.filas ?? []).map((f) => f[0].split(' · ')[0]).join('|').toLowerCase() === 'relative peak force (bw)|middle thigh perimeter|10 cm above patella perimeter|5 cm above patella perimeter', JSON.stringify((k.filas ?? []).map((f) => f[0])));
     check('Knee Iso-Push: la tabla va con izquierda, derecha, asimetría y conclusión en su columna', k.cab.toLowerCase() === 'measure|left|right|asymmetry|conclusion', k.cab);
     check('Knee Iso-Push: cada celda enseña su percentil con su color', (k.bandas ?? []).length === 12 && (k.bandas ?? []).every((b) => b !== 'sin color') && (k.filas ?? []).every((f) => /^P\d+/.test(f[1]) && /^P\d+/.test(f[2])), JSON.stringify([k.bandas, (k.filas ?? []).map((f) => f.slice(1))]));
     check('Knee Iso-Push: la asimetría de cada medida lleva su grado de Cohen, con el porcentaje debajo',
@@ -1203,7 +1257,7 @@ const server = http.createServer((req, res) => {
       check('perímetros: la conclusión es una columna más de la tabla', (c?.cab ?? '').toLowerCase() === 'measure|left|right|asymmetry|conclusion', c?.cab);
       check('perímetros: la conclusión es corta y de una línea', (c?.filas ?? []).filter((f) => f.resumen).every((f) => f.resumen.length < 60 && /[Ww]eaker leg|No weaker side|Cannot compare/.test(f.resumen)), JSON.stringify((c?.filas ?? []).map((f) => f.resumen)));
       check('perímetros: cada perímetro tiene su conclusión y la fila de fuerza no', (c?.filas ?? []).filter((f) => f.resumen).length === 3 && !(c?.filas ?? [])[0].resumen, JSON.stringify((c?.filas ?? []).map((f) => [f.medida, f.resumen])));
-      check('perímetros: el detalle completo sigue estando, en el título emergente', (c?.filas ?? []).filter((f) => f.resumen).every((f) => /NORMAL for La Liga|MOD HIGH|HIGH: above|no grade: insufficient sample/.test(f.detalle)), JSON.stringify((c?.filas ?? []).map((f) => f.detalle.slice(0, 80))));
+      check('perímetros: el detalle completo sigue estando, en el título emergente', (c?.filas ?? []).filter((f) => f.resumen).every((f) => /NORMAL for La Liga|MOD HIGH|HIGH: above|no grade: too fewcient sample/.test(f.detalle)), JSON.stringify((c?.filas ?? []).map((f) => f.detalle.slice(0, 80))));
       check('perímetros: ya no hay párrafos largos debajo de la tabla', (c?.parrafos ?? 0) === 0, String(c?.parrafos));
       // Los valores pequeños van con el color de su pierna; sobre banda clara, con su versión oscura para que se lean.
       const azules = ['rgb(49, 179, 254)', 'rgb(10, 84, 144)', 'rgb(183, 228, 255)'];
@@ -2128,7 +2182,7 @@ const server = http.createServer((req, res) => {
   // La escala ampliada es una opción, apagada por defecto, para cuando todas las líneas se superponen
   await page.locator('#radar .filters label.check input[type="checkbox"]').check(); await page.waitForTimeout(600);
   const radZ = await leeRadar();
-  check('radar: al activar la escala ampliada el radio deja de empezar en cero y el pie lo dice', /^Radius zoomed to the data: \d+% to \d+% of the La Liga P50 \(does not start at zero\)/.test(radZ.pie) && radZ.rDisp > rad.rDisp * 2, `${radZ.pie} · separación entre polígonos ${Math.round(rad.rDisp)} → ${Math.round(radZ.rDisp)} px`);
+  check('radar: al activar la escala ampliada el radio deja de empezar en cero y el pie lo dice', /^Radius zoomed to the data: \d+% to \d+% of the P50 La Liga \(does not start at zero\)/.test(radZ.pie) && radZ.rDisp > rad.rDisp * 2, `${radZ.pie} · separación entre polígonos ${Math.round(rad.rDisp)} → ${Math.round(radZ.rDisp)} px`);
   check('radar ampliado: los rótulos siguen sin pisar la leyenda ni el pie', radZ.yRotulos < radZ.yLeyenda - 8 && radZ.yLeyenda < radZ.yPie, `rótulos ${Math.round(radZ.yRotulos)}, leyenda ${radZ.yLeyenda}, pie ${Math.round(radZ.yPie)}`);
   await page.locator('#radar .filters label.check input[type="checkbox"]').uncheck(); await page.waitForTimeout(600);
   check('radar: al desactivarla vuelve a la escala de siempre', (await leeRadar()).pie === '');
@@ -2565,7 +2619,7 @@ const server = http.createServer((req, res) => {
   {
     const marcas = await page.evaluate(() => [...document.querySelectorAll('table.composite-det .marca-ruido')].map((x) => x.textContent.trim()));
     check('COMPOSITE: la variación lleva la marca de cambio real o de ruido, con las palabras de todo el dashboard',
-      marcas.length === 0 || marcas.every((t) => t === 'real change' || t === '≈ within noise'), JSON.stringify([...new Set(marcas)]));
+      marcas.length === 0 || marcas.every((t) => t === 'reliable change' || t === 'no reliable change'), JSON.stringify([...new Set(marcas)]));
   }
   {
     const antes = await page.evaluate(() => document.querySelectorAll('section.card').length);
@@ -2812,7 +2866,7 @@ const server = http.createServer((req, res) => {
     await go(`#jugador-${P}?b=asimetrias`, 'section.asimetrias table.asim');
   }
   const caps = await texts('details.plg-test:has(table.asim) > summary .plg-txt'); const filas = await texts('table.asim tbody th');
-  check('Asimetrías: aparecen cmj, sl cmj y perímetros', ['cmj', 'sl cmj', 'perímetros'].every((n) => caps.includes(n)), caps.join('|'));
+  check('Asimetrías: aparecen cmj, sl cmj y perímetros', ['cmj', 'sl cmj', 'perimeters'].every((n) => caps.includes(n)), caps.join('|'));
   check('Asimetrías: Nordic, torque y 100 ms fuera; las 5 asimetrías de CMJ dentro', !caps.some((c) => /nordic/i.test(c)) && !filas.some((f) => /torque|(force|rfd) at 100 ms/i.test(f)) && filas.filter((f) => /asym$/i.test(f)).length === 5, filas.join('|'));
 
   // 10/12/2026 (pedido del usuario): en «Asimetrías» los dos bloques de fuerza se ven juntos y ordenados por articulación, y la página cierra con
@@ -3003,7 +3057,7 @@ const server = http.createServer((req, res) => {
       [...new Set(esc.estados)].join('|'));
     check('hay tantas líneas como marcadores previos: ningún previo se queda sin su línea', esc.estados.length === esc.previos, `${esc.estados.length} vs ${esc.previos}`);
     check('el texto emergente dice desde qué valor y qué fecha viene', esc.titulos.some((t) => /desde .* \(\d/.test(t)), JSON.stringify(esc.titulos[0] ?? ''));
-    check('el pie explica el círculo hueco y los colores, con las palabras del resto del dashboard', /previous session/.test(esc.leyenda) && /better/.test(esc.leyenda) && /≈ within noise/.test(esc.leyenda), esc.leyenda.slice(0, 120));
+    check('el pie explica el círculo hueco y los colores, con las palabras del resto del dashboard', /previous session/.test(esc.leyenda) && /better/.test(esc.leyenda) && /no reliable change/.test(esc.leyenda), esc.leyenda.slice(0, 120));
     // En Personal Average la fecha que se enseña es el final de un promedio: «la sesión anterior» caería dentro de él, así que ahí no se dibuja.
     await go(`#test-${t.khold}?v=`, 'table', 1500);
     await go(`#test-${t.cmj}?v=&m=pa`, 'table', 1500);
@@ -3877,6 +3931,66 @@ const server = http.createServer((req, res) => {
     check('Perfil por posición: hay una tira por cada cualidad del COMPOSITE', leido.cualidades.length === 6 && leido.tiras >= 6,
       JSON.stringify({ n: leido.cualidades.length, tiras: leido.tiras }));
     check('Perfil por posición: en la ficha, el jugador sale destacado sin tener que elegirlo', leido.destacados >= 1, String(leido.destacados));
+
+    // ---------- El radar por posición (27/12/2026) ----------
+    // Lo que se protege: que se dibuje, que tenga un panel por posición y seis ejes, que la banda esté APAGADA al abrir, que al encenderla aparezcan
+    // bigotes y al apagarla desaparezcan, y —lo que de verdad importa— que «no se sabe» (aro) y «no se distingue» (punto pequeño) sean dos dibujos
+    // DISTINTOS. Si algún día alguien unifica esas dos marcas, el radar pasaría a afirmar que no hay diferencia donde lo que hay es falta de datos.
+    const radar = await page.evaluate(() => {
+      const svg = document.querySelector('svg.perfil-radar');
+      if (!svg) return null;
+      const celdas = svg.querySelectorAll('g.pr-celda').length;
+      return { celdas, refs: svg.querySelectorAll('polygon.pr-ref').length, nums: svg.querySelectorAll('text.pr-num').length,
+        bigotes: svg.querySelectorAll('line.pr-bigote').length,
+        marcas: svg.querySelectorAll('circle.pr-marca').length, dudosos: svg.querySelectorAll('circle.pr-dudoso').length,
+        lisos: svg.querySelectorAll('circle.pr-liso').length,
+        leyenda: document.querySelectorAll('p.perfil-radar-leyenda span.pr-ley').length };
+    });
+    check('Radar por posición: se dibuja, con un panel y una referencia por posición', !!radar && radar.celdas >= 1 && radar.refs === radar.celdas,
+      JSON.stringify(radar));
+    check('Radar por posición: seis números de eje por panel, y la leyenda los traduce una vez',
+      !!radar && radar.nums === radar.celdas * 6 && radar.leyenda === 6, JSON.stringify(radar && { nums: radar.nums, celdas: radar.celdas, ley: radar.leyenda }));
+    check('Radar por posición: cada vértice con mediana lleva UNA marca de las tres, nunca dos ni ninguna',
+      !!radar && radar.marcas + radar.dudosos + radar.lisos > 0 && radar.marcas + radar.dudosos + radar.lisos <= radar.celdas * 6,
+      JSON.stringify(radar && { m: radar.marcas, d: radar.dudosos, l: radar.lisos, max: radar.celdas * 6 }));
+    // No basta con que las clases se llamen distinto: tienen que VERSE distinto. No se mira lo que haya en pantalla —según los datos puede no haber
+    // ninguna marca de un tipo, y entonces la comprobación no comprobaría nada—, sino la HOJA DE ESTILOS: se plantan las tres en el propio SVG, se
+    // leen sus estilos calculados y se quitan. Así la valla salta el día que alguien unifique dos de las tres marcas, haya o no datos de las tres.
+    const pintas = await page.evaluate(() => {
+      const svg = document.querySelector('svg.perfil-radar');
+      if (!svg) return null;
+      const NS = 'http://www.w3.org/2000/svg';
+      const puestos = ['pr-marca', 'pr-dudoso', 'pr-liso'].map((c) => {
+        const e = document.createElementNS(NS, 'circle');
+        e.setAttribute('class', c); e.setAttribute('cx', '-999'); e.setAttribute('cy', '-999'); e.setAttribute('r', '4');
+        svg.appendChild(e); return [c, e];
+      });
+      const leido = Object.fromEntries(puestos.map(([c, e]) => {
+        const s = getComputedStyle(e);
+        return [c, [s.fill, s.fillOpacity, s.stroke, s.strokeDasharray, s.strokeWidth].join('|')];
+      }));
+      for (const [, e] of puestos) e.remove();
+      return leido;
+    });
+    const paresMarca = [['pr-marca', 'pr-dudoso'], ['pr-marca', 'pr-liso'], ['pr-dudoso', 'pr-liso']];
+    check('Radar por posición: «no se sabe» y «no se distingue» se VEN distinto, no solo se llaman distinto',
+      !!pintas && paresMarca.every(([a, b]) => pintas[a] !== pintas[b]), JSON.stringify(pintas));
+    // La valla no está ciega porque compara ESTILO CALCULADO: una clase sin regla propia heredaría el estilo por defecto del SVG y saldría igual
+    // que las demás, que es justo el caso que debe cazar. Se comprueba de paso que ninguna de las tres se haya quedado sin regla.
+    check('Radar por posición: ninguna de las tres marcas se ha quedado sin regla en la hoja',
+      !!pintas && Object.values(pintas).every((v) => v && !/^none\|/.test(v)), JSON.stringify(pintas));
+    check('Radar por posición: la banda viene APAGADA (si no, taparía los cinco paneles)', !!radar && radar.bigotes === 0, String(radar && radar.bigotes));
+    const sw = page.locator('label.perfil-radar-sw input');
+    if (await sw.count()) {
+      await sw.check();
+      await page.waitForTimeout(400);
+      const con = await page.evaluate(() => document.querySelectorAll('svg.perfil-radar line.pr-bigote').length);
+      check('Radar por posición: al encender el interruptor aparecen los bigotes del intervalo', con > 0, String(con));
+      await sw.uncheck();
+      await page.waitForTimeout(400);
+      const sin = await page.evaluate(() => document.querySelectorAll('svg.perfil-radar line.pr-bigote').length);
+      check('Radar por posición: y al apagarlo vuelven a desaparecer', sin === 0, String(sin));
+    } else check('Radar por posición: el interruptor de la banda está en la pantalla', false, 'no se encontró label.perfil-radar-sw');
     const pares = leido.cualidades.filter((c) => tabla[c] !== undefined && leido.lecturas[c]);
     check('Perfil por posición: hay cualidades que comparar con la tabla del COMPOSITE', pares.length >= 3, JSON.stringify({ pares: pares.length, tabla: Object.keys(tabla) }));
     const discrepan = pares.filter((c) => leido.lecturas[c] !== tabla[c]);

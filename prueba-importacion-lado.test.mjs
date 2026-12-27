@@ -17,7 +17,7 @@ const grid = [
 ];
 const db = D.createDb('lado-1'); await D.initDb(db); await CI.seedInitialCatalog(db);
 const cat = await listCatalog(db);
-const t = cat.tests.find((x) => x.name === 'Perímetros');
+const t = cat.tests.find((x) => x.name === 'Perimeters');
 const vars = cat.variables.filter((v) => v.testId === t.id);
 
 check('detecta segunda fila', I.detectSubHeader(grid, 0) === true);

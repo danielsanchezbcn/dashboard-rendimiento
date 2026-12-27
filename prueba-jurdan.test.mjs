@@ -22,7 +22,7 @@ check('las 4 variables del Jurdan Test son ángulos (°) por lado', vars.filter(
 
 // Hoja con el mismo formato que el Excel: celdas combinadas (vacías) en la fila 1 y lados en la fila 2
 const grid = [
-  ['PLAYER', 'TOE-TOUCH TEST', 'JURDAN HAMS (SHIN ANGLE = TIBIA vs HORIZONTAL)', null, null, 'JURDAN PSOAS (THIGH ANGLE = FÉMUR vs HORIZONTAL)', null, null, 'JURDAN RECTUS FEMORIS (FÉMUR vs TIBIA)', null, null, 'JURDAN RESULTS', null, null],
+  ['PLAYER', 'TOE-TOUCH TEST', 'JURDAN HAMS (SHIN ANGLE = TIBIA vs HORIZONTAL)', null, null, 'JURDAN PSOAS (THIGH ANGLE = FEMUR vs HORIZONTAL)', null, null, 'JURDAN RECTUS FEMORIS (FEMUR vs TIBIA)', null, null, 'JURDAN RESULTS', null, null],
   [null, '(fingers-floor distance)', 'LEFT HAMS', 'RIGHT HAMS', 'ASYMMETRY', 'LEFT PSOAS', 'RIGHT PSOAS', 'ASYMMETRY', 'LEFT RF', 'RIGHT RF', 'ASYMMETRY', 'LEFT SHIN vs RIGHT THIGH', 'RIGHT SHIN vs LEFT THIGH', 'ASYMMETRY'],
   ['Jugador Uno', 0, 47, 57.8, 10.8, -11, -14, -3, 68, 65, -3, 61, 68.8, 7.8],
   ['Jugador Dos', -10, 67.6, 58, -9.6, -13, -14, -1, 56.4, 60, 3.6, 81.6, 71, -10.6],

@@ -56,7 +56,7 @@ check('las métricas con percentil son exactamente las cuatro pedidas', cmp.map(
 check('las cuatro llevan color y dirección «más alto es mejor»', cmp.every((r) => r.direction === 'higher' && r.ev.band !== null), JSON.stringify(cmp.map((r) => [r.key, r.direction, r.ev?.band])));
 check('la pendiente ya no se compara con la plantilla', !cmp.some((r) => r.key === 'slope'));
 const few = compareWithLaLiga({ profiles: profs.slice(0, 5), players: sq, anthropometry: an, playerId: 5, current: profs[4], minN: 10 });
-check('muestra insuficiente: sin percentil y con el motivo', few[0].ev.percentileStat === null && /Insufficient/.test(few[0].ev.reason));
+check('muestra insuficiente: sin percentil y con el motivo', few[0].ev.percentileStat === null && /Too few players/.test(few[0].ev.reason));
 const noMass = compareWithLaLiga({ profiles: profs, players: sq, anthropometry: [], playerId: 13, current: cur, minN: 10 });
 check('sin masa de nadie: Fo ÷ masa sin valor; Vo sí', noMass.find((r) => r.key === 'rel').value === null && noMass.find((r) => r.key === 'vo').value !== null);
 process.exit(fail);

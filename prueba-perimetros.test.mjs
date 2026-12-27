@@ -8,16 +8,16 @@ let failed = 0; const check = (n, c, x = '') => { console.log(`${c ? 'OK  ' : 'F
 
 // Un catálogo ya sembrado con la versión 5 (como el del usuario) recibe los perímetros sin tocar nada de lo editado.
 const db = D.createDb('per-1'); await D.initDb(db); await I.seedInitialCatalog(db);
-const t = (await db.tests.toArray()).find((x) => x.name === 'Perímetros');
+const t = (await db.tests.toArray()).find((x) => x.name === 'Perimeters');
 for (const v of await db.variables.where('testId').equals(t.id).toArray()) await db.variables.delete(v.id);
 await db.tests.delete(t.id);
 const cmj = (await db.tests.toArray()).find((x) => x.name === 'CMJ');
 await db.tests.update(cmj.id, { notes: 'nota del usuario' });
 await db.meta.put({ key: 'catalogSeeded', value: { version: 5 } });
 const r = await I.seedInitialCatalog(db);
-const t2 = (await db.tests.toArray()).find((x) => x.name === 'Perímetros');
+const t2 = (await db.tests.toArray()).find((x) => x.name === 'Perimeters');
 const vars = await db.variables.where('testId').equals(t2.id).toArray();
-check('migración v5→v6 añade el test Perímetros con 5 variables', r.migrado && t2.blockKey === 'perimetros' && vars.length === 5, JSON.stringify(r));
+check('migración v5→v6 añade el test Perimeters con 5 variables', r.migrado && t2.blockKey === 'perimetros' && vars.length === 5, JSON.stringify(r));
 check('nombres tal como los escribió el usuario, cm, por lado, sin dirección', ID.PERIMETERS.every((n) => vars.some((v) => v.name === n && v.unit === 'cm' && v.sides === 'LR' && v.direction === null && v.kind === 'raw')));
 check('lo editado por el usuario no se toca', (await db.tests.get(cmj.id)).notes === 'nota del usuario');
 const again = await I.seedInitialCatalog(db);

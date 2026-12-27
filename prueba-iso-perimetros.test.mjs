@@ -23,7 +23,7 @@ check('el iso-HOLD del tobillo no los lleva: es otro test', claveIso({ name: 'An
 check('ningún otro test los lleva', !esIsoConPerimetros({ name: 'CMJ' }) && !esIsoConPerimetros({ name: 'Run-Specific Hip Iso-Push' }));
 
 // ---- Los perímetros que pidió el usuario, y solo esos
-check('al knee le tocan los tres del muslo', PERIMETROS_ISO.knee.join('|') === 'MIDDLE THIGHT PERIMETER|10 CM ABOVE PATELLA PERIMETER|5 CM ABOVE PATELLA PERIMETER');
+check('al knee le tocan los tres del muslo', PERIMETROS_ISO.knee.join('|') === 'MIDDLE THIGH PERIMETER|10 CM ABOVE PATELLA PERIMETER|5 CM ABOVE PATELLA PERIMETER');
 check('al ankle le toca solo el máximo del gemelo', PERIMETROS_ISO.ankle.join('|') === 'MAXIMUM CALF PERIMETER');
 check('el perímetro del pliegue glúteo no entra en ninguno de los dos', ![...PERIMETROS_ISO.knee, ...PERIMETROS_ISO.ankle].includes(PERIMETERS[0]));
 check('todos los nombres existen en el catálogo de perímetros', [...PERIMETROS_ISO.knee, ...PERIMETROS_ISO.ankle].every((n) => PERIMETERS.includes(n)));
@@ -101,13 +101,13 @@ check('sin ningún dato no se inventa un eje', ejeLongitudinal({ global: { defin
 check('en el jurdan hams, más grados es más flexible', sentidoFlexibilidad({ name: JURDAN_HAMS }) === true);
 check('en el jurdan rectus femoris, más grados es más flexible', sentidoFlexibilidad({ name: JURDAN_RECTO }) === true);
 check('en jurdan results, más grados es más flexible', sentidoFlexibilidad({ name: 'JURDAN RESULTS' }) === true);
-check('en el jurdan psoas, más grados es MENOS flexible (el único al revés)', sentidoFlexibilidad({ name: 'JURDAN PSOAS (THIGH ANGLE = FÉMUR vs HORIZONTAL)' }) === false);
+check('en el jurdan psoas, más grados es MENOS flexible (el único al revés)', sentidoFlexibilidad({ name: 'JURDAN PSOAS (THIGH ANGLE = FEMUR vs HORIZONTAL)' }) === false);
 check("en el passive ely's, más centímetros es menos flexible", sentidoFlexibilidad({ name: "PASSIVE ELY'S TEST" }) === false);
 check('una variable que no es de flexibilidad no tiene sentido definido', sentidoFlexibilidad({ name: 'Peak Force' }) === null);
 
 check('hams 42 izq / 45 der: la menos flexible es la izquierda', ladoMenosFlexible({ name: JURDAN_HAMS }, 42, 45) === 'L');
 check('rectus 128 izq / 135 der: la menos flexible es la izquierda', textoMenosFlexible({ name: JURDAN_RECTO }, 128, 135) === 'menor flexibilidad en la izquierda');
-check('psoas 20 izq / 30 der: la menos flexible es la DERECHA (va al revés)', textoMenosFlexible({ name: 'JURDAN PSOAS (THIGH ANGLE = FÉMUR vs HORIZONTAL)' }, 20, 30) === 'menor flexibilidad en la derecha');
+check('psoas 20 izq / 30 der: la menos flexible es la DERECHA (va al revés)', textoMenosFlexible({ name: 'JURDAN PSOAS (THIGH ANGLE = FEMUR vs HORIZONTAL)' }, 20, 30) === 'menor flexibilidad en la derecha');
 check("ely's 18 izq / 9 der: la menos flexible es la izquierda (más centímetros, peor)", textoMenosFlexible({ name: "PASSIVE ELY'S TEST" }, 18, 9) === 'menor flexibilidad en la izquierda');
 check('con los dos iguales no se señala ninguna pierna', textoMenosFlexible({ name: JURDAN_HAMS }, 40, 40) === 'sin diferencia entre piernas');
 check('con una pierna sin medir no se señala nada', textoMenosFlexible({ name: JURDAN_HAMS }, 40, NaN) === null && ladoMenosFlexible({ name: JURDAN_HAMS }, 40, null) === undefined);

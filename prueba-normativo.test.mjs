@@ -82,7 +82,7 @@ check('y el percentil cambia según la referencia: por eso Déficits pide siempr
 
 // ---- Variables de dos lados: una sola referencia para las dos piernas, y asimetría con dirección «menos es mejor» ----
 const lp = cat.tests.find((t) => t.name === 'Single-Leg Leg Press 45° 8RM');
-const carga = cat.variables.find((v) => v.testId === lp.id && v.name === 'Carga máxima (kg)');
+const carga = cat.variables.find((v) => v.testId === lp.id && v.name === 'Max load (kg)');
 const bw = cat.variables.find((v) => v.testId === lp.id && v.name === '%BW');
 const sesLP = [];
 for (let i = 0; i < 12; i++) sesLP.push({ id: 100 + i, playerId: ids[i], testId: lp.id, date: '2026-11-10', time: '', values: { [carga.id]: { L: 40 + i, R: 42 + i } }, reps: {}, status: 'valid' });
