@@ -1,5 +1,5 @@
 {
-"version": "10i-1.46.0",
+"version": "10i-1.53.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -182,8 +182,8 @@
 "sha": "54e21ea6772f55dc"
 },
 "composite-perfil.js": {
-"bytes": 13675,
-"sha": "91fb1158b46cd335"
+"bytes": 13723,
+"sha": "adef12bdfb00e187"
 },
 "composite.js": {
 "bytes": 26365,
@@ -223,7 +223,7 @@
 },
 "db.js": {
 "bytes": 9980,
-"sha": "59d54bf4a64ea93a"
+"sha": "bb8cb7b0364b5b05"
 },
 "dominancia.js": {
 "bytes": 4058,
@@ -285,6 +285,10 @@
 "bytes": 9262,
 "sha": "c8063ccf300a1da8"
 },
+"hallazgos.js": {
+"bytes": 6627,
+"sha": "5cabbff871c3d853"
+},
 "hip-excel.js": {
 "bytes": 14850,
 "sha": "12c42617c00998eb"
@@ -340,6 +344,10 @@
 "jugadores.js": {
 "bytes": 20897,
 "sha": "8a6a75a2518dcd3e"
+},
+"lectura-base.js": {
+"bytes": 2560,
+"sha": "19137d151526453f"
 },
 "libs.js": {
 "bytes": 345181,
@@ -426,8 +434,8 @@
 "sha": "b2824a95e5fc084c"
 },
 "pages-cohen.js": {
-"bytes": 33767,
-"sha": "ef7c6333606e6f27"
+"bytes": 27798,
+"sha": "9d83413b953f1d20"
 },
 "pages-composite.js": {
 "bytes": 48590,
@@ -438,8 +446,8 @@
 "sha": "ed6e64d33f3da8c0"
 },
 "pages-deficits.js": {
-"bytes": 54679,
-"sha": "bbe8794a6439a3aa"
+"bytes": 57225,
+"sha": "81feba42f501f7b5"
 },
 "pages-dsieur.js": {
 "bytes": 7074,
@@ -458,8 +466,8 @@
 "sha": "3a46b52092f1f5af"
 },
 "pages-fiabilidad.js": {
-"bytes": 14437,
-"sha": "8ec1dde340d03296"
+"bytes": 18500,
+"sha": "11a82ff2b7f6f053"
 },
 "pages-fv.js": {
 "bytes": 34540,
@@ -478,8 +486,8 @@
 "sha": "44cb9272eec3af4c"
 },
 "pages-intervencion.js": {
-"bytes": 7317,
-"sha": "ac702c301fd7c34d"
+"bytes": 7611,
+"sha": "b43ea6111cee7889"
 },
 "pages-isoperim.js": {
 "bytes": 21050,
@@ -522,8 +530,8 @@
 "sha": "b168b2445201eea4"
 },
 "patrones.js": {
-"bytes": 7245,
-"sha": "2dd7458600af390b"
+"bytes": 18088,
+"sha": "712fcba9b8a1cc96"
 },
 "percentiles.js": {
 "bytes": 18618,
@@ -569,6 +577,10 @@
 "bytes": 1155,
 "sha": "fb0eddf7374049f5"
 },
+"salud-datos.js": {
+"bytes": 7172,
+"sha": "7dba8e98c87836bc"
+},
 "sesiones-edicion.js": {
 "bytes": 8115,
 "sha": "beba403251ff97c4"
@@ -578,8 +590,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 154160,
-"sha": "ddd61f8bfdde95c7"
+"bytes": 155563,
+"sha": "47b35f664c7abd7a"
 },
 "teamwide.js": {
 "bytes": 23342,
@@ -612,6 +624,10 @@
 "vision_wasm_nosimd_internal.js": {
 "bytes": 209735,
 "sha": "abe9b6fbeaf86fcb"
+},
+"vista-compensacion.js": {
+"bytes": 7684,
+"sha": "f62f6b0467d36962"
 },
 "vista-percentiles.js": {
 "bytes": 24647,

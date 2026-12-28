@@ -75,5 +75,44 @@ const vistas = files.filter((f) => f.startsWith('vista-'));
   check('la red distingue si lo que ha fallado es un cuadro o la pantalla entera', /ambito === 'tarjeta'/.test(comp));
 }
 
+// ---------- TRINQUETE: las importaciones de pantalla a pantalla solo pueden BAJAR (27/12/2026) ----------
+//
+// Por qué existe esta comprobación, escrito para quien la lea dentro de un año:
+//
+// La auditoría de arquitectura del 22/12/2026 señaló como problema número uno que las pantallas se usaban unas a otras como biblioteca de
+// componentes, y dejó la regla: «una pantalla importa componentes, nunca otra pantalla». Importar una pantalla entera para reutilizar un
+// cuadro se trae su cargador de datos, sus filtros y sus dependencias, y abre la puerta a ciclos de importación —que hoy siguen siendo cero
+// y son lo más caro de deshacer—.
+//
+// Esa regla quedó ESCRITA pero no VIGILADA, y el 27/12/2026 se incumplió: la pestaña Déficits acabó importando `pages-cohen.js` para
+// reutilizar un cuadro. No falló nada, porque nada lo miraba. El usuario no programa, así que no puede ser él quien cace esto; y la memoria
+// de quien escribe el código tampoco puede sostenerlo. Por eso va aquí, que es donde el proyecto pone las reglas que importan.
+//
+// No se pueden prohibir de golpe: quedan 34 legítimas, pendientes de ir migrando a la capa `vista-*`. Así que el número solo puede bajar.
+// CUANDO BAJES EL NÚMERO, baja también esta constante en el mismo cambio: es lo que impide que el margen ganado se vuelva a gastar.
+{
+  const MAXIMO_PANTALLA_A_PANTALLA = 34;
+  const cruces = pantallas.flatMap((f) => dep(f).filter((d) => d.startsWith('pages-')).map((d) => `${f} → ${d}`));
+  check('ninguna pantalla importa más pantallas que las ya conocidas: el número solo puede bajar',
+    cruces.length <= MAXIMO_PANTALLA_A_PANTALLA,
+    cruces.length > MAXIMO_PANTALLA_A_PANTALLA
+      ? `hay ${cruces.length} y el tope es ${MAXIMO_PANTALLA_A_PANTALLA}. Las nuevas: saca el componente compartido a un módulo «vista-*» y que lo importen las dos pantallas, en vez de que una importe a la otra.`
+      : `${cruces.length} de ${MAXIMO_PANTALLA_A_PANTALLA}`);
+  // La otra mitad del trinquete: si alguien migra componentes y no baja el tope, el margen queda abierto para que se vuelva a llenar sin
+  // que nadie se entere. Esta comprobación obliga a cerrarlo en el mismo cambio.
+  check('y si han bajado, el tope de esta prueba se ha bajado con ellas',
+    cruces.length === MAXIMO_PANTALLA_A_PANTALLA,
+    cruces.length < MAXIMO_PANTALLA_A_PANTALLA ? `ahora hay ${cruces.length}: baja MAXIMO_PANTALLA_A_PANTALLA a ${cruces.length} en esta misma prueba` : '');
+  // Déficits fue el incumplimiento concreto del 27/12/2026, y queda clavado para que no vuelva por el mismo sitio.
+  check('Déficits no importa ninguna pantalla para pintar sus cuadros compartidos',
+    !dep('pages-deficits.js').some((d) => d.startsWith('pages-') && d !== 'pages-asimetrias.js'),
+    dep('pages-deficits.js').filter((d) => d.startsWith('pages-')).join(', '));
+  // La capa que tiene que crecer. Si un día está vacía, es que la migración se ha abandonado.
+  check('la capa «vista-*» existe y es donde viven los componentes compartidos', vistas.length >= 4, `${vistas.length} módulos: ${vistas.join(', ')}`);
+  check('y ningún módulo «vista-*» importa una pantalla: sería el mismo enredo con otro nombre',
+    !vistas.some((f) => dep(f).some((d) => d.startsWith('pages-'))),
+    vistas.filter((f) => dep(f).some((d) => d.startsWith('pages-'))).join(', '));
+}
+
 console.log(failed ? `\n${failed} comprobaciones han fallado` : '\nTodas las comprobaciones han pasado');
 process.exit(failed ? 1 : 0);

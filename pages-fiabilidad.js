@@ -12,11 +12,13 @@ import { useApp } from './context.js';
 import { Card, Msg, useLoad } from './componentes.js';
 import { Copiable } from './copiar.js';
 import { dn } from './nombres.js';
+import { playerLabel } from './jugadores.js';
 import { nf } from './util.js';
 import { isViewable } from './relativos.js';
 import * as EX from './excentrica.js';
 import { asimetriaCohen } from './percentiles.js';
 import { isAsymVariable } from './catalogo.js';
+import { valoresSospechosos, sesionesDuplicadas, variablesSinCriterio, FACTOR_SOSPECHA } from './salud-datos.js';
 import { Calidad } from './ruido-ui.js';
 import * as RU from './ruido.js';
 
@@ -44,6 +46,16 @@ export function Fiabilidad({ query = {}, setQ = null }) {
     // Primero lo que peor se porta: es lo que hay que saber.
     return out.sort((a, b) => (b.calidad?.ratio ?? -1) - (a.calidad?.ratio ?? -1));
   }, [data, ventana]);
+
+  // ---- SALUD DE LOS DATOS (28/12/2026). Va en esta pantalla porque contesta a la misma pregunta que el resto: cuánto me puedo fiar de estos
+  // números. La diferencia es que arriba el enemigo es el ruido de medida y aquí es un dato concreto que está moviendo el listón de todos.
+  // El nombre se resuelve con `playerLabel`, el mismo de todo el dashboard, para que un jugador se llame igual en todas las pantallas.
+  const nombreJugador = (id) => { const p = (data?.players ?? []).find((x) => x.id === id); return p ? playerLabel(p) : `#${id}`; };
+  const salud = useMemo(() => (data ? {
+    sospechosos: valoresSospechosos(data),
+    duplicadas: sesionesDuplicadas(data),
+    sinCriterio: variablesSinCriterio(data),
+  } : null), [data]);
 
   // ---- LA PUERTA DE LA FASE EXCÉNTRICA (23/12/2026). Dos preguntas distintas, y con los datos del usuario solo una tiene respuesta:
   //   1. ¿Se estrecharía el SUELO DE RUIDO? No se puede saber sin parejas de sesiones próximas, y el SL CMJ casi nunca las tiene.
@@ -160,6 +172,40 @@ export function Fiabilidad({ query = {}, setQ = null }) {
       <p class="muted">The ${nf(puerta.cfg.sugeridoVel, 2)} m/s threshold is the one the authors <em>suggest</em>, not a validated cut-off:
         their words are «we propose it as a potential target». There is no countermovement depth criterion because the article proposes
         none, and a number put there by the dashboard would look like theirs.</p>
+    <//>` : null}
+    ${salud && (salud.sospechosos.length || salud.duplicadas.length || salud.sinCriterio.length) ? html`<${Card} titulo="Data health">
+      <p>The asymmetry grades come from the <strong>mean + SD</strong> across all your players, which is Daniel Cohen's convention and is not going to change. But a
+        mean and a standard deviation move with a single extreme value, so one record can raise the bar for everybody. Nothing here is excluded
+        automatically: a strange value can be a bad measurement or the finding of the year, and that is not the dashboard's call.</p>
+
+      ${salud.sospechosos.length ? html`<h4 class="sec-titulo">Values far from their own variable</h4>
+      <p class="muted">At or above ${FACTOR_SOSPECHA}× the median of that variable, magnitudes only. <strong>Asymmetries are never listed here</strong>: a real
+        50 % asymmetry sits far above its median by definition, and flagging it would be asking you to delete your best findings.</p>
+      <div class="table-wrap alto-limitado"><table>
+        <thead><tr>
+          <th scope="col">Test · variable</th><th scope="col" class="num">Value</th><th scope="col" class="num">× median</th>
+          <th scope="col">Player · date</th><th scope="col">HIGH threshold if you excluded it</th>
+        </tr></thead>
+        <tbody>${salud.sospechosos.map((r) => {
+    const sube = r.umbrales.altaSin > 0 ? (100 * (r.umbrales.alta - r.umbrales.altaSin)) / r.umbrales.altaSin : 0;
+    return html`<tr key=${`${r.variableId}-${r.playerId}-${r.fecha}-${r.lado}-${r.valor}`}>
+          <th scope="row">${dn(r.test)} · ${dn(r.variable)}</th>
+          <td class="num">${nf(r.valor, 0)}${r.unidad ? html` <small class="muted">${r.unidad}</small>` : null}</td>
+          <td class="num">${nf(r.veces, 1)}</td>
+          <td>${nombreJugador(r.playerId)} <small class="muted">${r.fecha ?? ''}${r.lado !== 'S' ? ` · ${r.lado}` : ''}</small></td>
+          <td>${nf(r.umbrales.alta, 0)} → <strong>${nf(r.umbrales.altaSin, 0)}</strong> ${sube >= 1 ? html`<span class="status warn">−${nf(sube, 0)} %</span>` : html`<span class="muted">barely moves it</span>`}</td>
+        </tr>`;
+  })}</tbody>
+      </table></div>` : null}
+
+      ${salud.duplicadas.length ? html`<h4 class="sec-titulo">The same session recorded twice</h4>
+      <p class="muted">Same player, same test, same day. One of the two is usually left over, but which one is yours to say.</p>
+      <ul>${salud.duplicadas.map((x) => html`<li key=${`${x.playerId}-${x.testId}-${x.fecha}`}>${nombreJugador(x.playerId)} · ${dn(x.test)} · ${x.fecha} <strong>×${x.n}</strong></li>`)}</ul>` : null}
+
+      ${salud.sinCriterio.length ? html`<h4 class="sec-titulo">Variables with data that cannot be graded</h4>
+      <p class="muted">No direction and no scale of their own, so the dashboard does not know whether more is better or worse and leaves them out of
+        every percentile. Asymmetries are not listed: having no direction is correct for them.</p>
+      <ul>${salud.sinCriterio.map((x) => html`<li key=${x.variableId}>${dn(x.test)} · <strong>${dn(x.variable)}</strong></li>`)}</ul>` : null}
     <//>` : null}
   </div>`;
 }

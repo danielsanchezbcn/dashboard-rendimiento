@@ -10,7 +10,7 @@ import { useLoad, Card, useRunner, Msg } from './componentes.js';
 import { listCatalog } from './catalogo.js';
 import { BotonesImagen } from './copiar.js';
 import { playerLabel } from './jugadores.js';
-import { patronesDe, resolutoresDe } from './patrones.js';
+import { patronesDeJugador } from './hallazgos.js';
 import { veredictosDeSaltos } from './comparacion-saltos.js';
 import { filasIntervencion, trocearNegritas, partesEtiqueta, leerIntervencion, guardarIntervencion, textosAutomaticos, aplicaAutomatico, TITULO_BLOQUE } from './intervencion.js';
 import { cargarDatosDeficits, calcularDeficits } from './pages-deficits.js';
@@ -58,9 +58,11 @@ export function PropuestaIntervencion({ player }) {
     try {
       const datos = await cargarDatosDeficits(db, player);
       const def = calcularDeficits(datos, { player });
-      // Los patrones se calculan con los MISMOS hallazgos que pinta la pestaña Déficits (27/12/2026): si un patrón sale en una pantalla, sale en
-      // la otra, porque los dos leen `def.filas`. Dos cálculos distintos acabarían siendo dos definiciones de «sistemático».
-      const patrones = patronesDe({ filas: def.filas, ...resolutoresDe(datos.catalog) });
+      // Los patrones salen de la MISMA puerta que los de la pestaña Déficits (`patronesDeJugador`), no de un cálculo parecido al lado.
+      // Esto estuvo mal unas horas el 27/12/2026 y conviene que quede escrito: aquí se llamaba a `patronesDe` con una sola fuente de hallazgos
+      // mientras Déficits ya le pasaba tres, así que las dos pantallas daban patrones distintos para el mismo jugador y nada fallaba. El
+      // comentario que había aquí afirmaba que leían lo mismo, y había dejado de ser verdad. Por eso ahora hay una función y no dos llamadas.
+      const { patrones } = patronesDeJugador({ data: datos, deficits: def, playerId: player.id });
       const saltos = veredictosDeSaltos({ catalog: datos.catalog, refs: datos.refs, playerId: player.id, minN: datos.minN });
       const propuesta = textosAutomaticos({ ...def, hipTest: datos.hip?.test ?? null, tobTest: datos.tob?.test ?? null }, datos.catalog, patrones, saltos);
       const { textos: nuevos, tocadas } = aplicaAutomatico(borrador ?? {}, propuesta);

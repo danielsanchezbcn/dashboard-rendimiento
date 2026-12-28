@@ -32,8 +32,11 @@ import { claveRuido } from './ruido.js';
 import { buildHash } from './rutas.js';
 import { fmtDay } from './fechas.js';
 import { dn, mismoTest } from './nombres.js';
-import { patronesDe, resolutoresDe } from './patrones.js';
+import { patronesDeJugador } from './hallazgos.js';
+import { leerBase } from './lectura-base.js';
 import { veredictosDeSaltos } from './comparacion-saltos.js';
+import { TablaCompensacionCapacidad } from './vista-compensacion.js';
+import { MANIFESTACIONES_SALTO } from './catalogo.js';
 import { deficitsHip, ultimaValoracion, valoracionPrevia, UMBRAL_ROM, GRADOS_ROM, bandaDeGrado } from './hip.js';
 import { testHip, PERFIL_TOBILLO } from './hip-excel.js';
 import { deficitsTobillo, textoTramos, redondea as redondeaCm, UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
@@ -42,7 +45,7 @@ import { defBanda, BANDAS_COHEN, textoSd } from './cohen.js';
 // Qué grados de Cohen entran en Déficits. Decisión del usuario (3/12/2026), sabiendo el número: con ~20 asimetrías y 22 jugadores, solo HIGH marca al
 // 17 % en cada variable y HIGH + MOD HIGH al 28 %; el criterio anterior (percentil ≤ 35) marcaba al 36 %.
 const BANDAS_DEFICIT = ['alta', 'mod-alta'];
-import { ratioIso, esHallazgoRatio, tramoDeRatio, ladoDelTramo, textoTramosRatio, concordanciaSegmento, textoConcordancia, variableRelativa, perimetrosDe, KNEE_ISO, ANKLE_ISO, RATIO_VERDE } from './iso-perimetros.js';
+import { ratioIso, esHallazgoRatio, tramoDeRatio, ladoDelTramo, textoTramosRatio, variableRelativa, KNEE_ISO, ANKLE_ISO, RATIO_VERDE } from './iso-perimetros.js';
 
 // «Latest» primero y por defecto en todas las pantallas (16/11/2026)
 // 23/12/2026: copia local de `nf` sustituida por la compartida de util.js. Había DIECISIETE, con tres decimales por defecto distintos
@@ -167,35 +170,48 @@ function PanelCompositeDeficits({ qs, umbral, base }) {
   </section>`;
 }
 
-// Los veredictos del cruce entre el salto bilateral y el unilateral. Van ANTES que los patrones porque son el hallazgo más específico que tiene el
-// dashboard: dos pruebas distintas mirando la misma cualidad y poniéndose de acuerdo (o no) sobre qué pierna. El cuadro completo, con las cinco
-// medidas y sus ocho veredictos posibles, sigue estando en el CMJ; aquí solo salen los que son un hallazgo.
-function PanelVeredictosSalto({ hallazgos }) {
-  if (!hallazgos?.length) return null;
-  return html`<section class="deficits-veredictos">
-    <h4 class="sec-titulo">Bilateral vs single-leg jump</h4>
-    ${/* La muestra de color va DELANTE DEL TÍTULO, no como borde del bloque: un borde izquierdo sangra el párrafo y entonces el texto deja de
-         ocupar el ancho del cuadro, que es un defecto que este proyecto ya tenía vigilado desde el 16/11/2026 y que esta pantalla volvió a
-         introducir. Además así es como el resto del dashboard hace sus leyendas: muestra primero, texto alineado a la izquierda. */ ''}
-    <ul class="veredictos-lista">${hallazgos.map((h) => html`<li key=${h.clave + (h.variable?.id ?? '')} class="veredicto">
-      <p class="veredicto-cab"><span class=${`marca-banda ver-${h.def?.banda ?? 'gris'}`} aria-hidden="true"></span><strong>${h.def?.titulo ?? h.clave}</strong>
-        <span class="veredicto-var">${dn(h.variable?.name) ?? ''}</span></p>
-      <p class="muted">${h.lectura}</p>
-    </li>`)}</ul>
-  </section>`;
-}
-
+// `PanelVeredictosSalto` vivió aquí unas horas el 27/12/2026 y se retiró a petición del usuario: reempaquetaba en una lista lo que el cuadro
+// «Compensation or capacity?» ya dice mejor en una tabla. Ese cuadro es ahora el cierre de Fast Dynamic Strength, más abajo.
 // Los patrones, arriba del todo. Un patrón no sustituye a sus hallazgos —siguen cada uno en su test, más abajo—: dice que juntos pesan más.
 function PanelPatrones({ patrones }) {
   if (!patrones?.length) return null;
   return html`<section class="deficits-patrones">
     <h4 class="sec-titulo">Findings that repeat</h4>
-    <p class="muted">A deficit that shows up in more than one test of the same zone, on the same leg, is worth more attention than any of them on its
-      own. Two different tests are enough; two variables of the same test are not, because they are largely the same measurement.</p>
+    <p class="muted">A finding that shows up in more than one place, on the same leg, is worth more attention than any of them on its own. Two
+      different tests are enough; two variables of the same test are not, because they are largely the same measurement. Where a test has several
+      asymmetries, they have to agree: all to one side, or at least two more to one side than the other. Which side to load first is a separate
+      question, answered below.</p>
     <ul class="patrones-lista">${patrones.map((p) => html`<li key=${p.clave} class="patron">
-      <p class="patron-cab"><span class=${`marca-banda pat-${p.tipo}`} aria-hidden="true"></span><strong>${p.titulo}</strong><span class="patron-n">${p.nTests} tests</span></p>
+      <p class="patron-cab"><span class=${`marca-banda pat-${p.tipo}${p.lado ? ` lado-${p.lado}` : ''}`} aria-hidden="true"></span><strong>${p.titulo}</strong>${p.lado ? html`<span class=${`patron-lado asim-${p.lado.toLowerCase()}`}>${p.lado === 'L' ? 'LEFT' : 'RIGHT'}</span>` : null}<span class="patron-n">${p.nTests} tests</span></p>
       <p class="muted">${p.texto}</p>
       <p class="muted patron-cuales">${[...new Set(p.hallazgos.map((h) => dn(h.test?.name)))].join(' · ')}</p>
+    </li>`)}</ul>
+  </section>`;
+}
+
+// Por qué lado cargar, zona por zona (28/12/2026).
+//
+// Esto NO es el panel de patrones con otro nombre, y la diferencia importa. Aquel contestaba «¿hay aquí un problema sistemático?» y para eso había
+// que demostrarlo. Este contesta la pregunta práctica del usuario —por qué lado empezar la búlgara, dónde meter una serie más— donde equivocarse
+// cuesta una serie. Por eso un solo hallazgo ya orienta, y por eso aparece el estado que faltaba: cuando los hallazgos se contradicen se dice que
+// NO hay lado claro, en lugar de sacar dos avisos opuestos como hacía el patrón de zona que esto sustituye.
+function PanelLadoPorZona({ lados }) {
+  if (!lados?.length) return null;
+  const chip = (l) => html`<span class=${`patron-lado asim-${l.lado.toLowerCase()}`}>${l.lado === 'L' ? 'LEFT' : 'RIGHT'}</span>`;
+  return html`<section class="deficits-lados">
+    <h4 class="sec-titulo">Which side to load first</h4>
+    <p class="muted">Training orientation, not a diagnosis: which side to start on, or where to add a set. Getting it wrong costs one set, so a
+      single finding is enough to lean on. Where the findings disagree, it says so instead of naming a side. Zones with nothing to say do not appear.</p>
+    <ul class="lados-lista">${lados.map((l) => html`<li key=${l.zona} class=${`lado-zona est-${l.estado}`}>
+      <p class="lado-cab">
+        ${/* Mismo patrón que el panel de patrones: la clase de lado solo se añade cuando HAY lado. Sin lado claro el cuadrito no recibe color,
+             y eso es deliberado: pintarlo sugeriría una pierna, que es justo lo que este estado existe para no hacer. El aspecto de ese caso lo
+             da `est-mixto`, en el elemento de la lista. */ ''}
+        <span class=${`marca-banda${l.lado ? ` lado-${l.lado}` : ''}`} aria-hidden="true"></span>
+        <strong>${l.zona}</strong>${l.lado ? chip(l) : html`<span class="patron-lado muted">NO CLEAR SIDE</span>`}
+      </p>
+      <p class="muted">${l.texto}</p>
+      <p class="muted patron-cuales">${[...new Set(l.hallazgos.map((h) => dn(h.test?.name)))].join(' \u00b7 ')}</p>
     </li>`)}</ul>
   </section>`;
 }
@@ -338,13 +354,10 @@ const Criterio = ({ texto }) => html`<p class="deficit-criterio muted">${texto}<
 // Carga y cálculo de los déficits de un jugador. Vivía dentro del componente; desde el 15/12/2026 vive aquí porque lo usan DOS pantallas: esta y el
 // botón de automatizar de Specific Intervention Proposal. Escrito dos veces, acabarían siendo dos criterios distintos de «déficit», que es justo lo
 // que el proyecto ya ha pagado otras veces. Ni una cuenta cambia: el cuerpo es el que estaba.
-export async function cargarDatosDeficits(db, player) {
-    const catalog = await listCatalog(db);
-    const [allSessions, players, records, positions, mn, anthropometry] = await Promise.all([
-      db.sessions.toArray(), db.players.toArray(), db.playerPositions.toArray(), listPositions(db), getSetting(db, 'percentileMinN'), db.anthropometry.toArray(),
-    ]);
-    const minN = Number.isInteger(mn) && mn >= 1 ? mn : MIN_N_DEFAULT;
-    const anth = withReferenceWeights(anthropometry, players);
+export async function cargarDatosDeficits(db, player, crudo = null) {
+    // `crudo` es la lectura de base ya hecha por quien llama. Sin ella se lee aquí, igual que siempre: el botón de automatizar de la propuesta de
+    // intervención llama sin nada y no se entera de este cambio.
+    const { catalog, allSessions, players, records, positions, minN, anth } = crudo ?? await leerBase(db);
     const conDatos = new Set(allSessions.filter((s) => s.playerId === player.id).map((s) => s.testId));
     const porTest = new Map();
     for (const s of allSessions) (porTest.get(s.testId) ?? porTest.set(s.testId, []).get(s.testId)).push(s);
@@ -386,18 +399,25 @@ export function Deficits({ player }) {
   const { db, version } = useApp();
   const [base, setBase] = useState('last');
   const [umbral, setUmbral] = useState(35);
-  const { data, error } = useLoad(async () => {
-    return cargarDatosDeficits(db, player);
+  // 28/12/2026 — UNA SOLA LECTURA DE LA BASE PARA LAS DOS COSAS. Esta pantalla tenía dos cargadores independientes y cada uno leía la base entera:
+  // el suyo y el del bloque COMPOSITE que se añadió el 27/12. Medido con la base real, eso era una pasada de más sobre 3.383 sesiones.
+  //
+  // Siguen siendo dos cargadores distintos —el del COMPOSITE lee además los perfiles carga-velocidad y su configuración— pero ahora comparten la
+  // lectura de las seis tablas comunes y se construyen EN PARALELO, así que esto no serializa nada: se quita trabajo, no se añade espera.
+  //
+  // `cargarDatosDeficits` conserva su firma de siempre para el botón de automatizar del informe, que llama sin la lectura previa.
+  const { data: todo, error } = useLoad(async () => {
+    const crudo = await leerBase(db);
+    const [d, c] = await Promise.all([cargarDatosDeficits(db, player, crudo), cargarDatosComposite(db, player, null, crudo)]);
+    return { d, c };
   }, [db, player.id, version]);
-  // El COMPOSITE se carga APARTE y no dentro de `cargarDatosDeficits`: ese cargador lo comparte el botón de automatizar del informe, que hoy no
-  // necesita las cualidades, y meterlo allí le costaría una lectura entera de la base a cada pulsación sin que nadie la use.
-  const { data: dcomp } = useLoad(async () => cargarDatosComposite(db, player), [db, player.id, version]);
+  const data = todo?.d ?? null, dcomp = todo?.c ?? null;
   if (error) return html`<p class="status fail">${error}</p>`;
   if (!data) return html`<p>Computing deficits…</p>`;
   const { catalog, refs, minN, hip, hipSesion, hipPrevia, tob, tobSesion, tobPrevia, asimNme } = data;
   const nAsimNme = (asimNme ?? []).reduce((n, b) => n + b.filas.length, 0);
-  const { filas, sinMuestra, hipDef, tobDef, umbral: u } = calcularDeficits(data, { player, base, umbral });
-  const patrones = patronesDe({ filas, ...resolutoresDe(catalog) });
+  const deficits = calcularDeficits(data, { player, base, umbral });
+  const { filas, sinMuestra, hipDef, tobDef, umbral: u } = deficits;
   // Las seis cualidades con la MISMA base que el resto de la pestaña. Los umbrales y pesos salen del ajuste del usuario, como en la ficha.
   const comp = dcomp ? perfilComposite({ data: dcomp, umbrales: { ...UMBRALES_DEFAULT, ...(dcomp.cfg?.umbrales ?? {}) }, pesos: dcomp.cfg?.pesos ?? {}, base }) : null;
   // Los veredictos del cuadro CMJ vs SL CMJ (27/12/2026). No se recalculan aquí: la función vive en `comparacion-saltos.js` y la usan también el
@@ -422,17 +442,11 @@ export function Deficits({ player }) {
   const ratio = paKnee && paAnkle ? ratioIso(valoresDe(paKnee), valoresDe(paAnkle)) : null;
   const fechaRatio = [paKnee?.L?.date, paKnee?.R?.date, paAnkle?.L?.date, paAnkle?.R?.date].filter(Boolean).sort().at(-1) ?? null;
   const hallazgosRatio = ratio ? filasRatio({ ratio, fecha: fechaRatio }) : [];
-  // Concordancia por segmento: se mira con la MISMA base que el resto de la tabla, porque explica las filas que hay encima.
-  const concordancias = ['knee', 'ankle'].map((clave) => {
-    const isoTest = clave === 'knee' ? kneeTest : ankleTest, isoVar = clave === 'knee' ? kneeVar : ankleVar;
-    const perim = perimetrosDe(catalog, clave);
-    if (!isoTest || !isoVar || !perim?.test || !perim.variables?.length) return null;
-    const fza = porLado(isoTest, isoVar, base);
-    const perimetros = perim.variables.map((v) => { const m = porLado(perim.test, v, base); return { etiqueta: dn(v.name), L: { valor: m?.L?.value ?? null }, R: { valor: m?.R?.value ?? null } }; });
-    const c = concordanciaSegmento({ fuerza: { L: { valor: fza?.L?.value ?? null }, R: { valor: fza?.R?.value ?? null } }, perimetros });
-    const texto = textoConcordancia(c, clave === 'knee' ? 'thigh' : 'calf');
-    return texto ? { clave, testId: perim.test.id, texto } : null;
-  }).filter(Boolean);
+  // 27/12/2026 — UNA SOLA PUERTA. Los patrones y la concordancia fuerza/perímetro salen juntos de `hallazgos.js`, que es también quien se los da a
+  // la propuesta de intervención. Mientras cada pantalla se los montaba por su cuenta, Déficits leía tres fuentes de hallazgos e Intervención
+  // una: las dos decían «sistemático» queriendo decir cosas distintas, y nada fallaba. La concordancia se calcula aquí una vez y se usa dos —el
+  // aviso de arriba y la frase bajo la tabla—, así que no pueden discrepar.
+  const { patrones, concordancias, lados } = patronesDeJugador({ data, deficits, playerId: player.id, base });
 
   const ordenLado = (f) => (f.tipo === 'asimetria' ? 2 : f.side === 'L' ? 0 : f.side === 'R' ? 1 : 3);
   const mName = (t) => catalog.manifestations.find((m) => m.id === t.manifestationId)?.name ?? null;
@@ -510,13 +524,17 @@ export function Deficits({ player }) {
          sesenta hallazgos sueltos y después descubrir que tres de ellos eran el mismo problema es el orden equivocado. No recalcula nada: lee las
          mismas `filas` que pinta la tabla. */ ''}
     <${PanelCompositeDeficits} qs=${comp?.qs ?? []} umbral=${u} base=${base} />
-    <${PanelVeredictosSalto} hallazgos=${saltos?.hallazgos ?? []} />
     <${PanelPatrones} patrones=${patrones} />
+    <${PanelLadoPorZona} lados=${lados} />
     ${!bloques.length && !nNme
       ? html`<p class="muted">No variable of this player has a La Liga percentile at or below ${u} with this base, and there are no NME findings by clinical criterion or by between-leg difference. Only variables with a better/worse direction and with at least ${minN} players in the reference are considered.</p>`
       : bloques.map((b) => html`<${Plegable} key=${b.key} nivel="bloque" clase="asim-h-bloque" titulo=${b.nombre} extra=${`${b.grupos.reduce((n, g) => n + g.tests.length, 0)} test(s)`}>
         ${b.grupos.map((g) => html`<${Plegable} key=${g.g ?? '-'} nivel="sub" clase="asim-h-sub" titulo=${g.g ?? 'No manifestation'}>
-          ${g.tests.map((x) => html`<${Plegable} key=${x.test.id} nivel="test" clase="asim-h-test"
+          ${/* 27/12/2026 — EL BLOQUE «Compensation or capacity?» VA AQUÍ, al final de Fast Dynamic Strength, exactamente igual que en Asimetrías.
+             Sustituye al panel «Bilateral vs single-leg jump» que se montó esta tarde: el usuario lo rechazó con razón —«la forma como se muestra
+             la información no aporta respecto a la original»—, porque reempaquetaba en una lista lo que el cuadro ya dice mejor en una tabla.
+             Es el MISMO componente que usa Asimetrías, no una copia: un veredicto no puede depender de en qué pantalla se mire. */ ''}
+        ${g.tests.map((x) => html`<${Plegable} key=${x.test.id} nivel="test" clase="asim-h-test"
             titulo=${html`<strong>${dn(x.test.name)}</strong>${zName(x.test) ? html` <span class="muted">· ${zName(x.test)}</span>` : null}`}
             extra=${html`<a href=${x.href ?? href({ test: x.test, variable: x.grupos[0][0].variable })} onClick=${(e) => e.stopPropagation()}>ver test</a>`}>
             <${TablaDeficits} filas=${x.ratio ?? filasPercentil(x.grupos)} base=${base} />
@@ -524,6 +542,12 @@ export function Deficits({ player }) {
                  segmento, se dice aquí, bajo la tabla de perímetros. Es una coincidencia de lado, no una causa: un perímetro no es masa muscular. */ ''}
             ${concordancias.filter((c) => c.testId === x.test.id).map((c) => html`<p key=${c.clave} class="deficit-concordancia">${c.texto}</p>`)}
           <//>`)}
+        ${MANIFESTACIONES_SALTO[0] === g.g && saltos?.perfil ? html`<section class="asim-cierre">
+          <h4 class="sec-titulo">Compensation or capacity?</h4>
+          <p class="muted">The same measure in the bilateral jump and in the single-leg jump. The bilateral jump cannot separate the two possible
+            causes of an asymmetry; the unilateral one supplies the other half.</p>
+          <${TablaCompensacionCapacidad} player=${player} perfil=${saltos.perfil} minN=${minN} />
+        </section>` : null}
         <//>`)}<//>`)}
     ${bloqueNme}
     ${/* 30/11/2026, pedido del usuario: «es un bloque únicamente de déficits, lo que está bien no se menciona». Lo que se exploró y salió bien se
