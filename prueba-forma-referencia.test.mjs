@@ -77,7 +77,9 @@ const NO_SON_PERCENTILES = {
 {
   const VEREDICTOS = {
     'pages-fatiga.js': ['grado-band g-${d.banda}', "grado-band g-${sr.clase === 'ideal'", 'grado-band g-${b.banda}'],
-    'pages-cohen.js': ["'grado-band g-' + banda", "'grado-band g-' + x.def_veredicto.banda"],
+    // 27/12/2026: estas dos insignias vivían en `pages-cohen.js` y se mudaron a `vista-compensacion.js` al sacar «Compensation or capacity?»
+    // a la capa de componentes compartidos. La comprobación sigue siendo la misma y sobre el mismo código: solo cambia dónde vive.
+    'vista-compensacion.js': ["'grado-band g-' + banda", "'grado-band g-' + x.def_veredicto.banda"],
   };
   for (const [f, trozos] of Object.entries(VEREDICTOS)) {
     const src = lee(f);
