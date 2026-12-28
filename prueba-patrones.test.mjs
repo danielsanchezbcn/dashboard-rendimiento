@@ -2,7 +2,7 @@
 //
 // Lo que se protege no es el texto: es la DEFINICIÓN. Un patrón que cuente filas en vez de tests, o que junte dos piernas distintas, diría que hay
 // un problema donde no lo hay, y esta pantalla existe precisamente para que el usuario se fíe de lo que marca.
-import { patronesDe, ladoDebil, resolutoresDe, MIN_TESTS_PATRON, MANIFESTACIONES_SALTO, ZONA_RODILLA, otroLado, consistencia, MARGEN_CONSISTENCIA, ladoPorZona } from './patrones.js';
+import { patronesDe, ladoDebil, resolutoresDe, MIN_TESTS_PATRON, MANIFESTACIONES_SALTO, ZONA_RODILLA, otroLado, consistencia, MARGEN_CONSISTENCIA } from './patrones.js';
 import { VEREDICTOS, VEREDICTOS_HALLAZGO, esHallazgoVeredicto } from './comparacion-saltos.js';
 import { hallazgosDe } from './hallazgos.js';
 
@@ -40,27 +40,13 @@ const cmj = T(6, 'CMJ', 3), dj = T(7, 'DL Drop Jump 30 cm', 4);
   check('otroLado es simétrico y no inventa un lado donde no hay', otroLado('L') === 'R' && otroLado('R') === 'L' && otroLado(null) === null);
 }
 
-// ---------- El patrón de zona YA NO EXISTE (28/12/2026) ----------
-//
-// Se retiró tras validarlo con los 135 jugadores reales: marcaba al 28 % de la plantilla y, barajando al azar a qué pierna apunta cada hallazgo,
-// al 27 %. Acertaba igual que una moneda. Y agrupaba por zona Y LADO, así que 26 de los 38 jugadores señalados recibían la misma zona avisada
-// hacia las DOS piernas a la vez. Esta comprobación existe para que no vuelva por descuido: lo que esa información contesta ahora es la pregunta
-// práctica del usuario —por qué lado cargar— y vive en `ladoPorZona`, con un estado explícito para cuando no hay lado claro.
-{
-  const r = pats([val(ank1, V('a'), 'L'), val(ank2, V('b'), 'L')]);
-  check('dos tests de la misma zona y el mismo lado ya NO producen un patrón', r.every((p) => p.tipo !== 'zona'), JSON.stringify(r.map((p) => p.tipo)));
-  check('ninguna regla de patrones emite ya el tipo «zona»',
-    !pats([val(ank1, V('a'), 'L'), val(ank2, V('b'), 'L'), val(knee1, V('c'), 'R')]).some((p) => p.tipo === 'zona'));
-}
-
 {
   // La regla que impide inflar un patrón: «Peak Force» y «Relative Peak Force» del mismo test son el mismo número dividido por el peso.
   check('dos variables del MISMO test no hacen patrón, por correlacionadas',
     pats([val(ank1, V('Peak Force'), 'L'), val(ank1, V('Relative Peak Force'), 'L')]).length === 0);
-  // La regla sigue viva donde ahora importa: la lectura de «por qué lado cargar» cuenta TESTS distintos, no filas, para no inflar lo que la
-  // sostiene. Tres hallazgos de dos tests son dos tests.
-  check('…y la lectura por zona cuenta 2 tests y no 3 cuando dos hallazgos son del mismo test',
-    (() => { const r = ladoPorZona({ hallazgos: hallazgosDe({ filas: [val(ank1, V('a'), 'L'), val(ank1, V('b'), 'L'), val(ank2, V('c'), 'L')] }), zonaDeTest: R.zonaDeTest }); return r.length === 1 && r[0].nTests === 2 && r[0].n === 3; })());
+  // Tres hallazgos de dos tests son DOS tests: lo que sostiene el patrón no se infla contando filas.
+  check('…y si llega un tercer hallazgo de OTRO test, entonces sí, y cuenta 2 tests y no 3',
+    (() => { const r = pats([val(ank1, V('a'), 'L'), val(ank1, V('b'), 'L'), val(ank2, V('c'), 'L')]).filter((p) => p.tipo === 'zona'); return r.length === 1 && r[0].nTests === 2; })());
 }
 
 {
@@ -73,9 +59,10 @@ const cmj = T(6, 'CMJ', 3), dj = T(7, 'DL Drop Jump 30 cm', 4);
 }
 
 {
-  // Los tests sin zona (los saltos) no entran en la lectura por zona, y eso es correcto: no son de una zona.
-  check('los tests de salto no entran en la lectura por zona, porque no tienen zona',
-    ladoPorZona({ hallazgos: [asim(cmj, V('a'), 9), asim(dj, V('b'), 9)], zonaDeTest: R.zonaDeTest }).length === 0);
+  // Los tests sin zona (los saltos) no forman patrón de zona, y eso es correcto: no son de una zona. Se comprueba también más abajo, en el
+  // bloque de la regla de zona; aquí queda porque es donde está el resto de lo que mira la agrupación.
+  check('los tests de salto no forman patrón de zona, porque no tienen zona',
+    pats([asim(cmj, V('a'), 9), asim(dj, V('b'), 9)]).every((p) => p.tipo !== 'zona'));
 }
 
 // ---------- Patrón rodilla + salto ----------
@@ -104,10 +91,10 @@ const cmj = T(6, 'CMJ', 3), dj = T(7, 'DL Drop Jump 30 cm', 4);
   const r = pats([asim(knee1, V('a'), 12), asim(cmj, V('b'), 9), val(ank1, V('c'), 'L'), val(ank2, V('d'), 'L')]);
   // La comprobación se hace por POSICIÓN RELATIVA y no por la lista entera, para que añadir o quitar una regla no la rompa sin que nada esté mal.
   const pos = (t) => r.findIndex((p) => p.tipo === t);
-  check('el global va primero: si el jugador entero se va a un lado, eso se lee antes que nada',
-    pos('global') === 0, JSON.stringify(r.map((p) => p.tipo)));
-  check('y el que cruza dominios va detrás del global, no delante',
-    pos('rodilla-salto') > pos('global'), JSON.stringify(r.map((p) => p.tipo)));
+  check('la zona va primero: es lo que el usuario nombró como lo que le interesa',
+    pos('zona') === 0, JSON.stringify(r.map((p) => p.tipo)));
+  check('y las relaciones que él especificó van detrás, no delante',
+    pos('rodilla-salto') > pos('zona'), JSON.stringify(r.map((p) => p.tipo)));
 }
 
 // ---------- Sin datos ----------
@@ -182,19 +169,17 @@ const cmj = T(6, 'CMJ', 3), dj = T(7, 'DL Drop Jump 30 cm', 4);
     p?.texto);
 }
 
-// ---------- Las asimetrías del jugador entero ----------
+// ---------- Las asimetrías del jugador entero: esa regla se retiró ----------
+//
+// Ver más abajo el bloque que explica por qué. Aquí solo queda lo que sigue siendo cierto: las filas de VALOR no son asimetrías, y mezclarlas
+// haría que un jugador flojo pareciera un jugador asimétrico.
 {
   const slcmj = T(8, 'SL CMJ', 3);
   const haciaR = (n, t = slcmj) => Array.from({ length: n }, (_, i) => asim(t, V(`R${i}`), -9));
-  const glob = (filas) => pats(filas).find((p) => p.tipo === 'global');
-  check('si todas las asimetrías van a la misma pierna, se dice antes que nada', glob(haciaR(3))?.lado === 'R');
-  check('y es el primero de la lista: antes de zonas y cruces', pats([...haciaR(3)])[0]?.tipo === 'global');
-  check('una sola asimetría no es un patrón global', !glob(haciaR(1)));
-  check('repartidas no hay patrón global', !glob([...haciaR(3), asim(slcmj, V('x'), 9), asim(slcmj, V('y'), 9), asim(slcmj, V('z'), 9)]));
-  // Las filas de VALOR no entran en el patrón global: un percentil bajo en las dos piernas no es una asimetría, y mezclarlas haría que un jugador
-  // flojo pareciera un jugador asimétrico.
-  check('las filas de valor no cuentan como asimetría en el patrón global',
-    !glob([val(knee1, V('Peak Force'), 'R'), val(knee2, V('Peak Force'), 'R'), val(ank1, V('Peak Force'), 'R')]));
+  check('tres asimetrías del MISMO test al mismo lado no forman patrón: es un solo test',
+    pats(haciaR(3)).every((p) => p.tipo !== 'zona'), JSON.stringify(pats(haciaR(3)).map((p) => p.tipo)));
+  check('las filas de valor no se confunden con asimetrías',
+    pats([val(knee1, V('Peak Force'), 'R'), val(knee2, V('Peak Force'), 'R')]).some((p) => p.tipo === 'zona'));
 }
 
 // ---------- Los tests de criterio propio (NME), que hasta hoy este módulo no veía ----------
@@ -269,44 +254,51 @@ const cmj = T(6, 'CMJ', 3), dj = T(7, 'DL Drop Jump 30 cm', 4);
   check('y en singular no se pluraliza', /1 knee asymmetry\b/.test(textos), textos);
 }
 
-// ---------- «Which side to load first»: la lectura práctica que sustituye al patrón de zona ----------
+// ---------- La regla de zona, tal como la quiere el usuario (28/12/2026) ----------
 //
-// El usuario dijo para qué la quería: «que un jugador empiece la búlgara por un lado en concreto para acumular menos fatiga o que haga una serie
-// más en el lado que consistentemente parece más débil». No es un diagnóstico, así que el listón es otro: equivocarse cuesta una serie.
+// Tercera y definitiva forma de esta regla, y conviene saber por qué cambió dos veces en un día. Nació agrupando por zona Y LADO, así que
+// disparaba en cada lado por separado y 26 de los 38 jugadores señalados recibían la misma zona hacia las DOS piernas a la vez. Se retiró al
+// validarla contra el azar. Y volvió, porque el usuario fue explícito: «Me interesa únicamente si es por zonas, como habíamos hablado».
 //
-// Lo que se protege aquí es sobre todo el tercer estado. En los 135 jugadores reales, 82 de las 133 combinaciones jugador-zona con hallazgos se
-// contradicen. Hasta hoy cada una de esas producía DOS avisos opuestos con aspecto de certeza. Ahora dicen que no hay lado claro.
+// Las dos decisiones que la definen las tomó él:
+//   - Mínimo DOS TESTS DISTINTOS: «findings that repeat», y un hallazgo suelto no se repite.
+//   - Si la zona se contradice, NO SE MUESTRA NADA: «ahí no hay hallazgo que se repita». Nada de nombrar una pierna a medias.
 {
-  const lz = (filas) => ladoPorZona({ hallazgos: hallazgosDe({ filas }), zonaDeTest: R.zonaDeTest });
+  const zona = (filas) => pats(filas).filter((p) => p.tipo === 'zona');
 
-  const claro = lz([val(ank1, V('a'), 'L'), val(ank2, V('b'), 'L')]);
-  check('dos hallazgos al mismo lado dan un lado claro', claro.length === 1 && claro[0].estado === 'claro' && claro[0].lado === 'L', JSON.stringify(claro));
-  check('y el texto dice por qué lado empezar', /Load the left side first/.test(claro[0].texto), claro[0].texto);
-  check('con el recuento de los dos lados, para que se vea sobre qué descansa', /2 findings on the left and 0 on the right/.test(claro[0].texto), claro[0].texto);
+  const dos = zona([val(ank1, V('a'), 'L'), val(ank2, V('b'), 'L')]);
+  check('dos tests distintos de la misma zona al mismo lado sí son un hallazgo que se repite',
+    dos.length === 1 && dos[0].zona === 'Ankle' && dos[0].lado === 'L', JSON.stringify(dos));
+  check('el título es la zona, a secas', dos[0].titulo === 'Ankle', dos[0]?.titulo);
+  check('y el texto dice qué LADO es el débil, no cuál es el dominante', /left side as the weaker one/.test(dos[0].texto), dos[0]?.texto);
 
-  const uno = lz([val(ank1, V('a'), 'R')]);
-  check('un solo hallazgo orienta, pero se dice que es uno', uno[0].estado === 'unico' && uno[0].lado === 'R' && /One finding/.test(uno[0].texto), JSON.stringify(uno));
-  check('y se dice en voz alta que equivocarse no cuesta nada', /costs nothing/.test(uno[0].texto), uno[0].texto);
+  check('UN SOLO test no basta: el bloque se llama «findings that repeat»', zona([val(ank1, V('a'), 'L')]).length === 0);
+  check('dos variables del MISMO test tampoco: son la misma medida dividida por el peso',
+    zona([val(ank1, V('Peak Force'), 'L'), val(ank1, V('Relative Peak Force'), 'L')]).length === 0);
 
-  // EL ESTADO QUE FALTABA. Dos hallazgos, uno a cada lado: el patrón de zona sacaba «Ankle, left» Y «Ankle, right». Ahora no nombra ninguna pierna.
-  const mixto = lz([val(ank1, V('a'), 'L'), val(ank2, V('b'), 'R')]);
-  check('con hallazgos a los dos lados NO se nombra ninguna pierna', mixto.length === 1 && mixto[0].estado === 'mixto' && mixto[0].lado === null, JSON.stringify(mixto));
-  check('y se dice explícitamente que no hay lado claro', /No clear side/.test(mixto[0].texto), mixto[0].texto);
-  check('y que de ahí no sale ninguna indicación de carga', /Nothing here says which side/.test(mixto[0].texto), mixto[0].texto);
+  // LA DECISIÓN DEL USUARIO que más protege esta prueba: una zona que se contradice no sale. Ni con una pierna, ni con «sin lado claro».
+  check('una zona con hallazgos a los dos lados que se contradicen NO aparece',
+    zona([val(ank1, V('a'), 'L'), val(ank2, V('b'), 'R')]).length === 0);
+  check('ni aunque haya varios a cada lado: 3 y 2 sigue siendo contradicción',
+    zona([val(ank1, V('a'), 'L'), val(ank2, V('b'), 'L'), val(ank1, V('c'), 'L'), val(ank2, V('d'), 'R'), val(ank1, V('e'), 'R')]).length === 0);
+  // Y con margen suficiente sí, con el MISMO criterio que el resto de reglas: no hay dos definiciones de «consistente» conviviendo.
+  const tresUno = zona([val(ank1, V('a'), 'L'), val(ank2, V('b'), 'L'), val(ank1, V('c'), 'L'), val(ank2, V('d'), 'R')]);
+  check('3 contra 1 sí, por el mismo margen que las demás reglas', tresUno.length === 1 && tresUno[0].lado === 'L', JSON.stringify(tresUno));
 
-  // El margen es el mismo que eligió el usuario para los patrones: no hay dos definiciones de «consistente» conviviendo.
-  const tresUno = lz([val(ank1, V('a'), 'L'), val(ank2, V('b'), 'L'), val(ank1, V('c'), 'L'), val(ank2, V('d'), 'R')]);
-  check('3 contra 1 es lado claro, con el mismo margen que los patrones', tresUno[0].estado === 'claro' && tresUno[0].lado === 'L', JSON.stringify(tresUno));
-  const tresDos = lz([val(ank1, V('a'), 'L'), val(ank2, V('b'), 'L'), val(ank1, V('c'), 'L'), val(ank2, V('d'), 'R'), val(ank1, V('e'), 'R')]);
-  check('3 contra 2 no lo es, igual que en los patrones', tresDos[0].estado === 'mixto', JSON.stringify(tresDos));
+  check('los tests de salto no forman patrón de zona, porque no tienen zona',
+    zona([asim(cmj, V('a'), 9), asim(dj, V('b'), 9)]).length === 0);
+}
 
-  // Orden: primero lo accionable, al final lo que dice que no se sesgue.
-  const varias = lz([val(ank1, V('a'), 'L'), val(ank2, V('b'), 'L'), val(knee1, V('c'), 'L'), val(knee2, V('d'), 'R'), val(hip1, V('e'), 'R')]);
-  check('las zonas con lado claro van antes que las que no lo tienen',
-    varias.findIndex((x) => x.estado === 'mixto') === varias.length - 1, JSON.stringify(varias.map((x) => [x.zona, x.estado])));
-
-  check('una zona sin hallazgos no aparece', lz([]).length === 0);
-  check('y la lectura nombra los tests que la sostienen', claro[0].hallazgos.length === 2);
+// ---------- La regla global ya NO existe (28/12/2026) ----------
+//
+// Decía «las asimetrías de este jugador apuntan a la izquierda» y tenía señal real: 39 % de la plantilla frente al 28 % por azar. El usuario la
+// descartó por algo que la estadística no ve: «me da igual que haya muchos hallazgos en general en una extremidad, no me da información para
+// actuar». Esta comprobación existe para que no vuelva por descuido.
+{
+  const slcmj = T(8, 'SL CMJ', 3);
+  const todasDerecha = Array.from({ length: 4 }, (_, i) => asim(slcmj, V(`R${i}`), -9));
+  check('cuatro asimetrías a la misma pierna ya no producen un patrón global', pats(todasDerecha).every((p) => p.tipo !== 'global'),
+    JSON.stringify(pats(todasDerecha).map((p) => p.tipo)));
 }
 
 console.log(failed ? `\n${failed} comprobaciones han fallado` : '\nTodas las comprobaciones han pasado');

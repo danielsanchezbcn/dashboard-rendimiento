@@ -49,13 +49,17 @@ const CAT = { zones: [{ id: 10, name: 'Knee' }], manifestations: [{ id: 1, name:
 // misma función. Mientras cada una se los montaba por su cuenta, podían divergir sin que nada chillara, y divergieron.
 {
   const fuente = (f) => readFileSync(f, 'utf8');
-  const deficits = fuente('pages-deficits.js'), intervencion = fuente('pages-intervencion.js');
+  // 28/12/2026: el bloque «Findings that repeat» se mudó de Déficits a Asimetrías, así que quien pide patrones ahora es Asimetrías. Lo que se
+  // protege no cambia: que haya UNA puerta y que nadie se monte la suya.
+  const deficits = fuente('pages-deficits.js'), intervencion = fuente('pages-intervencion.js'), asimetrias = fuente('pages-asimetrias.js');
 
-  check('la pestaña Déficits pide los patrones por la puerta única', /patronesDeJugador\(/.test(deficits));
+  check('la pestaña Asimetrías pide los patrones por la puerta única', /patronesDeJugador\(/.test(asimetrias));
   check('la propuesta de intervención también', /patronesDeJugador\(/.test(intervencion));
   check('y ninguna de las dos llama a `patronesDe` por su cuenta',
-    !/\bpatronesDe\s*\(/.test(deficits) && !/\bpatronesDe\s*\(/.test(intervencion),
-    [/\bpatronesDe\s*\(/.test(deficits) ? 'deficits' : '', /\bpatronesDe\s*\(/.test(intervencion) ? 'intervencion' : ''].filter(Boolean).join(', '));
+    !/\bpatronesDe\s*\(/.test(asimetrias) && !/\bpatronesDe\s*\(/.test(intervencion),
+    [/\bpatronesDe\s*\(/.test(asimetrias) ? 'asimetrias' : '', /\bpatronesDe\s*\(/.test(intervencion) ? 'intervencion' : ''].filter(Boolean).join(', '));
+  check('y Déficits ya no calcula patrones: ese bloque ya no vive ahí',
+    !/patronesDeJugador\(/.test(deficits) && !/\bpatronesDe\s*\(/.test(deficits));
 
   // La concordancia fuerza/perímetro se calcula UNA vez por jugador y se usa dos: el aviso de arriba y la frase bajo la tabla. Si la pantalla se
   // la volviera a montar aparte, podrían decir piernas distintas en la misma página.
@@ -74,7 +78,12 @@ const CAT = { zones: [{ id: 10, name: 'Knee' }], manifestations: [{ id: 1, name:
 {
   const R = resolutoresDe(CAT);
   const filas = [{ tipo: 'asimetria', test: knee, variable: V('Peak Force'), asimSigno: -12 }];
-  const asimNme = [{ test: ely, filas: [{ variable: V("PASSIVE ELY'S TEST"), L: 4, R: 10 }] }];
+  // Ely's + Jurdan recto femoral, los dos por la vía de criterio propio y hacia la misma pierna: con ellos hay patrón, sin ellos no hay nada.
+  const jurdan = T(21, 'Jurdan Test');
+  const asimNme = [
+    { test: ely, filas: [{ variable: V("PASSIVE ELY'S TEST"), L: 4, R: 10 }] },
+    { test: jurdan, filas: [{ variable: V('JURDAN RECTUS FEMORIS (FEMUR vs TIBIA)'), L: 30, R: 20 }] },
+  ];
   const unaVez = patronesDe({ hallazgos: hallazgosDe({ filas, asimNme }), ...R });
   const otraVez = patronesDe({ hallazgos: hallazgosDe({ filas, asimNme }), ...R });
   check('la misma entrada da exactamente los mismos patrones, sin azar ni orden variable',
