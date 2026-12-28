@@ -1647,10 +1647,4 @@ svg.asim-pl rect.z-rojo { fill: var(--b1); fill-opacity: .32; }
 .marca-banda.pat-zona.lado-L, .marca-banda.pat-zona.lado-R { background: transparent; }
 .patron-lado { margin-left: .4rem; font-size: .75em; font-weight: 600; letter-spacing: .04em; }
 
-/* 28/12/2026 — «Which side to load first». Misma pareja de colores que el resto del dashboard: azul izquierda, naranja derecha. El estado sin lado
-   claro NO se colorea a propósito: pintarlo de un color sugeriría una pierna, que es justo lo que ese estado existe para no hacer. */
-.deficits-lados .lados-lista { list-style: none; margin: 0; padding: 0; }
-.deficits-lados .lado-zona { margin: .55rem 0; }
-.deficits-lados .lado-cab { margin: 0 0 .15rem; }
-.deficits-lados .est-mixto .marca-banda { background: transparent; border-style: dashed; }
-.deficits-lados .est-mixto .lado-cab strong { opacity: .75; }
+
