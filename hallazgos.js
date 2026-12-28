@@ -12,7 +12,7 @@
 //
 // Así que a partir de aquí hay UNA lista de hallazgos y UNA puerta para pedir los patrones. Si mañana aparece un tercer camino de datos, se añade
 // aquí dentro y las dos pantallas —y las que vengan— lo reciben sin tocarlas.
-import { patronesDe, resolutoresDe, ladoPorZona } from './patrones.js';
+import { patronesDe, resolutoresDe } from './patrones.js';
 import {
   concordanciaSegmento, textoConcordancia, variableRelativa, perimetrosDe, KNEE_ISO, ANKLE_ISO,
 } from './iso-perimetros.js';
@@ -68,7 +68,7 @@ export function concordanciasDe({ catalog, refs = [], playerId, base = 'last' } 
     });
     const c = concordanciaSegmento({ fuerza: { L: { valor: fza?.L?.value ?? null }, R: { valor: fza?.R?.value ?? null } }, perimetros });
     const texto = textoConcordancia(c, clave === 'knee' ? 'thigh' : 'calf');
-    return texto ? { clave, testId: perim.test.id, texto, c } : null;
+    return texto ? { clave, testId: perim.test.id, texto, c, isoTest, perimTest: perim.test } : null;
   }).filter(Boolean);
 }
 
@@ -79,15 +79,12 @@ export function concordanciasDe({ catalog, refs = [], playerId, base = 'last' } 
  * las dos cosas a mano, así que nadie tiene que cargar nada de más para usar esto.
  *
  * Devuelve también las concordancias, porque Déficits las pinta debajo de su tabla: así se calculan una sola vez y lo que avisa arriba y lo que
- * se lee abajo no pueden discrepar nunca. Y `lados`, la orientación de por qué lado cargar en cada zona, que sale de los MISMOS hallazgos: si
- * alguna vez el panel de arriba y esa lectura dijeran piernas distintas, sería un fallo.
+ * se lee abajo no pueden discrepar nunca.
  */
 export function patronesDeJugador({ data, deficits, playerId, base = 'last' } = {}) {
   const catalog = data?.catalog ?? null;
   const concordancias = concordanciasDe({ catalog, refs: data?.refs ?? [], playerId, base });
   const hallazgos = hallazgosDe({ filas: deficits?.filas ?? [], asimNme: deficits?.asimNme ?? [] });
-  const res = catalog ? resolutoresDe(catalog) : null;
-  const patrones = res ? patronesDe({ hallazgos, concordancias, ...res }) : [];
-  const lados = res ? ladoPorZona({ hallazgos, zonaDeTest: res.zonaDeTest }) : [];
-  return { patrones, concordancias, hallazgos, lados };
+  const patrones = catalog ? patronesDe({ hallazgos, concordancias, ...resolutoresDe(catalog) }) : [];
+  return { patrones, concordancias, hallazgos };
 }
