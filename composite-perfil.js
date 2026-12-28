@@ -18,6 +18,7 @@ import { MIN_N_DEFAULT, evaluate } from './percentiles.js';
 import { fitLoadVelocity, classText, pmaxRelativoPorJugador } from './fuerzavelocidad.js';
 import { CUALIDADES, UMBRALES_DEFAULT, T, claveDesc, calcular, alturaDropJump, testsDelComposite, DESC_IMP100, DESC_CPP } from './composite.js';
 import { mismoTest } from './nombres.js';
+import { leerBase } from './lectura-base.js';
 
 const lc = (s) => String(s ?? '').trim().toLowerCase();
 // El nombre del test del perfil carga-velocidad que puntúa en Propulsive. Se mudó con el cargador que lo usa.
@@ -75,13 +76,11 @@ export function medidasNormales({ player, catalog, tests, djTests, base: b }) {
  * Todo lo que hace falta para puntuar las cualidades de un jugador. Abre la base de datos UNA vez; el cálculo va aparte, en `perfilComposite`,
  * para que una pantalla que ya tenga estos datos no vuelva a leerlos.
  */
-export async function cargarDatosComposite(db, player, positionId = null) {
-    const catalog = await listCatalog(db);
-    const [allSessions, players, records, positions, mn, anthropometry, fvProfiles, cfg] = await Promise.all([
-      db.sessions.toArray(), db.players.toArray(), db.playerPositions.toArray(), listPositions(db), getSetting(db, 'percentileMinN'), db.anthropometry.toArray(), db.fvProfiles.toArray(), getSetting(db, 'compositeConfig'),
-    ]);
-    const minN = Number.isInteger(mn) && mn >= 1 ? mn : MIN_N_DEFAULT;
-    const anth = withReferenceWeights(anthropometry, players);
+export async function cargarDatosComposite(db, player, positionId = null, crudo = null) {
+    // `crudo`: la lectura de las seis tablas comunes, si quien llama ya la tiene (lo hace la pestaña Déficits, que carga las dos cosas a la vez).
+    // Lo propio del COMPOSITE —los perfiles carga-velocidad y su configuración— se lee siempre aquí, porque nadie más lo necesita.
+    const { catalog, allSessions, players, records, positions, minN, anth } = crudo ?? await leerBase(db);
+    const [fvProfiles, cfg] = await Promise.all([db.fvProfiles.toArray(), getSetting(db, 'compositeConfig')]);
     const { tests, testDe, faltan } = testsDelComposite({ catalog, allSessions, players, records, positions, anth, minN });
     // DSI, EUR y ORZ: las funciones ya existentes de «Relaciones» (mismos números y mismas etiquetas que allí).
     const loc = locate(catalog.tests, catalog.variables);
