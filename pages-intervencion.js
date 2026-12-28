@@ -13,7 +13,7 @@ import { playerLabel } from './jugadores.js';
 import { patronesDeJugador } from './hallazgos.js';
 import { veredictosDeSaltos } from './comparacion-saltos.js';
 import { filasIntervencion, trocearNegritas, partesEtiqueta, leerIntervencion, guardarIntervencion, textosAutomaticos, aplicaAutomatico, TITULO_BLOQUE } from './intervencion.js';
-import { cargarDatosDeficits, calcularDeficits } from './pages-deficits.js';
+import { cargarDatosDeficits, calcularDeficits } from './deficits.js';
 
 // Una línea del texto, con sus negritas. El marcado lo monta htm a partir de trozos, nunca con innerHTML: lo que él escriba es texto, no código.
 function Linea({ partes }) {

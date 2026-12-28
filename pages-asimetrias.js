@@ -19,6 +19,10 @@ import { MarcaRuido, MarcaCambio } from './ruido-ui.js';
 import { dn, mismoTest } from './nombres.js';
 import { Desplegable, Plegable, BarraFija, useLoad } from './componentes.js';
 import { useApp } from './context.js';
+import { PanelPatrones } from './vista-patrones.js';
+import { patronesDeJugador } from './hallazgos.js';
+import { cargarDatosDeficits, calcularDeficits } from './deficits.js';
+import { leerBase } from './lectura-base.js';
 import { getSetting } from './db.js';
 import { withReferenceWeights } from './relaciones.js';
 import { asimetriaCohen, MIN_N_DEFAULT } from './percentiles.js';
@@ -141,6 +145,15 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador, player })
   const mName = (t) => catalog.manifestations.find((m) => m.id === t.manifestationId)?.name ?? null;
   const zName = (t) => catalog.zones.find((z) => z.id === t.zoneId)?.name ?? null;
   const rank = (t) => { const z = (zName(t) ?? '').toLowerCase(); return z.startsWith('ankle') ? 0 : z.startsWith('knee') ? 1 : z.startsWith('hip') ? 2 : z.startsWith('groin') ? 3 : 4; };
+  // 28/12/2026 — «Findings that repeat» vive AQUÍ desde hoy. Estaba en Déficits, y el usuario pidió moverlo: todo lo que ese bloque dice concluye
+  // sobre un LADO, y Déficits no va de lados, va de nivel. Se calcula con la MISMA función que usaban Déficits e Intervención, no con una copia.
+  const { data: dpat } = useLoad(async () => {
+    const crudo = await leerBase(db);
+    const d = await cargarDatosDeficits(db, player, crudo);
+    return { data: d, deficits: calcularDeficits(d, { player }) };
+  }, [db, player.id, version]);
+  const patrones = dpat ? patronesDeJugador({ data: dpat.data, deficits: dpat.deficits, playerId: player.id }).patrones : [];
+
   const bloques = BLOQUES_ASIM.map(([key, nombre]) => {
     const tests = catalog.tests.filter((t) => (t.blockKey ?? 'fuerza') === key && !t.archived && sessions.some((s) => s.testId === t.id)).map((t) => { const ts = sessions.filter((s) => s.testId === t.id); return { t, rows: filasAsimetria(t, catalog, ts, base), falta: asimSinDatos(t, catalog, ts) }; }).filter((x) => x.rows.length || x.falta.length);
     return { key, nombre, grupos: agrupaPorSub(tests, (x) => x.t, { key, mName, rank }) };
@@ -153,6 +166,7 @@ export function PanelAsimetrias({ catalog, sessions, q, setQ, jugador, player })
   const limDe = (r) => (r.deg ? limUni[r.uni] ?? 5 : limPct);
   const hayDeg = unidades.length > 0;
   return html`<section class="asimetrias" aria-label="Player asymmetries">
+    <${PanelPatrones} patrones=${patrones} />
     <${BarraFija} jugador=${jugador}>
       <fieldset class="modes"><legend>Value shown</legend>${BASES.map(([k, n]) => html`<label class="check" key=${k}><input type="radio" name="asim-base" checked=${base === k} onChange=${() => setQ({ am: k })} /> ${n}</label>`)}</fieldset>
     <//>

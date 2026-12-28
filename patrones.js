@@ -98,32 +98,40 @@ export function patronesDe({ hallazgos = [], concordancias = [], zonaDeTest = ()
   const anota = (p) => { if (p) out.push(p); };
   const unoDe = (lista, re, porVariable = true) => lista.filter((f) => (porVariable ? esVar(f, re) : esTest(f, re)));
 
-  // ---- 1. ¿Apuntan todas las asimetrías a la misma pierna? ----
-  // Pedido del usuario: «que también haga referencia a si aparece asimetría hacia mismo lado de forma consistente». Es el titular de la pantalla:
-  // antes de mirar zonas y cruces, si el jugador entero se va hacia un lado, eso es lo primero que hay que saber.
+  // ---- (la regla global se retiró el 28/12/2026) ----
+  //
+  // Decía «las asimetrías de este jugador apuntan a la pierna izquierda» y tenía señal estadística real: 39 % de la plantilla frente al 28 %
+  // esperable por azar. Pero el usuario la descartó por una razón que la estadística no ve: «me da igual que haya muchos hallazgos en general en
+  // una extremidad, no me da información para actuar». Tenía razón. Un bloque que existe para decirte por dónde empezar no mejora porque añada
+  // una frase cierta sobre la que no se puede hacer nada.
+
+  // ---- Zona: dos tests DISTINTOS de la misma zona, y la zona entera consistente hacia una pierna ----
+  //
+  // Historia corta, porque esta regla ha ido y vuelto. Nació el 27/12 agrupando por zona Y LADO, así que disparaba en cada lado por separado y
+  // 26 de los 38 jugadores señalados recibían la misma zona hacia las DOS piernas a la vez. Se retiró el 28/12 al validarla contra el azar. Y
+  // vuelve el mismo día, corregida, porque el usuario fue claro: «Me interesa únicamente si es por zonas, como habíamos hablado».
+  //
+  // Ahora la consistencia se mira sobre la ZONA ENTERA, no sobre cada lado: si los hallazgos de esa zona se contradicen, no hay nada que decir y
+  // la zona no aparece (decisión del usuario, 28/12: «no mostrar nada: ahí no hay hallazgo que se repita»). Y hacen falta DOS TESTS DISTINTOS
+  // apuntando a la pierna débil, porque el bloque se llama «findings that repeat» y un hallazgo suelto no se repite.
   {
-    const c = consistencia(asim);
-    if (c.lado && c.nL + c.nR >= MIN_TESTS_PATRON) {
-      anota({ clave: `global-${c.lado}`, tipo: 'global', lado: c.lado, nTests: testsDistintos(asim.filter((f) => ladoDebil(f) === c.lado)),
-        hallazgos: ordena(asim), titulo: `Asymmetries point to the ${nombreLado(c.lado)} leg`,
-        texto: `${plural(c.nL + c.nR, 'graded asymmetry')} across the player${recuento(c)}, and they line up on the ${nombreLado(c.lado)} leg. A whole profile leaning one way is read before any single test.` });
+    const porZona = new Map();
+    for (const x of conLado) {
+      if (!x.zona) continue;
+      if (!porZona.has(x.zona)) porZona.set(x.zona, []);
+      porZona.get(x.zona).push(x.f);
+    }
+    for (const [zona, todosZona] of porZona) {
+      const c = consistencia(todosZona);
+      if (!c.lado) continue;                                   // la zona se contradice: no se dice nada
+      const hs = todosZona.filter((f) => ladoDebil(f) === c.lado);
+      const n = testsDistintos(hs);
+      if (n < MIN_TESTS_PATRON) continue;                      // un solo test no es algo que se repita
+      anota({ clave: `zona-${zona}-${c.lado}`, tipo: 'zona', zona, lado: c.lado, nTests: n, hallazgos: ordena(hs),
+        titulo: zona,
+        texto: `${plural(n, `different ${zona} test`)} point to the ${nombreLado(c.lado)} side as the weaker one${recuento(c)}. A finding that repeats across tests of the same zone is worth more attention than any of them on its own.` });
     }
   }
-
-  // ---- (la regla de zona ya NO vive aquí) ----
-  //
-  // 28/12/2026. Hasta hoy había un patrón de zona: dos tests distintos de la misma zona hacia la misma pierna. Se retiró, y conviene que quede
-  // escrito por qué, porque la idea vuelve sola.
-  //
-  // Se validó con los 135 jugadores reales: la regla marcaba al 28 % de la plantilla, y barajando al azar a qué pierna apunta cada hallazgo
-  // marcaba al 27 %. Es decir, acertaba igual que una moneda. Y peor: agrupaba por zona Y LADO, así que disparaba en cada lado por separado, y
-  // **26 de los 38 jugadores señalados recibían la misma zona avisada hacia las DOS piernas a la vez**. Un aviso que dice «Hip, left leg» y
-  // «Hip, right leg» en la misma pantalla no es un patrón: es un jugador desigual en los dos sentidos.
-  //
-  // Pero la pregunta que el usuario quería contestar con ella era PRÁCTICA, no diagnóstica: «que un jugador empiece la búlgara por un lado en
-  // concreto para acumular menos fatiga o que haga una serie más en el lado que consistentemente parece más débil». Para eso no hace falta
-  // demostrar que hay un problema sistemático; basta con orientar, y equivocarse cuesta una serie. Así que la información no se tira: se mueve a
-  // `ladoPorZona`, más abajo, que contesta esa pregunta y —lo que faltaba— dice «no hay lado claro» cuando los hallazgos se contradicen.
 
   // ---- 3. Rodilla + salto, con la consistencia exigida por el usuario ----
   // Antes bastaba con que hubiera una de cada hacia el mismo lado. Ahora cada mitad del puente tiene que ser CONSISTENTE por su cuenta: con el
@@ -191,55 +199,19 @@ export function patronesDe({ hallazgos = [], concordancias = [], zonaDeTest = ()
     const c = x?.c;
     if (!c?.mayoria || (c.lado !== 'L' && c.lado !== 'R')) continue;
     const segmento = x.clave === 'knee' ? 'thigh' : 'calf';
-    anota({ clave: `perimetro-${x.clave}-${c.lado}`, tipo: 'perimetro', lado: c.lado, nTests: 2, hallazgos: [],
+    // 28/12/2026: este aviso salía SIN la lista de tests que lo sostienen, al contrario que los demás, porque no se construye desde hallazgos sino
+    // desde la concordancia ya calculada. Se le dan aquí los dos tests que la forman —el iso-push del segmento y el de perímetros— para que la
+    // pantalla pueda nombrarlos como en el resto de filas. No son «hallazgos» en el sentido de los otros: son de dónde sale la coincidencia.
+    const tests = [x.isoTest, x.perimTest].filter(Boolean).map((t) => ({ tipo: 'origen', test: t }));
+    anota({ clave: `perimetro-${x.clave}-${c.lado}`, tipo: 'perimetro', lado: c.lado, nTests: 2, hallazgos: tests,
       titulo: `${x.clave === 'knee' ? 'Knee strength' : 'Ankle strength'} and ${segmento} perimeter, ${nombreLado(c.lado)} leg`,
       texto: `The weaker leg is also the one with the smaller perimeter in ${c.n} of ${c.total} ${segmento} ${c.total === 1 ? 'perimeter' : 'perimeters'}${c.etiquetas?.length ? ` (${c.etiquetas.join(', ')})` : ''}. This is a coincidence of side, not a cause: a perimeter includes fat, bone and swelling, so muscle mass cannot be read from it.` });
   }
 
-  // El patrón global primero, después los que cruzan dominios, y al final el de zona. Dentro de cada tipo, el que descansa sobre más tests: lo que
-  // más cuesta explicar por azar va arriba.
-  const RANGO = { global: 0, 'rodilla-salto': 1, 'rodilla-dorsi': 2, 'ely-rf': 3, 'toe-hams': 4, perimetro: 5 };
+  // La zona primero: es lo que el usuario nombró como lo que le interesa. Después las relaciones que él mismo especificó, y dentro de cada tipo
+  // el que descansa sobre más tests.
+  const RANGO = { zona: 0, 'rodilla-salto': 1, 'rodilla-dorsi': 2, 'ely-rf': 3, 'toe-hams': 4, perimetro: 5 };
   return out.sort((a, b) => ((RANGO[a.tipo] ?? 9) - (RANGO[b.tipo] ?? 9)) || (b.nTests - a.nTests));
-}
-
-/**
- * POR QUÉ LADO CARGAR, zona por zona (28/12/2026).
- *
- * No contesta «¿hay aquí un problema?», que es lo que intentaba el patrón de zona y no conseguía. Contesta la pregunta del usuario: por qué lado
- * empezar la búlgara, o dónde meter una serie más. El listón es otro a propósito: equivocarse aquí cuesta una serie, no un diagnóstico, así que un
- * solo hallazgo ya vale como orientación floja.
- *
- * Tres estados, y el tercero es el que faltaba:
- *   - `claro`:  dos o más hallazgos y un lado consistente (todos al mismo lado, o al menos dos más de un lado que del otro).
- *   - `unico`:  un solo hallazgo. Orienta, pero se dice que descansa sobre uno.
- *   - `mixto`:  hay hallazgos a los dos lados y se contradicen. **Se dice que NO hay lado claro**, en vez de sacar dos avisos opuestos.
- *
- * Medido sobre los 135 jugadores: de las 133 combinaciones jugador-zona con algún hallazgo, 82 son `mixto`. O sea, en casi dos de cada tres la
- * respuesta honesta es «no sesgues», y hasta hoy esas eran justamente las que producían dos avisos con aspecto de certeza.
- */
-export function ladoPorZona({ hallazgos = [], zonaDeTest = () => null } = {}) {
-  const porZona = new Map();
-  for (const f of hallazgos ?? []) {
-    const zona = zonaDeTest(f.test);
-    const lado = ladoDebil(f);
-    if (!zona || (lado !== 'L' && lado !== 'R')) continue;
-    if (!porZona.has(zona)) porZona.set(zona, []);
-    porZona.get(zona).push(f);
-  }
-  const RANGO_ESTADO = { claro: 0, unico: 1, mixto: 2 };
-  return [...porZona].map(([zona, hs]) => {
-    const c = consistencia(hs);
-    const estado = hs.length === 1 ? 'unico' : c.lado ? 'claro' : 'mixto';
-    const lado = estado === 'mixto' ? null : c.lado;
-    return {
-      zona, lado, estado, n: hs.length, nL: c.nL, nR: c.nR, nTests: testsDistintos(hs), hallazgos: ordena(hs),
-      texto: estado === 'mixto'
-        ? `No clear side: ${c.nL} finding${c.nL === 1 ? '' : 's'} on the left and ${c.nR} on the right. Nothing here says which side to load first.`
-        : estado === 'unico'
-          ? `One finding, on the ${nombreLado(lado)}. Thin ground, but loading that side first costs nothing if it is wrong.`
-          : `Load the ${nombreLado(lado)} side first: ${c.nL} finding${c.nL === 1 ? '' : 's'} on the left and ${c.nR} on the right.`,
-    };
-  }).sort((a, b) => (RANGO_ESTADO[a.estado] - RANGO_ESTADO[b.estado]) || (b.n - a.n) || a.zona.localeCompare(b.zona));
 }
 
 // Las dos funciones que necesita `patronesDe`, construidas desde el catálogo. Viven aquí para que las dos pantallas que las usan —Déficits y la

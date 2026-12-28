@@ -91,7 +91,7 @@ const vistas = files.filter((f) => f.startsWith('vista-'));
 // No se pueden prohibir de golpe: quedan 34 legítimas, pendientes de ir migrando a la capa `vista-*`. Así que el número solo puede bajar.
 // CUANDO BAJES EL NÚMERO, baja también esta constante en el mismo cambio: es lo que impide que el margen ganado se vuelva a gastar.
 {
-  const MAXIMO_PANTALLA_A_PANTALLA = 34;
+  const MAXIMO_PANTALLA_A_PANTALLA = 33;   // 28/12/2026: baja una al sacar el cálculo de Déficits a «deficits.js»
   const cruces = pantallas.flatMap((f) => dep(f).filter((d) => d.startsWith('pages-')).map((d) => `${f} → ${d}`));
   check('ninguna pantalla importa más pantallas que las ya conocidas: el número solo puede bajar',
     cruces.length <= MAXIMO_PANTALLA_A_PANTALLA,

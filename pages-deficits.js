@@ -32,7 +32,10 @@ import { claveRuido } from './ruido.js';
 import { buildHash } from './rutas.js';
 import { fmtDay } from './fechas.js';
 import { dn, mismoTest } from './nombres.js';
-import { patronesDeJugador } from './hallazgos.js';
+import { concordanciasDe } from './hallazgos.js';
+import { cargarDatosDeficits, calcularDeficits, deficitsDeTest } from './deficits.js';
+// Se re-exportan porque la pantalla de evolución y las pruebas los buscaban aquí desde el principio.
+export { cargarDatosDeficits, calcularDeficits, deficitsDeTest };
 import { leerBase } from './lectura-base.js';
 import { veredictosDeSaltos } from './comparacion-saltos.js';
 import { TablaCompensacionCapacidad } from './vista-compensacion.js';
@@ -42,9 +45,6 @@ import { testHip, PERFIL_TOBILLO } from './hip-excel.js';
 import { deficitsTobillo, textoTramos, redondea as redondeaCm, UMBRAL_TOBILLO, UMBRAL_ASIMETRIA_CM } from './tobillo.js';
 import { deficitsAsimetriaNme, textoDiferencia, textoMayor, textoValorLado, TESTS_ASIMETRIA, defDeTest } from './nme-asimetrias.js';
 import { defBanda, BANDAS_COHEN, textoSd } from './cohen.js';
-// Qué grados de Cohen entran en Déficits. Decisión del usuario (3/12/2026), sabiendo el número: con ~20 asimetrías y 22 jugadores, solo HIGH marca al
-// 17 % en cada variable y HIGH + MOD HIGH al 28 %; el criterio anterior (percentil ≤ 35) marcaba al 36 %.
-const BANDAS_DEFICIT = ['alta', 'mod-alta'];
 import { ratioIso, esHallazgoRatio, tramoDeRatio, ladoDelTramo, textoTramosRatio, variableRelativa, KNEE_ISO, ANKLE_ISO, RATIO_VERDE } from './iso-perimetros.js';
 
 // «Latest» primero y por defecto en todas las pantallas (16/11/2026)
@@ -54,73 +54,9 @@ import { ratioIso, esHallazgoRatio, tramoDeRatio, ladoDelTramo, textoTramosRatio
 import { nf2 as nf } from './util.js';
 const LADO = { L: 'Left', R: 'Right', S: '' };
 
-// Déficits de un jugador: una fila por variable y lado cuyo percentil de rendimiento de La Liga sea ≤ umbral, más las asimetrías con percentil bajo
-// (en asimetría, percentil bajo = asimetría grande). Lógica pura sobre lo ya calculado: no vuelve a decidir cómo se calcula un percentil.
-// 25/11/2026 (fallo encontrado por el usuario): este bloque compara SIEMPRE contra toda La Liga, nunca contra la posición del jugador. Antes recibía la
-// posición principal del jugador y se la pasaba a `columnasNormativas`, que entonces calculaba el percentil solo entre los de su posición. En los tests
-// que pocos jugadores han hecho, esa muestra no llega al mínimo y la variable desaparecía de la lista **sin decir nada**, aunque su percentil de La Liga
-// fuera 9. Además contradecía lo que dice la propia tarjeta («el mismo percentil que Normative Benchmarking») y la decisión 121. Ya no se pasa posición.
-// Tres estados, los mismos del cuadro de asimetrías y con las mismas palabras: el hallazgo supera lo que una repetición podría cambiar, no lo supera,
-// o no se sabe porque ese test no tiene datos de fiabilidad. Sin magnitud que juzgar (un hallazgo sin P50 de referencia) tampoco se sabe: no se
-// inventa un «confirmado» por no tener con qué compararlo.
-function fiabilidadDe(magnitud, ruido, confianza) {
-  const margen = margenDe(ruido, confianza);
-  if (!Number.isFinite(margen) || !Number.isFinite(magnitud)) return { margen: null, fiabilidad: 'sin-datos' };
-  return { margen, fiabilidad: magnitud > margen ? 'fuera' : 'dentro' };
-}
 
-export function deficitsDeTest({ player, test, catalog, refData, base, umbral }) {
-  const mias = refData.sessions.filter((s) => s.playerId === player.id);
-  if (!mias.length) return { filas: [], sinMuestra: [] };
-  const visibles = catalog.variables.filter((v) => v.testId === test.id && isViewable(v) && hasData(v, mias) && !isAsymVariable(v) && !variableExcluidaDeDeficits(v));
-  // Tests de carga (iso-hold y todos los RM): solo el %BW (25/11/2026, petición del usuario). Los kilos no son comparables entre jugadores, y el MVIC
-  // iso-push, el %PIMA y el 1RM estimado se calculan desde esa misma carga: listarlos sería el mismo déficit contado tres o cuatro veces. La asimetría
-  // del test sigue apareciendo, calculada sobre el %BW, que es la misma que la de los kilos.
-  const candidatas = esTestDeCarga(test.id, catalog.variables) ? visibles.filter(esPorcentajeBW) : visibles;
-  // Si una variable tiene su versión relativa al peso con datos (Peak Force → Peak Force relativo, Max Force → Max Force relativo), se lista solo la
-  // relativa: es la que permite comparar entre jugadores, y las dos juntas serían el mismo déficit contado dos veces (12/11/2026).
-  const conRelativa = new Set(candidatas.filter((v) => isRelative(v)).map((v) => v.formula.operands[0]));
-  const vars = ordenIsoHold(orderVars(candidatas.filter((v) => !conRelativa.has(v.id))));
-  if (!vars.length) return { filas: [], sinMuestra: [] };
-  const cols = columnasNormativas({ player, test, catalog, sessions: mias, refData, vars, base, f: {}, positionId: null });
-  const out = []; const sinMuestra = [];
-  // Asimetría de la última sesión y de la anterior, para poder compararlas (la asimetría ya es un %, así que su cambio se da en PUNTOS porcentuales).
-  const asimDe = (c, campo) => { const L = c.lado.L?.[campo], R = c.lado.R?.[campo]; return L && R ? asimetriaLR(c.v, L.value, R.value) : null; };
-  for (const c of cols) {
-    for (const sd of c.sides) {
-      const l = c.lado[sd], ev = l?.ev;
-      // Sin dirección «mejor/peor» el percentil solo dice dónde cae en La Liga, no si es un déficit: esas variables no entran.
-      if (!l?.x || !ev) continue;
-      // Lo que no se puede evaluar se anota para decirlo en pantalla, en vez de desaparecer sin más (25/11/2026).
-      if (!ev.sufficient) { sinMuestra.push({ test, variable: c.v, side: sd, n: ev.n, minN: ev.minN, razon: ev.reason ?? '' }); continue; }
-      if (ev.band === null || ev.positional || ev.percentilePerf > umbral) continue;
-      // La misma comparación que muestra Normative Benchmarking para esa base: viene ya calculada en `columnasNormativas`, no se recalcula aquí.
-      // 15/12/2026 (pedido del usuario): además del percentil se guarda el valor que marca el P50 de la referencia, para poder enseñarlo como
-      // objetivo en Specific Intervention Proposal. Se calcula con las MISMAS entradas con las que se ha evaluado la fila y sin el propio
-      // jugador dentro (regla D28a), que es como ya lo hace el cambio en SD de esta misma pantalla.
-      const refs50 = c.ctx.entries(base, null).filter((e) => e.playerId !== player.id).map((e) => e.value).filter((x) => Number.isFinite(x));
-      const p50 = refs50.length ? quantile(refs50, 0.5) : null;
-      // ¿Lo borraría una repetición del test? Para un déficit de percentil la pregunta NO es la de la asimetría: lo que se juzga es la DISTANCIA
-      // al P50, porque si esa distancia cabe dentro de lo que una repetición puede mover, una repetición lo deja en el P50 o por encima. Por eso
-      // el error típico que se usa es el de ESTA columna (`refData.ruido`), no el de la asimetría, que mide otra cosa. Aplicarle aquí el margen
-      // de la asimetría sería repetir el error de concepto del 23/12 (MDC95 donde tocaba el margen de una sola medida).
-      const fi = fiabilidadDe(Number.isFinite(p50) ? Math.abs(l.x.value - p50) : null, refData.ruido?.get(claveRuido(test.id, c.v.id, sd)), refData.confianza);
-      out.push({ tipo: 'valor', test, variable: c.v, side: sd, value: l.x.value, date: l.x.date, from: l.x.from ?? l.x.date, unit: c.v.unit ?? '', ev, p50, vari: l.vari ?? null, variSd: l.variSd ?? null, variPuntos: null, ...fi });
-    }
-    // 3/12/2026 (decisión del usuario): la asimetría entra en Déficits por el GRADO DE COHEN —HIGH y MOD HIGH—, no por el percentil de asimetría,
-    // que desaparece de todo el dashboard. Los tests de NME con criterio propio en diferencia absoluta (grados, centímetros, puntos) quedan fuera de
-    // aquí: ya tienen su bloque propio más abajo, y entrar por los dos sitios sería el mismo hallazgo contado dos veces.
-    if (c.evAsim && c.evAsim.suficiente && BANDAS_DEFICIT.includes(c.evAsim.banda) && !defDeTest(test)) {
-      const act = asimDe(c, 'act'), ref = base === 'last' ? asimDe(c, 'prev') : c.asim;
-      const variPuntos = Number.isFinite(act) && Number.isFinite(ref) ? Math.abs(act) - Math.abs(ref) : null;
-      out.push({ tipo: 'asimetria', test, variable: c.v, side: null, value: Math.abs(c.asim), asimSigno: c.asim, L: c.lado.L?.x?.value ?? null, R: c.lado.R?.x?.value ?? null,
-        date: c.lado.L?.x?.date ?? null, unit: esDiferenciaAbsoluta(c.v) ? unidadAsimetria(c.v) : '%', ev: c.evAsim, vari: null, variPuntos,
-        // Aquí sí: lo que se juzga es el TAMAÑO de la asimetría contra el margen de la propia asimetría, igual que en el cuadro de métricas.
-        ...fiabilidadDe(Math.abs(c.asim), refData.ruidoAsim?.get(claveRuido(test.id, c.v.id, 'ASIM')), refData.confianza) });
-    }
-  }
-  return { filas: out, sinMuestra };
-}
+
+
 
 // --- Una sola tabla para todos los criterios (30/11/2026, pedido del usuario) ----------------------------------------------------------------------
 // Antes había cuatro tablas con columnas distintas (percentil, cadera, tobillo y asimetrías de NME) y el lector tenía que reaprender dónde está cada
@@ -170,51 +106,7 @@ function PanelCompositeDeficits({ qs, umbral, base }) {
   </section>`;
 }
 
-// `PanelVeredictosSalto` vivió aquí unas horas el 27/12/2026 y se retiró a petición del usuario: reempaquetaba en una lista lo que el cuadro
-// «Compensation or capacity?» ya dice mejor en una tabla. Ese cuadro es ahora el cierre de Fast Dynamic Strength, más abajo.
-// Los patrones, arriba del todo. Un patrón no sustituye a sus hallazgos —siguen cada uno en su test, más abajo—: dice que juntos pesan más.
-function PanelPatrones({ patrones }) {
-  if (!patrones?.length) return null;
-  return html`<section class="deficits-patrones">
-    <h4 class="sec-titulo">Findings that repeat</h4>
-    <p class="muted">A finding that shows up in more than one place, on the same leg, is worth more attention than any of them on its own. Two
-      different tests are enough; two variables of the same test are not, because they are largely the same measurement. Where a test has several
-      asymmetries, they have to agree: all to one side, or at least two more to one side than the other. Which side to load first is a separate
-      question, answered below.</p>
-    <ul class="patrones-lista">${patrones.map((p) => html`<li key=${p.clave} class="patron">
-      <p class="patron-cab"><span class=${`marca-banda pat-${p.tipo}${p.lado ? ` lado-${p.lado}` : ''}`} aria-hidden="true"></span><strong>${p.titulo}</strong>${p.lado ? html`<span class=${`patron-lado asim-${p.lado.toLowerCase()}`}>${p.lado === 'L' ? 'LEFT' : 'RIGHT'}</span>` : null}<span class="patron-n">${p.nTests} tests</span></p>
-      <p class="muted">${p.texto}</p>
-      <p class="muted patron-cuales">${[...new Set(p.hallazgos.map((h) => dn(h.test?.name)))].join(' · ')}</p>
-    </li>`)}</ul>
-  </section>`;
-}
 
-// Por qué lado cargar, zona por zona (28/12/2026).
-//
-// Esto NO es el panel de patrones con otro nombre, y la diferencia importa. Aquel contestaba «¿hay aquí un problema sistemático?» y para eso había
-// que demostrarlo. Este contesta la pregunta práctica del usuario —por qué lado empezar la búlgara, dónde meter una serie más— donde equivocarse
-// cuesta una serie. Por eso un solo hallazgo ya orienta, y por eso aparece el estado que faltaba: cuando los hallazgos se contradicen se dice que
-// NO hay lado claro, en lugar de sacar dos avisos opuestos como hacía el patrón de zona que esto sustituye.
-function PanelLadoPorZona({ lados }) {
-  if (!lados?.length) return null;
-  const chip = (l) => html`<span class=${`patron-lado asim-${l.lado.toLowerCase()}`}>${l.lado === 'L' ? 'LEFT' : 'RIGHT'}</span>`;
-  return html`<section class="deficits-lados">
-    <h4 class="sec-titulo">Which side to load first</h4>
-    <p class="muted">Training orientation, not a diagnosis: which side to start on, or where to add a set. Getting it wrong costs one set, so a
-      single finding is enough to lean on. Where the findings disagree, it says so instead of naming a side. Zones with nothing to say do not appear.</p>
-    <ul class="lados-lista">${lados.map((l) => html`<li key=${l.zona} class=${`lado-zona est-${l.estado}`}>
-      <p class="lado-cab">
-        ${/* Mismo patrón que el panel de patrones: la clase de lado solo se añade cuando HAY lado. Sin lado claro el cuadrito no recibe color,
-             y eso es deliberado: pintarlo sugeriría una pierna, que es justo lo que este estado existe para no hacer. El aspecto de ese caso lo
-             da `est-mixto`, en el elemento de la lista. */ ''}
-        <span class=${`marca-banda${l.lado ? ` lado-${l.lado}` : ''}`} aria-hidden="true"></span>
-        <strong>${l.zona}</strong>${l.lado ? chip(l) : html`<span class="patron-lado muted">NO CLEAR SIDE</span>`}
-      </p>
-      <p class="muted">${l.texto}</p>
-      <p class="muted patron-cuales">${[...new Set(l.hallazgos.map((h) => dn(h.test?.name)))].join(' \u00b7 ')}</p>
-    </li>`)}</ul>
-  </section>`;
-}
 
 function TablaDeficits({ filas, base }) {
   return html`<div class="table-wrap asim-test"><table class="deficits">
@@ -351,49 +243,9 @@ function filasRatio({ ratio, fecha }) {
 
 const Criterio = ({ texto }) => html`<p class="deficit-criterio muted">${texto}</p>`;
 
-// Carga y cálculo de los déficits de un jugador. Vivía dentro del componente; desde el 15/12/2026 vive aquí porque lo usan DOS pantallas: esta y el
-// botón de automatizar de Specific Intervention Proposal. Escrito dos veces, acabarían siendo dos criterios distintos de «déficit», que es justo lo
-// que el proyecto ya ha pagado otras veces. Ni una cuenta cambia: el cuerpo es el que estaba.
-export async function cargarDatosDeficits(db, player, crudo = null) {
-    // `crudo` es la lectura de base ya hecha por quien llama. Sin ella se lee aquí, igual que siempre: el botón de automatizar de la propuesta de
-    // intervención llama sin nada y no se entera de este cambio.
-    const { catalog, allSessions, players, records, positions, minN, anth } = crudo ?? await leerBase(db);
-    const conDatos = new Set(allSessions.filter((s) => s.playerId === player.id).map((s) => s.testId));
-    const porTest = new Map();
-    for (const s of allSessions) (porTest.get(s.testId) ?? porTest.set(s.testId, []).get(s.testId)).push(s);
-    const tests = catalog.tests.filter((t) => conDatos.has(t.id) && !t.archived);
-    const refs = [];
-    for (const t of tests) {
-      const { sessions } = expandRelative(catalog.variables, t.id, porTest.get(t.id) ?? [], anth, { tests: catalog.tests, allSessions });
-      refs.push([t, { sessions, players, records, positions, minN }]);
-    }
-    // Exploración de cadera (27/11/2026): no va por percentil, sino por criterio clínico, así que no pasa por `refs`. Se coge la ÚLTIMA valoración
-    // válida del jugador: un grado clínico no se promedia ni se escoge «el mejor», y por eso este bloque no depende del selector Latest / PA / PB.
-    const hip = testHip(catalog);
-    const misSesiones = allSessions.filter((s) => s.playerId === player.id);
-    const hipSesion = hip ? ultimaValoracion(misSesiones, hip.test.id) : null;
-    const hipPrevia = hip ? valoracionPrevia(misSesiones, hip.test.id) : null;
-    // Lo mismo con el dorsiflexión de tobillo en carga (28/11/2026): criterio clínico, no percentil. Por debajo de 9 cm y asimetría de 2 cm o más.
-    const tob = testHip(catalog, PERFIL_TOBILLO);
-    const tobSesion = tob ? ultimaValoracion(misSesiones, tob.test.id) : null;
-    const tobPrevia = tob ? valoracionPrevia(misSesiones, tob.test.id) : null;
-    // Asimetrías de NME en diferencia absoluta, con el umbral de cada test (29/11/2026). Viven en su propio bloque, no mezcladas con las de porcentaje.
-    const asimNme = deficitsAsimetriaNme({ catalog, sessions: allSessions.filter((s) => s.playerId === player.id) });
-    return { catalog, refs, minN, hip, hipSesion, hipPrevia, tob, tobSesion, tobPrevia, asimNme };
-}
 
-// Las filas de déficit a partir de esos datos, con la base y el umbral elegidos. Separado del componente por lo mismo que `cargarDatosDeficits`:
-// el botón de automatizar de Specific Intervention Proposal tiene que aplicar EXACTAMENTE estos criterios, no una segunda versión parecida.
-export function calcularDeficits(data, { player, base = 'last', umbral = 35 } = {}) {
-  const { catalog, refs, hip, hipSesion, hipPrevia, tob, tobSesion, tobPrevia, asimNme } = data;
-  const tobDef = tob?.porClave?.tobillo ? deficitsTobillo({ variable: tob.porClave.tobillo, sesion: tobSesion, previa: tobPrevia }) : { fecha: null, nota: '', filas: [], asimetria: { defined: false } };
-  const hipDef = hip ? deficitsHip({ variables: catalog.variables, testId: hip.test.id, sesion: hipSesion, previa: hipPrevia }) : { fecha: null, nota: '', filas: [], explorado: 0 };
-  const u = Number.isFinite(Number(umbral)) ? Math.min(99, Math.max(1, Number(umbral))) : 35;
-  const porTest = refs.map(([test, refData]) => deficitsDeTest({ player, test, catalog, refData, base, umbral: u }));
-  const filas = porTest.flatMap((x) => x.filas);
-  const sinMuestra = porTest.flatMap((x) => x.sinMuestra);
-  return { filas, sinMuestra, hipDef, tobDef, asimNme, umbral: u };
-}
+
+
 
 export function Deficits({ player }) {
   const { db, version } = useApp();
@@ -446,7 +298,9 @@ export function Deficits({ player }) {
   // la propuesta de intervención. Mientras cada pantalla se los montaba por su cuenta, Déficits leía tres fuentes de hallazgos e Intervención
   // una: las dos decían «sistemático» queriendo decir cosas distintas, y nada fallaba. La concordancia se calcula aquí una vez y se usa dos —el
   // aviso de arriba y la frase bajo la tabla—, así que no pueden discrepar.
-  const { patrones, concordancias, lados } = patronesDeJugador({ data, deficits, playerId: player.id, base });
+  // Déficits ya no calcula patrones —se fueron a Asimetrías— pero sigue necesitando la concordancia fuerza/perímetro para la frase que va
+  // bajo su tabla de perímetros. Se pide solo eso, en vez de calcular patrones que esta pantalla ya no pinta.
+  const concordancias = concordanciasDe({ catalog, refs, playerId: player.id, base });
 
   const ordenLado = (f) => (f.tipo === 'asimetria' ? 2 : f.side === 'L' ? 0 : f.side === 'R' ? 1 : 3);
   const mName = (t) => catalog.manifestations.find((m) => m.id === t.manifestationId)?.name ?? null;
@@ -524,8 +378,6 @@ export function Deficits({ player }) {
          sesenta hallazgos sueltos y después descubrir que tres de ellos eran el mismo problema es el orden equivocado. No recalcula nada: lee las
          mismas `filas` que pinta la tabla. */ ''}
     <${PanelCompositeDeficits} qs=${comp?.qs ?? []} umbral=${u} base=${base} />
-    <${PanelPatrones} patrones=${patrones} />
-    <${PanelLadoPorZona} lados=${lados} />
     ${!bloques.length && !nNme
       ? html`<p class="muted">No variable of this player has a La Liga percentile at or below ${u} with this base, and there are no NME findings by clinical criterion or by between-leg difference. Only variables with a better/worse direction and with at least ${minN} players in the reference are considered.</p>`
       : bloques.map((b) => html`<${Plegable} key=${b.key} nivel="bloque" clase="asim-h-bloque" titulo=${b.nombre} extra=${`${b.grupos.reduce((n, g) => n + g.tests.length, 0)} test(s)`}>
