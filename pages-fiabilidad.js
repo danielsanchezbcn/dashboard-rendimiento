@@ -18,7 +18,7 @@ import { isViewable } from './relativos.js';
 import * as EX from './excentrica.js';
 import { asimetriaCohen } from './percentiles.js';
 import { isAsymVariable } from './catalogo.js';
-import { valoresSospechosos, sesionesDuplicadas, variablesSinCriterio, FACTOR_SOSPECHA } from './salud-datos.js';
+import { valoresSospechosos, sesionesDuplicadas, variablesSinCriterio, paresDuplicados, sesionesIncompletas, FACTOR_SOSPECHA, HABITUAL } from './salud-datos.js';
 import { Calidad } from './ruido-ui.js';
 import * as RU from './ruido.js';
 
@@ -55,6 +55,8 @@ export function Fiabilidad({ query = {}, setQ = null }) {
     sospechosos: valoresSospechosos(data),
     duplicadas: sesionesDuplicadas(data),
     sinCriterio: variablesSinCriterio(data),
+    pares: paresDuplicados(data),
+    incompletas: sesionesIncompletas(data),
   } : null), [data]);
 
   // ---- LA PUERTA DE LA FASE EXCÉNTRICA (23/12/2026). Dos preguntas distintas, y con los datos del usuario solo una tiene respuesta:
@@ -173,7 +175,7 @@ export function Fiabilidad({ query = {}, setQ = null }) {
         their words are «we propose it as a potential target». There is no countermovement depth criterion because the article proposes
         none, and a number put there by the dashboard would look like theirs.</p>
     <//>` : null}
-    ${salud && (salud.sospechosos.length || salud.duplicadas.length || salud.sinCriterio.length) ? html`<${Card} titulo="Data health">
+    ${salud && (salud.sospechosos.length || salud.duplicadas.length || salud.sinCriterio.length || salud.pares.length || salud.incompletas.length) ? html`<${Card} titulo="Data health">
       <p>The asymmetry grades come from the <strong>mean + SD</strong> across all your players, which is Daniel Cohen's convention and is not going to change. But a
         mean and a standard deviation move with a single extreme value, so one record can raise the bar for everybody. Nothing here is excluded
         automatically: a strange value can be a bad measurement or the finding of the year, and that is not the dashboard's call.</p>
@@ -201,6 +203,19 @@ export function Fiabilidad({ query = {}, setQ = null }) {
       ${salud.duplicadas.length ? html`<h4 class="sec-titulo">The same session recorded twice</h4>
       <p class="muted">Same player, same test, same day. One of the two is usually left over, but which one is yours to say.</p>
       <ul>${salud.duplicadas.map((x) => html`<li key=${`${x.playerId}-${x.testId}-${x.fecha}`}>${nombreJugador(x.playerId)} · ${dn(x.test)} · ${x.fecha} <strong>×${x.n}</strong></li>`)}</ul>` : null}
+
+      ${/* 29/12/2026 — nace de un caso real: el cuadro «Compensation or capacity?» de Unai decía «No SL CMJ for this player» y el jugador sí tenía
+            SL CMJ; lo que le faltaba a su sesión del 02/12 eran dos variables. Una sesión incompleta no da error: se cuela y hace hablar a una
+            pantalla de una ausencia que no es la que parece. */ ''}
+      ${salud.incompletas.length ? html`<h4 class="sec-titulo">Sessions missing a variable the rest of that test has</h4>
+      <p class="muted">The variable is in at least ${Math.round(HABITUAL * 100)} % of that test's sessions and is not in this one, so it was in routine use when this session was recorded. Usually an import that arrived short. Nothing is wrong with the session itself; what it does is make a screen say a measure is missing without saying it is only missing <em>here</em>.</p>
+      <ul>${salud.incompletas.map((x) => html`<li key=${`${x.playerId}-${x.testId}-${x.fecha}`}>${nombreJugador(x.playerId)} · ${dn(x.test)} · ${x.fecha} — missing <strong>${x.faltan.map((f) => dn(f.nombre)).join(', ')}</strong> <small class="muted">(present in the other sessions of this test)</small></li>`)}</ul>` : null}
+
+      ${salud.pares.length ? html`<h4 class="sec-titulo">Two variables that will show the same asymmetry</h4>
+      <p class="muted">A relative variable divides both sides by the same body mass, so its asymmetry is identical to the absolute one it comes
+        from. With both switched on for Asymmetries, the table shows the same figure twice under two names. Which of the two you keep is yours to
+        decide, in the catalogue: the dashboard shows what you configured and does not pick for you.</p>
+      <ul>${salud.pares.map((x) => html`<li key=${`${x.testId}-${x.relativaId}`}>${dn(x.test)} · <strong>${dn(x.absoluta)}</strong> and <strong>${dn(x.relativa)}</strong></li>`)}</ul>` : null}
 
       ${salud.sinCriterio.length ? html`<h4 class="sec-titulo">Variables with data that cannot be graded</h4>
       <p class="muted">No direction and no scale of their own, so the dashboard does not know whether more is better or worse and leaves them out of

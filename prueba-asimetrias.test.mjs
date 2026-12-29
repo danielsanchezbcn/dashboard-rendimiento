@@ -91,4 +91,40 @@ check('nombres: variables y tests en minúscula, bloques en mayúscula', dn('RSI
     }
   }
 }
+// ---------- Asimetrías muestra LO QUE EL USUARIO CONFIGURÓ, sin reglas propias (28/12/2026) ----------
+//
+// Esta parte cambió dos veces el mismo día y por eso conviene que quede escrita. Primero el código descartaba toda variable relativa por duplicada,
+// lo que dejaba mudos siete tests en los que el usuario había excluido la absoluta. Después se invirtió, haciendo ganar siempre a la relativa. Las
+// dos eran reglas del código decidiendo algo que él YA decide en el catálogo.
+//
+// Él lo zanjó: «si yo he seleccionado manualmente las que quiero que aparezcan, ¿es realmente necesario estar creando leyes y dando complejidad al
+// dashboard?». No lo era. Lo que queda es: sale lo que esté activo, y si su configuración deja dos variables que dan el mismo número, se lo avisa
+// `paresDuplicados` en «Data health» para que decida él.
+{
+  const iso = T('Run-Specific Knee Iso-Push');
+  const abs = cat.variables.find((v) => v.testId === iso.id && v.name === 'Peak Force');
+  const rel = cat.variables.find((v) => v.testId === iso.id && v.name.startsWith('Relative Peak Force'));
+  const vals = { [abs.id]: { L: 400, R: 360 }, [rel.id]: { L: 4, R: 3.6 } };
+
+  // 1. Con las dos activas salen LAS DOS. El dashboard no elige por él.
+  const dos = filasAsimetria(iso, cat, S(iso, vals), 'last');
+  check('con las dos activas se muestran las dos: el código no elige por el usuario',
+    dos.some((r) => r.v.id === abs.id) && dos.some((r) => r.v.id === rel.id), JSON.stringify(dos.map((r) => r.v.name)));
+
+  // 2. Excluyendo la absoluta sale solo la relativa — que es lo que él tiene configurado en siete tests.
+  const catSinAbs = { ...cat, variables: cat.variables.map((v) => (v.id === abs.id ? { ...v, excluirAsimetrias: true } : v)) };
+  const soloRel = filasAsimetria(iso, catSinAbs, S(iso, vals), 'last');
+  check('excluyendo la absoluta sale la relativa, y el test NO se queda mudo',
+    soloRel.some((r) => r.v.id === rel.id) && !soloRel.some((r) => r.v.id === abs.id), JSON.stringify(soloRel.map((r) => r.v.name)));
+
+  // 3. Y al revés: excluyendo la relativa sale la absoluta.
+  const catSinRel = { ...cat, variables: cat.variables.map((v) => (v.id === rel.id ? { ...v, excluirAsimetrias: true } : v)) };
+  const soloAbs = filasAsimetria(iso, catSinRel, S(iso, vals), 'last');
+  check('excluyendo la relativa sale la absoluta', soloAbs.some((r) => r.v.id === abs.id) && !soloAbs.some((r) => r.v.id === rel.id));
+
+  // 4. El número es el MISMO por los dos caminos: por eso tenerlas las dos es un duplicado y no información nueva.
+  const pA = soloAbs.find((r) => r.v.id === abs.id)?.pct, pR = soloRel.find((r) => r.v.id === rel.id)?.pct;
+  check('las dos dan exactamente la misma asimetría', Math.abs(pA - pR) < 1e-9, `${pA} vs ${pR}`);
+}
+
 console.log(fail ? 'HAY FALLOS' : 'Todo bien'); process.exit(fail);

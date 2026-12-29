@@ -37,6 +37,8 @@ import { CompositeProfile } from './pages-composite.js';
 import { PerfilPosicionPanel } from './pages-perfil-posicion.js';
 import { LoadMonitoring } from './pages-fatiga.js';
 import { PanelAsimetrias } from './pages-asimetrias.js';
+// 29/12/2026 — pestaña «Testing timeline»: cuándo se midió por última vez cada test de este jugador y cuáles no se le han hecho nunca.
+import { HistoricoTests } from './vista-historico-tests.js';
 import { BloquesCohenCmj } from './pages-cohen.js';
 import { buildSeries, personalAverage, personalBestFor, currentResult, asymmetrySeries, asymmetryValueSeries } from './evolucion.js';
 import { playerLabel } from './jugadores.js';
@@ -397,8 +399,8 @@ function PanelTest({ player, test, catalog, sessions, todas = [], omitted = {}, 
 // tienen su nombre guardado en la base de datos, que es lo que enseña el editor de catálogo. Aquí estaban además escritos a mano, así que si
 // Dani renombraba un bloque en el catálogo la pestaña NO le seguía: dos nombres para el mismo dato. Ahora el nombre lo pone el catálogo.
 // Las otras seis no son bloques del catálogo, son secciones del dashboard: su nombre sí es texto de la aplicación y vive aquí.
-const BLOQUES_ORDEN = ['edicion', 'fuerza', 'perimetros', 'nme', 'asimetrias', 'deficits', 'composite', 'carga', 'intervencion'];
-const BLOQUES_PROPIOS = { edicion: 'Edición', asimetrias: 'Asimetrías', deficits: 'Déficits', composite: 'COMPOSITE PROFILE SCORE', carga: 'LOAD MONITORING', intervencion: 'Specific Intervention Proposal' };
+const BLOQUES_ORDEN = ['edicion', 'historico', 'fuerza', 'perimetros', 'nme', 'asimetrias', 'deficits', 'composite', 'carga', 'intervencion'];
+const BLOQUES_PROPIOS = { edicion: 'Edición', historico: 'Testing timeline', asimetrias: 'Asimetrías', deficits: 'Déficits', composite: 'COMPOSITE PROFILE SCORE', carga: 'LOAD MONITORING', intervencion: 'Specific Intervention Proposal' };
 // El catálogo manda sobre el nombre de sus tres bloques; si uno faltara (base recién creada), la pestaña se queda con su clave antes que
 // desaparecer, porque es la vía de navegación del perfil.
 const bloquesDe = (blocks = []) => BLOQUES_ORDEN.map((k) => [k, BLOQUES_PROPIOS[k] ?? blocks.find((b) => b.key === k)?.name ?? k]);
@@ -471,6 +473,6 @@ export function ResultadosJugador({ player, query = {}, edicion = null, antrop =
   return html`<${Card} titulo="Results by block">
     ${test ? html`<${Migas} items=${[{ label: 'Players', href: '#jugadores' }, { label: playerLabel(player) }, { label: dn(test.name) }]} />` : null}
     <div role="tablist" aria-label="Blocks" class="tabs">${bloquesDe(data?.catalog?.blocks).map(([k, n]) => html`<button type="button" role="tab" key=${k} aria-selected=${block === k} class=${block === k ? 'tab on' : 'tab'} onClick=${() => setQ({ b: k, t: undefined, v: undefined, va: undefined })}>${n}${['edicion', 'asimetrias', 'deficits', 'composite', 'carga', 'intervencion'].includes(k) ? '' : html` <span class="muted">(${allOf(k).filter(hasSessions).length})</span>`}</button>`)}</div>
-    ${block === 'edicion' ? edicion : block === 'intervencion' ? html`<${PropuestaIntervencion} player=${player} />` : block === 'composite' ? html`<${CompositeProfile} player=${player} positionId=${positionId} /><${PerfilPosicionPanel} playerId=${player.id} titulo="Against his position" />` : block === 'carga' ? html`<${LoadMonitoring} player=${player} q=${query} setQ=${setQ} />` : block === 'deficits' ? html`<${Deficits} player=${player} />` : block === 'asimetrias' ? html`<${PanelAsimetrias} catalog=${catalog} sessions=${sessions} q=${query} setQ=${setQ} jugador=${playerLabel(player)} player=${player} />` : block === 'perimetros' ? html`${listaTests()}${antrop}` : listaTests()}
+    ${block === 'edicion' ? edicion : block === 'historico' ? html`<${HistoricoTests} catalog=${catalog} sessions=${sessions} />` : block === 'intervencion' ? html`<${PropuestaIntervencion} player=${player} />` : block === 'composite' ? html`<${CompositeProfile} player=${player} positionId=${positionId} /><${PerfilPosicionPanel} playerId=${player.id} titulo="Against his position" />` : block === 'carga' ? html`<${LoadMonitoring} player=${player} q=${query} setQ=${setQ} />` : block === 'deficits' ? html`<${Deficits} player=${player} />` : block === 'asimetrias' ? html`<${PanelAsimetrias} catalog=${catalog} sessions=${sessions} q=${query} setQ=${setQ} jugador=${playerLabel(player)} player=${player} />` : block === 'perimetros' ? html`${listaTests()}${antrop}` : listaTests()}
   <//>`;
 }

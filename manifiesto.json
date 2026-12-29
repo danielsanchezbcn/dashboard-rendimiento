@@ -1,5 +1,5 @@
 {
-"version": "10i-1.55.0",
+"version": "10i-1.59.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -94,8 +94,8 @@
 "sha": "e10df82ab3109472"
 },
 "asimetrias.js": {
-"bytes": 5076,
-"sha": "a8b37a00a7e733a8"
+"bytes": 6260,
+"sha": "61e77cc65d9b05b7"
 },
 "asociaciones.js": {
 "bytes": 9464,
@@ -170,8 +170,8 @@
 "sha": "c7cbc94f09bcea8b"
 },
 "comparacion-saltos.js": {
-"bytes": 30373,
-"sha": "e3cef867507d04e1"
+"bytes": 31533,
+"sha": "2e054aa17f40c7df"
 },
 "comparativa.js": {
 "bytes": 7851,
@@ -223,7 +223,7 @@
 },
 "db.js": {
 "bytes": 9980,
-"sha": "810f422b01216951"
+"sha": "f9f2cb30ad08edda"
 },
 "deficits.js": {
 "bytes": 13085,
@@ -300,6 +300,10 @@
 "hip.js": {
 "bytes": 12042,
 "sha": "bbe4a78b3c45d72f"
+},
+"historico-tests.js": {
+"bytes": 7107,
+"sha": "afa5b65de790f7a4"
 },
 "iconos.js": {
 "bytes": 13984,
@@ -418,8 +422,8 @@
 "sha": "0add6091c9509500"
 },
 "pages-asimetrias.js": {
-"bytes": 22348,
-"sha": "219c1d9c15acb95c"
+"bytes": 23696,
+"sha": "16aa9ce263cd236c"
 },
 "pages-asociaciones.js": {
 "bytes": 70849,
@@ -462,16 +466,16 @@
 "sha": "0db188903a290380"
 },
 "pages-evolucion.js": {
-"bytes": 53141,
-"sha": "f07a80fc967a5ea9"
+"bytes": 53485,
+"sha": "480bc65f50baef94"
 },
 "pages-fatiga.js": {
 "bytes": 16165,
 "sha": "3a46b52092f1f5af"
 },
 "pages-fiabilidad.js": {
-"bytes": 18500,
-"sha": "11a82ff2b7f6f053"
+"bytes": 20576,
+"sha": "3af6732a265adf71"
 },
 "pages-fv.js": {
 "bytes": 34540,
@@ -570,8 +574,8 @@
 "sha": "eabb8e90089b3cef"
 },
 "ruido-ui.js": {
-"bytes": 3654,
-"sha": "6005c4cdcd10f1f9"
+"bytes": 4244,
+"sha": "59ace273d3370e16"
 },
 "ruido.js": {
 "bytes": 19514,
@@ -582,8 +586,8 @@
 "sha": "fb0eddf7374049f5"
 },
 "salud-datos.js": {
-"bytes": 7172,
-"sha": "7dba8e98c87836bc"
+"bytes": 11970,
+"sha": "1bdbe0e85d350ecd"
 },
 "sesiones-edicion.js": {
 "bytes": 8115,
@@ -594,8 +598,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 154949,
-"sha": "73a1d45662817148"
+"bytes": 157490,
+"sha": "2be8a39084dde163"
 },
 "teamwide.js": {
 "bytes": 23342,
@@ -632,6 +636,10 @@
 "vista-compensacion.js": {
 "bytes": 7684,
 "sha": "f62f6b0467d36962"
+},
+"vista-historico-tests.js": {
+"bytes": 5783,
+"sha": "bb531984e779b65d"
 },
 "vista-patrones.js": {
 "bytes": 2343,
