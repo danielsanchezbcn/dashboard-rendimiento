@@ -1648,3 +1648,38 @@ svg.asim-pl rect.z-rojo { fill: var(--b1); fill-opacity: .32; }
 .patron-lado { margin-left: .4rem; font-size: .75em; font-weight: 600; letter-spacing: .04em; }
 
 
+
+/* Testing timeline (29/12/2026) — la línea de tiempo del último registro de cada test. Solo grises: la posición en la línea ya dice cuánto hace
+   de cada test, y azul y naranja están reservados para izquierda y derecha en todo el dashboard. */
+.hist-resumen { margin: 0 0 .6rem; line-height: 1.5; }
+.hist-nunca { border: 1px solid var(--line); border-radius: var(--r-sm, 8px); padding: .6rem .75rem; margin: 0 0 .9rem; background: var(--surface-2, transparent); }
+.hist-nunca-h { margin: 0 0 .35rem; font-size: 1rem; display: flex; align-items: baseline; gap: .5rem; }
+.hist-nunca-n { font-size: .8rem; font-weight: 500; letter-spacing: .04em; color: var(--muted); }
+.hist-nunca-desglose { margin: 0 0 .4rem; font-size: .88rem; color: var(--muted); line-height: 1.7; }
+.hist-nunca-grupo strong { color: var(--text); }
+.hist-sep { margin: 0 .4rem; opacity: .5; }
+.hist-nunca-lista { list-style: none; margin: .2rem 0 0; padding: 0; }
+.hist-nunca-lista > li { margin: 0 0 .5rem; }
+.hist-nunca-lista > li > strong { display: block; font-size: .82rem; letter-spacing: .03em; color: var(--muted); margin-bottom: .2rem; }
+
+/* Cada fila: rótulo del periodo, recuento y los tests cuyo último registro cae ahí. El borde izquierdo es el raíl de la línea de tiempo. */
+.hist-linea { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--line); }
+.hist-fila { display: grid; grid-template-columns: 7.5rem 2rem 1fr; align-items: baseline; gap: .5rem; padding: .35rem .5rem .35rem .75rem; border-bottom: 1px solid var(--line); }
+.hist-fila:last-child { border-bottom: 0; }
+.hist-rotulo { font-weight: 600; font-size: .9rem; }
+.hist-ano > .hist-rotulo { letter-spacing: .03em; }
+.hist-mes > .hist-rotulo { font-weight: 500; }
+.hist-cuenta { font-size: .8rem; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.hist-vacia { padding-top: .15rem; padding-bottom: .15rem; }
+.hist-vacia > .hist-rotulo { font-weight: 400; color: var(--muted); }
+
+.hist-chips { display: flex; flex-wrap: wrap; gap: .3rem; }
+.hist-chip { display: inline-flex; align-items: baseline; gap: .35rem; border: 1px solid var(--line); border-radius: 999px; padding: .1rem .55rem; font-size: .85rem; line-height: 1.5; }
+.hist-chip-n { font-weight: 500; }
+.hist-fecha { font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hist-chip-no { opacity: .75; border-style: dashed; }
+
+@media (max-width: 640px) {
+  .hist-fila { grid-template-columns: 5.5rem 1.8rem 1fr; }
+  .hist-rotulo { font-size: .82rem; }
+}

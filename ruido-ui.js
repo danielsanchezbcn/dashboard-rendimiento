@@ -17,10 +17,16 @@ export const explicaCambio = (r) => {
   return `Entre dos tests, un cambio menor de ${nf(r.mdc95, 1)} entra dentro de lo que el test se mueve solo (medido con ${r.n} pares de sesiones separadas ${r.ventana} días o menos).`;
 };
 
-// La marca que acompaña a un valor que no se distingue de cero. No sustituye al número: el usuario eligió verlo, atenuado y avisado.
-export function MarcaRuido({ ruido, texto = 'en el margen' }) {
+// La marca que acompaña a una asimetría que no se distingue de cero. No sustituye al número: el usuario eligió verlo, atenuado y avisado.
+//
+// 28/12/2026 — EL TEXTO SALE DE `ruido.js`, NO ESCRITO AQUÍ. Hasta hoy decía «en el margen», en castellano y a mano, dentro de una interfaz que es
+// toda en inglés y que el 27/12 unificó su vocabulario de fiabilidad. Lo encontró el usuario leyendo la pantalla, no las pruebas: la guardia de
+// idioma no mira los valores por defecto de los parámetros, que es donde estaba. Ahora dice lo mismo que el resto del dashboard —«no reliable
+// asymmetry»— y si ese rótulo cambia, cambia aquí solo.
+export function MarcaRuido({ ruido, texto = null }) {
   if (!ruido?.dentro) return null;
-  return html`<small class="marca-ruido" title=${explicaRuido(ruido)}>${texto}</small>`;
+  return html`<small class="marca-ruido sin-confirmar" title=${explicaRuido(ruido)}>${
+    texto ?? rotuloFiabilidad('dentro', SUJETO_FIABILIDAD.asimetria)}</small>`;
 }
 
 // Para la evolución: dice si un cambio supera lo que el test se mueve solo. `real` puede ser null («no se sabe»), que NO es lo mismo que «no».
@@ -42,5 +48,5 @@ export function MarcaCambio({ ruido, real }) {
 export const CLASE_CALIDAD = { buena: 'cal-buena', justa: 'cal-justa', mala: 'cal-mala' };
 export function Calidad({ calidad }) {
   if (!calidad) return html`<span class="muted">—</span>`;
-  return html`<span class=${`cal ${CLASE_CALIDAD[calidad.clave] ?? ''}`} title=${`Baila ${nf(calidad.ratio, 2)} veces lo que te importaría detectar.`}>${calidad.titulo}</span>`;
+  return html`<span class=${`cal ${CLASE_CALIDAD[calidad.clave] ?? ''}`} title=${`It moves ${nf(calidad.ratio, 2)} times what you would care to detect.`}>${calidad.titulo}</span>`;
 }

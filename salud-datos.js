@@ -10,7 +10,9 @@
 //
 // LO QUE ESTE MÓDULO NO HACE, y es lo más importante: no excluye nada. Enseña, y el usuario decide. Un valor raro puede ser un error de medida o
 // puede ser el hallazgo del año, y esa diferencia no la puede juzgar el código.
-import { isAsymVariable } from './catalogo.js';
+import { isAsymVariable, variableExcluidaDeAsimetrias, testExcluidoDeAsimetrias } from './catalogo.js';
+import { isRelative } from './relativos.js';
+import { esTestDeCarga } from './isohold.js';
 
 export const FACTOR_SOSPECHA = 5;   // veces la mediana de su propia variable
 export const MIN_DATOS = 20;        // por debajo de esto, la mediana no es un punto de comparación fiable
@@ -114,4 +116,80 @@ export function variablesSinCriterio({ variables = [], tests = [], sessions = []
     .filter((v) => !v.archived && conDatos.has(v.id) && !v.direction && !v.escala && !isAsymVariable(v))
     .map((v) => ({ variableId: v.id, variable: v.name, test: nomTest.get(v.testId) ?? '—', unidad: v.unit ?? '' }))
     .sort((a, b) => a.test.localeCompare(b.test) || a.variable.localeCompare(b.variable));
+}
+
+/**
+ * Dónde la configuración del usuario deja DOS variables que darán exactamente la misma asimetría (28/12/2026).
+ *
+ * Una variable relativa divide los dos lados por el mismo peso, así que su asimetría es idéntica a la de la absoluta de la que sale. Si las dos
+ * están activas en Asimetrías, la tabla enseña la misma cifra dos veces con nombres distintos.
+ *
+ * Esto NO lo arregla el dashboard por su cuenta, y es deliberado. Hubo dos intentos de resolverlo con una regla —descartar siempre la relativa, y
+ * después lo contrario— y los dos chocaban con lo que el usuario ya decide en el catálogo. Él lo zanjó: «si yo he seleccionado manualmente las que
+ * quiero que aparezcan (…) ¿no sería mejor que simplemente revises lo que he configurado en busca de incoherencias?». Esto es esa revisión.
+ *
+ * Los tests de carga externa quedan fuera: ahí solo se lista el %BW por decisión suya del 26/11/2026, así que no puede haber duplicado.
+ */
+export function paresDuplicados({ variables = [], tests = [] } = {}) {
+  const porId = new Map(variables.map((v) => [v.id, v]));
+  const nomTest = new Map(tests.map((t) => [t.id, t.name]));
+  const porTest = new Map(tests.map((t) => [t.id, t]));
+  const activa = (v) => v && !v.archived && !variableExcluidaDeAsimetrias(v) && v.sides === 'LR';
+  const out = [];
+  for (const rel of variables) {
+    if (!activa(rel) || !isRelative(rel)) continue;
+    const t = porTest.get(rel.testId);
+    if (!t || t.archived || testExcluidoDeAsimetrias(t) || esTestDeCarga(rel.testId, variables)) continue;
+    const abs = porId.get(rel.formula?.operands?.[0]);
+    if (!activa(abs)) continue;
+    out.push({ testId: rel.testId, test: nomTest.get(rel.testId) ?? '—', absoluta: abs.name, relativa: rel.name, absolutaId: abs.id, relativaId: rel.id });
+  }
+  return out.sort((a, b) => a.test.localeCompare(b.test) || a.absoluta.localeCompare(b.absoluta));
+}
+
+// Umbral de «variable habitual»: la que trae al menos este porcentaje de las sesiones de su test. Por debajo no se juzga que falte, porque
+// puede ser una variable que se añadió a mitad de temporada y que las sesiones viejas no podían traer.
+export const HABITUAL = 0.9;
+
+/**
+ * Sesiones a las que les faltan variables que casi todas las demás sesiones del MISMO test sí traen.
+ *
+ * Por qué existe (29/12/2026): el cuadro «Compensation or capacity?» de Unai Hernández decía «No SL CMJ for this player» en dos filas. El
+ * jugador sí tenía SL CMJ: lo que pasaba es que su sesión del 02/12/2026 llegó sin `CON IMPULSE` ni `ECC DECELERATION IMPULSE`, y es la única
+ * de las 143 sesiones de SL CMJ de la base que no las trae. Una sesión incompleta no rompe nada de forma visible: se cuela y hace que una
+ * pantalla hable de una ausencia que no es la que parece. Esto la saca a la luz.
+ *
+ * El criterio es deliberadamente conservador: solo se mira un test cuando tiene al menos `minDatos` sesiones, y solo se considera que falta una
+ * variable cuando la traen el `habitual` de las sesiones de ese test. Medido sobre la base real de Dani, con 0,9 salen 10 sesiones en 3.380.
+ */
+export function sesionesIncompletas({ tests = [], variables = [], sessions = [], habitual = HABITUAL, minDatos = MIN_DATOS } = {}) {
+  const nomTest = new Map(tests.map((t) => [t.id, t.name]));
+  const nomVar = new Map(variables.map((v) => [v.id, v.name]));
+  const vivas = new Set(variables.filter((v) => !v.archived).map((v) => String(v.id)));
+
+  const porTest = new Map();
+  for (const s of sessions) {
+    if (s.synthetic || (s.status && s.status !== 'valid')) continue;
+    if (!porTest.has(s.testId)) porTest.set(s.testId, []);
+    porTest.get(s.testId).push(s);
+  }
+
+  const salida = [];
+  for (const [testId, ss] of porTest) {
+    if (ss.length < minDatos) continue;
+    const cuenta = new Map();
+    for (const s of ss) for (const k of Object.keys(s.values ?? {})) if (vivas.has(String(k))) cuenta.set(String(k), (cuenta.get(String(k)) ?? 0) + 1);
+    const esperadas = [...cuenta.entries()].filter(([, n]) => n / ss.length >= habitual).map(([k]) => k);
+    if (!esperadas.length) continue;
+    for (const s of ss) {
+      const faltan = esperadas.filter((k) => (s.values ?? {})[k] === undefined);
+      if (!faltan.length) continue;
+      salida.push({
+        playerId: s.playerId, testId, test: nomTest.get(testId) ?? '—', fecha: s.date ?? '', id: s.id,
+        faltan: faltan.map((k) => ({ id: Number(k), nombre: nomVar.get(Number(k)) ?? `#${k}` })),
+        deCuantas: ss.length,
+      });
+    }
+  }
+  return salida.sort((a, b) => b.faltan.length - a.faltan.length || String(b.fecha).localeCompare(String(a.fecha)));
 }
