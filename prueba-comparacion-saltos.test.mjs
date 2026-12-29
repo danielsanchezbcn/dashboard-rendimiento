@@ -84,6 +84,20 @@ const cerca = (a, b, tol = 1e-9) => Number.isFinite(a) && Math.abs(a - b) <= tol
   const sinSl = v({ pct: 20, banda: 'alta', lado: 'L' }, { pct: null, banda: null }, null);
   check('veredicto: sin SL CMJ no se concluye nada y se dice por qué', sinSl.clave === 'sin-sl' && /cannot be separated/.test(sinSl.lectura), sinSl.lectura);
 
+  // 29/12/2026 — LAS DOS AUSENCIAS. Caso real de Unai Hernández: tenía SL CMJ, pero su sesión del 02/12/2026 vino sin dos variables, y el cuadro
+  // le decía «No SL CMJ for this player», que es falso y le mandó a buscar un problema que no existía.
+  {
+    const soloC = { pct: 8, banda: 'alta', lado: 'R' };
+    const sinTest = C.veredictoMedida({ cmj: soloC, sl: {}, nivel: null });
+    const sinMedida = C.veredictoMedida({ cmj: soloC, sl: {}, nivel: null, sesionSl: { date: '2026-12-02' } });
+    check('veredicto: si el jugador NO tiene SL CMJ, lo dice así', /No SL CMJ for this player/.test(sinTest.lectura), sinTest.lectura.slice(0, 60));
+    check('veredicto: si tiene SL CMJ pero falta la medida, NO dice que no tenga el test', !/No SL CMJ for this player/.test(sinMedida.lectura), sinMedida.lectura.slice(0, 70));
+    check('veredicto: y nombra la sesión en la que falta', /02\/12\/2026/.test(sinMedida.lectura), sinMedida.lectura.slice(0, 90));
+    check('veredicto: las dos ausencias siguen siendo el mismo veredicto, no un hallazgo', sinTest.clave === 'sin-sl' && sinMedida.clave === 'sin-sl');
+    check('veredicto: sin dato en ninguno de los dos tests se dice aparte', C.veredictoMedida({ cmj: {}, sl: {}, nivel: null, sesionSl: { date: '2026-12-02' } }).lectura === 'No data in either test.');
+    check('el rótulo del veredicto ya no afirma que falte el test entero', C.VEREDICTOS.find((v) => v.clave === 'sin-sl').titulo === 'Not measured');
+  }
+
   // MOD HIGH ya cuenta como apreciable: el umbral es media + 0,5 SD, no media + 1 SD.
   // La trampa que destaparon los datos reales del usuario: 13 % en el CMJ y 15,8 % en el SL CMJ se clasificaba (bien) como «compensación», porque
   // 13 % destaca entre los CMJ de la plantilla y 15,8 % no destaca entre los SL CMJ. Pero la frase daba a entender que el bruto del unilateral era

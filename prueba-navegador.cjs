@@ -275,6 +275,52 @@ const server = http.createServer((req, res) => {
     check('tabla de todos los jugadores: cabe a lo ancho, sin desplazamiento horizontal', !tc.desborda && !tc.pagina, JSON.stringify(tc));
   }
 
+  // ---- Testing timeline: la última medición de cada test del jugador (29/12/2026)
+  // Las comprobaciones son INVARIANTES, no retratos de la siembra: valen lo mismo si el jugador sembrado tiene todos los tests hechos que si no
+  // tiene ninguno. Un retrato se rompería al cambiar la siembra y no diría nada de si la pantalla está bien.
+  await go(`#jugador-${P}?b=historico`, '.hist-resumen', 2500);
+  const hist = await page.evaluate(() => {
+    const filas = [...document.querySelectorAll('.hist-linea .hist-fila')];
+    const chips = [...document.querySelectorAll('.hist-linea .hist-chip')];
+    const nom = chips.map((c) => c.querySelector('.hist-chip-n')?.innerText.trim());
+    return {
+      filas: filas.length,
+      meses: filas.filter((f) => f.classList.contains('hist-mes')).length,
+      rotulos: filas.map((f) => f.querySelector('.hist-rotulo').innerText.trim()),
+      primero: filas[0]?.querySelector('.hist-rotulo').innerText.trim() ?? '',
+      ultimo: filas[filas.length - 1]?.querySelector('.hist-rotulo').innerText.trim() ?? '',
+      chips: chips.length,
+      repetidos: nom.length - new Set(nom).size,
+      sinFecha: chips.filter((c) => !/^\d{2}\/\d{2}\/\d{4}$/.test(c.querySelector('.hist-fecha')?.innerText.trim() ?? '')).length,
+      // Invariante: una fila está marcada como vacía exactamente cuando no tiene ningún test.
+      vaciaMalMarcada: filas.filter((f) => (f.querySelectorAll('.hist-chip').length === 0) !== f.classList.contains('hist-vacia')).length,
+      nunca: document.querySelector('.hist-nunca-n')?.innerText.trim() ?? null,
+      grupos: document.querySelectorAll('.hist-nunca-grupo').length,
+      nombresNunca: document.querySelectorAll('.hist-nunca-lista .hist-chip-no').length,
+      nuncaAbierto: document.querySelector('.hist-nunca details')?.open ?? null,
+      resumen: document.querySelector('.hist-resumen')?.innerText.trim() ?? '',
+    };
+  });
+  const mNunca = hist.nunca ? /^(\d+) of (\d+)$/.exec(hist.nunca) : null;
+  const mRes = /(\d+) tests? of (\d+)/.exec(hist.resumen);
+  check('Testing timeline: hay doce meses uno a uno', hist.meses === 12, `hay ${hist.meses}`);
+  check('Testing timeline: todas las filas llevan rótulo', hist.filas > 0 && hist.rotulos.every((r) => r.length > 2), hist.rotulos.slice(0, 3).join(' · '));
+  check('Testing timeline: lo más antiguo arriba y el mes en curso abajo', /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}$/.test(hist.ultimo) && (hist.primero !== hist.ultimo), `${hist.primero} → ${hist.ultimo}`);
+  check('Testing timeline: cada test aparece una sola vez en toda la línea', hist.repetidos === 0, `${hist.chips} chips, ${hist.repetidos} repetidos`);
+  check('Testing timeline: cada test lleva su fecha en dd/mm/aaaa', hist.sinFecha === 0, `${hist.sinFecha} sin fecha de ${hist.chips}`);
+  check('Testing timeline: una fila está marcada como vacía justo cuando no tiene ningún test', hist.vaciaMalMarcada === 0, `${hist.vaciaMalMarcada} mal marcadas`);
+  check('Testing timeline: la cabecera dice cuántos tests se han hecho de cuántos', !!mRes, hist.resumen.slice(0, 90));
+  check('Testing timeline: los tests con medición de la cabecera son los que salen en la línea', mRes && Number(mRes[1]) === hist.chips, `cabecera ${mRes?.[1]} vs ${hist.chips} en la línea`);
+  if (hist.nunca === null) {
+    check('Testing timeline: sin tests pendientes no se pinta el bloque «Never tested»', mRes && Number(mRes[1]) === Number(mRes[2]), hist.resumen.slice(0, 90));
+  } else {
+    check('Testing timeline: el recuento de los nunca testados está a la vista', !!mNunca, hist.nunca);
+    check('Testing timeline: el desglose por manifestación está a la vista', hist.grupos > 0, `${hist.grupos} grupos`);
+    check('Testing timeline: los NOMBRES de los nunca testados vienen plegados', hist.nuncaAbierto === false, 'decisión de Dani del 29/12/2026: recuento visible, nombres en desplegable');
+    check('Testing timeline: el recuento de pendientes cuadra con los nombres que hay dentro', mNunca && Number(mNunca[1]) === hist.nombresNunca, `dice ${mNunca?.[1]} y lista ${hist.nombresNunca}`);
+    check('Testing timeline: hechos y pendientes suman el total del catálogo', mNunca && mRes && Number(mNunca[1]) + Number(mRes[1]) === Number(mNunca[2]), `${mNunca?.[1]}+${mRes?.[1]} vs ${mNunca?.[2]}`);
+  }
+
   // ---- Déficits: todo lo que está en percentil de La Liga igual o por debajo del umbral
   const PBAJO = ids.players[0]; // el jugador con los valores más bajos de la siembra: es el que tiene déficits
   await go(`#jugador-${PBAJO}?b=deficits`, 'table.deficits, .status.fail, p.muted', 2500);
@@ -4252,7 +4298,7 @@ const server = http.createServer((req, res) => {
       'catálogo (NME)': 5,
       'catálogo (perímetros)': 2,
       'catálogo (definición)': 16,
-      'fiabilidad de los tests': 5,
+      'fiabilidad de los tests': 1,   // 28/12/2026: pagados «en el margen» y el título del indicador de calidad, que eran rótulos VISIBLES en castellano
       'importar': 24,
       'relaciones': 4,
       'iso-rack': 10,

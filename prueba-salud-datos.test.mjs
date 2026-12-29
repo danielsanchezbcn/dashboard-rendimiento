@@ -6,7 +6,7 @@
 //
 // Lo que más se protege aquí es lo que el módulo NO debe hacer: señalar asimetrías. Una asimetría real y grande está lejísimos de su mediana por
 // definición, así que un detector ingenuo pediría borrar el mejor hallazgo de la base.
-import { valoresSospechosos, sesionesDuplicadas, variablesSinCriterio, esMagnitud, FACTOR_SOSPECHA, MIN_DATOS } from './salud-datos.js';
+import { valoresSospechosos, sesionesDuplicadas, variablesSinCriterio, paresDuplicados, sesionesIncompletas, esMagnitud, FACTOR_SOSPECHA, MIN_DATOS, HABITUAL } from './salud-datos.js';
 
 let failed = 0;
 const check = (n, ok, d = '') => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${n}${ok || !d ? '' : ` → ${d}`}`); if (!ok) failed++; };
@@ -90,6 +90,62 @@ const conRaro = [...base, ses(99, 99, 1, { 10: { S: 3000000 } })];
   // Las de escala propia (rango articular 0-3, impingement, dorsiflexión) se juzgan con su criterio clínico.
   check('una con escala propia tampoco: tiene su propio criterio',
     variablesSinCriterio({ variables: [...variables, V(15, 'HIP FLEXION', { direction: null, escala: 'rom03' })], tests, sessions: [ses(1, 1, 1, { 15: { L: 2, R: 1 } })] }).length === 0);
+}
+
+// ---------- Dos variables que darán la misma asimetría ----------
+//
+// Sustituye a las dos reglas que el código llegó a tener para elegir entre la absoluta y la relativa. No elige: avisa. La decisión es del usuario,
+// en el catálogo, y esta comprobación solo le enseña dónde su configuración produce la misma cifra dos veces.
+{
+  const t2 = [{ id: 7, name: 'Knee Iso-Push' }];
+  const absV = { id: 70, testId: 7, name: 'Peak Force', sides: 'LR', archived: false };
+  const relV = { id: 71, testId: 7, name: 'Relative Peak Force (BW)', sides: 'LR', archived: false, kind: 'derived', formula: { op: 'REL_BW', operands: [70] } };
+
+  const r = paresDuplicados({ variables: [absV, relV], tests: t2 });
+  check('con las dos activas, avisa del par', r.length === 1 && r[0].absoluta === 'Peak Force' && r[0].relativa.startsWith('Relative'), JSON.stringify(r));
+
+  check('si el usuario excluye la absoluta, no hay duplicado y no avisa',
+    paresDuplicados({ variables: [{ ...absV, excluirAsimetrias: true }, relV], tests: t2 }).length === 0);
+  check('si excluye la relativa, tampoco',
+    paresDuplicados({ variables: [absV, { ...relV, excluirAsimetrias: true }], tests: t2 }).length === 0);
+  check('una variable archivada no cuenta', paresDuplicados({ variables: [{ ...absV, archived: true }, relV], tests: t2 }).length === 0);
+  // Una relativa suelta, sin la absoluta de la que sale, no es un duplicado de nada.
+  check('una relativa sin su absoluta no avisa', paresDuplicados({ variables: [relV], tests: t2 }).length === 0);
+  // Los tests de carga externa quedan fuera: ahí solo se lista el %BW por decisión del usuario, así que no puede haber duplicado.
+  const carga = [{ id: 8, name: 'Leg Press 8RM' }];
+  const kg = { id: 80, testId: 8, name: 'Carga máxima (kg)', sides: 'LR', archived: false };
+  const bw = { id: 81, testId: 8, name: '%BW', sides: 'LR', archived: false, kind: 'derived', formula: { op: 'REL_BW', operands: [80] } };
+  check('en un test de carga externa no avisa: ahí solo se lista el %BW', paresDuplicados({ variables: [kg, bw], tests: carga }).length === 0);
+}
+
+// ---------- sesiones a las que les falta una variable que el resto de ese test sí trae (29/12/2026) ----------
+{
+  const vs = [{ id: 1, name: 'A', archived: false }, { id: 2, name: 'B', archived: false }, { id: 3, name: 'C', archived: false }];
+  const ts = [{ id: 7, name: 'SL CMJ' }];
+  // 25 sesiones: todas con A y B; la del 2026-12-02 sin B.
+  const ss = [];
+  for (let i = 0; i < 25; i++) {
+    const vals = { 1: { L: 1, R: 1 }, 2: { L: 2, R: 2 } };
+    const fecha = `2026-11-${String((i % 28) + 1).padStart(2, '0')}`;
+    ss.push({ id: 100 + i, playerId: i, testId: 7, date: fecha, status: 'valid', values: vals });
+  }
+  const mala = { id: 999, playerId: 36, testId: 7, date: '2026-12-02', status: 'valid', values: { 1: { L: 1, R: 1 } } };
+  const r = sesionesIncompletas({ tests: ts, variables: vs, sessions: [...ss, mala] });
+  check('salta la sesión a la que le falta una variable que casi todas traen', r.length === 1 && r[0].id === 999, `${r.length} marcadas`);
+  check('dice qué variable falta, por su nombre', r[0]?.faltan.length === 1 && r[0].faltan[0].nombre === 'B', JSON.stringify(r[0]?.faltan));
+  check('no marca las sesiones completas', !r.some((x) => x.id !== 999));
+
+  // Una variable que se añadió tarde: solo está en 3 de 26, así que no se le puede reprochar a las otras 23 que no la traigan.
+  const tarde = [...ss, mala].map((x, i) => (i < 3 ? { ...x, values: { ...x.values, 3: { L: 3, R: 3 } } } : x));
+  const r2 = sesionesIncompletas({ tests: ts, variables: vs, sessions: tarde });
+  check('una variable añadida a mitad de temporada no convierte en incompletas a las sesiones viejas',
+    r2.every((x) => !x.faltan.some((f) => f.nombre === 'C')), JSON.stringify(r2.map((x) => x.faltan.map((f) => f.nombre))));
+
+  check('un test con pocas sesiones no se juzga', sesionesIncompletas({ tests: ts, variables: vs, sessions: [...ss.slice(0, 5), mala] }).length === 0, `el mínimo son ${MIN_DATOS}`);
+  check('una sesión excluida no se marca ni cuenta para el umbral', sesionesIncompletas({ tests: ts, variables: vs, sessions: [...ss, { ...mala, status: 'excluded' }] }).length === 0);
+  const arch = vs.map((v) => (v.id === 2 ? { ...v, archived: true } : v));
+  check('una variable archivada no se echa de menos', sesionesIncompletas({ tests: ts, variables: arch, sessions: [...ss, mala] }).length === 0);
+  check(`el umbral de «variable habitual» está declarado y es ${Math.round(HABITUAL * 100)} %`, HABITUAL === 0.9);
 }
 
 check(`el factor de sospecha es ${FACTOR_SOSPECHA}× la mediana y está declarado, no escondido en el código`, FACTOR_SOSPECHA === 5);
