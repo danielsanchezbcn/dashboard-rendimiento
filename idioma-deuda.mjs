@@ -117,7 +117,7 @@ const PENDIENTES = {
   'atletas.js': 4,
   'main.js': 4,
   'nme-asimetrias.js': 4,
-  'ruido-ui.js': 4,
+  'ruido-ui.js': 2,   // 28/12/2026: «en el margen» era una etiqueta VISIBLE en castellano dentro de la deuda; pagada, ahora usa el rótulo acordado
   'angulos-detector.js': 3,
   'angulos-test-aket.js': 3,
   'angulos-test-pendientes.js': 3,

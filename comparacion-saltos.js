@@ -38,6 +38,7 @@ import { mismoTest } from './nombres.js';
 // nombre, que es exactamente el fallo que costó caro en el bloque Déficits. Una sola definición en todo el dashboard (4/12/2026).
 import { asymmetryPct } from './catalogo.js';
 import { nf } from './util.js';
+import { fmtDay } from './fechas.js';
 
 // 4/12/2026 — SE QUITA el tope de 90 días que había aquí. Decisión del usuario, y es la correcta: «no siempre voy a tener los datos ideales pero
 // no por ello quiero dejar de tener esa referencia». Un tope esconde la comparación justo cuando el dato es escaso, que es cuando más falta hace, y
@@ -79,7 +80,9 @@ export function nivelPiernaBaja({ L, R, valores, direccion = 'higher', umbralSd 
 // Los veredictos posibles, con el color con el que se pintan. El color NUNCA es el único canal: el título siempre se escribe.
 // Se escriben en condicional a propósito (ver la cabecera): el patrón es compatible con esa lectura, no la demuestra.
 export const VEREDICTOS = [
-  { clave: 'sin-sl', titulo: 'No SL CMJ', banda: null, orden: 0 },
+  // 29/12/2026 — se llamaba «No SL CMJ» y mentía: Unai Hernández tiene SL CMJ, pero su sesión del 02/12/2026 llegó sin dos de las variables, y
+  // el cuadro le decía que el jugador no tenía el test. El rótulo ahora vale para los dos casos y es la frase de debajo la que dice cuál es.
+  { clave: 'sin-sl', titulo: 'Not measured', banda: null, orden: 0 },
   { clave: 'ninguna', titulo: 'No appreciable asymmetry', banda: 'verde', orden: 1 },
   { clave: 'dominancia', titulo: 'Dominance, no deficit', banda: 'amarillo', orden: 2 },
   { clave: 'compensacion', titulo: 'Possible compensation', banda: 'amarillo', orden: 3 },
@@ -113,9 +116,17 @@ function notaEscala(cmj, sl, menorEsperado) {
 }
 
 // El veredicto de una medida. `cmj` y `sl` = { pct, banda, lado }. `nivel` = lo que devuelve nivelPiernaBaja para esa medida en el SL CMJ.
-export function veredictoMedida({ cmj, sl, nivel } = {}) {
+export function veredictoMedida({ cmj, sl, nivel, sesionSl = null } = {}) {
   const hayC = Number.isFinite(cmj?.pct), hayS = Number.isFinite(sl?.pct);
-  if (!hayS) return { clave: 'sin-sl', lectura: hayC ? 'No SL CMJ for this player to compare against, so compensation cannot be separated from capacity.' : 'No data in either test.' };
+  // 29/12/2026 — DOS AUSENCIAS QUE NO SON LA MISMA. Que no haya nada en el lado unilateral puede ser porque el jugador no tenga ninguna sesión de
+  // SL CMJ, o porque la tenga y esa medida concreta no venga en ella. Antes las dos decían «No SL CMJ for this player», que en el segundo caso es
+  // falso y manda a buscar un problema que no existe. `sesionSl` es la sesión que el cuadro está comparando: si la hay, el jugador tiene el test.
+  if (!hayS) {
+    if (!hayC) return { clave: 'sin-sl', lectura: 'No data in either test.' };
+    return { clave: 'sin-sl', lectura: sesionSl?.date
+      ? `This measure is not in the SL CMJ session being compared (${fmtDay(sesionSl.date)}), so compensation cannot be separated from capacity. The player does have SL CMJ: it is this measure that is missing from that session.`
+      : 'No SL CMJ for this player to compare against, so compensation cannot be separated from capacity.' };
+  }
   const altaC = hayC && apreciable(cmj.banda), altaS = apreciable(sl.banda);
   const mismoLado = cmj?.lado && sl?.lado && cmj.lado === sl.lado;
   const pBaja = pierna(nivel?.lado);
@@ -151,10 +162,10 @@ export function fraseAterrizaje({ clave, variableSl, asimAltura = null }) {
     + 'so what it shows is the landing itself and not the drop it came from.';
 }
 
-export function compararSaltos({ filas = [], umbralSd = UMBRAL_NIVEL_SD } = {}) {
+export function compararSaltos({ filas = [], umbralSd = UMBRAL_NIVEL_SD, sesionSl = null } = {}) {
   const salida = (filas ?? []).map((f) => {
     const nivel = nivelPiernaBaja({ L: f.sl?.L, R: f.sl?.R, valores: f.valoresPlantillaSl ?? [], direccion: f.direccion, umbralSd });
-    const v = veredictoMedida({ cmj: f.cmj, sl: f.sl, nivel });
+    const v = veredictoMedida({ cmj: f.cmj, sl: f.sl, nivel, sesionSl });
     return { ...f, nivel, ...v, def_veredicto: defVeredicto(v.clave) };
   });
   const cuenta = (c) => salida.filter((x) => x.clave === c).length;
@@ -338,7 +349,7 @@ export function veredictosDeSaltos({ catalog, refs = [], playerId, minN = null }
   const fechaCmj = [...new Set(perfil.filas.map((x) => x.fecha).filter(Boolean))].sort().pop() ?? null;
   const par = emparejarConCmj({ fechaCmj, sesionesSl: sesionesSl.filter((s) => s.playerId === playerId) });
   const filas = filasComparacion({ perfil, variablesSl, sesionesSl, sesionPar: par.sesion, playersById, minN: n });
-  const comparacion = compararSaltos({ filas });
+  const comparacion = compararSaltos({ filas, sesionSl: par.sesion });
   // Solo lo que el usuario quiere ver fuera del cuadro: los tres amarillos y los dos rojos, con su medida y su pierna.
   const hallazgos = (comparacion?.filas ?? [])
     .filter((f) => esHallazgoVeredicto(f.clave))

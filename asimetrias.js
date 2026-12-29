@@ -31,9 +31,22 @@ export function filasAsimetria(test, catalog, tsess, base) {
   // 26/11/2026 (pedido del usuario, igual que en Déficits): en los tests cuya medida es una carga externa —los iso-hold y todos los RM— solo se lista
   // el %BW. La carga en kilos, el 1RM estimado y el %PIMA se calculan desde esa misma carga, así que su asimetría es EXACTAMENTE la misma y la tabla
   // repetía la misma fila con tres nombres. En el resto de tests se sigue dejando fuera lo relativo al peso por ese mismo motivo.
+  // 28/12/2026 — AQUÍ NO SE DECIDE NADA: SE MUESTRA LO QUE EL USUARIO CONFIGURÓ.
+  //
+  // Hubo dos reglas seguidas en este sitio, y las dos estaban mal por el mismo motivo. La primera descartaba toda variable relativa por duplicada;
+  // la segunda, la contraria, hacía ganar siempre a la relativa. Las dos decidían algo que el usuario YA decide en el catálogo, marcando «excluir
+  // de Asimetrías» en la variable que no quiere ver. Dos sitios donde se decide lo mismo es como nacen las contradicciones.
+  //
+  // Él lo dijo así: «si yo he seleccionado manualmente las que quiero que aparezcan, ¿es realmente necesario estar creando leyes y dando
+  // complejidad al dashboard? ¿No sería mejor que simplemente revises lo que he configurado en busca de incoherencias y aplicar esa
+  // configuración?». Tenía razón, así que la ley desaparece y en su lugar hay un AVISO: `paresDuplicados`, en `salud-datos.js`, le dice dónde su
+  // configuración deja dos variables que darán exactamente el mismo número, para que decida él cuál quitar.
+  //
+  // Lo que sí se mantiene es la regla de los tests de carga externa (solo el %BW), porque esa la pidió él el 26/11/2026 con esas palabras.
   const vars = esTestDeCarga(test.id, catalog.variables)
     ? orderVars(conDatos.filter(esPorcentajeBW))
-    : orderVars(conDatos.filter((v) => !isRelative(v)));
+    : orderVars(conDatos);
+
   const rows = [];
   for (const v of vars) {
     if (v.sides === 'LR') {
