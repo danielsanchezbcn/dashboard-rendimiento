@@ -1,6 +1,6 @@
 // pages-asociaciones.js — fase 6c: vista exploratoria de relaciones entre variables. Criterio estadístico PROVISIONAL (pendiente de confirmar).
 import { Copiable } from './copiar.js';
-import { estiloRef } from './convenio.js';
+import { estiloRef, trazoRef } from './convenio.js';
 import { evolucionGrupo, lecturaFila, NOTA_SIN_CONTROL, NOTA_FDR } from './grupo.js';
 import { html } from './libs.js';
 import { useApp } from './context.js';
@@ -198,7 +198,7 @@ function BarrasGemelas({ res, etiqA, etiqB }) {
   const maxB = Math.max(...res.filas.map((f) => f.b), 0) * 1.02 || 1;
   // La mediana del grupo ES el P50 de La Liga (decisión suya del 24/12/2026), así que lleva su color, su trazo y su nombre, no el
   // blanco del jugador ni un «mediana» propio. ESCALA 2 = el grosor base de los cuadros SVG de esta pantalla.
-  const eP50 = estiloRef('p50', 2);
+  const eP50 = estiloRef('p50', 2);   // solo para el rótulo y su color; el TRAZO sale de `trazoRef`.
   const panel = (i) => L + i * (anchoPanel + GAP);
   const ancho = (v, max) => Math.max(1.5, (Math.max(0, v) / max) * anchoPanel);
   return html`<${Copiable} nombre="barras-gemelas"><div class="doc-panel">
@@ -207,7 +207,7 @@ function BarrasGemelas({ res, etiqA, etiqB }) {
       <rect width=${W} height=${H} fill=${PAL.fondo} />
       ${[[0, etiqA, res.medianaA, maxA], [1, etiqB, res.medianaB, maxB]].map(([i, etiq, med, max]) => html`<g key=${'p' + i}>
         <text x=${panel(i)} y=${T - 26} class="g-rot" font-weight="700" fill=${PAL.texto}>${etiq}</text>
-        ${med !== null ? html`<line x1=${panel(i) + ancho(med, max)} x2=${panel(i) + ancho(med, max)} y1=${T - 14} y2=${H - B + 4} stroke=${eP50.color} stroke-width=${eP50.w} stroke-dasharray=${eP50.dashSvg} stroke-linecap=${eP50.cap} />
+        ${med !== null ? html`<line x1=${panel(i) + ancho(med, max)} x2=${panel(i) + ancho(med, max)} y1=${T - 14} y2=${H - B + 4} ...${trazoRef('p50', 2)} />
           <text x=${panel(i) + ancho(med, max) + 4} y=${T - 16} class="g-eje" fill=${eP50.color}>${eP50.corto}</text>` : null}
         <line x1=${panel(i)} x2=${panel(i)} y1=${T - 10} y2=${H - B + 4} stroke=${PAL.texto} stroke-opacity="0.5" />
       </g>`)}

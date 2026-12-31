@@ -19,7 +19,7 @@ import { CUALIDADES, UMBRALES_DEFAULT, T, TEND_MARGEN, testsNecesarios, claveDes
 import { orientacionCualidades, corroboracionDropJump, UMBRAL_MEDIA, SEPARACION_MINIMA } from './cohen.js';
 import { BotonesImagen, Copiable, chartToBlob } from './copiar.js';
 import { FUENTE_GRAFICOS } from './fuentes.js';
-import { estiloRef, BASES } from './convenio.js';
+import { estiloRef, trazoRef, BASES, rotuloBase } from './convenio.js';
 import { PAL } from './colores.js';
 import { CartaJugador, ENCUADRE_DEFAULT, MODOS_FOTO, MODO_FOTO_DEFAULT, TITULO_MODO_FOTO, AYUDA_MODO_FOTO } from './carta-vista.js';
 import { AJUSTE_CORTES, CORTES_DEFAULT, cortesDe } from './carta.js';
@@ -64,8 +64,10 @@ const W = 1000, CX = 500, CY = 300, RREF = 190, R0 = 0;
 // 23/12/2026: el estilo sale de `convenio.js`. Antes este objeto daba a P75 La Liga el trazo «10 6» mientras el radar le daba «12 7» y
 // Evolución «2 3»: la misma referencia con tres dibujos según la pantalla.
 const ESCALA_COMPOSITE = 3.6;
-const lineas = () => Object.fromEntries(['last', 'pa', 'pb', 'p50', 'p75', 'p50pos', 'p75pos']
-  .map((k) => { const e = estiloRef(k, ESCALA_COMPOSITE); return [k, { color: e.color, w: e.w, dash: e.dash }]; }));
+// El trazo de cada capa y de cada referencia sale entero de `trazoRef`, que es el único sitio del dashboard donde se monta. Aquí no se vuelve a
+// escribir ningún atributo: si se escribieran a mano, bastaría olvidar uno —y el que se olvida siempre es `stroke-linecap`— para que un trazo de
+// puntos se dibujara invisible. Ya pasó en Evolución el 23/12/2026 y en este mismo radar el 29/12/2026.
+const trazo = (k) => trazoRef(k, ESCALA_COMPOSITE);
 function wrap(label, max = 15) {
   if (label.length <= max || !label.includes(' ')) return [label];
   const words = label.split(' '); const out = []; let cur = '';
@@ -115,9 +117,9 @@ export function RadarCualidades({ ejes, series, playerName, svgRef, pie = '' }) 
   return html`<svg ref=${svgRef} xmlns="http://www.w3.org/2000/svg" viewBox=${`0 0 ${W} ${HH}`} width="100%" role="img" class="radar-svg"
       aria-label=${`Composite profile radar for ${playerName}: ${ejes.map((e) => `${e.nombre} ${e.texto ?? pc(e.valor)}`).join('; ')}`}>
     <rect width=${W} height=${HH} fill=${PAL.fondo} />
-    ${dibujadas.map((sr) => { const st = lineas()[sr.clave]; return trazos(sr.vals).map((tz, k) => (tz.cerrado
-      ? html`<polygon key=${sr.clave + k} points=${tz.pts} fill="none" stroke=${st.color} stroke-width=${st.w} stroke-dasharray=${st.dash?.join(' ') ?? null} stroke-linejoin="round" />`
-      : html`<polyline key=${sr.clave + k} points=${tz.pts} fill="none" stroke=${st.color} stroke-width=${st.w} stroke-dasharray=${st.dash?.join(' ') ?? null} stroke-linejoin="round" />`)); })}
+    ${dibujadas.map((sr) => { const tr = trazo(sr.clave); return trazos(sr.vals).map((tz, k) => (tz.cerrado
+      ? html`<polygon key=${sr.clave + k} points=${tz.pts} fill="none" stroke-linejoin="round" ...${tr} />`
+      : html`<polyline key=${sr.clave + k} points=${tz.pts} fill="none" stroke-linejoin="round" ...${tr} />`)); })}
     ${geo.map((g) => html`<g key=${g.i}>
       ${g.lineas.map((l, k) => html`<text key=${k} x=${g.x} y=${g.y0 + k * 23} text-anchor=${g.anchor} font-family=${FONT} font-size="21" font-weight="700" fill=${g.gris ? PAL.gris3 : PAL.texto}>${l}</text>`)}
       <text x=${g.x} y=${g.yMarca} text-anchor=${g.anchor} font-family=${FONT} font-size="26" font-weight="700" fill=${g.gris ? PAL.gris3 : PAL.texto}>${g.marca}</text></g>`)}
@@ -126,8 +128,8 @@ export function RadarCualidades({ ejes, series, playerName, svgRef, pie = '' }) 
       const ancho = (sr) => 72 + sr.nombre.length * 9; const GAP = 50;
       const filasK = []; for (let q = 0; q < dibujadas.length; q += 2) filasK.push(dibujadas.slice(q, q + 2));
       return filasK.map((fila, r) => { const total = fila.reduce((a, sr) => a + ancho(sr), 0) + GAP * (fila.length - 1); let x = (W - total) / 2; const y = yLeg + r * 26;
-        return fila.map((sr) => { const st = lineas()[sr.clave]; const x0 = x; x += ancho(sr) + GAP;
-          return html`<g key=${sr.clave}><line x1=${x0} x2=${x0 + 60} y1=${y} y2=${y} stroke=${st.color} stroke-width=${st.w} stroke-dasharray=${st.dash?.join(' ') ?? null} /><text x=${x0 + 72} y=${y + 6} fill=${st.color}>${sr.nombre}</text></g>`; }); });
+        return fila.map((sr) => { const tr = trazo(sr.clave); const x0 = x; x += ancho(sr) + GAP;
+          return html`<g key=${sr.clave}><line x1=${x0} x2=${x0 + 60} y1=${y} y2=${y} ...${tr} /><text x=${x0 + 72} y=${y + 6} fill=${tr.stroke}>${sr.nombre}</text></g>`; }); });
     })()}</g>
     ${pie ? html`<text x=${CX} y=${yPie} text-anchor="middle" font-family=${FONT} font-size="18" fill=${PAL.gris3}>${pie}</text>` : null}
   </svg>`;
@@ -182,7 +184,11 @@ export function CompositeProfile({ player, positionId = null }) {
   const alternar = (id) => setAbiertas((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]));
   const [refs, setRefs] = useState(['p50pos']);
   // Capas del radar: por defecto solo «Latest», como hasta ahora. Siempre queda al menos una marcada.
-  const [capas, setCapas] = useState(['last']);
+  // 29/12/2026 — EL RADIO DE «VALUE» MANDA EN TODO (decisión de Dani). Antes el radar tenía sus propias casillas con las mismas tres bases y
+  // arrancaban siempre en «Latest», así que con «Personal Best» marcado arriba el gráfico seguía dibujando el Latest del jugador y, encima,
+  // calculaba la referencia amarilla con el Personal Best: blanco con una base y amarillo con otra, en el mismo dibujo. Ahora el polígono
+  // principal, los números de los ejes, la tabla y la referencia van todos con `base`, y este estado guarda SOLO las bases que se superponen.
+  const [extras, setExtras] = useState([]);
   const refTabla = useRef(null), refSvg = useRef(null), refRadar = useRef(null);
   const { data, error } = useLoad(async () => {
     return cargarDatosComposite(db, player, positionId);
@@ -248,14 +254,16 @@ export function CompositeProfile({ player, positionId = null }) {
   ];
   // Un polígono del jugador por capa marcada, en el orden fijo Latest → PA → PB (16/11/2026). Las referencias posicionales se calculan con la base
   // de «Valor», que es la que enseña la tabla: así las columnas del cuadro y los polígonos amarillos siguen diciendo lo mismo.
-  const capasOrden = CAPAS.filter(([k]) => capas.includes(k));
+  // La base va SIEMPRE primero: es la que pone los números de los ejes. Un extra que coincida con la base no se dibuja dos veces.
+  const extrasVivos = extras.filter((k) => k !== base);
+  const capasOrden = [CAPAS.find(([k]) => k === base) ?? CAPAS[0], ...CAPAS.filter(([k]) => extrasVivos.includes(k))];
   const series = [
     ...capasOrden.map(([k, n]) => ({ clave: k, nombre: n, vals: perfil(k).qs.map((q) => (q.estado === 'ok' ? q.score : null)) })),
     ...referencias,
   ];
   // Los números junto a cada eje son los de la PRIMERA capa marcada; con más de una, el pie del gráfico dice cuál es.
-  const qsEjes = capasOrden.length ? perfil(capasOrden[0][0]).qs : qs;
-  const pieRadar = capasOrden.length > 1 ? `Axis values: ${capasOrden[0][1]}` : '';
+  const qsEjes = perfil(base).qs;
+  const pieRadar = capasOrden.length > 1 ? `Axis values: ${rotuloBase(base)}` : '';
   // Un eje solo deja hueco cuando FALTA el dato (14/11/2026): ya no hay cualidades anuladas por regla.
   const ejes = qsEjes.map((q) => ({ nombre: q.nombre, valor: q.score, texto: q.estado === 'ok' ? null : SIN_DATOS, gris: q.estado !== 'ok' }));
 
@@ -273,7 +281,7 @@ export function CompositeProfile({ player, positionId = null }) {
 
   const toggleRef = (k) => setRefs(refs.includes(k) ? refs.filter((x) => x !== k) : [...refs, k]);
   // Nunca se quedan las tres sin marcar: un radar sin ningún polígono del jugador no diría nada.
-  const toggleCapa = (k) => setCapas(capas.includes(k) ? (capas.length > 1 ? capas.filter((x) => x !== k) : capas) : [...capas, k]);
+  const toggleExtra = (k) => setExtras(extras.includes(k) ? extras.filter((x) => x !== k) : [...extras, k]);
   const etiquetaVar = (d, med) => (d.tipo === 'dsi' ? 'DSI' : d.tipo === 'eur' ? 'EUR' : d.tipo === 'fv' ? 'Back Squat load–velocity profile' : d.tipo === 'fvpmax' ? 'Back Squat F–V · optimal power (W/kg)' : d.tipo === 'cualidad' ? porId[d.id]?.nombre ?? d.id : `${d.orz ? (med?.varias ? '30 + 45 cm' : `${dj.alturas[0] ?? '—'} cm`) + ' · ' : ''}${d.variable}${d.rel ? '/BM' : ''}`);
 
   // ---- Comparación propulsivo / explosivo (14/11/2026): se decide con los percentiles de los dos impulsos, no con los valores.
@@ -402,7 +410,8 @@ export function CompositeProfile({ player, positionId = null }) {
       Create ${faltan.length === 1 ? 'it' : 'them'} with that exact name, or rename the one you use in the catalogue.
     </p>` : null}
     <div class="filters">
-      <fieldset class="modes"><legend>Radar layers</legend>${CAPAS.map(([k, n]) => { const sola = capas.length === 1 && capas.includes(k); return html`<label class="check" key=${k} title=${sola ? 'At least one layer has to stay checked.' : ''}><input type="checkbox" name="cps-capa" disabled=${sola} checked=${capas.includes(k)} onChange=${() => toggleCapa(k)} /> ${n}</label>`; })}</fieldset>
+      ${/* Solo las otras dos bases: la del radio ya se dibuja siempre, así que ofrecerla aquí sería un mando duplicado del mismo dato. */ ''}
+      <fieldset class="modes"><legend>Also show on the radar</legend>${CAPAS.filter(([k]) => k !== base).map(([k, n]) => html`<label class="check" key=${k}><input type="checkbox" name="cps-capa" checked=${extras.includes(k)} onChange=${() => toggleExtra(k)} /> ${n}</label>`)}</fieldset>
       <fieldset class="modes"><legend>La Liga positional reference (radar)</legend>${REFS.map((k) => { const off = posActual == null; return html`<label class="check" key=${k} title=${off ? 'El jugador no tiene posición principal.' : ''}><input type="checkbox" disabled=${off} checked=${!off && refs.includes(k)} onChange=${() => toggleRef(k)} /> ${etiquetaRefPos(k, posNombre(positions, posActual))}</label>`; })}
         ${posActual == null ? html`<p class="muted" data-ancla="sin-posicion">Without a main position there is no reference: assign it on their profile.</p>` : null}</fieldset>
     </div>

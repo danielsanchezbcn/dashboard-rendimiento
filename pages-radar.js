@@ -5,7 +5,7 @@ import { mismoTest } from './nombres.js';
 import { useApp } from './context.js';
 import { Card, useLoad, Msg, Desplegable, agruparFiltros } from './componentes.js';
 import { fmtDay } from './fechas.js';
-import { REFERENCIAS, estiloRef } from './convenio.js';
+import { REFERENCIAS, estiloRef, trazoRef } from './convenio.js';
 import { PAL } from './colores.js';
 import { getSetting, setSetting, clearSetting } from './db.js';
 import { listCatalog } from './catalogo.js';
@@ -44,10 +44,9 @@ function wrap(label) {
 // cada referencia en TODO el dashboard. Lo que esta pantalla decide es su propio grosor base, porque un radar grande y un gráfico de
 // líneas pequeño no pueden llevar el mismo grosor en píxeles, pero sí la misma jerarquía y el mismo trazo.
 const ESCALA_RADAR = 3.3;
-const refStyle = () => Object.fromEntries(Object.keys(REFERENCIAS).map((k) => {
-  const e = estiloRef(k, ESCALA_RADAR);
-  return [k, { color: e.color, w: e.w, ...(e.dash ? { dash: e.dash.join(' ') } : {}), ...(e.cap === 'round' ? { cap: 'round' } : {}) }];
-}));// «Primera» y «última medida» se rotulan con su fecha (si las variables del radar tienen fechas distintas, el intervalo).
+// El trazo entero sale de `trazoRef`: aquí no se vuelve a escribir ningún atributo. Antes esta tabla los copiaba uno a uno, que es el patrón
+// que apagó referencias en Evolución (23/12/2026) y en el radar del COMPOSITE (29/12/2026) por dejarse el remate.
+const trazo = (k) => trazoRef(k, ESCALA_RADAR);// «Primera» y «última medida» se rotulan con su fecha (si las variables del radar tienen fechas distintas, el intervalo).
 const refLabel = (k, posName, dates = null) => {
   const l = RADAR_REFS.find((r) => r.key === k)?.label ?? k;
   const d = (k === 'first' || k === 'last') ? dates?.[k] : null;
@@ -144,7 +143,7 @@ export function RadarSvg({ profile, radar, playerName, shown = ['p50', 'premier5
     <rect width=${W} height=${HT} fill=${PAL.fondo} />
     ${!tituloDentro ? html`<g font-family=${FONT} font-weight="700" fill=${PAL.texto} text-anchor="middle">${tituloLineas.map((l, k) => html`<text key=${k} class="radar-titulo" x=${CX} y=${yTit + k * tamTit * 1.15} font-size=${tamTit}>${l}</text>`)}</g>` : null}
     <g transform=${`translate(0 ${banda})`}>
-    ${pintadas.map((k) => { const st = refStyle()[k]; return html`<polygon key=${k} points=${poly(radar.axes.map((a) => a.ratios[k]))} fill="none" stroke=${st.color} stroke-width=${st.w} stroke-dasharray=${st.dash ?? null} stroke-linecap=${st.cap ?? 'butt'} stroke-linejoin="round" />`; })}
+    ${pintadas.map((k) => { const tr = trazo(k); return html`<polygon key=${k} points=${poly(radar.axes.map((a) => a.ratios[k]))} fill="none" ...${tr} stroke-linejoin="round" />`; })}
     ${tituloDentro ? html`<g font-family=${FONT} font-weight="700" fill=${PAL.texto} text-anchor="middle">${tituloLineas.map((l, k) => html`<text key=${k} class="radar-titulo" x=${CX} y=${yTit + k * tamTit * 1.15} font-size=${tamTit}>${l}</text>`)}</g>` : null}
     ${pie ? html`<text x=${CX} y=${HH - 8} text-anchor="middle" font-family=${FONT} font-size="17" fill=${estiloRef('premier50').color}>${pie}</text>` : null}
     ${geo.map((g, i) => (g.eje
@@ -157,8 +156,8 @@ export function RadarSvg({ profile, radar, playerName, shown = ['p50', 'premier5
       const itemW = (k) => 72 + rotulo(k).length * 9; const GAP = 60;
       const rowsK = []; for (let q = 0; q < pintadas.length; q += 2) rowsK.push(pintadas.slice(q, q + 2));
       return rowsK.map((row, r) => { const total = row.reduce((a, k) => a + itemW(k), 0) + GAP * (row.length - 1); let x = (W - total) / 2; const y = yLeg + r * 26;
-        return row.map((k) => { const st = refStyle()[k]; const x0 = x; x += itemW(k) + GAP;
-          return html`<g key=${k}><line x1=${x0} x2=${x0 + 60} y1=${y} y2=${y} stroke=${st.color} stroke-width=${st.w} stroke-dasharray=${st.dash ?? null} stroke-linecap=${st.cap ?? 'butt'} /><text x=${x0 + 72} y=${y + 6} fill=${st.color}>${rotulo(k)}</text></g>`; }); });
+        return row.map((k) => { const tr = trazo(k); const x0 = x; x += itemW(k) + GAP;
+          return html`<g key=${k}><line x1=${x0} x2=${x0 + 60} y1=${y} y2=${y} ...${tr} /><text x=${x0 + 72} y=${y + 6} fill=${tr.stroke}>${rotulo(k)}</text></g>`; }); });
     })()}</g>
     </g>
   </svg>`;

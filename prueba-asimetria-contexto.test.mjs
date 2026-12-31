@@ -127,9 +127,12 @@ const VAR_ASYM = { id: 8, name: 'ECC DECEL RFD ASYM', testId: 1 };
   const lineaDe = (txt) => (vista.split('\n').find((l) => l.includes(txt)) ?? '');
   const laLiga = lineaDe('f.mediana) ? html`<line');
   const premier = lineaDe('f.premier ? html`<line');
-  check('la mediana de La Liga sale del convenio, con la clave p50', /estiloRef\('p50'/.test(laLiga), laLiga.slice(0, 100));
-  check('la de la Premier, con la clave premier50', /ESTILO_PREMIER\(\)/.test(premier) && /estiloRef\('premier50', 2\)/.test(vista), premier.slice(0, 100));
-  check('y ninguna de las dos lleva un color escrito a mano', !/stroke=\$\{PAL\./.test(laLiga) && !/stroke=\$\{PAL\./.test(premier));
+  // 29/12/2026 — antes esto comprobaba que el COLOR saliera de `estiloRef`. Ahora el contrato es más fuerte: el trazo ENTERO sale de `trazoRef`,
+  // que devuelve los cuatro atributos montados. Así no hay piezas que listar y, por tanto, no hay piezas que olvidar — que es como se apagaron
+  // el P50 de la Premier en Evolución (23/12) y el P50 por posición en el radar del COMPOSITE (29/12).
+  check('la mediana de La Liga sale del convenio, con la clave p50', /trazoRef\('p50', 2\)/.test(laLiga), laLiga.slice(0, 120));
+  check('la de la Premier, con la clave premier50', /trazoRef\('premier50', 2\)/.test(premier), premier.slice(0, 120));
+  check('y ninguna de las dos escribe a mano color, grosor ni trazo', ![laLiga, premier].some((l) => /stroke=\$\{|stroke-width=\$\{|stroke-dasharray=\$\{/.test(l)), JSON.stringify([laLiga.slice(0, 80), premier.slice(0, 80)]));
 }
 
 // Y el convenio en sí: que las fuentes no se pisen el color y que cada referencia conserve su jerarquía.

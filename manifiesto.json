@@ -1,5 +1,5 @@
 {
-"version": "10i-1.59.0",
+"version": "10i-1.64.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -90,8 +90,8 @@
 "sha": "cf3c019d6ca7c981"
 },
 "asimetria-metricas.js": {
-"bytes": 21473,
-"sha": "e10df82ab3109472"
+"bytes": 21279,
+"sha": "5d94d727b6f8484f"
 },
 "asimetrias.js": {
 "bytes": 6260,
@@ -142,8 +142,8 @@
 "sha": "6564142f8f70f901"
 },
 "carta-vista.js": {
-"bytes": 14639,
-"sha": "3ba2b603cec11a91"
+"bytes": 15449,
+"sha": "a3170fec892d34b2"
 },
 "carta.js": {
 "bytes": 4033,
@@ -158,8 +158,8 @@
 "sha": "b0a96b901d047164"
 },
 "catalogo.js": {
-"bytes": 33544,
-"sha": "814dc83121830290"
+"bytes": 35023,
+"sha": "12e1bcded1f71d77"
 },
 "cohen.js": {
 "bytes": 32235,
@@ -206,8 +206,8 @@
 "sha": "f16172851014ba5d"
 },
 "convenio.js": {
-"bytes": 8606,
-"sha": "fa13c39b27eca813"
+"bytes": 10131,
+"sha": "3d928930ca9f03c0"
 },
 "copiar.js": {
 "bytes": 15492,
@@ -223,7 +223,7 @@
 },
 "db.js": {
 "bytes": 9980,
-"sha": "f9f2cb30ad08edda"
+"sha": "27ea60bfea6b0f3e"
 },
 "deficits.js": {
 "bytes": 13085,
@@ -250,8 +250,8 @@
 "sha": "5a8e8bf023aade80"
 },
 "evolucion.js": {
-"bytes": 20490,
-"sha": "fe233b7b43bd509d"
+"bytes": 21864,
+"sha": "820ae6b701c56a6e"
 },
 "excel.js": {
 "bytes": 3165,
@@ -426,8 +426,8 @@
 "sha": "16aa9ce263cd236c"
 },
 "pages-asociaciones.js": {
-"bytes": 70849,
-"sha": "b5dfcb90d1ba048d"
+"bytes": 70847,
+"sha": "b6a6f9a76ab0368b"
 },
 "pages-cargas-dos.js": {
 "bytes": 10077,
@@ -446,8 +446,8 @@
 "sha": "9d83413b953f1d20"
 },
 "pages-composite.js": {
-"bytes": 48590,
-"sha": "23f3a25b45e08df4"
+"bytes": 49418,
+"sha": "093c16994a92b125"
 },
 "pages-cualidad.js": {
 "bytes": 15144,
@@ -522,16 +522,16 @@
 "sha": "3b0f52cd3967041a"
 },
 "pages-radar.js": {
-"bytes": 28793,
-"sha": "d1a9ff6bdd6f74fc"
+"bytes": 28638,
+"sha": "42eef23ef8587668"
 },
 "pages-ratioiso.js": {
 "bytes": 8138,
 "sha": "6087dd2eb05c5edf"
 },
 "pages-relaciones.js": {
-"bytes": 17743,
-"sha": "22a580b514a6cb3c"
+"bytes": 17724,
+"sha": "c640ee804dadd9d4"
 },
 "pages.js": {
 "bytes": 18266,
