@@ -93,6 +93,28 @@ export function estiloRef(k, escala = 3) {
     w, dash, dashSvg: dash ? dash.join(' ') : null, cap: r.cap ?? 'butt' };
 }
 
+/**
+ * EL TRAZO DE UNA REFERENCIA, YA MONTADO COMO ATRIBUTOS DE SVG. Este es el ÚNICO sitio desde el que se dibuja una referencia.
+ *
+ * Por qué existe (29/12/2026). Hasta hoy cada pantalla cogía el estilo de `estiloRef` y volvía a escribir a mano los cuatro atributos. La que se
+ * dejaba uno, lo rompía. Y el que se dejaban era siempre el mismo, `stroke-linecap`, porque es el único que no se nota hasta que la línea
+ * desaparece: un trazo de puntos tiene la marca más corta que el grosor y es el remate redondo lo que la convierte en un punto visible; con el
+ * remate plano por defecto, SVG dibuja 0,11 px y no queda nada en pantalla. Pasó dos veces:
+ *   · 23/12/2026 en Evolución — se apagaron el P50 de la Premier y el P50 por posición.
+ *   · 29/12/2026 en el radar del COMPOSITE — se apagó el P50 La Liga por posición.
+ * Las dos veces lo vio Dani, no las pruebas, y las dos veces se arregló la copia que fallaba en vez del copia-y-pega. Esto quita el copia-y-pega:
+ * el que dibuja ya no tiene campos que listar, así que no tiene campos que olvidar.
+ *
+ *   html`<polyline points=${pts} fill="none" ...${trazoRef('p50pos', 3.3)} />`
+ *
+ * Lo que necesite las piezas sueltas —un gráfico de canvas, el color para un texto— sigue usando `estiloRef`. Lo que dibuje en SVG, esto.
+ */
+export function trazoRef(k, escala = 3) {
+  const e = estiloRef(k, escala);
+  if (!e) return null;
+  return { stroke: e.color, 'stroke-width': e.w, 'stroke-dasharray': e.dashSvg, 'stroke-linecap': e.cap };
+}
+
 // El mismo trazo, escrito como lo quiere cada tecnología: SVG lo quiere como texto, Chart.js como lista. Las dos piden la escala del gráfico,
 // porque el trazo depende del grosor (arriba).
 export const dashSvg = (k, escala = 3) => (estiloRef(k, escala)?.dash ?? []).join(' ') || null;

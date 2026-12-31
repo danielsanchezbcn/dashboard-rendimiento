@@ -24,9 +24,8 @@ import { PREMIER_SEASON } from './premier.js';
 import { nivelDe, kDe, CONFIANZA_DEFECTO, MIN_JUGADORES, ROTULO_FIABILIDAD_CORTO } from './asimetria-contexto.js';
 import { defBanda } from './cohen.js';
 import { GradoCohen } from './asim-ui.js';
-import { estiloRef } from './convenio.js';
+import { estiloRef, trazoRef } from './convenio.js';
 // El estilo de la Premier en ESTE cuadro, resuelto en un sitio: pedirlo tres veces con la escala escrita a mano es pedir que un día no coincidan.
-const ESTILO_PREMIER = () => estiloRef('premier50', 2);
 
 // La píldora del grado, dibujada en SVG con el mismo aspecto que la de las tablas (`.grado-band`): fondo negro y letra de color. Un SVG no
 // puede meter HTML dentro, así que hay dos dibujos del mismo objeto; lo que NO se duplica es la decisión —el texto y el color salen de
@@ -75,9 +74,9 @@ const MUESTRA_W = 34, MUESTRA_H = 13;
 // Una muestra de la leyenda dibujada DESDE el convenio: mismo color, mismo trazo y mismo remate que la línea real del gráfico.
 function MuestraRef({ clave, sufijo = '' }) {
   const e = estiloRef(clave, 2);
+  // El trazo entero sale de `trazoRef`; aquí no se listan atributos, para no poder dejarse ninguno. `estiloRef` se queda solo por el rótulo.
   return html`<${Muestra} texto=${`${e.rotulo}${sufijo}`}>
-    <line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} stroke=${e.color} stroke-width=${e.w}
-      stroke-dasharray=${e.dashSvg} stroke-linecap=${e.cap} />
+    <line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} ...${trazoRef(clave, 2)} />
   <//>`;
 }
 
@@ -110,7 +109,7 @@ export function LeyendaAsimetria({ ctx = null, filas = null }) {
       <${Muestra} texto=${`Repeat range${Number.isFinite(margen) ? ` ±${nf(margen, 1)}` : ''}`}>
         ${[1, MUESTRA_W - 1].map((x, j) => html`<line key=${j} x1=${x} x2=${x} y1="0" y2=${MUESTRA_H} stroke=${PAL.muted} stroke-width="1.2" stroke-dasharray="3 2" />`)}
       <//>
-      <${Muestra} texto="P50 La Liga"><line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} stroke=${estiloRef('p50', 2).color} stroke-width=${estiloRef('p50', 2).w} /><//>
+      <${Muestra} texto="P50 La Liga"><line x1=${MUESTRA_W / 2} x2=${MUESTRA_W / 2} y1="0" y2=${MUESTRA_H} ...${trazoRef('p50', 2)} /><//>
       <${MuestraRef} clave="premier50" sufijo=${` · ${PREMIER_SEASON}`} />
     </div>
     <p class="asim-ley-fuente">${fuentes.includes('premier') && !fuentes.includes('plantilla')
@@ -190,12 +189,12 @@ export function AsimetriaMetricas({ filas, titulo = null, nota = null }) {
              23/12/2026: se llamaba «squad», que es un nombre que no existe en el dashboard. La referencia construida con todos los jugadores
              de la base se llama «La Liga» en todas las demás pantallas, y su mediana, «P50 La Liga». Un nombre nuevo para algo que ya tiene
              el suyo es el mismo fallo que el usuario viene corrigiendo todo el día. */ ''}
-        ${Number.isFinite(f.mediana) ? html`<line x1=${X(dentro(f.mediana))} x2=${X(dentro(f.mediana))} y1=${yB - 6} y2=${yB + alto + 6} stroke=${estiloRef('p50', 2).color} stroke-width=${estiloRef('p50', 2).w} /><text class="apl-extremo" x=${X(dentro(f.mediana))} y=${yB - 9} text-anchor="middle" fill=${PAL.muted}>P50 La Liga</text>` : null}
+        ${Number.isFinite(f.mediana) ? html`<line x1=${X(dentro(f.mediana))} x2=${X(dentro(f.mediana))} y1=${yB - 6} y2=${yB + alto + 6} ...${trazoRef('p50', 2)} /><text class="apl-extremo" x=${X(dentro(f.mediana))} y=${yB - 9} text-anchor="middle" fill=${PAL.muted}>P50 La Liga</text>` : null}
         ${Number.isFinite(f.margen)
       ? html`<g>${/* Solo los bordes: el relleno gris se comía el color de las zonas, y aquí el color ES la información. */ ''}
           ${[-f.margen, f.margen].map((v, j) => html`<line key=${j} x1=${X(v)} x2=${X(v)} y1=${yB - 6} y2=${yB + alto + 6} stroke=${PAL.muted} stroke-width="1.2" stroke-dasharray="3 2" opacity=".9" />`)}
         </g>` : null}
-        ${f.premier ? html`<line x1=${X(dentro(f.premier[2]))} x2=${X(dentro(f.premier[2]))} y1=${yB - 6} y2=${yB + alto + 6} stroke=${ESTILO_PREMIER().color} stroke-width=${ESTILO_PREMIER().w} stroke-dasharray=${ESTILO_PREMIER().dashSvg} stroke-linecap=${ESTILO_PREMIER().cap} />` : null}
+        ${f.premier ? html`<line x1=${X(dentro(f.premier[2]))} x2=${X(dentro(f.premier[2]))} y1=${yB - 6} y2=${yB + alto + 6} ...${trazoRef('premier50', 2)} />` : null}
         ${!l05 ? html`<text class="apl-eje" x=${cero} y=${yB + alto / 2 + 4} text-anchor="middle" fill=${PAL.muted}>${f.razon ?? 'no reference for this metric'}</text>` : null}
         ${/* El punto es el dato del jugador. En TODOS los demás gráficos el jugador va en blanco (`PAL.jugador`), pero en una asimetría la
              pierna manda sobre esa regla: azul izquierda, naranja derecha, que son los colores reservados desde el principio. El aro blanco

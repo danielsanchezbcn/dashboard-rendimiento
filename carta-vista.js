@@ -163,7 +163,14 @@ export function CartaJugador({
       ${/* Las seis cualidades, una línea cada una. Sin la abreviatura de tres letras caben el número y el nombre en la misma fila, los dos
            más grandes, que es lo que pidió el usuario al ver que «ISO» y «Isometric» decían lo mismo. */ ''}
       ${filas.map((q, i) => {
-    const col = i % 2, fil = Math.floor(i / 2);
+    // 29/12/2026 — POR COLUMNAS, NO POR FILAS (pedido de Dani). `col = i % 2` repartía en zigzag izquierda-derecha-izquierda-derecha, así que la
+    // columna izquierda salía Isometric · Eccentric · Explosive y la derecha Propulsive · Energy storage · Reactive. Ahora la izquierda lleva las
+    // tres primeras cualidades y la derecha las tres últimas:
+    //     izquierda: Isometric · Propulsive · Eccentric        derecha: Energy storage · Explosive · Reactive
+    // El orden de `filas` NO se toca. Es el de `CUALIDADES`, que manda en el radar, en la tabla del COMPOSITE y en el cálculo, y resulta que ya
+    // era el que Dani quiere leer en la carta: lo que estaba mal no era el orden, era el reparto en la rejilla.
+    const porColumna = Math.ceil(filas.length / 2);
+    const col = Math.floor(i / porColumna), fil = i % porColumna;
     const x = col === 0 ? 112 : 268, y = 534 + fil * 46;
     return html`<g key=${q.id}>
         <text class="carta-cual-val" x=${x - 12} y=${y} text-anchor="end" fill=${tinta}>${Number.isFinite(q.score) ? Math.round(q.score) : '—'}</text>

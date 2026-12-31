@@ -75,10 +75,27 @@ export function personalBestFor(sessions, variable, side, filters = {}) {
   const own = buildSeries(sessions, variable.id, side, filters).valid;
   const crit = variable.pbCriterion;
   if (!crit) return personalBest(own, variable.direction);
-  if (variable.id === crit.id) { const b = personalBest(own, 'higher'); return b.defined ? { ...b, viaCriterion: true, criterionName: crit.name, criterionValue: b.value } : b; }
+
+  // 30/12/2026 — CÓMO SE RESUME UN CRITERIO DE DOS PIERNAS. Con 'media' la sesión es UNA para las dos piernas: aquella en la que la media de
+  // izquierda y derecha del criterio es mayor (Jurdan Test, decisión de Dani). Con 'porLado' —lo de siempre— cada pierna elige la suya, que es
+  // lo correcto en un test unilateral como el SL CMJ, donde el mejor salto de cada pierna puede ser de un día distinto.
+  // Una sesión que solo traiga una pierna del criterio NO compite: la media de una pierna no es comparable con la de una sesión completa.
+  const porMedia = crit.agregado === 'media';
+
+  // Con 'media', la propia variable criterio tampoco usa su mejor valor suelto: también sale de la sesión de mejor media. Si no, «JURDAN RESULTS»
+  // de la izquierda vendría de una sesión y HAMS de la izquierda de otra, que es justo lo que esta regla quiere evitar.
+  if (variable.id === crit.id && !porMedia) { const b = personalBest(own, 'higher'); return b.defined ? { ...b, viaCriterion: true, criterionName: crit.name, criterionValue: b.value } : b; }
+
   let cp = [];
-  for (const sd of [side, 'S', 'L', 'R']) { cp = buildSeries(sessions, crit.id, sd, filters).valid; if (cp.length) break; }
-  if (!cp.length) return { defined: false, reason: `No valid sessions with ${crit.name}: the best session cannot be chosen.` };
+  if (porMedia) {
+    const izq = buildSeries(sessions, crit.id, 'L', filters).valid;
+    const der = new Map(buildSeries(sessions, crit.id, 'R', filters).valid.map((p) => [p.sessionId, p]));
+    cp = izq.flatMap((p) => { const r = der.get(p.sessionId); return r ? [{ ...p, value: (p.value + r.value) / 2 }] : []; });
+    if (!cp.length) return { defined: false, reason: `No valid sessions with ${crit.name} on both legs: the best session cannot be chosen.` };
+  } else {
+    for (const sd of [side, 'S', 'L', 'R']) { cp = buildSeries(sessions, crit.id, sd, filters).valid; if (cp.length) break; }
+    if (!cp.length) return { defined: false, reason: `No valid sessions with ${crit.name}: the best session cannot be chosen.` };
+  }
   const cb = personalBest(cp, 'higher');
   const pt = own.find((p) => p.sessionId === cb.sessionId);
   if (!pt) return { defined: false, reason: `The session with the best ${crit.name} (${cb.date}) does not have this variable.` };

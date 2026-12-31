@@ -164,18 +164,32 @@ export const PERFILES_POR_DEFECTO = {
   'dl drop jump 45 cm': { pb: RSI, panel: true },
   'squat jump': { pb: /^JH \(imp-mom\)$/i }, // Squat Jump: mejor Jump Height
   'nordic hamstring exercise': { sinAsimetrias: true },
+  // 30/12/2026 — Jurdan Test. La mejor sesión es aquella en la que la MEDIA de las dos piernas de «JURDAN RESULTS» es mayor, y de esa sesión
+  // salen también HAMS, PSOAS y RECTUS FEMORIS. Lo pidió Dani así: el Jurdan se pasa de una vez y las cuatro medidas solo se comparan entre sí
+  // si vienen de la misma ejecución. `pbAgregado: 'media'` es lo que lo distingue de los demás tests con criterio (ver `pbCriterionOf`).
+  'jurdan test': { pb: /^JURDAN RESULTS$/i, pbAgregado: 'media' },
 };
 const perfilDefecto = (test) => PERFILES_POR_DEFECTO[lcn(test?.name)] ?? null;
 // Variables candidatas a criterio: de origen (no calculadas), activas y que no sean asimetrías.
 export const candidatasCriterioPB = (test, variables) => variables.filter((v) => v.testId === test?.id && !v.archived && v.kind !== 'derived' && !/ASYM/i.test(v.name)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-// Variable criterio del Personal Best de un test ({id, name}) o null si usa el PB clásico.
+// CÓMO SE RESUME UN CRITERIO DE DOS PIERNAS PARA ELEGIR LA MEJOR SESIÓN (30/12/2026).
+//   'porLado' — cada pierna elige su propia mejor sesión. Es lo que hacía el dashboard desde el 10/11/2026 y lo que siguen usando CMJ, SL CMJ,
+//               Hop y Drop Jump: en un test unilateral, el mejor salto de la izquierda y el de la derecha pueden ser de días distintos, y las
+//               variables de cada pierna salen de SU mejor ejecución.
+//   'media'   — una sola sesión para las dos piernas: aquella en la que la media de izquierda y derecha es mayor. Para un test que se pasa de
+//               una vez y se juzga entero, como el Jurdan.
+// Es una propiedad declarada del criterio, no un «si el test se llama así»: el día que otro test necesite lo mismo, se añade al perfil y ya.
+export const PB_AGREGADO_POR_DEFECTO = 'porLado';
+
+// Variable criterio del Personal Best de un test ({id, name, agregado}) o null si usa el PB clásico.
 export function pbCriterionOf(test, variables) {
   if (!test || test.pbCriterioVariableId === null) return null;
   const cand = candidatasCriterioPB(test, variables);
-  if (typeof test.pbCriterioVariableId === 'number') { const v = cand.find((x) => x.id === test.pbCriterioVariableId); if (v) return { id: v.id, name: v.name }; } // si ya no existe, vale el valor por defecto
   const d = perfilDefecto(test);
+  const agregado = test?.pbCriterioAgregado ?? d?.pbAgregado ?? PB_AGREGADO_POR_DEFECTO;
+  if (typeof test.pbCriterioVariableId === 'number') { const v = cand.find((x) => x.id === test.pbCriterioVariableId); if (v) return { id: v.id, name: v.name, agregado }; } // si ya no existe, vale el valor por defecto
   const c = d?.pb ? cand.find((v) => d.pb.test(v.name)) : null;
-  return c ? { id: c.id, name: c.name } : null;
+  return c ? { id: c.id, name: c.name, agregado } : null;
 }
 // Normative Benchmarking (pages-normativo.js): por defecto muestra todas las variables del test en columnas; con `panelColumnas: false` (Catálogo) solo la variable seleccionada.
 export const usaPanelColumnas = (test) => (typeof test?.panelColumnas === 'boolean' ? test.panelColumnas : !!test);
