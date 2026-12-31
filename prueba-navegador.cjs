@@ -30,7 +30,21 @@ const server = http.createServer((req, res) => {
   const ESPERADO_404 = /pose_landmarker_full\.task/;
   page.on('console', (m) => { if (m.type() === 'error' && !ESPERADO_404.test(m.location()?.url ?? '')) logs.push(m.text()); }); page.on('pageerror', (e) => logs.push('pageerror ' + e.message));
   const shot = async (n) => { if (CAP) await page.screenshot({ path: path.join(CAP, n + '.png') }); };
-  const go = async (hash, sel, ms = 1200) => { await page.goto(base + hash); if (sel) await page.waitForSelector(sel, { timeout: 15000 }); await page.waitForTimeout(ms); };
+  // 29/12/2026 — VIGILANTE DE TRAZOS INVISIBLES, EN TODAS LAS PANTALLAS. Un trazo de puntos tiene la marca más corta que el grosor: solo el
+  // remate redondo la convierte en un punto visible. Con el remate plano, SVG dibuja una fracción de píxel y la línea DESAPARECE sin dar error.
+  // Pasó en Evolución (23/12) y en el radar del COMPOSITE (29/12); las dos veces lo vio Dani y ninguna prueba. Esto se ejecuta tras CADA
+  // navegación de toda la batería, así que el invariante se comprueba en cualquier pantalla que dibuje, no solo en la que ya falló una vez.
+  const trazosInvisibles = [];
+  const vigilaTrazos = async (hash) => {
+    try {
+      const malos = await page.evaluate(() => [...document.querySelectorAll('svg [stroke-dasharray]')]
+        .map((e) => ({ d: e.getAttribute('stroke-dasharray'), c: e.getAttribute('stroke-linecap'), w: Number(e.getAttribute('stroke-width')) }))
+        .filter((r) => r.d && r.d !== 'null' && Number.isFinite(r.w) && Number(String(r.d).split(/[\s,]+/)[0]) < r.w && r.c !== 'round')
+        .map((r) => `dash=${r.d} w=${r.w} cap=${r.c ?? '(ninguno)'}`));
+      for (const m of malos) trazosInvisibles.push(`${hash} → ${m}`);
+    } catch { /* la pantalla no llegó a pintar: ya lo dirá su propia comprobación */ }
+  };
+  const go = async (hash, sel, ms = 1200) => { await page.goto(base + hash); if (sel) await page.waitForSelector(sel, { timeout: 15000 }); await page.waitForTimeout(ms); await vigilaTrazos(hash); };
   const texts = (sel) => page.locator(sel).allInnerTexts();
   // 6/12/2026 — LECTOR ÚNICO DE «Normative Benchmarking». Hay DOS disposiciones del mismo cuadro: la normal (`table.pano.norm`, una columna por
   // variable y una fila por concepto) y la unificada de CMJ + SL CMJ (`table.pano.nu`, una fila por variable). Estas funciones leen el valor y el
@@ -1921,7 +1935,16 @@ const server = http.createServer((req, res) => {
   check('Jurdan: filas Value · La Liga percentile · Asymmetry (°) · grado de Cohen, que sí funciona en grados', (await texts('table.pano tbody th')).join('|') === 'Value (% change vs previous session)|La Liga percentile|La Liga (position) percentile|Asymmetry|Asymmetry (SD grade)', (await texts('table.pano tbody th')).join('|'));
   check('Jurdan: 4 variables, con L y R por separado (izquierda a la izquierda) en valor y percentil', (await page.locator('table.pano thead tr:first-child th').count()) === 4 && (await page.locator('table.pano thead tr.lados th').allInnerTexts()).join('') === 'LRLRLRLR' && (await filaPano('La Liga percentile')).length === 8);
   check('Jurdan: asimetría en grados con letra de lado y color', (await filaPano('Asymmetry')).every((x) => /^\d+(,\d+)? ° [LR]$|^0 °$/.test(x)) && (await filaPanoColor('Asymmetry')) >= 1, (await filaPano('Asymmetry')).join(','));
-  check('Jurdan: sin opción Personal Best (ángulos sin dirección)', !(await texts('section.panorama fieldset.modes label')).some((x) => /Personal Best/.test(x)));
+  // 30/12/2026 — ANTES NO HABÍA Personal Best AQUÍ, y era correcto: cada ángulo por su cuenta no sabe cuál es su mejor medición. Ahora sí lo hay,
+  // porque el test tiene criterio: la mejor sesión es la de mayor MEDIA de las dos piernas de JURDAN RESULTS, y de ella salen las cuatro
+  // variables. Eso es lo que da sentido al Personal Best de un ángulo suelto, igual que el RSI se lo da al CONTRACTION TIME del CMJ.
+  check('Jurdan: ya hay Personal Best, y dice que es el de la mejor sesión de JURDAN RESULTS',
+    (await texts('section.panorama fieldset.modes label')).some((x) => /Personal Best/.test(x)), (await texts('section.panorama fieldset.modes label')).join(' · '));
+  {
+    const etiqueta = (await texts('section.panorama fieldset.modes label')).find((x) => /Personal Best/.test(x)) ?? '';
+    check('Jurdan: la etiqueta del Personal Best nombra el criterio, para que no parezca el mejor valor suelto',
+      /JURDAN RESULTS/i.test(etiqueta) || /best .* session/i.test(etiqueta), etiqueta);
+  }
   await shot('jurdan');
 
   // ---- Conclusión ORZ: lo primero y destacado en Drop Jump
@@ -2380,9 +2403,14 @@ const server = http.createServer((req, res) => {
     const svg = sec.querySelector('svg.carta-svg');
     const t = (sel) => svg?.querySelector(sel)?.textContent?.trim() ?? null;
     const cuals = [...(svg?.querySelectorAll('.carta-cual-val') ?? [])].map((x) => x.textContent.trim());
+    // 29/12/2026 — el reparto en columnas que pidió Dani. Se lee de la posición real de cada rótulo en el SVG, no del orden del DOM: lo que
+    // se vigila es DÓNDE CAE cada cualidad, que es justo lo que estaba mal.
+    const rejilla = [...(svg?.querySelectorAll('.carta-cual-nom') ?? [])]
+      .map((e) => ({ nombre: e.textContent.trim(), x: Number(e.getAttribute('x')), y: Number(e.getAttribute('y')) }))
+      .sort((a, b) => a.x - b.x || a.y - b.y);
     const tabla = [...document.querySelectorAll('table.composite > tbody > tr:not(.fila-det)')]
       .map((tr) => (tr.querySelector('td .band') ?? tr.querySelector('td'))?.textContent.trim());
-    return { hay: true, svg: !!svg, global: t('.carta-global'), nombre: t('.carta-nombre'), cuals, tabla,
+    return { hay: true, svg: !!svg, global: t('.carta-global'), nombre: t('.carta-nombre'), cuals, tabla, rejilla,
       input: !!sec.querySelector('input[type="file"]'), foto: !!svg?.querySelector('image'),
       encuadre: !!sec.querySelector('.carta-encuadre'),
       sello: svg?.querySelector('.carta-sello')?.textContent.trim() ?? '',
@@ -2393,6 +2421,13 @@ const server = http.createServer((req, res) => {
   // El encuadre solo tiene sentido con una foto delante: sin ella, tres barras que no mueven nada son ruido en pantalla.
   check('Carta: sin foto no se enseña el control de encuadre', carta.encuadre === false);
   check('Carta: seis cualidades', carta.cuals.length === 6, JSON.stringify(carta.cuals));
+  {
+    const xs = [...new Set(carta.rejilla.map((r) => r.x))].sort((a, b) => a - b);
+    const columna = (x) => carta.rejilla.filter((r) => r.x === x).map((r) => r.nombre);
+    check('Carta: dos columnas de tres', xs.length === 2 && columna(xs[0]).length === 3 && columna(xs[1]).length === 3, JSON.stringify(carta.rejilla.map((r) => `${r.x}/${r.y} ${r.nombre}`)));
+    check('Carta: columna izquierda Isometric › Propulsive › Eccentric', columna(xs[0]).join(' › ') === 'Isometric › Propulsive › Eccentric', columna(xs[0]).join(' › '));
+    check('Carta: columna derecha Energy storage › Explosive › Reactive', columna(xs[1]).join(' › ') === 'Energy storage › Explosive › Reactive', columna(xs[1]).join(' › '));
+  }
   {
     // El número grande tiene que ser la media de lo que enseña la tabla, no un cálculo paralelo que pueda desviarse.
     const nums = carta.cuals.map((x) => Number(x)).filter((x) => Number.isFinite(x));
@@ -2518,40 +2553,63 @@ const server = http.createServer((req, res) => {
   check('COMPOSITE: el selector solo ofrece P50 y P75 posicionales, con el nombre único del dashboard', refsCps.join('|') === 'P50 La Liga (by position)|P75 La Liga (by position)', refsCps.join('|'));
   check('COMPOSITE: el radar va debajo de la tabla y de los desgloses', cols.radarUltimo === true, String(cols.radarUltimo));
 
-  // ---- Capas del radar (16/11/2026): Latest, PA y PB se pueden dibujar a la vez, cada una con su trazo.
+  // ---- Capas del radar. 16/11/2026: Latest, PA y PB se pueden dibujar a la vez, cada una con su trazo.
+  // 29/12/2026: el radio de «Value» manda en TODO (decisión de Dani). Antes el radar tenía sus propias casillas con las mismas tres bases,
+  // arrancaban en «Latest» y no seguían al radio: con «Personal Best» marcado arriba, el polígono blanco seguía siendo el Latest y la referencia
+  // amarilla se calculaba con el Best. Dos bases en el mismo dibujo. Ahora la base la pone el radio y las casillas solo SUPERPONEN las otras dos.
   const leeCapas = () => page.evaluate(() => {
-    const f = [...document.querySelectorAll('fieldset.modes')].find((x) => /Radar layers/.test(x.querySelector('legend').textContent));
+    const f = [...document.querySelectorAll('fieldset.modes')].find((x) => /Also show on the radar/.test(x.querySelector('legend').textContent));
+    const radios = [...document.querySelectorAll('input[name="cps-base"]')];
     const svg = document.querySelector('#bloque-composite svg.radar-svg') ?? document.querySelector('svg.radar-svg');
     const trazos = [...svg.querySelectorAll('polygon, polyline')];
     const blancos = trazos.filter((p) => (p.getAttribute('stroke') ?? '').toUpperCase() === '#FFFFFF');
     const dash = [...new Set(blancos.map((p) => p.getAttribute('stroke-dasharray') ?? 'continuo'))];
     const leg = [...svg.querySelectorAll('g > text')].map((t) => t.textContent.trim());
     const pie = [...svg.querySelectorAll('text')].map((t) => t.textContent.trim()).find((t) => /^Axis values:/.test(t)) ?? '';
-    return { etiquetas: [...f.querySelectorAll('label.check')].map((l) => l.textContent.trim()), marcadas: [...f.querySelectorAll('input')].map((i) => i.checked), apagadas: [...f.querySelectorAll('input')].map((i) => i.disabled), blancos: blancos.length, dash, leg, pie };
+    return {
+      base: radios.map((r, i) => (r.checked ? [...document.querySelectorAll('input[name="cps-base"]')][i].parentElement.textContent.trim() : null)).find(Boolean) ?? '',
+      etiquetas: f ? [...f.querySelectorAll('label.check')].map((l) => l.textContent.trim()) : null,
+      marcadas: f ? [...f.querySelectorAll('input')].map((i) => i.checked) : null,
+      blancos: blancos.length, dash, leg, pie,
+      ejes: [...svg.querySelectorAll('text')].filter((t) => t.getAttribute('font-size') === '26').map((t) => t.textContent.trim()),
+    };
   });
-  const capa1 = await leeCapas();
-  check('COMPOSITE: el radar ofrece Latest, Personal Average y Personal Best, y arranca solo con Latest', capa1.etiquetas.join('|') === 'Latest|Personal Average|Personal Best' && JSON.stringify(capa1.marcadas) === '[true,false,false]', JSON.stringify(capa1));
-  check('COMPOSITE: con una sola capa el gráfico no lleva pie de «Axis values»', capa1.pie === '' && capa1.leg.includes('Latest'), JSON.stringify({ pie: capa1.pie, leg: capa1.leg }));
-  const marcaCapa = async (i) => { await page.evaluate((k) => [...document.querySelectorAll('fieldset.modes')].find((x) => /Radar layers/.test(x.querySelector('legend').textContent)).querySelectorAll('input')[k].click(), i); await page.waitForTimeout(500); };
-  await marcaCapa(1); await marcaCapa(2);
-  const capa3 = await leeCapas();
+  const marcaBase = async (i) => { await page.evaluate((k) => { document.querySelectorAll('input[name="cps-base"]')[k].click(); }, i); await page.waitForTimeout(600); };
+  const marcaExtra = async (i) => { await page.evaluate((k) => [...document.querySelectorAll('fieldset.modes')].find((x) => /Also show on the radar/.test(x.querySelector('legend').textContent)).querySelectorAll('input')[k].click(), i); await page.waitForTimeout(600); };
+
+  // La base que había al entrar: este bloque la cambia para probar y la deja EXACTAMENTE como estaba, porque comprobaciones posteriores
+  // (el percentil contra Normative Benchmarking) cuentan con ella.
+  const baseEntrada = await page.evaluate(() => [...document.querySelectorAll('input[name="cps-base"]')].findIndex((r) => r.checked));
+  await marcaBase(0);
+  const cLast = await leeCapas();
+  check('COMPOSITE: las casillas de superponer son solo las OTRAS dos bases, y arrancan vacías',
+    cLast.etiquetas?.join('|') === 'Personal Average|Personal Best' && JSON.stringify(cLast.marcadas) === '[false,false]', JSON.stringify({ et: cLast.etiquetas, m: cLast.marcadas }));
+  check('COMPOSITE: con solo la base, un polígono del jugador y sin pie de «Axis values»',
+    cLast.blancos >= 1 && cLast.pie === '' && cLast.leg.includes('Latest'), JSON.stringify({ blancos: cLast.blancos, pie: cLast.pie }));
+
+  // EL FALLO QUE ESTO VIGILA: cambiar el radio tiene que mover el polígono blanco y los números de los ejes, no solo la tabla.
+  await marcaBase(2);
+  const cBest = await leeCapas();
+  check('COMPOSITE: el radio de Value cambia la capa del jugador que dibuja el radar',
+    cBest.leg.includes('Personal Best') && !cBest.leg.includes('Latest'), JSON.stringify(cBest.leg.filter((x) => /Latest|Personal/.test(x))));
+  check('COMPOSITE: al cambiar de base cambian los números de los ejes',
+    cBest.ejes.length === 6 && cBest.ejes.join(',') !== cLast.ejes.join(','), JSON.stringify({ last: cLast.ejes, best: cBest.ejes }));
+  check('COMPOSITE: la base del radio nunca se ofrece como «superponer» (sería un mando duplicado)',
+    cBest.etiquetas?.join('|') === 'Latest|Personal Average', JSON.stringify(cBest.etiquetas));
+
+  // Las tres a la vez: la del radio más las dos superpuestas.
+  await marcaExtra(0); await marcaExtra(1);
+  const c3 = await leeCapas();
   if (CAP) await page.locator('svg.radar-svg').first().screenshot({ path: path.join(CAP, 'composite-radar-3capas.png') });
-  check('COMPOSITE: con las tres capas hay tres polígonos del jugador, con trazos distintos', capa3.blancos >= 3 && capa3.dash.length === 3, JSON.stringify({ blancos: capa3.blancos, dash: capa3.dash }));
-  check('COMPOSITE: la leyenda nombra las tres capas y el pie dice de cuál son los números de los ejes', ['Latest', 'Personal Average', 'Personal Best'].every((n) => capa3.leg.includes(n)) && capa3.pie === 'Axis values: Latest', JSON.stringify({ leg: capa3.leg, pie: capa3.pie }));
-  // Los números de los ejes son los de la primera capa marcada, no los de la tabla (que sigue la base de «Valor», aquí PA).
-  const ejesVsTabla = await page.evaluate(() => {
-    const svg = document.querySelector('#bloque-composite svg.radar-svg') ?? document.querySelector('svg.radar-svg');
-    return { ejes: [...svg.querySelectorAll('text')].filter((t) => t.getAttribute('font-size') === '26').map((t) => t.textContent), tabla: [...document.querySelectorAll('table.composite > tbody > tr')].map((tr) => (tr.querySelector('td .band') ?? tr.querySelector('td')).textContent.trim()) };
-  });
-  check('COMPOSITE: los números de los ejes siguen a la primera capa, no a la base de la tabla', ejesVsTabla.ejes.length === 6 && ejesVsTabla.ejes.every((m) => /^\d+$|^—$/.test(m)), JSON.stringify(ejesVsTabla));
-  await marcaCapa(0); await marcaCapa(1);
-  const capaUna = await leeCapas();
-  check('COMPOSITE: con una sola capa marcada, esa casilla se apaga para que el radar nunca se quede vacío',
-    JSON.stringify(capaUna.marcadas) === '[false,false,true]' && JSON.stringify(capaUna.apagadas) === '[false,false,true]', JSON.stringify(capaUna));
-  await marcaCapa(2);
-  check('COMPOSITE: la última capa no se puede desmarcar', JSON.stringify((await leeCapas()).marcadas) === '[false,false,true]');
-  await marcaCapa(0); await marcaCapa(2);
-  check('COMPOSITE: se vuelve a dejar solo Latest', JSON.stringify((await leeCapas()).marcadas) === '[true,false,false]');
+  check('COMPOSITE: con las tres capas hay tres polígonos del jugador, con trazos distintos', c3.blancos >= 3 && c3.dash.length === 3, JSON.stringify({ blancos: c3.blancos, dash: c3.dash }));
+  check('COMPOSITE: la leyenda nombra las tres capas y el pie dice de cuál son los números de los ejes',
+    ['Latest', 'Personal Average', 'Personal Best'].every((n) => c3.leg.includes(n)) && c3.pie === 'Axis values: Personal Best', JSON.stringify({ leg: c3.leg, pie: c3.pie }));
+  check('COMPOSITE: con las tres dibujadas, los ejes siguen siendo los de la base del radio', c3.ejes.join(',') === cBest.ejes.join(','), JSON.stringify({ tres: c3.ejes, base: cBest.ejes }));
+
+  await marcaExtra(0); await marcaExtra(1);
+  check('COMPOSITE: se vuelven a quitar las capas superpuestas', JSON.stringify((await leeCapas()).marcadas) === '[false,false]');
+  if (baseEntrada >= 0) await marcaBase(baseEntrada);
+
   // 15/11/2026: el desglose se despliega haciendo clic en el NOMBRE de la cualidad, dentro de la tabla; ya no hay pestañas sueltas debajo.
   await cualTodas(false);
   const antesCps = await page.evaluate(() => ({ botones: document.querySelectorAll('table.composite button.fila-abre').length, abiertas: document.querySelectorAll('table.composite > tbody > tr.fila-det').length, sueltas: [...document.querySelectorAll('details')].filter((d) => /·/.test(d.querySelector('summary')?.textContent ?? '')).length }));
@@ -2824,6 +2882,21 @@ const server = http.createServer((req, res) => {
         mio: tr.querySelector('td .band')?.textContent.trim() ?? '', ref: tr.querySelector('td.ref').textContent.replace(/\s+/g, ' ').trim(), tip: tr.querySelector('td.ref .ref-dif')?.getAttribute('title') ?? '' }));
       return { hay: true, cab, filas };
     });
+    // ---- El radar del COMPOSITE: un trazo de puntos sin remate redondo es una línea invisible (29/12/2026)
+  // Dani vio que el P50 La Liga por posición no se dibujaba. `convenio.js` lo define como puntos (marca de 0,11 px) con `cap: 'round'`, y el radar
+  // copiaba color, grosor y guiones pero no el remate: SVG lo pintaba con el corte recto y desaparecía. Esto se lee del SVG dibujado, no del código.
+    const radar = await page.evaluate(() => [...document.querySelectorAll('svg.radar-svg polygon, svg.radar-svg polyline')]
+    .map((e) => ({ dash: e.getAttribute('stroke-dasharray'), cap: e.getAttribute('stroke-linecap'), w: e.getAttribute('stroke-width') }))
+    .filter((r) => r.dash && r.dash !== 'null'));
+    {
+      // Invariante: si la primera marca del trazo es más corta que el grosor, solo el remate redondo la hace visible.
+      const puntos = radar.filter((r) => Number(String(r.dash).split(/[\s,]+/)[0]) < Number(r.w));
+      check('Radar COMPOSITE: hay trazos de referencia dibujados', radar.length > 0, `${radar.length} trazos con guiones`);
+      check('Radar COMPOSITE: ningún trazo de puntos se dibuja sin remate redondo (sería invisible)',
+        puntos.every((r) => r.cap === 'round'), JSON.stringify(puntos.filter((r) => r.cap !== 'round')));
+    }
+
+
     if (ref.hay) {
       const conDif = ref.filas.filter((f) => /\(/.test(f.ref));
       check('COMPOSITE: la columna de referencia lleva su valor y la diferencia respecto al jugador', conDif.length > 0 && conDif.every((f) => /^\d+ \([+−±]\d+\)$/.test(f.ref)), JSON.stringify(ref.filas.slice(0, 3)));
@@ -4324,5 +4397,8 @@ const server = http.createServer((req, res) => {
   const propios = logs.filter((l) => !/example\.com/.test(l));
   check('sin errores de consola durante toda la prueba', propios.length === 0, JSON.stringify(propios.slice(0, 3)));
   await browser.close(); server.close();
+  check('Ninguna pantalla dibuja un trazo de puntos sin remate redondo (sería invisible)',
+    trazosInvisibles.length === 0, trazosInvisibles.slice(0, 6).join(' · '));
+
   console.log(fail ? 'HAY FALLOS' : 'Todo bien'); process.exit(fail);
 })().catch((e) => { console.error(e); server.close(); process.exit(2); });

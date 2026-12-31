@@ -11,6 +11,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 let fails = 0;
 const check = (n, ok, extra = '') => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${n}${extra ? ' ' + extra : ''}`); if (!ok) fails++; };
 const lee = (f) => readFileSync(new URL('./' + f, import.meta.url), 'utf8');
+const listaJs = () => readdirSync(new URL('./', import.meta.url)).filter((f) => f.endsWith('.js') && f !== 'libs.js');
 
 const CLASES = ['nu-ref-liga', 'nu-ref-pos'];
 
@@ -98,6 +99,71 @@ const NO_SON_PERCENTILES = {
     let src = '';
     try { src = lee(f); } catch { /* el fichero ya no está */ }
     check(`la excepción «${f}» sigue existiendo y sigue dibujando insignias (${motivo})`, /'band band-'|band band-/.test(src));
+  }
+}
+
+// ---------- UN TRAZO DE PUNTOS SIN SU «cap» ES UNA LÍNEA INVISIBLE (29/12/2026) ----------
+//
+// Caso real: el radar del COMPOSITE dejaba de pintar el P50 La Liga por posición. No fallaba nada; simplemente no estaba. `convenio.js` define ese
+// trazo como `dash: [0,03, 2,5]` con `cap: 'round'`: la marca mide casi cero y es el remate redondo el que la convierte en un punto del grosor de
+// la línea. `pages-composite.js` copiaba color, grosor y trazo, y se dejaba el `cap`, así que SVG dibujaba la marca con el corte recto por defecto
+// —0,11 px— y la referencia desaparecía de un gráfico de marketing sin que nadie se enterase.
+//
+// Se comprueban las dos mitades: que el convenio declare el remate donde hace falta, y que ninguna pantalla que dibuja estos trazos lo tire.
+{
+  const { REFERENCIAS, estiloRef } = await import('./convenio.js');
+  for (const [k, r] of Object.entries(REFERENCIAS)) {
+    if (!r.dash) continue;
+    const e = estiloRef(k, 3.6);
+    // La marca se mide en veces el grosor: por debajo de 0,5 no se ve nada si el remate es recto.
+    if (r.dash[0] >= 0.5) continue;
+    check(`«${k}» dibuja puntos (marca de ${e.dash[0]} px) y declara el remate redondo que los hace visibles`, r.cap === 'round', `cap = ${r.cap ?? '(ninguno)'}`);
+  }
+
+  // Que cada pantalla lo DIBUJE se comprueba sobre el SVG real, en la batería de navegador («Radar COMPOSITE: …»). Un grep del código no vale
+  // aquí: con que la palabra «cap» aparezca en cualquier parte del fichero, pasaría, y el trazo seguiría saliendo invisible.
+}
+
+// ---------- TRINQUETE: NADIE VUELVE A MONTAR A MANO EL TRAZO DE UNA REFERENCIA (29/12/2026) ----------
+//
+// El mismo defecto mordió dos veces —Evolución el 23/12 y el radar del COMPOSITE el 29/12— porque cada pantalla cogía el estilo del convenio y
+// volvía a escribir sus atributos uno a uno. Las dos veces se arregló la copia que fallaba, no el copia-y-pega, así que la tercera estaba
+// esperando. Esto cierra la clase entera: el trazo sale de `trazoRef`, que devuelve los atributos ya montados, y nadie más los lista.
+//
+// El número solo puede BAJAR. Si al tocar una pantalla sube, no es que la prueba esté mal: es que ha vuelto el patrón que ya ha fallado dos veces.
+{
+  const PERMITIDOS = new Set([
+    // Chart.js dibuja en canvas y pide el trazo como lista de números, no como atributos de SVG. Es la única excepción legítima, y son los dos
+    // ficheros del gráfico de líneas: el que arma las opciones y el que las pasa a Chart.js.
+    'pages-evolucion.js', 'grafico-config.js',
+  ]);
+  const MAXIMO_MONTAJES_A_MANO = 0;
+
+  const ficheros = listaJs().filter((f) => f !== 'convenio.js' && !PERMITIDOS.has(f));
+  const culpables = [];
+  for (const f of ficheros) {
+    const src = lee(f);
+    // Montar el trazo a mano = sacar las piezas sueltas de un estilo del convenio. `trazoRef` no da piezas: da los atributos hechos.
+    if (!/estiloRef\s*\(/.test(src)) continue;
+    // Preciso a propósito: solo cuenta si la pieza se saca de un estilo del CONVENIO. Un `.dash` de un objeto propio de la pantalla no es el
+    // patrón que falla, y una prueba que marque esos deja de merecer confianza y acaba ignorándose.
+    const nombres = new Set([...src.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:\([^)]*\)\s*=>\s*)?estiloRef\s*\(/g)].map((m) => m[1]));
+    const piezas = [
+      ...[...src.matchAll(/estiloRef\s*\([^)]*\)\s*\.(dashSvg|dash|cap)\b/g)].map((m) => m[1]),
+      ...[...nombres].flatMap((n) => [...src.matchAll(new RegExp(`\\b${n}\\s*(?:\\(\\))?\\.(dashSvg|dash|cap)\\b`, 'g'))].map((m) => m[1])),
+      ...[...src.matchAll(/const\s*\{[^}]*\b(dashSvg|dash|cap)\b[^}]*\}\s*=\s*estiloRef\s*\(/g)].map((m) => m[1]),
+    ];
+    if (piezas.length) culpables.push(`${f}: ${[...new Set(piezas)].join(', ')}`);
+  }
+  check(`ninguna pantalla monta a mano el trazo de una referencia (tope ${MAXIMO_MONTAJES_A_MANO})`,
+    culpables.length <= MAXIMO_MONTAJES_A_MANO, culpables.join(' · ') || '(ninguna)');
+
+  // Y que `trazoRef` dé SIEMPRE los cuatro atributos, también el que se olvidaba.
+  const { REFERENCIAS, trazoRef } = await import('./convenio.js');
+  for (const k of Object.keys(REFERENCIAS)) {
+    const t = trazoRef(k, 3);
+    check(`«${k}»: el trazo sale con sus cuatro atributos, remate incluido`,
+      t && 'stroke' in t && 'stroke-width' in t && 'stroke-dasharray' in t && 'stroke-linecap' in t && t['stroke-linecap'] != null, JSON.stringify(t));
   }
 }
 
