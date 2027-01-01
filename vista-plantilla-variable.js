@@ -27,6 +27,7 @@ import { AsimTexto, asimClase } from './asim-ui.js';
 import { pctDominancia, dominanciaInvertida, NOTA_DOMINANCIA } from './dominancia.js';
 import { playerLabel, temporadaDe } from './jugadores.js';
 import { dn } from './nombres.js';
+import { resumenSesiones } from './historico-tests.js';
 import { findNatera, classifyNatera } from './natera.js';
 import { testSessionsSummary, deleteTestSessions } from './evolucion.js';
 import { etiquetador } from './poblacion.js';
@@ -168,6 +169,38 @@ export function NotaRelativa({ variable, omitted = {}, catalog }) {
 // —que es como nacen las discrepancias que llevamos tres días quitando—, el componente aprende a dibujarse en dos sitios: `modo` dice si es la
 // pantalla entera (con sus filtros, su CSV y su borrado) o solo los dos cuadros dentro de otra pantalla, que ademas manda su propia seleccion de
 // jugadores (`ids`) y si los nombres van ocultos (`anonimo`).
+// ÚLTIMA REALIZACIÓN DEL TEST, JUGADOR A JUGADOR (31/12/2026, pedido de Dani).
+//
+// Va al hueco que queda a la derecha del dot plot: ese gráfico está limitado a 55rem (`svg.scale` en el CSS), así que en pantalla ancha sobra
+// sitio y hasta hoy estaba muerto. En pantalla estrecha el panel baja debajo en lugar de estrujar el gráfico.
+//
+// QUÉ CUENTA. Solo las sesiones que pasan los filtros activos, decisión de Dani: si filtras por temporada o por fechas, el recuento y la fecha
+// hablan de ese periodo. Así las dos cifras y el gráfico de al lado dicen siempre lo mismo; un recuento «de toda la historia» al lado de un
+// gráfico filtrado haría que el panel contradijera al dibujo.
+//
+// Por qué nace aquí y no en Team-Wide: esta vista la comparten Team-Wide y la pantalla del test, así que escrito una vez sale en las dos. Y el
+// cálculo no está aquí sino en `historico-tests.js`, que es también el que alimenta la «Testing timeline»: es el mismo hecho agrupado por otra
+// clave, y tener dos recorridos distintos para él era pedir que un día uno filtrara las sesiones excluidas y el otro no.
+function UltimaRealizacion({ sesionesFiltradas, test, playersById, hrefFor }) {
+  const [orden, setOrden] = useState('antiguos');
+  const resumen = resumenSesiones(sesionesFiltradas.filter((s) => s.testId === test.id), (s) => s.playerId);
+  const filas = [...resumen].map(([playerId, r]) => ({ playerId, ...r, nombre: playersById[playerId] ? playerLabel(playersById[playerId]) : '—' }));
+  if (!filas.length) return null;
+  filas.sort((a, b) => (orden === 'antiguos' ? a.ultima.localeCompare(b.ultima) : orden === 'recientes' ? b.ultima.localeCompare(a.ultima) : a.nombre.localeCompare(b.nombre, 'es')));
+  const rotulo = { antiguos: 'Oldest first', recientes: 'Most recent first', nombre: 'By name' };
+  const siguiente = { antiguos: 'recientes', recientes: 'nombre', nombre: 'antiguos' };
+  return html`<aside class="ult-test" aria-label=${`Last time each player did ${dn(test.name)}`}>
+    <div class="ult-test-cab">
+      <h4>Last tested</h4>
+      <button type="button" class="ghost ult-test-orden" onClick=${() => setOrden(siguiente[orden])} title="Change the order">${rotulo[orden]}</button>
+    </div>
+    <ol class="ult-test-lista">${filas.map((f) => html`
+      <li key=${f.playerId}><a href=${hrefFor(f.playerId)}>${f.nombre}</a><span class="ult-test-fecha">${fmtDay(f.ultima)}<span class="ult-test-veces" title=${`${f.veces} session(s) within the current filters, from ${fmtDay(f.primera)}`}>×${f.veces}</span></span></li>`)}
+    </ol>
+    <p class="muted ult-test-pie">Within the current filters. Excluded sessions do not count.</p>
+  </aside>`;
+}
+
 export function VistaTest({ id, query = {}, modo = 'pagina', ids = null, anonimo = false, sinPct = false }) {
   const enTw = modo === 'teamwide';
   const { db, version } = useApp();
@@ -259,7 +292,7 @@ export function VistaTest({ id, query = {}, modo = 'pagina', ids = null, anonimo
     if (c == null) return html`<span class="muted">—</span>`;
     if (c.value === null) return html`<span class="muted" title=${c.reason}>no definido</span>`;
     const asimV = isAsymVariable(variable), txt = asimV ? asymText(c.value) : `${nf2(c.value)}${unit}`;
-    const tip = mode === 'pa' ? `${fmtDay(c.from)} a ${fmtDay(c.date)}` : c.date ? fmtDay(c.date) : '';
+    const tip = mode === 'pa' ? `${fmtDay(c.from)} to ${fmtDay(c.date)}` : c.date ? fmtDay(c.date) : '';   // 31/12/2026: era «a», castellano a la vista en una interfaz en inglés
     const cls = asimV ? asimClase(c.value) || null : null;
     return tip ? html`<span class=${cls} title=${tip} aria-label=${`${txt}. ${tip}`}>${txt}</span>` : html`<span class=${cls}>${txt}</span>`;
   };
@@ -278,7 +311,11 @@ export function VistaTest({ id, query = {}, modo = 'pagina', ids = null, anonimo
     downloadBlob(new Blob([buildCsv(header, rows)], { type: 'text/csv;charset=utf-8' }), `${slug(test.name)}_${slug(variable.name)}_${mode}.csv`);
   };
   // Los dos cuadros que Team-Wide Analysis comparte con esta pantalla: el mismo dot plot y la misma tabla, dibujados por el mismo código.
-  const dotPlot = html`<${EscalaG4} groups=${res.groups} sides=${res.sides} unit=${variable.unit} originId=${originId} hrefFor=${hrefFor} cambioDe=${cambioDe} conTitulo=${!enTw} />`;
+  const sesionesFiltradas = sessions.filter((s) => selOk(s.playerId) && posOk(s.playerId) && tempOk(s.playerId) && (!query.from || s.date >= query.from) && (!query.to || s.date <= query.to));
+  const dotPlot = html`<div class="dot-con-ultima">
+    <div class="dot-con-ultima-g"><${EscalaG4} groups=${res.groups} sides=${res.sides} unit=${variable.unit} originId=${originId} hrefFor=${hrefFor} cambioDe=${cambioDe} conTitulo=${!enTw} /></div>
+    <${UltimaRealizacion} sesionesFiltradas=${sesionesFiltradas} test=${test} playersById=${playersById} hrefFor=${hrefFor} />
+  </div>`;
   const tablaPlantilla = html`
     ${!res.rows ? html`<p class="muted">No data for these filters.</p>` : res.groups.map((g) => html`<div class="table-wrap tabla-wrap-comp" key=${g.key}><table class="tabla-comp"><caption>${g.name}</caption>
       <thead><tr><th rowspan="2" scope="col">Player</th><th colspan=${res.sides.length + (dosLados ? 1 : 0)} scope="colgroup">Value${variable.unit ? ` (${variable.unit})` : ''}</th>${resPar ? html`<th colspan=${res.sides.length} scope="colgroup" title=${`${dn(pareja.name)}: the other side of the same measure, to read the raw value next to the relative one`}>${dn(pareja.name)}${pareja.unit && !pareja.name.includes(`(${pareja.unit})`) ? ` (${pareja.unit})` : ''}</th>` : null}${lr ? html`<th rowspan="2" scope="col" class="num" title="|right − left| ÷ max × 100 and the letter of the side with the higher value (as in VALD), with both values shown">Asymmetry</th>` : null}${pctVisible ? html`<th colspan=${res.sides.length} scope="colgroup">La Liga percentile</th>` : null}${pctVisible ? html`<th colspan=${res.sides.length} scope="colgroup" title=${plRef ? `Zone between the published Premier League cut-offs ${PREMIER_SEASON}${plRef.estimated ? ' (ESTIMATED on the relative measure)' : ''}` : 'This variable is not in the Premier League tables provided'}>Premier League</th>` : null}${natRef && !sinPct ? html`<th colspan=${res.sides.length} scope="colgroup" title=${`Natera classification (${natRef.unit}): Normal from ${nf(natRef.normal, 2)} · Good from ${nf(natRef.good, 2)} · Excellent from ${nf(natRef.excellent, 2)}`}>Natera</th>` : null}</tr>

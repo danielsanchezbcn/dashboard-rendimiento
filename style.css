@@ -1395,7 +1395,9 @@ table .var-test { display: block; font-size: .66rem; font-weight: 500; line-heig
 .int-barra { display: flex; justify-content: center; margin: 0 0 22px; }
 .int-barra h3 { margin: 0; background: #fff; color: #000; border-radius: 999px; padding: .35rem 2.5rem; font-size: 1.45rem; letter-spacing: .02em; text-transform: uppercase; }
 .int-filas { display: grid; gap: 18px; }
-.int-fila { display: grid; grid-template-columns: 11.5rem 1fr; gap: 1.4rem; align-items: start; }
+/* 01/01/2027: tres columnas. La etiqueta conserva sus 11,5rem y las dos de contenido se reparten el resto a partes iguales, porque Dani
+   escribe prosa en las dos. `minmax(0, 1fr)` y no `1fr`: con `1fr` una línea larga sin espacios ensancha su columna y descuadra la otra. */
+.int-fila { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr) minmax(0, 1fr); gap: 1.4rem; align-items: start; }
 .int-etq { text-align: right; text-transform: uppercase; font-weight: 700; line-height: 1.12; font-size: 1.02rem; letter-spacing: .01em; }
 /* La última palabra del rótulo («STRENGTH», «PROFILE») va apagada y en su propia línea, como en el informe. */
 .int-cola { display: block; color: #8a8a8a; font-weight: 400; }
@@ -1683,3 +1685,32 @@ svg.asim-pl rect.z-rojo { fill: var(--b1); fill-opacity: .32; }
   .hist-fila { grid-template-columns: 5.5rem 1.8rem 1fr; }
   .hist-rotulo { font-size: .82rem; }
 }
+
+/* «Last tested» junto al dot plot (31/12/2026). El gráfico está limitado a 55rem, así que en pantalla ancha sobra sitio a su derecha; por debajo
+   de 70rem el panel baja y el gráfico se queda entero, que es lo contrario de estrujarlo. */
+.dot-con-ultima { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
+@media (min-width: 70rem) { .dot-con-ultima { grid-template-columns: minmax(0, 1fr) 15rem; } }
+.dot-con-ultima-g { min-width: 0; }
+.ult-test { border: 1px solid var(--line); border-radius: var(--r-sm, 8px); padding: .55rem .7rem; }
+.ult-test-cab { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin-bottom: .35rem; }
+.ult-test-cab h4 { margin: 0; font-size: .82rem; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+.ult-test-orden { font-size: .72rem; padding: .1rem .4rem; color: var(--muted); }
+.ult-test-lista { list-style: none; margin: 0; padding: 0; font-size: .82rem; }
+.ult-test-lista > li { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; padding: .12rem 0; border-bottom: 1px solid var(--line); }
+.ult-test-lista > li:last-child { border-bottom: 0; }
+.ult-test-fecha { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ult-test-veces { margin-left: .4rem; }
+.ult-test-pie { margin: .4rem 0 0; font-size: .72rem; }
+
+/* La fecha del sello de la carta (31/12/2026): más pequeña y más apagada que el nombre de la base. Dani la quiere como información extra, no
+   como etiqueta: tiene que estar para quien la busque y no competir con nada. La carta es una pieza de marketing y ese criterio manda aquí. */
+.carta-sello-fecha { font-size: 7.5px; font-weight: 500; letter-spacing: .04em; fill-opacity: .62; }
+
+/* La columna «Intervention» del cuadro Specific Intervention Proposal (01/01/2027). Tres columnas: la etiqueta mantiene su ancho y las dos de
+   contenido se reparten el resto a partes iguales, porque Dani escribe prosa en las dos. En pantalla estrecha se apilan. */
+@media (max-width: 52rem) { .int-fila { grid-template-columns: minmax(0, 1fr); } }
+.int-campo-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .5rem; }
+@media (max-width: 52rem) { .int-campo-dos { grid-template-columns: minmax(0, 1fr); } }
+
+/* Selector de «comparar con otro jugador» en el COMPOSITE (01/01/2027). Va dentro de un fieldset de controles, así que hereda su caja. */
+.cps-otro { max-width: 16rem; }
