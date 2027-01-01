@@ -84,10 +84,16 @@ function Muestra({ children, texto }) {
   return html`<span class="asim-ley-item"><svg class="asim-ley-sw" viewBox=${`0 0 ${MUESTRA_W} ${MUESTRA_H}`} aria-hidden="true">${children}</svg>${texto}</span>`;
 }
 
+// 23/12/2026: el mínimo que se escribe en los textos es el que SE HA USADO, no la constante. Antes decía siempre «10 players» aunque el
+// usuario hubiera subido la muestra mínima en Ajustes: el texto y el cálculo se contradecían sin que nada avisara.
+// 01/01/2027: vive aquí, fuera de los componentes, porque LOS DOS lo escriben. Estaba declarado dentro de LeyendaAsimetria, así que el pie
+// de AsimetriaMetricas se caía con «minJug is not defined» cada vez que se dibujaba sin `nota` propia.
+function minimoJugadores({ ctx = null, filas = null } = {}) {
+  return ctx?.minN ?? filas?.find((f) => Number.isInteger(f.cohen?.minN))?.cohen?.minN ?? MIN_JUGADORES;
+}
+
 export function LeyendaAsimetria({ ctx = null, filas = null }) {
-  // 23/12/2026: el mínimo que se escribe aquí es el que SE HA USADO, no la constante. Antes decía siempre «10 players» aunque el usuario
-  // hubiera subido la muestra mínima en Ajustes: el texto y el cálculo se contradecían sin que nada avisara.
-  const minJug = ctx?.minN ?? filas?.find((f) => Number.isInteger(f.cohen?.minN))?.cohen?.minN ?? MIN_JUGADORES;
+  const minJug = minimoJugadores({ ctx, filas });
   const claro = modoGraficos() === 'blanco';
   const OP_FUERA = claro ? 0.3 : 0.16, OP_DENTRO = claro ? 0.6 : 0.34;
   const fuentes = filas ? [...new Set(filas.map((f) => f.fuente).filter(Boolean))] : (ctx?.ref?.fuente ? [ctx.ref.fuente] : []);
@@ -126,6 +132,7 @@ export function LeyendaAsimetria({ ctx = null, filas = null }) {
 }
 
 export function AsimetriaMetricas({ filas, titulo = null, nota = null }) {
+  const minJug = minimoJugadores({ filas });
   const fs = (filas ?? []).filter((f) => f?.v && Number.isFinite(f.pct));
   if (!fs.length) return null;
   const W = 820;

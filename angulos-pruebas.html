@@ -29,7 +29,10 @@
 <!-- Código real de la aplicación: mismas rutas y mismo orden que index.html, sin las partes que dependen del DOM -->
 <script src="angulos-utils.js"></script>
 <script src="angulos-registry.js"></script>
-<script src="angulos-engine.js"></script>
+<script src="angulos-detector.js"></script>
+  <!-- 01/01/2027: angulos-engine.js llama a detectPoints, seedPointsFallback y makeLandmark, que declara el detector. Sin esta línea esta
+       página cargaba un motor al que le faltaban tres funciones, y cualquier prueba que pasara por ellas se habría caído. -->
+  <script src="angulos-engine.js"></script>
 <script src="angulos-test-jurdan.js"></script>
 <script src="angulos-test-aket.js"></script>
 
