@@ -225,5 +225,41 @@ check('si la que se conserva no tenía nada, se queda con todo', (await leerInte
   check('sin propuesta no se toca nada', aplicaAutomatico(mio, {}).tocadas.length === 0);
 }
 
+// ---------- La columna «Intervention» (01/01/2027) ----------
+//
+// Lo que más importa aquí no es que el campo nuevo funcione: es que NO se lleve por delante lo que Dani ya tiene escrito. Por eso se guarda en
+// su propia clave y no dentro de `textos`, y por eso se comprueba que un registro viejo —sin `intervenciones`— se sigue leyendo entero.
+{
+  const db3 = baseFalsa();
+
+  // Un registro de los de antes, escrito a mano con la forma que tenía el dashboard hasta hoy.
+  await db3.intervencion.put({ playerId: 5, textos: { movement: 'Propuesta de hace meses', m2: 'Otra' }, updatedAt: '2026-12-01T10:00:00.000Z' });
+  const viejo = await leerIntervencion(db3, 5);
+  check('un registro anterior a la columna nueva se lee entero', viejo.textos.movement === 'Propuesta de hace meses' && viejo.textos.m2 === 'Otra', JSON.stringify(viejo.textos));
+  check('y su columna nueva sale vacía, no rota', JSON.stringify(viejo.intervenciones) === '{}', JSON.stringify(viejo.intervenciones));
+
+  // Guardar las dos columnas.
+  await guardarIntervencion(db3, 9, { movement: 'La propuesta' }, { movement: 'La intervención', m1: '  con espacios  ', m2: '' });
+  const dos = await leerIntervencion(db3, 9);
+  check('las dos columnas se guardan por separado', dos.textos.movement === 'La propuesta' && dos.intervenciones.movement === 'La intervención', JSON.stringify(dos));
+  check('la columna nueva también recorta espacios', dos.intervenciones.m1 === 'con espacios', JSON.stringify(dos.intervenciones));
+  check('y descarta las filas vacías', !('m2' in dos.intervenciones), JSON.stringify(dos.intervenciones));
+
+  // EL CASO QUE MÁS PROBABLE ES: empezar rellenando solo la columna nueva a mano. Antes, con la propuesta vacía, el registro se BORRABA.
+  await guardarIntervencion(db3, 11, {}, { movement: 'Solo intervención' });
+  const soloInt = await leerIntervencion(db3, 11);
+  check('escribir SOLO en la columna nueva no borra el registro', soloInt.intervenciones.movement === 'Solo intervención', JSON.stringify(soloInt));
+  check('y ese guardado tiene fecha', typeof soloInt.updatedAt === 'string' && soloInt.updatedAt.length > 10, String(soloInt.updatedAt));
+
+  // Y al revés: vaciarlo todo sí borra, como antes.
+  await guardarIntervencion(db3, 11, {}, {});
+  check('vaciar las dos columnas sí borra el registro', (await db3.intervencion.get(11)) === undefined);
+
+  // Guardar sin pasar la columna nueva no la inventa ni rompe (por si alguna llamada antigua se queda sin cuarto argumento).
+  await guardarIntervencion(db3, 13, { movement: 'Sola' });
+  const sinCuarto = await leerIntervencion(db3, 13);
+  check('una llamada sin el cuarto argumento sigue funcionando', sinCuarto.textos.movement === 'Sola' && JSON.stringify(sinCuarto.intervenciones) === '{}', JSON.stringify(sinCuarto));
+}
+
 console.log(failed ? `\n${failed} FALLO(S)` : '\nTodo correcto');
 process.exit(failed ? 1 : 0);

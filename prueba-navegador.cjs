@@ -289,6 +289,49 @@ const server = http.createServer((req, res) => {
     check('tabla de todos los jugadores: cabe a lo ancho, sin desplazamiento horizontal', !tc.desborda && !tc.pagina, JSON.stringify(tc));
   }
 
+  // ---- «Last tested» junto al dot plot: cuándo hizo cada jugador ESTE test y cuántas veces (31/12/2026, pedido de Dani)
+  await go(`#test-${t.hip}`, 'table.tabla-comp', 2200);
+  const ult = await page.evaluate(() => {
+    const p = document.querySelector('.ult-test');
+    if (!p) return { hay: false };
+    const li = [...p.querySelectorAll('.ult-test-lista > li')];
+    return {
+      hay: true,
+      n: li.length,
+      fechas: li.map((x) => (x.querySelector('.ult-test-fecha')?.textContent ?? '').trim()),
+      nombres: li.map((x) => (x.querySelector('a')?.textContent ?? '').trim()),
+      veces: li.map((x) => (x.querySelector('.ult-test-veces')?.textContent ?? '').trim()),
+      orden: p.querySelector('.ult-test-orden')?.textContent.trim(),
+      alLadoDelGrafico: !!document.querySelector('.dot-con-ultima .dot-con-ultima-g svg.scale') && !!document.querySelector('.dot-con-ultima .ult-test'),
+    };
+  });
+  if (ult.hay) {
+    check('Last tested: sale al lado del dot plot, no debajo de la tabla', ult.alLadoDelGrafico, JSON.stringify(ult.alLadoDelGrafico));
+    check('Last tested: un jugador por línea, con nombre, fecha y veces',
+      ult.n > 0 && ult.nombres.every((x) => x.length > 0) && ult.veces.every((v) => /^×\d+$/.test(v)), JSON.stringify({ n: ult.n, v: ult.veces.slice(0, 3) }));
+    check('Last tested: las fechas van en dd/mm/aaaa', ult.fechas.every((f) => /^\d{2}\/\d{2}\/\d{4}×\d+$/.test(f.replace(/\s+/g, ''))), JSON.stringify(ult.fechas.slice(0, 3)));
+    // Lo que lo hace útil para planificar: lo más antiguo arriba por defecto.
+    const soloFechas = ult.fechas.map((f) => (f.match(/^(\d{2})\/(\d{2})\/(\d{4})/) ?? []).slice(1).reverse().join(''));
+    check('Last tested: arranca ordenado de más antiguo a más reciente', ult.orden === 'Oldest first' && soloFechas.every((f, i) => i === 0 || soloFechas[i - 1] <= f), JSON.stringify({ orden: ult.orden, f: soloFechas.slice(0, 4) }));
+    // El botón recorre tres órdenes. Que las LÍNEAS se muevan depende de la siembra: si todos tienen la misma fecha, «más antiguo» y «más
+    // reciente» dan lo mismo y el orden por nombre puede coincidir. Lo que sí es invariante: el rótulo recorre los tres estados y vuelve al
+    // primero, y con fechas distintas la lista se invierte de verdad.
+    const giro = async () => { await page.evaluate(() => document.querySelector('.ult-test-orden').click()); await page.waitForTimeout(400);
+      return page.evaluate(() => ({ orden: document.querySelector('.ult-test-orden').textContent.trim(),
+        nombres: [...document.querySelectorAll('.ult-test-lista > li')].map((x) => (x.querySelector('a')?.textContent ?? '').trim()),
+        fechas: [...document.querySelectorAll('.ult-test-lista .ult-test-fecha')].map((x) => x.textContent.trim().slice(0, 10)) })); };
+    const g1 = await giro(), g2 = await giro(), g3 = await giro();
+    check('Last tested: el botón recorre los tres órdenes y vuelve al primero',
+      g1.orden === 'Most recent first' && g2.orden === 'By name' && g3.orden === 'Oldest first', JSON.stringify([g1.orden, g2.orden, g3.orden]));
+    const distintas = new Set(ult.fechas.map((f) => f.slice(0, 10))).size;
+    check('Last tested: con fechas distintas, «más reciente» invierte la lista',
+      distintas < 2 || g1.nombres.join('|') === [...ult.nombres].reverse().join('|') || g1.fechas.join('|') === [...ult.fechas.map((f) => f.slice(0, 10))].reverse().join('|'),
+      JSON.stringify({ distintas, antes: ult.fechas.slice(0, 3), despues: g1.fechas.slice(0, 3) }));
+    check('Last tested: el orden por nombre es alfabético', g2.nombres.join('|') === [...g2.nombres].sort((x, y) => x.localeCompare(y, 'es')).join('|'), JSON.stringify(g2.nombres.slice(0, 4)));
+  } else {
+    check('Last tested: el panel existe en la pantalla del test', false, 'no se ha encontrado .ult-test');
+  }
+
   // ---- Testing timeline: la última medición de cada test del jugador (29/12/2026)
   // Las comprobaciones son INVARIANTES, no retratos de la siembra: valen lo mismo si el jugador sembrado tiene todos los tests hechos que si no
   // tiene ninguno. Un retrato se rompería al cambiar la siembra y no diría nada de si la pantalla está bien.
@@ -2421,6 +2464,39 @@ const server = http.createServer((req, res) => {
   // El encuadre solo tiene sentido con una foto delante: sin ella, tres barras que no mueven nada son ruido en pantalla.
   check('Carta: sin foto no se enseña el control de encuadre', carta.encuadre === false);
   check('Carta: seis cualidades', carta.cuals.length === 6, JSON.stringify(carta.cuals));
+  // ---- El periodo de la carta (31/12/2026, decisión de Dani). Antes estampaba la sesión más reciente del jugador en cualquiera de esos tests,
+  // que es la más favorable; ahora, el periodo REAL de las sesiones que componen la carta. En su base no hay ni un jugador con todos los tests
+  // del composite del mismo día, así que lo normal es un rango.
+  const sello = async () => page.evaluate(() => {
+    const t = document.querySelector('.carta-sello');
+    if (!t) return null;
+    const b = t.getBBox(), svg = t.ownerSVGElement;
+    const vb = svg.viewBox.baseVal;
+    const f = t.querySelector('.carta-sello-fecha');
+    const cs = f ? getComputedStyle(f) : null, cb = getComputedStyle(t);
+    return { texto: t.textContent.trim(), x: b.x, ancho: b.width, dentro: b.x >= 10 && b.x + b.width <= vb.width - 10, tapaFoto: b.y + b.height > 52 && b.x + b.width > 176,
+      fechaAparte: !!f, menor: f ? parseFloat(cs.fontSize) < parseFloat(cb.fontSize) : null, apagada: f ? Number(cs.fillOpacity) < 1 : null };
+  });
+  {
+    const s0 = await sello();
+    check('Carta: el sello dice la base y el periodo', !!s0 && /^(Latest|Personal Average|Personal Best)\s+\d{2}\/\d{2}\/\d{4}( – \d{2}\/\d{2}\/\d{4})?$/.test(s0.texto), JSON.stringify(s0?.texto));
+    check('Carta: el sello cabe dentro de la carta', s0?.dentro === true, JSON.stringify({ x: Math.round(s0?.x), ancho: Math.round(s0?.ancho) }));
+    check('Carta: el sello no se mete en la foto', s0?.tapaFoto === false, JSON.stringify({ x: Math.round(s0?.x), tapa: s0?.tapaFoto }));
+    // 31/12/2026, pedido de Dani: la fecha «pequeña y en segundo plano, como info extra». Va en su propio tspan para poder ser más pequeña y más
+    // apagada que el nombre de la base; si alguien las vuelve a fundir en un solo texto, deja de poder distinguirse y esto salta.
+    check('Carta: la fecha va aparte del nombre de la base', s0?.fechaAparte === true);
+    check('Carta: la fecha es más pequeña que la base y está más apagada', s0?.menor === true && s0?.apagada === true, JSON.stringify({ menor: s0?.menor, apagada: s0?.apagada }));
+    // `fill-opacity` está en la lista de propiedades que la exportación copia al PNG y al SVG, así que lo que se ve es lo que se entrega.
+    check('Carta: la propiedad que la apaga viaja a la exportación', (await page.evaluate(async () => (await import('./copiar.js')).PROPS.includes('fill-opacity'))) === true);
+    // Con Personal Average el periodo arranca en el principio del promedio, así que tiene que salir rango sí o sí.
+    await page.evaluate(() => document.querySelectorAll('input[name="cps-base"]')[1].click());
+    await page.waitForTimeout(800);
+    const sPa = await sello();
+    check('Carta: con Personal Average el sello lleva rango, no una fecha suelta', /^Personal Average\s+\d{2}\/\d{2}\/\d{4} – \d{2}\/\d{2}\/\d{4}$/.test(sPa?.texto ?? ''), JSON.stringify(sPa?.texto));
+    check('Carta: con el rango más largo el sello sigue cabiendo', sPa?.dentro === true && sPa?.tapaFoto === false, JSON.stringify({ x: Math.round(sPa?.x ?? -1), ancho: Math.round(sPa?.ancho ?? -1) }));
+    await page.evaluate(() => document.querySelectorAll('input[name="cps-base"]')[0].click());
+    await page.waitForTimeout(600);
+  }
   {
     const xs = [...new Set(carta.rejilla.map((r) => r.x))].sort((a, b) => a - b);
     const columna = (x) => carta.rejilla.filter((r) => r.x === x).map((r) => r.nombre);
@@ -2546,17 +2622,67 @@ const server = http.createServer((req, res) => {
   // 15/11/2026: solo quedan las referencias POSICIONALES; los polígonos regulares de P50 y P75 de La Liga desaparecen.
   // Este jugador sintético no tiene posición principal: entonces no hay referencia posicional y NO se añade una columna de guiones.
   check('COMPOSITE: sin posición principal, la tabla se queda en Cualidad y el valor', cols.cab.join() === 'Quality,Personal Average' && cols.fila.length === 2, JSON.stringify(cols.cab));
-  const sinPos = await page.evaluate(() => { const f = [...document.querySelectorAll('fieldset.modes')].find((x) => /positional reference/i.test(x.querySelector('legend').textContent)); return { aviso: !!f.querySelector('[data-ancla="sin-posicion"]'), apagadas: [...f.querySelectorAll('input[type="checkbox"]')].every((c) => c.disabled) }; });
-  check('COMPOSITE: sin posición se explica por qué y las casillas están apagadas', sinPos.aviso && sinPos.apagadas, JSON.stringify(sinPos));
-  const refsCps = await page.evaluate(() => [...[...document.querySelectorAll('fieldset.modes')].find((f) => /positional reference/i.test(f.querySelector('legend').textContent)).querySelectorAll('label.check')].map((l) => l.textContent.trim()));
+  const sinPos = await page.evaluate(() => { const f = [...document.querySelectorAll('fieldset.modes')].find((x) => /La Liga reference/i.test(x.querySelector('legend').textContent)); return { aviso: !!f.querySelector('[data-ancla="sin-posicion"]'), apagadas: [...f.querySelectorAll('input[type="checkbox"]')].filter((c) => c.disabled).length }; });
+  // 31/12/2026 — ya no se apagan TODAS: sin posición principal siguen valiendo las dos referencias generales, que es justo para lo que Dani las
+  // pidió. Solo se apagan las dos posicionales.
+  check('COMPOSITE: sin posición se explica por qué y solo se apagan las posicionales', sinPos.aviso && sinPos.apagadas === 2, JSON.stringify(sinPos));
+  const refsCps = await page.evaluate(() => [...[...document.querySelectorAll('fieldset.modes')].find((f) => /La Liga reference/i.test(f.querySelector('legend').textContent)).querySelectorAll('label.check')].map((l) => l.textContent.trim()));
   // 26/11/2026: la referencia posicional se llama IGUAL en todo el dashboard («P50 La Liga (External Midfielder)»); sin posición principal, «(by position)».
-  check('COMPOSITE: el selector solo ofrece P50 y P75 posicionales, con el nombre único del dashboard', refsCps.join('|') === 'P50 La Liga (by position)|P75 La Liga (by position)', refsCps.join('|'));
+  check('COMPOSITE: el selector ofrece las cuatro referencias, con el nombre único del dashboard',
+    refsCps.join('|') === 'P50 La Liga (by position)|P75 La Liga (by position)|P50 La Liga|P75 La Liga', refsCps.join('|'));
+  // 31/12/2026 — LAS GENERALES SON CASI UN POLÍGONO REGULAR, Y ESO NO ES UN FALLO. Cada eje del radar ya es un percentil contra toda la
+  // referencia, así que el P50 general cae en torno a 50 en los seis. Se comprueba para que nadie lo «arregle» creyendo que está roto, y porque
+  // es también la prueba de que la referencia general se calcula de verdad y no sale vacía.
+  await page.evaluate(() => { const f = [...document.querySelectorAll('fieldset.modes')].find((x) => /La Liga reference/i.test(x.querySelector('legend').textContent)); f.querySelectorAll('input[type="checkbox"]')[2].click(); });
+  await page.waitForTimeout(800);
+  const gen = await page.evaluate(() => {
+    const t = document.querySelector('section.panorama table') ?? document.querySelector('table');
+    const cab = [...t.querySelectorAll('thead th')].map((x) => x.textContent.trim());
+    const i = cab.findIndex((x) => /^P50 La Liga$/.test(x));
+    if (i < 0) return { i };
+    const vals = [...t.querySelectorAll('tbody tr')].map((tr) => (tr.children[i]?.textContent ?? '').trim());
+    return { i, cab, vals };
+  });
+  check('COMPOSITE: al marcarla, la referencia general sale como columna propia', gen.i >= 0, JSON.stringify(gen.cab));
+  {
+    // La celda trae el valor y, entre paréntesis, la distancia del jugador: «50 (+5)». Aquí interesa el primero.
+    const nums = (gen.vals ?? []).map((x) => Number((String(x).match(/^-?\d+(?:,\d+)?/) ?? [''])[0].replace(',', '.'))).filter(Number.isFinite);
+    check('COMPOSITE: el P50 general vale 50 en los seis ejes (polígono regular por construcción, no un fallo)',
+      nums.length === 6 && nums.every((n) => n === 50), JSON.stringify(gen.vals));
+  }
   check('COMPOSITE: el radar va debajo de la tabla y de los desgloses', cols.radarUltimo === true, String(cols.radarUltimo));
 
   // ---- Capas del radar. 16/11/2026: Latest, PA y PB se pueden dibujar a la vez, cada una con su trazo.
   // 29/12/2026: el radio de «Value» manda en TODO (decisión de Dani). Antes el radar tenía sus propias casillas con las mismas tres bases,
   // arrancaban en «Latest» y no seguían al radio: con «Personal Best» marcado arriba, el polígono blanco seguía siendo el Latest y la referencia
   // amarilla se calculaba con el Best. Dos bases en el mismo dibujo. Ahora la base la pone el radio y las casillas solo SUPERPONEN las otras dos.
+  // ---- Comparar el radar con otro jugador (01/01/2027, pedido de Dani)
+  {
+    const lee = () => page.evaluate(() => {
+      const svg = document.querySelector('#bloque-composite svg.radar-svg') ?? document.querySelector('svg.radar-svg');
+      const tz = [...svg.querySelectorAll('polygon, polyline')].map((p) => (p.getAttribute('stroke') ?? '').toUpperCase());
+      return { gris: tz.filter((c) => c === '#B3B3B3').length, blancos: tz.filter((c) => c === '#FFFFFF').length,
+        leyenda: [...svg.querySelectorAll('g > text')].map((t) => t.textContent.trim()),
+        opciones: document.querySelector('.cps-otro')?.options.length ?? 0 };
+    });
+    const antes = await lee();
+    check('COMPOSITE: hay selector para comparar con otro jugador', antes.opciones > 1, `${antes.opciones} opciones`);
+    check('COMPOSITE: sin elegir a nadie no se dibuja ninguna capa gris', antes.gris === 0, JSON.stringify(antes.gris));
+    const nombre = await page.evaluate(() => { const s = document.querySelector('.cps-otro'); s.selectedIndex = 1; s.dispatchEvent(new Event('change', { bubbles: true })); return s.options[1].textContent.trim(); });
+    await page.waitForTimeout(2500);
+    const tras = await lee();
+    check('COMPOSITE: al elegir jugador aparece su polígono, en gris y no en el blanco del jugador',
+      tras.gris >= 1 && tras.blancos === antes.blancos, JSON.stringify({ gris: tras.gris, blancos: tras.blancos }));
+    check('COMPOSITE: la leyenda lo nombra por su nombre, no como «Compared player»',
+      tras.leyenda.includes(nombre) && !tras.leyenda.includes('Compared player'), JSON.stringify({ nombre, leyenda: tras.leyenda.slice(-3) }));
+    // El gris es familia de color propia: si alguien lo cambiara a blanco discontinuo, se leería como otra base del MISMO jugador.
+    const conv = await page.evaluate(async () => (await import('./convenio.js')).estiloRef('otro', 3).color.toUpperCase());
+    check('COMPOSITE: el jugador comparado no usa el blanco reservado al jugador de la ficha', conv !== '#FFFFFF', conv);
+    await page.evaluate(() => { const s = document.querySelector('.cps-otro'); s.selectedIndex = 0; s.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.waitForTimeout(900);
+    check('COMPOSITE: al quitarlo, su capa desaparece', (await lee()).gris === 0);
+  }
+
   const leeCapas = () => page.evaluate(() => {
     const f = [...document.querySelectorAll('fieldset.modes')].find((x) => /Also show on the radar/.test(x.querySelector('legend').textContent));
     const radios = [...document.querySelectorAll('input[name="cps-base"]')];
@@ -2651,6 +2777,48 @@ const server = http.createServer((req, res) => {
   check('intervención: cada fila lleva su color y no se repiten', new Set(intFilas.map((f) => f.color)).size === 6, JSON.stringify(intFilas.map((f) => f.color)));
   check('intervención: Explosive sale en el naranja del diagrama de Venn (230, 177, 115)',
     intFilas[5].color.replace(/\s/g, '') === 'rgb(230,177,115)', intFilas[5].color);
+  // ---- La columna «Intervention» (01/01/2027, pedido de Dani). De momento la rellena él a mano; automatizarla vendrá después.
+  {
+    const cols = await page.evaluate(() => {
+      const f = document.querySelector('.int-fila');
+      if (!f) return null;
+      const cs = getComputedStyle(f);
+      return { celdas: f.children.length, txt: f.querySelectorAll('.int-txt').length, plantilla: cs.gridTemplateColumns.split(' ').length };
+    });
+    check('intervención: cada fila tiene etiqueta y DOS columnas de texto', cols?.celdas === 3 && cols?.txt === 2, JSON.stringify(cols));
+    check('intervención: la rejilla reparte tres columnas', cols?.plantilla === 3, JSON.stringify(cols?.plantilla));
+
+    // El camino completo: editar, escribir SOLO en la columna nueva, guardar y comprobar que sobrevive a recargar. Ese es el caso con el que
+    // Dani va a empezar, y es justo el que antes borraba el registro por tener la propuesta vacía.
+    const escrito = `Intervención ${Date.now()}`;
+    await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^Edit$/i.test(b.textContent.trim()))?.click());
+    await page.waitForTimeout(600);
+    const dosCajas = await page.evaluate(() => document.querySelectorAll('.int-campo-dos').length > 0 && document.querySelectorAll('.int-campo textarea').length >= 2);
+    check('intervención: al editar salen las dos cajas por fila', dosCajas === true);
+    await page.evaluate((t) => {
+      const ta = document.querySelector('.int-campo-dos textarea');
+      const set = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+      set.call(ta, t); ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }, escrito);
+    await page.waitForTimeout(300);
+    await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^Save$/i.test(b.textContent.trim()))?.click());
+    await page.waitForTimeout(900);
+    await go(`#jugador-${P}?b=intervencion`, '.intervencion', 2200);
+    const tras = await page.evaluate(() => [...document.querySelectorAll('.int-fila')][0]?.querySelectorAll('.int-txt')[0]?.textContent.trim() ?? '');
+    check('intervención: lo escrito solo en la columna nueva se guarda y sobrevive a recargar', tras.includes(escrito), JSON.stringify({ esperado: escrito, hay: tras.slice(0, 60) }));
+    // Y se deja como estaba, para no ensuciar la base sembrada ni las comprobaciones que vengan después.
+    await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^Edit$/i.test(b.textContent.trim()))?.click());
+    await page.waitForTimeout(500);
+    await page.evaluate(() => {
+      const ta = document.querySelector('.int-campo-dos textarea');
+      const set = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+      set.call(ta, ''); ta.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^Save$/i.test(b.textContent.trim()))?.click());
+    await page.waitForTimeout(800);
+  }
+
   check('intervención: el título va en la barra blanca', /Specific Intervention Proposal/i.test(await page.evaluate(() => document.querySelector('.int-barra')?.textContent ?? '')));
   // Escribir, guardar y recargar: el texto tiene que seguir ahí, porque esto es lo único que el usuario escribe a mano.
   await page.getByRole('button', { name: 'Edit' }).click();
@@ -4326,6 +4494,76 @@ const server = http.createServer((req, res) => {
   }
 
   // ---- Control de idioma sobre el DOM pintado (24/12/2026). El porqué y sus límites, en `prueba-navegador-idioma.cjs`.
+  // ---- «Medir ángulos» (angulos.html): la única puerta de escritura a la base que no tenía prueba de extremo a extremo (31/12/2026)
+  //
+  // Esa página procesa fotos con OCR y después GUARDA SESIONES REALES. Hasta hoy su geometría tenía pruebas unitarias, pero el camino que toca
+  // los datos —mapear las medidas al catálogo, negarse a duplicar, escribir— no lo recorría nadie. Aquí no se prueba el OCR (eso es Tesseract y
+  // ya tiene lo suyo): se prueba lo que puede estropear la base.
+  //
+  // De paso recoge las violaciones de CSP de la página. Es la única del dashboard que corre con reglas más flojas —las necesita para el OCR— y
+  // conviene saber si además se está saltando las que sí declara.
+  {
+    const violaciones = [];
+    const errores = [];
+    page.on('console', (m) => { if (m.type() === 'error') errores.push(m.text().slice(0, 160)); });
+    await page.addInitScript(() => {
+      window.__csp = [];
+      document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ← ${String(e.blockedURI).slice(0, 60)}`));
+    });
+    await page.goto(base.replace('index.html', 'angulos.html'));
+    await page.waitForSelector('#stageP1', { timeout: 15000 });
+    await page.waitForTimeout(2500);
+    violaciones.push(...(await page.evaluate(() => window.__csp ?? [])));
+    check('Ángulos: la página carga y pinta su interfaz', await page.evaluate(() => !!document.querySelector('#dropP1') && !!document.querySelector('#fileP1')));
+    check('Ángulos: no se salta ninguna de las reglas de CSP que sí declara', violaciones.length === 0, JSON.stringify(violaciones.slice(0, 4)));
+    check('Ángulos: carga sin errores de consola', errores.length === 0, JSON.stringify(errores.slice(0, 3)));
+
+    const res = await page.evaluate(async () => {
+      const [{ guardarAngulos, mapearAngulos }, { createDb, initDb }, { listCatalog }] =
+        await Promise.all([import('./angulos-mapa.js'), import('./db.js'), import('./catalogo.js')]);
+      const db = createDb(); await initDb(db);
+      const catalog = await listCatalog(db);
+      const jugador = (await db.players.toArray())[0];
+      const medidas = { 'shin-left': 74.5, 'shin-right': 73.1, 'thigh-left': 18.2, 'thigh-right': 17.6, 'rf-left': 131.4, 'rf-right': 129.8 };
+      const out = { player: jugador?.id ?? null };
+
+      const mapa = mapearAngulos('jurdan', medidas, catalog);
+      out.mapeo = { error: mapa.error ?? null, faltan: mapa.faltan?.length ?? -1, nVars: Object.keys(mapa.values ?? {}).length };
+
+      const antes = await db.sessions.count();
+      const intenta = async (args) => { try { return { ok: true, r: await guardarAngulos(db, args) }; } catch (e) { return { ok: false, msg: e.message }; } };
+      const base1 = { playerId: jugador.id, testKey: 'jurdan', results: medidas, date: '2026-12-31', time: '09:30', catalog };
+
+      out.guardado = await intenta(base1);
+      out.despues = await db.sessions.count() - antes;
+      out.duplicado = await intenta(base1);
+      out.fechaMala = await intenta({ ...base1, date: '31/12/2026' });
+      out.horaMala = await intenta({ ...base1, date: '2026-12-30', time: '25:00' });
+      const sinUna = { ...medidas }; delete sinUna['rf-right'];
+      out.faltaMedida = await intenta({ ...base1, date: '2026-12-29', results: sinUna });
+      out.jugadorFantasma = await intenta({ ...base1, date: '2026-12-28', playerId: 999999 });
+
+      if (out.guardado.ok) {
+        const ses = await db.sessions.get(out.guardado.r.id);
+        out.sesion = { testId: ses.testId, status: ses.status, protocolId: ses.protocolId, nValores: Object.keys(ses.values ?? {}).length, reps: ses.reps };
+        const aud = (await db.auditLog.toArray()).filter((a) => a.accion === 'sesion-angulos' || a.action === 'sesion-angulos');
+        out.auditada = aud.length > 0;
+        await db.sessions.delete(out.guardado.r.id);   // no dejar rastro en la base sembrada
+      }
+      return out;
+    });
+
+    check('Ángulos: mapea las seis medidas al catálogo sin huecos', res.mapeo?.error === null && res.mapeo?.faltan === 0 && res.mapeo?.nVars >= 4, JSON.stringify(res.mapeo));
+    check('Ángulos: guarda UNA sesión en la base', res.guardado?.ok === true && res.despues === 1, JSON.stringify({ ok: res.guardado?.ok, nuevas: res.despues, msg: res.guardado?.msg }));
+    check('Ángulos: la sesión guardada queda válida y con sus valores', res.sesion?.status === 'valid' && res.sesion?.nValores >= 4, JSON.stringify(res.sesion));
+    check('Ángulos: deja rastro en el registro de auditoría', res.auditada === true, JSON.stringify(res.auditada));
+    // Las cuatro negativas: es lo que impide que esta puerta estropee la base.
+    check('Ángulos: se niega a duplicar misma fecha y hora, y NO sobrescribe', res.duplicado?.ok === false && /Ya hay una sesión/.test(res.duplicado?.msg ?? ''), JSON.stringify(res.duplicado));
+    check('Ángulos: rechaza una fecha que no es ISO', res.fechaMala?.ok === false, JSON.stringify(res.fechaMala));
+    check('Ángulos: rechaza una hora imposible', res.horaMala?.ok === false, JSON.stringify(res.horaMala));
+    check('Ángulos: rechaza guardar con una medida sin valor', res.faltaMedida?.ok === false, JSON.stringify(res.faltaMedida));
+    check('Ángulos: rechaza un jugador que no existe', res.jugadorFantasma?.ok === false, JSON.stringify(res.jugadorFantasma));
+  }
   // Las rutas son las que esta suite ya recorre, más los nueve bloques de la ficha del jugador. Lo que no esté aquí no se mira.
   {
     const P2 = ids.players[5], t2 = ids.byTest;
@@ -4380,13 +4618,13 @@ const server = http.createServer((req, res) => {
       'medir ángulos': 17,
       'test · CMJ': 2,
       'test · todos los jugadores': 2,
-      'ficha · todas': 13,
+      'ficha · todas': 12,   // 31/12/2026: baja al traducir el aviso de «sin posición principal» del selector de referencias
       'ficha · fuerza': 5,
       'ficha · perímetros': 33,
       'ficha · NME': 22,
       'ficha · asimetrías': 1,
       'ficha · déficits': 3,
-      'ficha · COMPOSITE': 13,
+      'ficha · COMPOSITE': 12, // 31/12/2026: igual que arriba
       'ficha · carga': 30,
       'ficha · intervención': 3,
     };
@@ -4397,6 +4635,7 @@ const server = http.createServer((req, res) => {
   const propios = logs.filter((l) => !/example\.com/.test(l));
   check('sin errores de consola durante toda la prueba', propios.length === 0, JSON.stringify(propios.slice(0, 3)));
   await browser.close(); server.close();
+
   check('Ninguna pantalla dibuja un trazo de puntos sin remate redondo (sería invisible)',
     trazosInvisibles.length === 0, trazosInvisibles.slice(0, 6).join(' · '));
 

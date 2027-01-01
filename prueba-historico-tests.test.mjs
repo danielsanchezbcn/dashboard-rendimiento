@@ -4,7 +4,7 @@
 // se rotula para que no se confunda con los meses sueltos del mismo año, y que cada test cae en un solo periodo —el de su ÚLTIMA medición— y no
 // en todos los que tocó. Datos sintéticos: la base real de Dani no se toca.
 
-import { historicoDe, periodosDe, ultimaFechaPorTest, MESES_DETALLE } from './historico-tests.js';
+import { historicoDe, periodosDe, ultimaFechaPorTest, resumenSesiones, MESES_DETALLE } from './historico-tests.js';
 
 let failed = 0;
 const check = (n, ok, d = '') => { console.log(`${ok ? 'OK  ' : 'FAIL'} ${n}${ok || !d ? '' : ` → ${d}`}`); if (!ok) failed++; };
@@ -57,6 +57,33 @@ const S = (testId, date, extra = {}) => ({ testId, date, status: 'valid', ...ext
   check('una sesión sin estado cuenta como válida', sinEstado.get(1) === '2026-02-02', 'mismo criterio que el resto del dashboard');
   const mala = ultimaFechaPorTest([S(1, ''), S(1, '7 de marzo'), S(1, '2025-04-04')]);
   check('una fecha que no es ISO se ignora', mala.get(1) === '2025-04-04', mala.get(1));
+}
+
+// ---------- resumenSesiones: el mismo hecho agrupado por lo que haga falta (31/12/2026) ----------
+//
+// «Testing timeline» agrupa por test y Team-Wide por jugador. Es un solo recorrido: si fueran dos, un día uno filtraría las sesiones excluidas
+// y el otro no, y las dos pantallas dirían cosas distintas del mismo dato.
+{
+  // Las sesiones NO llegan ordenadas, y la más antigua va en medio a propósito: si `primera` solo se fijara con la primera que se ve, esto pasaría
+  // igual y la prueba no valdría de nada. Lo descubrí rompiendo el código y viendo que no saltaba.
+  const ss = [
+    S(7, '2026-07-04', { playerId: 1 }), S(7, '2026-11-20', { playerId: 1 }), S(7, '2026-03-01', { playerId: 1 }),
+    S(7, '2026-05-05', { playerId: 2 }),
+    S(9, '2026-09-09', { playerId: 1 }),
+  ];
+  const porJug = resumenSesiones(ss, (x) => x.playerId);
+  check('agrupa por jugador y cuenta las veces', porJug.get(1)?.veces === 4 && porJug.get(2)?.veces === 1, JSON.stringify([...porJug]));
+  check('da la última y la primera de cada grupo', porJug.get(1)?.ultima === '2026-11-20' && porJug.get(1)?.primera === '2026-03-01', JSON.stringify(porJug.get(1)));
+  const porTest = resumenSesiones(ss, (x) => x.testId);
+  check('la misma función agrupa por test sin tocarla', porTest.get(7)?.veces === 4 && porTest.get(9)?.veces === 1, JSON.stringify([...porTest]));
+  check('y «ultimaFechaPorTest» sale de ella, no de un recorrido propio', ultimaFechaPorTest(ss).get(7) === '2026-11-20');
+
+  const conExcluida = [...ss, S(7, '2026-12-31', { playerId: 1, status: 'excluded' })];
+  check('una sesión excluida no cuenta ni como última ni en el recuento',
+    resumenSesiones(conExcluida, (x) => x.playerId).get(1)?.veces === 4 && resumenSesiones(conExcluida, (x) => x.playerId).get(1)?.ultima === '2026-11-20');
+  check('una fecha que no es ISO se ignora', resumenSesiones([...ss, S(7, 'ayer', { playerId: 1 })], (x) => x.playerId).get(1)?.veces === 4);
+  check('una clave indefinida no crea un grupo fantasma', resumenSesiones(ss, (x) => x.noExiste).size === 0);
+  check('sin sesiones devuelve un mapa vacío', resumenSesiones([], (x) => x.playerId).size === 0);
 }
 
 // ---------- el reparto ----------

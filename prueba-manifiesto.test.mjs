@@ -67,7 +67,9 @@ for (const g of man.grandes ?? []) {
 }
 
 // 5) `comprobar.html` tiene que leer las dos listas; si alguien renombra una clave, esta prueba lo caza antes de publicar.
-const comp = readFileSync('./comprobar.html', 'utf8');
+// 31/12/2026: el script salió de `comprobar.html` a `comprobar.js` para que esa página pueda llevar CSP (era la única sin ninguna). Lo que
+// comprueban las líneas de abajo es ese script, así que ahora se lee del fichero. El HTML se lee aparte para lo que sea del marcado.
+const comp = readFileSync('./comprobar.js', 'utf8') + readFileSync('./comprobar.html', 'utf8');
 check('comprobar.html usa man.archivos y man.grandes', comp.includes('man.archivos') && comp.includes('man.grandes'));
 // El tamaño se pregunta con HEAD (no manda contenido) y, si llega comprimido, pidiendo UN byte con «Range»; nunca se lee el cuerpo.
 const cuerpoRango = comp.slice(comp.indexOf('const porRango'), comp.indexOf('const tamanoSinDescargar'));

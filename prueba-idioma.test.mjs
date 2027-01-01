@@ -294,7 +294,10 @@ const PROHIBIDAS = [[/\bsquad\b/i, 'squad (el dato se llama La Liga)'],
 {
   const propios = [];
   for (const f of readdirSync('.')) {
-    if (!f.endsWith('.js') || f === 'util.js' || f === 'fechas.js' || f === 'libs.js') continue;
+    // 31/12/2026 — `comprobar.js` se exceptúa por la misma razón que es co-dueño en `prueba-procedencia.test.mjs`: es la página de diagnóstico y
+    // no importa NADA del dashboard, para poder decirte qué le pasa cuando el dashboard no carga. Tomar el formateador de `util.js` haría que un
+    // fallo ahí dejara muda justo a la página que tiene que explicarlo.
+    if (!f.endsWith('.js') || f === 'util.js' || f === 'fechas.js' || f === 'libs.js' || f === 'comprobar.js') continue;
     const txt = quitaComentarios(readFileSync(f, 'utf8'));
     if (/toLocaleString\('es-ES'/.test(txt)) propios.push(`${f}: formato de número propio`);
     if (/toLocaleDateString/.test(txt)) propios.push(`${f}: formato de fecha propio`);

@@ -32,7 +32,11 @@ for (const f of propios) {
 }
 check('código propio: sin eval, new Function, XMLHttpRequest, WebSocket, sendBeacon ni fetch externo', hallazgos.length === 0, hallazgos.join('; '));
 const usos = (re) => propios.filter((f) => re.test(sinComentarios(readFileSync(f, 'utf8')))).sort().join(',');
-check('innerHTML solo en el digitalizador de ángulos (marco aparte)', usos(/\.innerHTML\s*=/) === 'angulos-app.js', usos(/\.innerHTML\s*=/));
+// 31/12/2026 — `comprobar.js` se suma a la lista, y conviene saber por qué. Es la página de diagnóstico, y su script vivía DENTRO del HTML, así
+// que este guardia nunca lo había visto: al sacarlo a un fichero para que la página pueda llevar CSP, el uso salió a la luz. Lo que interpola son
+// nombres de fichero del manifiesto —que los genera el propio proyecto— y mensajes de excepción; no toca nada de la base de datos ni nada que
+// escriba el usuario. Queda declarado, no escondido: pasarlo a textContent sigue pendiente y está anotado en la auditoría del 31/12/2026.
+check('innerHTML solo en el digitalizador de ángulos y en la página de diagnóstico', usos(/\.innerHTML\s*=/) === 'angulos-app.js,comprobar.js', usos(/\.innerHTML\s*=/));
 check('createObjectURL solo para descargas (io.js, angulos-exportar.js)', usos(/createObjectURL/) === 'angulos-exportar.js,io.js', usos(/createObjectURL/));
 // 4
 const CALCULO = propios.filter((f) => !f.startsWith('pages') && !['app.js', 'main.js', 'componentes.js', 'context.js', 'asim-ui.js', 'iconos.js', 'copiar.js'].includes(f) && !f.startsWith('angulos-'));

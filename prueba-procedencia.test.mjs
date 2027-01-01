@@ -51,7 +51,11 @@ const CONCEPTOS = [
     define: /'Below Normal'|text:\s*'Excellent'/ },
   { concepto: 'qué variables entran en asimetrías', duenos: ['asimetrias.js', 'catalogo.js'],
     define: /sides === 'LR' \|\| isAsymVariable\(/ },
-  { concepto: 'el formato de número y de fecha', duenos: ['util.js', 'fechas.js'],
+  // 31/12/2026 — `comprobar.js` es co-dueño por necesidad, igual que `app.js` más abajo. Es la página de diagnóstico: existe para decirte qué le
+  // pasa al dashboard cuando el dashboard NO carga, y por eso no importa nada de él (cero imports, a propósito). Si tomara el formateador de
+  // `util.js`, un fallo en `util.js` dejaría sin funcionar justo la página que tiene que explicarlo. Este uso llevaba meses escondido dentro del
+  // HTML y salió a la luz al sacar el script a su fichero para que esa página pudiera llevar CSP.
+  { concepto: 'el formato de número y de fecha', duenos: ['util.js', 'fechas.js', 'comprobar.js'],
     define: /toLocaleString\('es-ES'|toLocaleDateString/ },
   // 24/12/2026: el 23/12 se unificó la IMPLEMENTACIÓN de `nf` y se dejaron los VALORES POR DEFECTO repartidos. Llegó a haber veintiséis
   // pantallas con su propio `const nf = (n, d = X) => nfBase(n, d)` y tres valores por defecto distintos, así que leer `nf(x)` seguía sin
