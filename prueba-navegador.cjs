@@ -35,6 +35,11 @@ const server = http.createServer((req, res) => {
   // Pasó en Evolución (23/12) y en el radar del COMPOSITE (29/12); las dos veces lo vio Dani y ninguna prueba. Esto se ejecuta tras CADA
   // navegación de toda la batería, así que el invariante se comprueba en cualquier pantalla que dibuje, no solo en la que ya falló una vez.
   const trazosInvisibles = [];
+  // 01/01/2027 — VIGILANTE DE PANTALLAS ROTAS. El 01/01 «Team-Wide Analysis» se cayó con la red de seguridad puesta («Esta pantalla no se ha
+  // podido dibujar») y esta suite dio 901 comprobaciones correctas: nadie miraba si lo que acababa de cargar era la pantalla o su mensaje de
+  // error. Como la red de seguridad deja siempre la misma marca (.red-seguridad), basta con mirarla después de CADA navegación, y así queda
+  // cubierta toda la aplicación —unas 60 pantallas— y no solo la que falló. Vale igual para un cuadro suelto roto dentro de una pantalla sana.
+  const pantallasRotas = [];
   const vigilaTrazos = async (hash) => {
     try {
       const malos = await page.evaluate(() => [...document.querySelectorAll('svg [stroke-dasharray]')]
@@ -44,7 +49,16 @@ const server = http.createServer((req, res) => {
       for (const m of malos) trazosInvisibles.push(`${hash} → ${m}`);
     } catch { /* la pantalla no llegó a pintar: ya lo dirá su propia comprobación */ }
   };
-  const go = async (hash, sel, ms = 1200) => { await page.goto(base + hash); if (sel) await page.waitForSelector(sel, { timeout: 15000 }); await page.waitForTimeout(ms); await vigilaTrazos(hash); };
+  const vigilaRotura = async (hash) => {
+    try {
+      // textContent y no innerText: el detalle técnico vive dentro de un <details> cerrado, y lo que está oculto no tiene innerText.
+      const rotos = await page.evaluate(() => [...document.querySelectorAll('.red-seguridad')]
+        .map((e) => (e.textContent ?? '').split('\n').map((l) => l.trim())
+          .find((l) => /^[A-Za-z]*(Error|Exception)\b.*:/.test(l)) ?? 'sin detalle técnico'));
+      for (const r of rotos) pantallasRotas.push(`${hash} → ${r}`);
+    } catch { /* la pantalla no llegó a pintar: ya lo dirá su propia comprobación */ }
+  };
+  const go = async (hash, sel, ms = 1200) => { await page.goto(base + hash); if (sel) await page.waitForSelector(sel, { timeout: 15000 }); await page.waitForTimeout(ms); await vigilaTrazos(hash); await vigilaRotura(hash); };
   const texts = (sel) => page.locator(sel).allInnerTexts();
   // 6/12/2026 — LECTOR ÚNICO DE «Normative Benchmarking». Hay DOS disposiciones del mismo cuadro: la normal (`table.pano.norm`, una columna por
   // variable y una fila por concepto) y la unificada de CMJ + SL CMJ (`table.pano.nu`, una fila por variable). Estas funciones leen el valor y el
@@ -4638,6 +4652,9 @@ const server = http.createServer((req, res) => {
 
   check('Ninguna pantalla dibuja un trazo de puntos sin remate redondo (sería invisible)',
     trazosInvisibles.length === 0, trazosInvisibles.slice(0, 6).join(' · '));
+
+  check('Ninguna pantalla ni cuadro ha caído en la red de seguridad («no se ha podido dibujar»)',
+    pantallasRotas.length === 0, `${pantallasRotas.length} roturas · ${pantallasRotas.slice(0, 6).join(' · ')}`);
 
   console.log(fail ? 'HAY FALLOS' : 'Todo bien'); process.exit(fail);
 })().catch((e) => { console.error(e); server.close(); process.exit(2); });
