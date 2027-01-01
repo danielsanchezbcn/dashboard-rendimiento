@@ -62,17 +62,33 @@ export function periodosDe(hoy, anoMin = null) {
   return [...anos, ...meses];
 }
 
-// La última fecha válida de cada test, con las sesiones de un solo jugador. Clave: testId. Se ignoran las sesiones excluidas y las que no
-// tengan fecha ISO, con el mismo criterio que el resto del dashboard (`!status || status === 'valid'`).
-export function ultimaFechaPorTest(sessions = []) {
-  const ultima = new Map();
+// CUÁNDO FUE LA ÚLTIMA VEZ Y CUÁNTAS VECES, AGRUPANDO POR LO QUE SE QUIERA. Es el mismo hecho mirado de dos formas y por eso lo calcula una
+// sola función (31/12/2026):
+//   · «Testing timeline» agrupa por test  → de un jugador, cuándo hizo cada test.
+//   · Team-Wide agrupa por jugador        → de un test, cuándo lo hizo cada jugador.
+// Escribir la segunda aparte habría sido la tercera copia de un recorrido de tres líneas, y la que un día se quedaría sin el filtro de sesiones
+// excluidas mientras la otra sí lo tiene.
+//
+// Se ignoran las sesiones excluidas y las que no traigan fecha ISO, con el mismo criterio que el resto del dashboard.
+export function resumenSesiones(sessions = [], clave = (s) => s.testId) {
+  const out = new Map();
   for (const s of sessions) {
     if (s.status && s.status !== 'valid') continue;
     if (!isIsoDay(s.date)) continue;
-    const f = ultima.get(s.testId);
-    if (!f || s.date > f) ultima.set(s.testId, s.date);
+    const k = clave(s);
+    if (k === undefined || k === null) continue;
+    const r = out.get(k);
+    if (!r) { out.set(k, { veces: 1, primera: s.date, ultima: s.date }); continue; }
+    r.veces += 1;
+    if (s.date > r.ultima) r.ultima = s.date;
+    if (s.date < r.primera) r.primera = s.date;
   }
-  return ultima;
+  return out;
+}
+
+// La última fecha válida de cada test, con las sesiones de un solo jugador. Clave: testId.
+export function ultimaFechaPorTest(sessions = []) {
+  return new Map([...resumenSesiones(sessions, (s) => s.testId)].map(([k, r]) => [k, r.ultima]));
 }
 
 // El reparto completo. Devuelve:

@@ -148,7 +148,11 @@ export function CartaJugador({
 
 
       ${/* La procedencia del dato, discreta y arriba. El «N = x players» sale de la carta por decisión del usuario: es marketing. */ ''}
-      <text class="carta-sello" x=${W - 34} y="40" text-anchor="end" fill=${tenue}>${[base, fecha].filter(Boolean).join(' · ')}</text>
+      ${/* 31/12/2026 — la base se lee, la fecha se consulta. Dani la quiere «pequeña y en segundo plano, como info extra»: va en su propio tspan,
+             más pequeña y más apagada que la base, para que no compita con nada de la carta y siga estando cuando alguien quiera saber de cuándo
+             es. Con Personal Average, y casi siempre con Latest y Personal Best, lo que lleva es un PERIODO, no un día. */ ''}
+      <text class="carta-sello" x=${W - 34} y="40" text-anchor="end" fill=${tenue}>${base ? html`<tspan>${base}</tspan>` : null}${
+        fecha ? html`<tspan class="carta-sello-fecha">${base ? '  ' : ''}${fecha}</tspan>` : null}</text>
 
       ${/* Columna izquierda: el marcador global, que es lo que manda en la lectura. */ ''}
       <text class="carta-etiq" x="78" y="112" text-anchor="middle" fill=${suave}>COMPOSITE</text>

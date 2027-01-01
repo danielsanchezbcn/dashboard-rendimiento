@@ -99,6 +99,10 @@ const PENDIENTES = {
   'pages-isorack.js': 9,
   'posiciones.js': 9,
   'alta-manual.js': 8,
+  // 31/12/2026 — `comprobar.js` es la página de diagnóstico, en castellano a propósito: la usa Dani cuando el dashboard no carga, y ahí lo que
+  // hace falta es que la entienda él, no que respete el inglés de la interfaz. Su deuda no estaba declarada porque el script vivía dentro de
+  // `comprobar.html` y esta guardia solo mira ficheros .js; salió a la luz al sacarlo a su fichero para poder ponerle CSP a la página.
+  'comprobar.js': 35,
   'angulos-mapa.js': 8,
   'imagen-antropometria.js': 8,
   'angulos-pruebas-runner.js': 7,

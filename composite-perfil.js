@@ -116,6 +116,34 @@ export async function cargarDatosComposite(db, player, positionId = null, crudo 
  * El perfil con UNA base. Devuelve las seis cualidades puntuadas (`qs`), indexadas (`porId`), y las piezas con las que la pantalla del COMPOSITE
  * dibuja su tabla y su radar. `djTests` y la nota de la ORZ salen aquí porque dependen de los datos del jugador, no de la base.
  */
+// EL PERIODO QUE ABARCA UNA CARTA (31/12/2026, pedido de Dani).
+//
+// No es «la última sesión del jugador»: es el periodo de las sesiones que de verdad están DETRÁS de los números de la carta. La diferencia no es
+// académica. Medido sobre la base real de Dani, con base «Latest» y los 28 jugadores de la plantilla actual: NINGUNO tiene todos los tests del
+// composite del mismo día, la separación entre el más antiguo y el más reciente es de 161 días de mediana, y el peor caso son 1.248 días. Lo que
+// la carta estampaba hasta hoy era la sesión más reciente de cualquiera de esos tests, es decir, la más favorable: una carta fechada en diciembre
+// de 2026 con un tercio de sus datos de 2023.
+//
+// Con base «Personal Average» cada medida trae además `from`, el principio de su propio promedio, y entra también en el periodo.
+//
+// Devuelve { desde, hasta } en ISO, o null si no hay ninguna fecha.
+export function fechasDeLasMedidas(medida) {
+  const fechas = [];
+  const mete = (f) => { if (typeof f === 'string' && f) fechas.push(f); };
+  // `medida(d)`, no `colDe`: `colDe` busca una columna por nombre de test y variable, mientras que `medida` es la que resuelve un descriptor
+  // —incluidos los que puntúan desde otro test— y devuelve `partes`, donde cada parte trae el `x` de `valorBase` con su fecha. Me equivoqué de
+  // puerta al escribir esto y la carta salió sin fecha; lo cazó la comprobación de navegador que ya existía.
+  for (const c of CUALIDADES) {
+    for (const d of c.scores) {
+      const m = medida(d);
+      for (const p of m?.partes ?? []) { mete(p.x?.date); mete(p.x?.from); }
+    }
+  }
+  if (!fechas.length) return null;
+  fechas.sort();
+  return { desde: fechas[0], hasta: fechas[fechas.length - 1] };
+}
+
 export function perfilComposite({ data, umbrales = UMBRALES_DEFAULT, pesos = {}, base = 'last' } = {}) {
   const { player, catalog, tests, rel, mias, fv, pmaxEv, pmaxValor, pmaxFecha, fvFecha } = data;
   // ---- ORZ (3.4): la altura del Drop Jump con mayor RSI de Personal Average; con una sola altura, esa; con empate exacto, la media de las dos.
@@ -169,6 +197,6 @@ export function perfilComposite({ data, umbrales = UMBRALES_DEFAULT, pesos = {},
 
   const qs = calcular({ medida, umbrales, pesos });
   const porId = Object.fromEntries(qs.map((q) => [q.id, q]));
-    return { columnas, colDe, medida, qs, porId };
+    return { columnas, colDe, medida, qs, porId, fechasDe: () => fechasDeLasMedidas(medida) };
   }
 }

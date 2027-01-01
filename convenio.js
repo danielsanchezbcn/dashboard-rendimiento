@@ -33,6 +33,10 @@ export const FUENTES = {
   jugador: { color: () => PAL.jugador, icono: null, rotulo: 'Player' },
   laliga: { color: () => PAL.laLiga, icono: ICONO_LALIGA, rotulo: 'La Liga' },
   premier: { color: () => PAL.premier, icono: ICONO_PREMIER, rotulo: 'Premier League' },
+  // 01/01/2027 — el jugador con el que se compara el radar del COMPOSITE. Familia de color propia, no un guion sobre el blanco del jugador:
+  // los guiones ya distinguen Latest, Personal Average y Personal Best de UNA misma persona, así que un blanco discontinuo se leería como otra
+  // base suya en vez de como otra persona.
+  comparado: { color: () => PAL.comparado, icono: null, rotulo: 'Compared player' },
   // Natera es la única fuente cuyo color NO lo da la fuente sino el NIVEL: sus tres referencias son una escala de calidad (Normal → Good →
   // Excellent) y el usuario las quiso leer como tal. Lo que las identifica como suyas es el icono, no el color.
   natera: { color: (nivel) => BANDA_HEX[nivel], icono: ICONO_NATERA, rotulo: 'Natera' },
@@ -47,6 +51,9 @@ export const REFERENCIAS = {
   pa: { fuente: 'jugador', rotulo: 'Personal Average', peso: 1.0, dash: [4.25, 2.4] },
   pb: { fuente: 'jugador', rotulo: 'Personal Best', peso: 0.85, dash: [1.05, 2.5] },
   first: { fuente: 'jugador', rotulo: 'First measurement', peso: 0.8, dash: [2.25, 1.9] },
+  // OTRO JUGADOR (01/01/2027). Continua y con peso propio: se compara contra la misma base que marque «Value», así que no necesita guion para
+  // decir de qué base es. El rótulo lo pone quien dibuja, con el nombre de la persona elegida.
+  otro: { fuente: 'comparado', rotulo: 'Compared player', peso: 1.15, dash: null },
   // LA LIGA, la referencia construida con todos los jugadores de la base
   p50: { fuente: 'laliga', rotulo: 'P50 La Liga', corto: 'P50', peso: 1.1, dash: null },
   p75: { fuente: 'laliga', rotulo: 'P75 La Liga', corto: 'P75', peso: 0.9, dash: [4, 2.35] },

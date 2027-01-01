@@ -221,25 +221,38 @@ export function trocearNegritas(texto) {
 }
 
 // Una fila por jugador: `playerId` es la clave primaria. Se guarda solo lo que tiene texto, así que un jugador sin propuesta no ocupa fila.
+// 01/01/2027 — LA COLUMNA «Intervention» SE GUARDA APARTE, no dentro de `textos`. Dani ya tiene propuestas escritas en su base, y convertir
+// `textos[clave]` de texto a objeto habría obligado a migrar todos esos registros: una migración que, si falla en un navegador, se lleva por
+// delante texto suyo que no está en ningún otro sitio. Son además dos campos distintos, no uno que ha crecido. Un registro viejo simplemente no
+// trae `intervenciones` y se lee como vacío, sin tocar nada.
 export async function leerIntervencion(db, playerId) {
   const r = await db.intervencion.get(playerId);
-  return { textos: r?.textos ?? {}, updatedAt: r?.updatedAt ?? null };
+  return { textos: r?.textos ?? {}, intervenciones: r?.intervenciones ?? {}, updatedAt: r?.updatedAt ?? null };
 }
 
-export async function guardarIntervencion(db, playerId, textos) {
+export async function guardarIntervencion(db, playerId, textos, intervenciones = {}) {
   if (!playerId) throw new Error('No player.');
-  const limpio = {};
-  for (const [k, v] of Object.entries(textos ?? {})) {
-    const t = String(v ?? '').replace(/\r\n/g, '\n').trim();
-    if (t) limpio[k] = t;
-  }
+  const normaliza = (obj) => {
+    const out = {};
+    for (const [k, v] of Object.entries(obj ?? {})) {
+      const t = String(v ?? '').replace(/\r\n/g, '\n').trim();
+      if (t) out[k] = t;
+    }
+    return out;
+  };
+  const limpio = normaliza(textos);
+  const limpioInt = normaliza(intervenciones);
   const updatedAt = new Date().toISOString();
   const filas = Object.keys(limpio).length;
-  if (filas === 0) await db.intervencion.delete(playerId);
-  else await db.intervencion.put({ playerId, textos: limpio, updatedAt });
+  const filasInt = Object.keys(limpioInt).length;
+  // 01/01/2027 — el registro se borra solo cuando NO queda nada escrito en NINGUNA de las dos columnas. Antes bastaba con que la propuesta
+  // estuviera vacía, y con la columna nueva eso habría borrado una intervención escrita a solas: el caso más probable, porque Dani va a empezar
+  // rellenando solo la columna nueva a mano.
+  if (filas === 0 && filasInt === 0) await db.intervencion.delete(playerId);
+  else await db.intervencion.put({ playerId, textos: limpio, intervenciones: limpioInt, updatedAt });
   // La auditoría guarda recuentos, nunca el texto: es una valoración clínica del jugador y no tiene por qué quedar duplicada en el registro.
-  await audit(db, 'intervencion-guardada', { jugadorId: playerId, filas });
-  return { textos: limpio, updatedAt: filas ? updatedAt : null };
+  await audit(db, 'intervencion-guardada', { jugadorId: playerId, filas, filasIntervencion: filasInt });
+  return { textos: limpio, intervenciones: limpioInt, updatedAt: filas || filasInt ? updatedAt : null };
 }
 
 // Al unificar dos fichas: si la que se conserva no tiene nada escrito en una fila y la que se elimina sí, se queda con lo que había. Es el mismo
