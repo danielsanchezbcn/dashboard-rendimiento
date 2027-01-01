@@ -1,5 +1,5 @@
 {
-"version": "10i-1.64.0",
+"version": "10i-1.70.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -142,8 +142,8 @@
 "sha": "6564142f8f70f901"
 },
 "carta-vista.js": {
-"bytes": 15449,
-"sha": "a3170fec892d34b2"
+"bytes": 15981,
+"sha": "b4ac55e86ff24217"
 },
 "carta.js": {
 "bytes": 4033,
@@ -166,8 +166,8 @@
 "sha": "50e3f5d2e6820ea5"
 },
 "colores.js": {
-"bytes": 8086,
-"sha": "c7cbc94f09bcea8b"
+"bytes": 8499,
+"sha": "6c967f3b041b8b51"
 },
 "comparacion-saltos.js": {
 "bytes": 31533,
@@ -182,16 +182,24 @@
 "sha": "54e21ea6772f55dc"
 },
 "composite-perfil.js": {
-"bytes": 13723,
-"sha": "adef12bdfb00e187"
+"bytes": 15538,
+"sha": "099bbd43449f2269"
 },
 "composite.js": {
 "bytes": 26365,
 "sha": "1c563e34a3ed5543"
 },
+"comprobar.css": {
+"bytes": 1398,
+"sha": "be4d4a6ed07dda77"
+},
 "comprobar.html": {
-"bytes": 13363,
-"sha": "d4efd865f84f3c63"
+"bytes": 1780,
+"sha": "a9f3a5f5bc24718e"
+},
+"comprobar.js": {
+"bytes": 10958,
+"sha": "8afaafa685509c92"
 },
 "confusores.js": {
 "bytes": 8573,
@@ -206,8 +214,8 @@
 "sha": "f16172851014ba5d"
 },
 "convenio.js": {
-"bytes": 10131,
-"sha": "3d928930ca9f03c0"
+"bytes": 10877,
+"sha": "fcf094aa47a83eed"
 },
 "copiar.js": {
 "bytes": 15492,
@@ -223,7 +231,7 @@
 },
 "db.js": {
 "bytes": 9980,
-"sha": "27ea60bfea6b0f3e"
+"sha": "99f69edae3ba3d27"
 },
 "deficits.js": {
 "bytes": 13085,
@@ -302,8 +310,8 @@
 "sha": "bbe4a78b3c45d72f"
 },
 "historico-tests.js": {
-"bytes": 7107,
-"sha": "afa5b65de790f7a4"
+"bytes": 7997,
+"sha": "f883ad556eb24139"
 },
 "iconos.js": {
 "bytes": 13984,
@@ -330,8 +338,8 @@
 "sha": "3cbe70cd066c52ba"
 },
 "intervencion.js": {
-"bytes": 19451,
-"sha": "2e3c4bd966271d12"
+"bytes": 20649,
+"sha": "ceca88ad0f9bc218"
 },
 "io.js": {
 "bytes": 2516,
@@ -446,8 +454,8 @@
 "sha": "9d83413b953f1d20"
 },
 "pages-composite.js": {
-"bytes": 49418,
-"sha": "093c16994a92b125"
+"bytes": 52450,
+"sha": "8a9fd8ab2a8878af"
 },
 "pages-cualidad.js": {
 "bytes": 15144,
@@ -494,8 +502,8 @@
 "sha": "44cb9272eec3af4c"
 },
 "pages-intervencion.js": {
-"bytes": 7605,
-"sha": "67066f46edf89100"
+"bytes": 8804,
+"sha": "7eb478ffe1236a0c"
 },
 "pages-isoperim.js": {
 "bytes": 21050,
@@ -598,8 +606,8 @@
 "sha": "87fa4a0f0d89719d"
 },
 "style.css": {
-"bytes": 157490,
-"sha": "2be8a39084dde163"
+"bytes": 160299,
+"sha": "5686a4f20e7cdc36"
 },
 "teamwide.js": {
 "bytes": 23342,
@@ -654,8 +662,8 @@
 "sha": "036ce6ac513be730"
 },
 "vista-plantilla-variable.js": {
-"bytes": 41869,
-"sha": "c13a45ba1de49f22"
+"bytes": 45091,
+"sha": "35c0e84f7da8f3a7"
 }
 },
 "grandes": [

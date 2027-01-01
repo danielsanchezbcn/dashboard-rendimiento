@@ -49,7 +49,10 @@ const CAPAS = BASES;
 // no aportan nada que no diga ya el propio eje) desaparecen del selector, de la tabla y del radar.
 // 26/11/2026: un solo texto para la referencia posicional en TODO el dashboard: «P50 La Liga (External Midfielder)». Antes el filtro decía
 // «P50 posicional» y la leyenda del radar «P50 External Midfielder»: tres nombres para la misma línea.
-const REFS = ['p50pos', 'p75pos'];
+// 31/12/2026, pedido de Dani: además de las dos por posición, las dos generales. Importan cuando de su posición no hay bastantes jugadores —con
+// menos de 10 un eje se queda sin referencia posicional— y para un jugador sin posición principal, que hasta hoy no tenía ninguna.
+const REFS = ['p50pos', 'p75pos', 'p50', 'p75'];
+const ES_POSICIONAL = (k) => k.endsWith('pos');
 export const etiquetaRefPos = (clave, nombrePos) => `${clave === 'p75pos' ? 'P75' : 'P50'} La Liga (${nombrePos || 'by position'})`;
 const BACK_SQUAT = 'Back Squat Force–Velocity Profile';
 const SIN_DATOS = '—';
@@ -189,10 +192,22 @@ export function CompositeProfile({ player, positionId = null }) {
   // calculaba la referencia amarilla con el Personal Best: blanco con una base y amarillo con otra, en el mismo dibujo. Ahora el polígono
   // principal, los números de los ejes, la tabla y la referencia van todos con `base`, y este estado guarda SOLO las bases que se superponen.
   const [extras, setExtras] = useState([]);
+  // 01/01/2027 — COMPARAR EL RADAR CON OTRO JUGADOR (pedido de Dani). Se carga aparte y solo cuando hay alguien elegido: calcular un composite
+  // entero cuesta alrededor de un segundo, y no tiene sentido pagarlo en cada visita para una comparación que casi nunca está puesta.
+  // Usa la MISMA base que el radio de «Value». Comparar el Latest de uno contra el Personal Best de otro no dice nada.
+  const [otroId, setOtroId] = useState(null);
   const refTabla = useRef(null), refSvg = useRef(null), refRadar = useRef(null);
   const { data, error } = useLoad(async () => {
     return cargarDatosComposite(db, player, positionId);
   }, [db, player.id, version]);
+
+  const { data: jugadores } = useLoad(async () => db.players.orderBy('id').toArray(), [db, version]);
+
+  const { data: otroData } = useLoad(async () => {
+    if (!otroId || otroId === player.id) return null;
+    const otro = await db.players.get(otroId);
+    return otro ? { jugador: otro, datos: await cargarDatosComposite(db, otro, null) } : null;
+  }, [db, otroId, player.id, version]);
   if (error) return html`<p class="status fail">${error}</p>`;
   if (!data) return html`<p>Computing the profile…</p>`;
   const { catalog, tests, faltan, minN, rel, mias, fv, fvFecha, pmaxEv, pmaxRazon, pmaxValor, pmaxFecha, posActual, positions, cfg } = data;
@@ -230,13 +245,15 @@ export function CompositeProfile({ player, positionId = null }) {
   const metGrupo = porGrupo(datosMet);
 
   // ---- Referencias del radar: P50 y P75 de La Liga son polígonos regulares; las posicionales se combinan con los mismos pesos (3.9).
-  const pctPosicional = (d, p) => {
-    if (d.tipo || posActual == null) return null;
+  // Una sola función para las cuatro referencias: `posId` null significa toda la población. Antes solo sabía calcular la posicional, y duplicarla
+  // para la general habría sido el copia-y-pega de siempre.
+  const pctRef = (d, p, posId) => {
+    if (d.tipo) return null;
     const varName = d.rel ? d.variable + '/BM' : d.variable;
     const nombres = d.orz ? djTests : [d.test];
     const vs = nombres.map((n) => colDe(n, varName)).filter(Boolean);
     const out = vs.map((col) => {
-      const vals = col.ctx.entries(base, posActual).filter((e) => e.playerId !== player.id).map((e) => e.value);
+      const vals = col.ctx.entries(base, posId).filter((e) => e.playerId !== player.id).map((e) => e.value);
       if (vals.length < minN) return null;
       const q = perfQuantile(vals, p, col.v.direction);
       if (!Number.isFinite(q)) return null;
@@ -248,17 +265,31 @@ export function CompositeProfile({ player, positionId = null }) {
   // Una sola lista de referencias para la TABLA y el RADAR: las columnas que se ven en el cuadro son exactamente los polígonos que se dibujan,
   // así que no pueden contarse cosas distintas (13/11/2026, pedido por el usuario).
   // Sin posición principal no hay referencia posicional que calcular: no se añade una columna vacía de guiones (15/11/2026).
-  const referencias = posActual == null ? [] : [
-    ...(refs.includes('p50pos') ? [{ clave: 'p50pos', nombre: etiquetaRefPos('p50pos', posNombre(positions, posActual)), vals: CUALIDADES.map((c) => referenciaPosicional(c, (d) => pctPosicional(d, 0.5), pesos)) }] : []),
-    ...(refs.includes('p75pos') ? [{ clave: 'p75pos', nombre: etiquetaRefPos('p75pos', posNombre(positions, posActual)), vals: CUALIDADES.map((c) => referenciaPosicional(c, (d) => pctPosicional(d, 0.75), pesos)) }] : []),
-  ];
+  const refDe = (k) => {
+    const pos = ES_POSICIONAL(k);
+    if (pos && posActual == null) return [];
+    const p = k.startsWith('p75') ? 0.75 : 0.5;
+    const posId = pos ? posActual : null;
+    return [{
+      clave: k,
+      nombre: pos ? etiquetaRefPos(k, posNombre(positions, posActual)) : estiloRef(k, 2).rotulo,
+      vals: CUALIDADES.map((c) => referenciaPosicional(c, (d) => pctRef(d, p, posId))),
+    }];
+  };
+  const referencias = REFS.filter((k) => refs.includes(k)).flatMap(refDe);
   // Un polígono del jugador por capa marcada, en el orden fijo Latest → PA → PB (16/11/2026). Las referencias posicionales se calculan con la base
   // de «Valor», que es la que enseña la tabla: así las columnas del cuadro y los polígonos amarillos siguen diciendo lo mismo.
   // La base va SIEMPRE primero: es la que pone los números de los ejes. Un extra que coincida con la base no se dibuja dos veces.
   const extrasVivos = extras.filter((k) => k !== base);
   const capasOrden = [CAPAS.find(([k]) => k === base) ?? CAPAS[0], ...CAPAS.filter(([k]) => extrasVivos.includes(k))];
+  // El jugador comparado se calcula con la MISMA base del radio de «Value»: si no, se estaría midiendo el Latest de uno contra el Personal Best
+  // del otro. Sus cualidades salen de `perfilComposite` igual que las del jugador de la ficha, así que los dos polígonos son comparables eje a eje.
+  const serieOtro = otroData?.datos
+    ? [{ clave: 'otro', nombre: playerLabel(otroData.jugador), vals: perfilComposite({ data: otroData.datos, umbrales, pesos, base }).qs.map((q) => (q.estado === 'ok' ? q.score : null)) }]
+    : [];
   const series = [
     ...capasOrden.map(([k, n]) => ({ clave: k, nombre: n, vals: perfil(k).qs.map((q) => (q.estado === 'ok' ? q.score : null)) })),
+    ...serieOtro,
     ...referencias,
   ];
   // Los números junto a cada eje son los de la PRIMERA capa marcada; con más de una, el pie del gráfico dice cuál es.
@@ -269,14 +300,15 @@ export function CompositeProfile({ player, positionId = null }) {
 
   // N de la referencia: el número de jugadores con los que se ha comparado, que depende de la variable.
   const enes = qs.flatMap((q) => q.scores.map((s) => s.med?.n).filter((x) => Number.isFinite(x) && x > 0));
-  // La fecha de la carta. Una carta sin fecha se lee como si fuera de hoy y puede ser de hace un año, así que esto no es decorativo.
-  // Las medidas que puntúan NO traen fecha (`medidaCol` devuelve percentil, valor y n, pero no cuándo se midió), así que se saca de las
-  // sesiones del propio jugador en los tests que alimentan el COMPOSITE: la más reciente, que es la que acota desde cuándo deja de valer.
-  // Con base «Personal Average» o «Personal Best» esa fecha es el final del periodo, no el día del dato, y por eso la carta escribe la base
-  // al lado: «Personal Average · 22/09/2026» se lee como el promedio hasta esa fecha.
-  const fechasCarta = Object.values(tests).flatMap((t) => (t?.refData?.sessions ?? [])
-    .filter((x) => x.playerId === player.id && (!x.status || x.status === 'valid') && x.date).map((x) => x.date)).sort();
-  const fechaCarta = fechasCarta.length ? fmtDay(fechasCarta[fechasCarta.length - 1]) : null;
+  // EL PERIODO DE LA CARTA (31/12/2026, decisión de Dani). Antes esto cogía TODAS las sesiones del jugador en esos tests y estampaba la más
+  // reciente, que es la más favorable: una carta podía decir «Latest · 09/12/2026» con un tercio de sus datos de 2023. Medido en su base, con
+  // base «Latest» y los 28 jugadores de la plantilla actual, ninguno tiene todos los tests del composite del mismo día y la separación es de
+  // 161 días de mediana (peor caso, 1.248). Ahora se estampa el periodo REAL de las sesiones que componen la carta, en las tres bases: una sola
+  // fecha solo si de verdad coinciden, cosa que hoy no le pasa a ningún jugador. Si el rango sale feo, lo que falla es la cadencia de tests.
+  const periodoCarta = perfil(base).fechasDe();
+  const fechaCarta = !periodoCarta ? null
+    : periodoCarta.desde === periodoCarta.hasta ? fmtDay(periodoCarta.hasta)
+      : `${fmtDay(periodoCarta.desde)} – ${fmtDay(periodoCarta.hasta)}`;
   const nTexto = enes.length ? (Math.min(...enes) === Math.max(...enes) ? `${Math.max(...enes)}` : `${Math.min(...enes)}–${Math.max(...enes)}`) : '0';
 
   const toggleRef = (k) => setRefs(refs.includes(k) ? refs.filter((x) => x !== k) : [...refs, k]);
@@ -411,9 +443,19 @@ export function CompositeProfile({ player, positionId = null }) {
     </p>` : null}
     <div class="filters">
       ${/* Solo las otras dos bases: la del radio ya se dibuja siempre, así que ofrecerla aquí sería un mando duplicado del mismo dato. */ ''}
+      ${/* 01/01/2027 — comparar con otro jugador. Va junto a las casillas de superponer porque es lo mismo: una capa más en el radar. La lista
+             lleva nombres, que en la ficha del jugador es lo correcto: aquí se está mirando a una persona con nombre, y Dani confirmó que no
+             necesita anonimato en este caso. */ ''}
+      <fieldset class="modes"><legend>Compare with another player</legend>
+        <select class="cps-otro" aria-label="Compare the radar with another player" value=${otroId ?? ''} onChange=${(e) => setOtroId(e.target.value ? Number(e.target.value) : null)}>
+          <option value="">— none —</option>
+          ${(jugadores ?? []).filter((j) => j.id !== player.id).map((j) => html`<option key=${j.id} value=${j.id}>${playerLabel(j)}</option>`)}
+        </select>
+        ${otroId && !otroData ? html`<span class="muted"> Computing…</span>` : null}
+      </fieldset>
       <fieldset class="modes"><legend>Also show on the radar</legend>${CAPAS.filter(([k]) => k !== base).map(([k, n]) => html`<label class="check" key=${k}><input type="checkbox" name="cps-capa" checked=${extras.includes(k)} onChange=${() => toggleExtra(k)} /> ${n}</label>`)}</fieldset>
-      <fieldset class="modes"><legend>La Liga positional reference (radar)</legend>${REFS.map((k) => { const off = posActual == null; return html`<label class="check" key=${k} title=${off ? 'El jugador no tiene posición principal.' : ''}><input type="checkbox" disabled=${off} checked=${!off && refs.includes(k)} onChange=${() => toggleRef(k)} /> ${etiquetaRefPos(k, posNombre(positions, posActual))}</label>`; })}
-        ${posActual == null ? html`<p class="muted" data-ancla="sin-posicion">Without a main position there is no reference: assign it on their profile.</p>` : null}</fieldset>
+      <fieldset class="modes"><legend>La Liga reference (radar)</legend>${REFS.map((k) => { const off = ES_POSICIONAL(k) && posActual == null; return html`<label class="check" key=${k} title=${off ? 'This player has no main position, so there is no reference by position. The overall ones do work.' : ''}><input type="checkbox" disabled=${off} checked=${!off && refs.includes(k)} onChange=${() => toggleRef(k)} /> ${ES_POSICIONAL(k) ? etiquetaRefPos(k, posNombre(positions, posActual)) : estiloRef(k, 2).rotulo}</label>`; })}
+        ${posActual == null ? html`<p class="muted" data-ancla="sin-posicion">Without a main position there is no reference <em>by position</em>: assign it on their profile. The overall La Liga ones are available.</p>` : null}</fieldset>
     </div>
     ${/* Las metáforas se calculan con la MISMA base que muestra la tabla, para que la imagen y el número que tiene al lado hablen de lo mismo. */ ''}
     <${BotonesImagen} rotulo="Tabla" obtener=${() => refTabla.current} nombre=${`composite-${player.id}`} titulo=${`COMPOSITE PROFILE SCORE · ${playerLabel(player)}`} />
