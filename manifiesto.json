@@ -1,5 +1,5 @@
 {
-"version": "10i-1.70.0",
+"version": "10i-1.71.0",
 "archivos": {
 "alta-manual.js": {
 "bytes": 5576,
@@ -38,8 +38,8 @@
 "sha": "a922953393cce73e"
 },
 "angulos-pruebas.html": {
-"bytes": 1773,
-"sha": "448228ebad3267f9"
+"bytes": 2089,
+"sha": "3f42352ac1d2cc85"
 },
 "angulos-registry.js": {
 "bytes": 1174,
@@ -90,8 +90,8 @@
 "sha": "cf3c019d6ca7c981"
 },
 "asimetria-metricas.js": {
-"bytes": 21279,
-"sha": "5d94d727b6f8484f"
+"bytes": 21684,
+"sha": "9738be54e0913b7d"
 },
 "asimetrias.js": {
 "bytes": 6260,
@@ -231,7 +231,7 @@
 },
 "db.js": {
 "bytes": 9980,
-"sha": "99f69edae3ba3d27"
+"sha": "9eadf45c24fadfd8"
 },
 "deficits.js": {
 "bytes": 13085,
@@ -662,8 +662,8 @@
 "sha": "036ce6ac513be730"
 },
 "vista-plantilla-variable.js": {
-"bytes": 45091,
-"sha": "35c0e84f7da8f3a7"
+"bytes": 45087,
+"sha": "1dcdcf816b65d1ef"
 }
 },
 "grandes": [
